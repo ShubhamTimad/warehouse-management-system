@@ -25,6 +25,7 @@ export type PhysicalScanSession = {
   completed_at?: string | null;
   created_by_user_id?: number | null;
   line_count: number;
+  assigned_bins?: string[];
   lines: PhysicalScanLine[];
   created_at: string;
   updated_at: string;

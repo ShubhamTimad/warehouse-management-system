@@ -1107,8 +1107,9 @@ class WarehouseOpsService:
         stmt = (
             select(WarehouseLabel)
             .options(
-                joinedload(WarehouseLabel.document),
-                joinedload(WarehouseLabel.document_item),
+                joinedload(WarehouseLabel.document).joinedload(WarehouseDocument.warehouse),
+                joinedload(WarehouseLabel.document).joinedload(WarehouseDocument.supplier),
+                joinedload(WarehouseLabel.document_item).joinedload(WarehouseDocumentItem.movement_type),
                 joinedload(WarehouseLabel.storage_unit),
                 joinedload(WarehouseLabel.material),
                 joinedload(WarehouseLabel.batch),
@@ -1235,12 +1236,14 @@ class WarehouseOpsService:
         assigned_to_user_id: int | None = None,
         limit: int = 500,
         permitted_warehouse_ids: set[uuid.UUID] | None = None,
+        printed_only: bool = False,
     ) -> list[WarehouseTaskPublic]:
         return tasks.sync_putaway_tasks(
             self,
             assigned_to_user_id=assigned_to_user_id,
             limit=limit,
             permitted_warehouse_ids=permitted_warehouse_ids,
+            printed_only=printed_only,
         )
 
     @staticmethod
@@ -1334,6 +1337,9 @@ class WarehouseOpsService:
             warehouse_code = label.document.warehouse.warehouse_code
         elif payload.get("warehouse_code"):
             warehouse_code = str(payload.get("warehouse_code")).strip().upper() or None
+        supplier = label.document.supplier if label.document is not None else None
+        document_item = label.document_item
+        movement_type = document_item.movement_type if document_item is not None else None
 
         return WarehouseLabelPublic(
             id=label.id,
@@ -1363,6 +1369,10 @@ class WarehouseOpsService:
             barcode_image_url=f"/warehouse/labels/{label.label_no}/barcode.svg",
             qrcode_image_url=f"/warehouse/labels/{label.label_no}/qrcode.svg",
             warehouse_code=warehouse_code,
+            supplier_code=supplier.supplier_code if supplier else None,
+            supplier_name=supplier.supplier_name if supplier else None,
+            movement_code=movement_type.movement_code if movement_type else None,
+            item_text=document_item.item_text if document_item is not None else None,
             created_at=label.created_at,
             updated_at=label.updated_at,
             status=label.status,
@@ -2340,7 +2350,8 @@ class WarehouseOpsService:
             select(WarehouseLabel)
             .options(
                 joinedload(WarehouseLabel.document).joinedload(WarehouseDocument.warehouse),
-                joinedload(WarehouseLabel.document_item),
+                joinedload(WarehouseLabel.document).joinedload(WarehouseDocument.supplier),
+                joinedload(WarehouseLabel.document_item).joinedload(WarehouseDocumentItem.movement_type),
                 joinedload(WarehouseLabel.storage_unit),
                 joinedload(WarehouseLabel.material),
                 joinedload(WarehouseLabel.batch),
@@ -3131,6 +3142,8 @@ class WarehouseOpsService:
                 StorageUnit,
                 Warehouse,
                 OrgUnit,
+                Supplier,
+                MovementType,
             )
             .join(WarehouseDocument, WarehouseDocument.id == WarehouseDocumentItem.document_id)
             .join(Material, Material.id == WarehouseDocumentItem.material_id)
@@ -3138,6 +3151,8 @@ class WarehouseOpsService:
             .outerjoin(StorageUnit, StorageUnit.id == WarehouseDocumentItem.storage_unit_id)
             .outerjoin(Warehouse, Warehouse.id == WarehouseDocument.warehouse_id)
             .outerjoin(OrgUnit, OrgUnit.id == WarehouseDocument.plant_id)
+            .outerjoin(Supplier, Supplier.id == WarehouseDocument.supplier_id)
+            .outerjoin(MovementType, MovementType.id == WarehouseDocumentItem.movement_type_id)
             .where(
                 WarehouseDocument.document_type.in_(("GOODS_RECEIPT", "PUTAWAY")),
                 WarehouseDocumentItem.id.not_in(printed_item_ids),
@@ -3175,10 +3190,14 @@ class WarehouseOpsService:
                 ),
                 open_quantity=item.open_quantity,
                 uom=item.uom,
+                supplier_code=supplier.supplier_code if supplier else None,
+                supplier_name=supplier.supplier_name if supplier else None,
+                movement_code=movement_type.movement_code if movement_type else None,
+                item_text=item.item_text,
                 printed_labels=0,
                 status=item.status,
             )
-            for item, document, material, batch, storage_unit, warehouse, plant in rows
+            for item, document, material, batch, storage_unit, warehouse, plant, supplier, movement_type in rows
         ]
 
     def print_labels(

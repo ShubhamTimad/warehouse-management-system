@@ -2,7 +2,6 @@ import React, { useLayoutEffect } from 'react';
 import {
   View,
   StyleSheet,
-  FlatList,
   Text,
   StatusBar,
 } from 'react-native';
@@ -60,21 +59,17 @@ export default function LabelScreen({ navigation }: any) {
           <Text style={styles.heading}>Label</Text>
           <Text style={styles.subheading}>Print or reprint warehouse labels</Text>
 
-          <FlatList
-            data={LABEL_OPTIONS}
-            keyExtractor={item => item.id}
-            numColumns={2}
-            columnWrapperStyle={styles.row}
-            showsVerticalScrollIndicator={false}
-            renderItem={({ item }) => (
+          <View style={styles.actions}>
+            {LABEL_OPTIONS.map(item => (
               <DashboardCard
+                key={item.id}
                 title={item.title}
                 icon={item.icon}
                 accentColor={item.accentColor}
                 onPress={() => navigation.navigate(item.screen)}
               />
-            )}
-          />
+            ))}
+          </View>
         </View>
       </View>
     </SafeAreaView>
@@ -116,7 +111,10 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
 
-  row: {
-    justifyContent: 'space-between',
+  actions: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingBottom: 32,
   },
 });

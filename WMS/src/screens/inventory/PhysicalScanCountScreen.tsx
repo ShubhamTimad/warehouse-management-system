@@ -1,7 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Modal,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,6 +13,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ScreenHeader } from '../../components/ScreenHeader';
+import { ConfirmActionButton } from '../../components/common/ConfirmActionButton';
+import { DetailFieldRow } from '../../components/common/DetailFieldRow';
+import { DetailSheet } from '../../components/common/DetailSheet';
 import PhysicalScanService, {
   type BinMaterial,
   type PhysicalScanLine,
@@ -24,7 +30,7 @@ import { parseScannedQrText } from '../../utils/qr-scan-parser';
 import { Colors, Radius } from '../../constants';
 
 type SystemSnap = { qty: number; uom: string };
-type ScannerTarget = 'material' | 'serial' | null;
+type ScannerTarget = 'bin' | 'material' | 'serial' | null;
 
 function isDraftStatus(status?: string | null) {
   const raw = String(status || '').toUpperCase();
@@ -37,6 +43,19 @@ function formatQty(value: string | number | null | undefined) {
     return '0';
   }
   return Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/\.?0+$/, '');
+}
+
+function sessionBins(session: PhysicalScanSession | null): string[] {
+  const assigned = (session?.assigned_bins || [])
+    .map(code => String(code || '').trim().toUpperCase())
+    .filter(Boolean);
+  if (assigned.length) {
+    return Array.from(new Set(assigned));
+  }
+  const fromLines = (session?.lines || [])
+    .map(line => String(line.bin_code || '').trim().toUpperCase())
+    .filter(Boolean);
+  return Array.from(new Set(fromLines));
 }
 
 function formatDiff(diff: number | null) {
@@ -61,6 +80,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
   } | null>(null);
 
   const [binCode, setBinCode] = useState('');
+  const [pickedBin, setPickedBin] = useState('');
   const [activeBinCode, setActiveBinCode] = useState('');
   const [binMaterials, setBinMaterials] = useState<BinMaterial[]>([]);
   const [systemQtyMap, setSystemQtyMap] = useState<Record<string, SystemSnap>>(
@@ -75,6 +95,14 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
   const [serialInput, setSerialInput] = useState('');
   const [pendingSerials, setPendingSerials] = useState<string[]>([]);
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
+  const [binPickerOpen, setBinPickerOpen] = useState(false);
+  const [binSearch, setBinSearch] = useState('');
+  const [rowQty, setRowQty] = useState<Record<string, string>>({});
+  const [rowScan, setRowScan] = useState<Record<string, string>>({});
+  const [zeroed, setZeroed] = useState<Record<string, boolean>>({});
+  const [openMaterialCode, setOpenMaterialCode] = useState<string | null>(null);
+  const didSelectInitialBin = useRef(false);
+  const [linesExpanded, setLinesExpanded] = useState(false);
 
   const hydrateSystemQty = useCallback(
     async (detail: PhysicalScanSession) => {
@@ -181,6 +209,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
 
   const resetScanInputs = () => {
     setActiveBinCode('');
+    setPickedBin('');
     setBinCode('');
     setBinMaterials([]);
     setSelectedMaterial(null);
@@ -212,6 +241,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
 
       const materials = PhysicalScanService.aggregateBinMaterials(quants);
       setActiveBinCode(clean);
+      setPickedBin(clean);
       setBinCode(clean);
       setBinMaterials(materials);
       setSystemQtyMap(prev => {
@@ -228,6 +258,10 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
       setMaterialInput('');
       setPendingSerials([]);
       setQty('1');
+      setRowQty({});
+      setRowScan({});
+      setZeroed({});
+      setOpenMaterialCode(null);
       setFeedback({
         type: 'success',
         text: materials.length
@@ -243,6 +277,27 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
       setWorking(null);
     }
   };
+
+  useEffect(() => {
+    if (loading || didSelectInitialBin.current || !operation) {
+      return;
+    }
+    if (!isDraftStatus(operation.status)) {
+      return;
+    }
+    const bins = sessionBins(operation);
+    if (!bins.length) {
+      return;
+    }
+    didSelectInitialBin.current = true;
+    setPickedBin(bins[0]);
+  }, [loading, operation]);
+
+  useEffect(() => {
+    if (selectedMaterial?.material_code) {
+      setOpenMaterialCode(selectedMaterial.material_code);
+    }
+  }, [selectedMaterial]);
 
   const bumpBatchCountByScan = async (material: BinMaterial, delta = 1) => {
     if (!operation?.id || !activeBinCode || !material?.material_code) {
@@ -433,8 +488,12 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
     }
   };
 
-  const addPendingSerial = (raw: string) => {
-    if (!selectedMaterial?.is_serial_managed) {
+  const addPendingSerial = (raw: string, material?: BinMaterial) => {
+    const target = material || selectedMaterial;
+    if (material) {
+      setSelectedMaterial(material);
+    }
+    if (!target?.is_serial_managed) {
       setFeedback({
         type: 'error',
         text: 'Select a serial-managed material first.',
@@ -446,12 +505,15 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
       setFeedback({ type: 'error', text: 'Scan or enter a serial number.' });
       return;
     }
-    if (clean === selectedMaterial.material_code) {
+    if (clean === target.material_code) {
       setFeedback({
         type: 'error',
         text: 'SR No cannot be the material code.',
       });
       return;
+    }
+    if (material) {
+      setRowScan(prev => ({ ...prev, [material.material_code]: clean }));
     }
     if (pendingSerials.includes(clean)) {
       setFeedback({ type: 'error', text: `Serial ${clean} already pending.` });
@@ -498,54 +560,56 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
     }
   };
 
-  const setAbsoluteQty = async () => {
-    if (!operation?.id || !activeBinCode || !selectedMaterial) {
-      setFeedback({ type: 'error', text: 'Select bin and material first.' });
+  const commitMaterialQty = async (material: BinMaterial, rawQty: string) => {
+    if (!operation?.id || !activeBinCode) {
+      setFeedback({ type: 'error', text: 'Scan a bin first.' });
       return;
     }
-    if (selectedMaterial.is_serial_managed) {
+    if (material.is_serial_managed) {
+      setSelectedMaterial(material);
       await flushPendingSerials();
       return;
     }
-    const amount = Number(qty);
+    const amount = Number(rawQty);
     if (!Number.isFinite(amount) || amount <= 0) {
       setFeedback({ type: 'error', text: 'Enter a valid quantity.' });
       return;
     }
     ensureSystemQty(
       activeBinCode,
-      selectedMaterial.material_code,
-      selectedMaterial.available_qty,
-      selectedMaterial.uom,
+      material.material_code,
+      material.available_qty,
+      material.uom,
     );
     try {
       setWorking('add');
       const existing = (operation.lines || []).find(
         row =>
           String(row.bin_code || '').toUpperCase() === activeBinCode &&
-          String(row.material_code || '').toUpperCase() ===
-          selectedMaterial.material_code &&
+          String(row.material_code || '').toUpperCase() === material.material_code &&
           !String(row.serial_number || '').trim(),
       );
       if (existing) {
-        await PhysicalScanService.updateLine(
-          operation.id,
-          existing.id,
-          amount,
-        );
+        await PhysicalScanService.updateLine(operation.id, existing.id, amount);
       } else {
         await PhysicalScanService.addLine(operation.id, {
           bin_code: activeBinCode,
-          material_code: selectedMaterial.material_code,
-          material_name: selectedMaterial.material_name,
-          uom: selectedMaterial.uom || 'EA',
+          material_code: material.material_code,
+          material_name: material.material_name,
+          uom: material.uom || 'EA',
           quantity: amount,
         });
       }
       await loadSession();
+      setRowQty(prev => {
+        const next = { ...prev };
+        delete next[material.material_code];
+        return next;
+      });
+      setZeroed(prev => ({ ...prev, [material.material_code]: false }));
       setFeedback({
         type: 'success',
-        text: `${selectedMaterial.material_code} set to ${amount}`,
+        text: `${material.material_code} set to ${amount}`,
       });
     } catch (error: any) {
       setFeedback({
@@ -554,6 +618,30 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
       });
     } finally {
       setWorking(null);
+    }
+  };
+
+  const toggleZero = async (material: BinMaterial) => {
+    const code = material.material_code;
+    const next = !zeroed[code];
+    setZeroed(prev => ({ ...prev, [code]: next }));
+    if (!next) {
+      setRowQty(prev => {
+        const copy = { ...prev };
+        delete copy[code];
+        return copy;
+      });
+      return;
+    }
+    setRowQty(prev => ({ ...prev, [code]: '0' }));
+    const existing = (operation?.lines || []).find(
+      row =>
+        String(row.bin_code || '').toUpperCase() === activeBinCode &&
+        String(row.material_code || '').toUpperCase() === code &&
+        !String(row.serial_number || '').trim(),
+    );
+    if (existing) {
+      await removeLine(existing);
     }
   };
 
@@ -608,7 +696,9 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
   const handleScannerResult = (value: string) => {
     const target = scannerTarget;
     setScannerTarget(null);
-    if (target === 'material') {
+    if (target === 'bin') {
+      resolveBin(value);
+    } else if (target === 'material') {
       resolveMaterial(value);
     } else if (target === 'serial') {
       addPendingSerial(value);
@@ -650,6 +740,9 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
       return;
     }
     setBinCode(text);
+    if (!text.trim() && activeBinCode) {
+      clearBin();
+    }
   };
 
   const onMaterialInputChange = (text: string) => {
@@ -676,14 +769,6 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
     setSerialInput(text);
   };
 
-  const handleClearScans = () => {
-    setSelectedMaterial(null);
-    setMaterialInput('');
-    setPendingSerials([]);
-    setQty('1');
-    setSerialInput('');
-  };
-
   if (loading) {
     return (
       <View style={styles.centered}>
@@ -695,96 +780,71 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
   const draft = isDraftStatus(operation?.status);
   const sessionNo = operation?.session_no || '—';
   const countedLines = operation?.lines || [];
-  const varianceCount = countedLines.filter(line => {
-    const { hasSystem, diff } = lineVariance(line);
-    return hasSystem && diff != null && Math.abs(diff) > 0.0001;
-  }).length;
-
+  const documentBins = sessionBins(operation);
+  const materialRows = [...binMaterials];
+  if (
+    selectedMaterial &&
+    !materialRows.some(row => row.material_code === selectedMaterial.material_code)
+  ) {
+    materialRows.push(selectedMaterial);
+  }
+  const savedQtyFor = (code: string) => {
+    const line = countedLines.find(
+      row =>
+        String(row.bin_code || '').toUpperCase() === activeBinCode &&
+        String(row.material_code || '').toUpperCase() === code &&
+        !String(row.serial_number || '').trim(),
+    );
+    return line ? formatQty(line.quantity) : '';
+  };
+  const openCode = openMaterialCode;
+  const serialCountFor = (code: string) =>
+    countedLines.filter(
+      row =>
+        String(row.bin_code || '').toUpperCase() === activeBinCode &&
+        String(row.material_code || '').toUpperCase() === code &&
+        String(row.serial_number || '').trim(),
+    ).length;
+  const binQuery = binSearch.trim().toLowerCase();
+  const pickerBins = documentBins.filter(bin => bin.toLowerCase().includes(binQuery));
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          accessibilityRole="button"
-          accessibilityLabel="Back">
-          <Text style={styles.backArrow}>←</Text>
-        </TouchableOpacity>
-        <View style={styles.headerCopy}>
-          <Text style={styles.headerTitle}>Physical count</Text>
-        </View>
-        <View
-          style={[
-            styles.statusBadge,
-            draft ? styles.statusDraft : styles.statusCompleted,
-          ]}>
-          <Text
-            style={[
-              styles.statusBadgeText,
-              draft ? styles.statusTextDraft : styles.statusTextCompleted,
-            ]}>
-            {draft ? 'Draft' : 'Completed'}
-          </Text>
-        </View>
-      </View>
+      <ScreenHeader title="Physical Inventory" onBack={() => navigation.goBack()} />
 
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.contentContainer}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-        <View style={styles.sheet}>
-          <View style={styles.summaryTopRow}>
-            <View style={styles.docBadge}>
-              <Text style={styles.docBadgeValue} numberOfLines={1}>
-                {sessionNo}
-              </Text>
-            </View>
-            {warehouseCode ? (
-              <View style={styles.warehouseBadge}>
-                <Text style={styles.warehouseText}>{warehouseCode}</Text>
-              </View>
-            ) : null}
-          </View>
+        <DetailSheet>
+          <Text style={styles.grTitle}>Phy. Inv. Doc.# {sessionNo}</Text>
 
-          {feedback ? (
-            <View
-              style={[
-                styles.feedbackBanner,
-                feedback.type === 'error'
-                  ? styles.feedbackError
-                  : styles.feedbackSuccess,
-              ]}>
-              <Text
-                style={[
-                  styles.feedbackIcon,
-                  feedback.type === 'error'
-                    ? styles.feedbackTextError
-                    : styles.feedbackTextSuccess,
-                ]}>
-                {feedback.type === 'error' ? '!' : '✓'}
-              </Text>
-              <Text
-                style={[
-                  styles.feedbackText,
-                  feedback.type === 'error'
-                    ? styles.feedbackTextError
-                    : styles.feedbackTextSuccess,
-                ]}>
+          {feedback?.type === 'error' ? (
+            <View style={[styles.feedbackBox, styles.feedbackError]}>
+              <Text style={[styles.feedbackIcon, styles.feedbackTextError]}>!</Text>
+              <Text style={[styles.feedbackText, styles.feedbackTextError]}>
                 {feedback.text}
               </Text>
             </View>
           ) : null}
 
-          <View style={styles.field}>
-            <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Physical Bin</Text>
-              {activeBinCode ? (
-                <Text style={styles.verifiedBadge}>Verified</Text>
-              ) : null}
-            </View>
+          {documentBins.length > 1 ? (
+            <TouchableOpacity
+              style={styles.lineSelect}
+              activeOpacity={0.85}
+              disabled={!draft || working === 'bin'}
+              onPress={() => {
+                setBinSearch('');
+                setBinPickerOpen(true);
+              }}>
+              <Text style={styles.lineSelectText} numberOfLines={1}>
+                {pickedBin || 'Select bin'}
+              </Text>
+              <Text style={styles.lineSelectChevron}>▾</Text>
+            </TouchableOpacity>
+          ) : null}
 
+          <DetailFieldRow label="From Bin">
             <RfidTextField
               style={styles.noMarginField}
               showLabel={false}
@@ -792,402 +852,351 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
               compact
               value={binCode}
               onChangeText={onBinChange}
-              placeholder="Scan bin RFID"
-              editable={draft}
+              onScan={draft ? value => resolveBin(value) : undefined}
+              placeholder="Search"
+              editable={draft && working !== 'bin'}
               validated={Boolean(activeBinCode)}
               right={
                 working === 'bin' ? (
-                  <ActivityIndicator
-                    size="small"
-                    color={Colors.primary}
-                    style={styles.binSpinner}
-                  />
-                ) : binCode.trim() && !activeBinCode ? (
-                  <TouchableOpacity
-                    style={styles.subtleResolveBtn}
-                    disabled={!draft}
-                    onPress={() => resolveBin(binCode)}>
-                    <Text style={styles.subtleResolveBtnText}>Resolve</Text>
-                  </TouchableOpacity>
+                  <View style={styles.inputSpinnerContainer}>
+                    <ActivityIndicator size="small" color={Colors.primary} />
+                  </View>
                 ) : null
               }
             />
+            <CameraScanButton
+              onPress={() => setScannerTarget('bin')}
+              disabled={!draft || working === 'bin'}
+              label=""
+              compact
+            />
+          </DetailFieldRow>
 
-            {activeBinCode ? (
-              <View style={styles.inlineVerifiedRow}>
-                <View style={styles.inlineVerifiedInfo}>
-                  <Text style={styles.inlineSuccessCheck}>✓</Text>
-                  <Text style={styles.inlineSuccessDetail}>
-                    {activeBinCode} · {binMaterials.length} material
-                    {binMaterials.length === 1 ? '' : 's'}
-                  </Text>
-                </View>
-                {draft ? (
-                  <TouchableOpacity
-                    onPress={clearBin}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                    <Text style={styles.clearLinkText}>Clear</Text>
-                  </TouchableOpacity>
-                ) : null}
-              </View>
-            ) : null}
-          </View>
-
-          <View style={styles.field}>
-            <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Count Material</Text>
-            </View>
-
-            <View style={styles.inputWithScannerRow}>
+          {activeBinCode && materialRows.length === 0 ? (
+            <DetailFieldRow label="Scan Material">
               <TextInput
-                style={[
-                  styles.textInput,
-                  !activeBinCode && styles.textInputDisabled,
-                ]}
+                style={[styles.textInput, draft ? styles.textInputActive : styles.textInputDisabled]}
                 value={materialInput}
-                autoCapitalize="characters"
-                editable={Boolean(activeBinCode) && draft}
-                placeholder={
-                  activeBinCode
-                    ? 'Scan or enter material or serial'
-                    : 'Scan the physical bin first'
-                }
-                placeholderTextColor={
-                  activeBinCode ? Colors.placeholder : '#9CA3AF'
-                }
                 onChangeText={onMaterialInputChange}
-                onSubmitEditing={() => resolveMaterial(materialInput)}
+                onSubmitEditing={() => {
+                  if (materialInput.trim()) {
+                    resolveMaterial(materialInput);
+                  }
+                }}
+                placeholder="Search"
+                placeholderTextColor={Colors.placeholder}
+                editable={draft && working !== 'material'}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                returnKeyType="done"
               />
               <CameraScanButton
-                disabled={!activeBinCode || !draft}
                 onPress={() => setScannerTarget('material')}
+                disabled={!draft}
                 label=""
                 compact
               />
-            </View>
-
-            {binMaterials.length ? (
-              <View style={styles.subSection}>
-                <Text style={styles.subSectionTitle}>
-                  Materials in bin ({binMaterials.length})
-                </Text>
-                <View style={styles.materialsList}>
-                  {binMaterials.map(mat => {
-                    const isSelected =
-                      selectedMaterial?.material_code === mat.material_code;
-                    return (
-                      <TouchableOpacity
-                        key={mat.material_code}
-                        style={[
-                          styles.materialRow,
-                          isSelected && styles.materialRowSelected,
-                        ]}
-                        disabled={!draft}
-                        activeOpacity={0.7}
-                        onPress={() => {
-                          setSelectedMaterial(mat);
-                          ensureSystemQty(
-                            activeBinCode,
-                            mat.material_code,
-                            mat.available_qty,
-                            mat.uom,
-                          );
-                          if (mat.is_serial_managed) {
-                            setFeedback({
-                              type: 'success',
-                              text: `${mat.material_code} selected. Scan SR Nos.`,
-                            });
-                          } else {
-                            bumpBatchCountByScan(mat, 1);
-                          }
-                        }}>
-                        <View style={styles.materialRowHeader}>
-                          <Text style={styles.matCode}>{mat.material_code}</Text>
-                          {mat.is_serial_managed ? (
-                            <View style={styles.serialBadge}>
-                              <Text style={styles.serialBadgeText}>Serial</Text>
-                            </View>
-                          ) : null}
-                        </View>
-                        {mat.material_name ? (
-                          <Text style={styles.matName} numberOfLines={1}>
-                            {mat.material_name}
-                          </Text>
-                        ) : null}
-                        <Text style={styles.matMeta}>
-                          System stock: {formatQty(mat.available_qty)} {mat.uom}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-            ) : activeBinCode ? (
-              <View style={styles.emptyStockBox}>
-                <Text style={styles.emptyStockText}>
-                  No system stock in this bin — scan materials or serials to count.
-                </Text>
-              </View>
-            ) : (
-              <Text style={styles.helperText}>Scan the physical bin first.</Text>
-            )}
-          </View>
-
-          {selectedMaterial ? (
-            <View style={styles.field}>
-              <View style={styles.fieldHeader}>
-                <Text style={styles.fieldLabel}>Selected material</Text>
-                <TouchableOpacity
-                  onPress={handleClearScans}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                  <Text style={styles.clearLinkText}>Clear</Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.selectedMaterialInfo}>
-                <Text style={styles.selectedMatCode}>
-                  {selectedMaterial.material_code}
-                </Text>
-                {selectedMaterial.material_name ? (
-                  <Text style={styles.selectedMatName} numberOfLines={1}>
-                    {selectedMaterial.material_name}
-                  </Text>
-                ) : null}
-              </View>
-
-              {selectedMaterial.is_serial_managed ? (
-                <View style={styles.subSection}>
-                  <View style={styles.fieldHeader}>
-                    <Text style={styles.fieldLabel}>Serial numbers</Text>
-                  </View>
-                  <View style={styles.inputWithScannerRow}>
-                    <TextInput
-                      style={styles.textInput}
-                      value={serialInput}
-                      autoCapitalize="characters"
-                      editable={draft}
-                      placeholder="Scan or enter serial"
-                      placeholderTextColor={Colors.placeholder}
-                      onChangeText={onSerialInputChange}
-                      onSubmitEditing={() => addPendingSerial(serialInput)}
-                    />
-                    <CameraScanButton
-                      disabled={!draft}
-                      onPress={() => setScannerTarget('serial')}
-                      label=""
-                      compact
-                    />
-                  </View>
-
-                  {pendingSerials.length > 0 ? (
-                    <View style={styles.pendingSerialsWrap}>
-                      <View style={styles.pendingHeaderRow}>
-                        <Text style={styles.pendingLabel}>
-                          Pending · {pendingSerials.length}
-                        </Text>
-                        <TouchableOpacity
-                          style={styles.subtleActionBtn}
-                          onPress={() => flushPendingSerials()}
-                          disabled={!draft || working === 'add'}
-                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
-                          {working === 'add' ? (
-                            <ActivityIndicator
-                              size="small"
-                              color={Colors.primary}
-                            />
-                          ) : (
-                            <Text style={styles.subtleActionBtnText}>
-                              Add to counted
-                            </Text>
-                          )}
-                        </TouchableOpacity>
-                      </View>
-                      <View style={styles.chipRow}>
-                        {pendingSerials.map(sn => (
-                          <View key={sn} style={styles.serialChip}>
-                            <Text style={styles.serialChipText}>{sn}</Text>
-                          </View>
-                        ))}
-                      </View>
-                    </View>
-                  ) : null}
-                </View>
-              ) : (
-                <View style={styles.subSection}>
-                  <View style={styles.fieldHeader}>
-                    <Text style={styles.fieldLabel}>Counted quantity</Text>
-                  </View>
-                  <View style={styles.qtyInputRow}>
-                    <TextInput
-                      style={[styles.textInput, styles.qtyInput]}
-                      value={qty}
-                      keyboardType="decimal-pad"
-                      editable={draft}
-                      onChangeText={setQty}
-                      onSubmitEditing={() => setAbsoluteQty()}
-                    />
-                    <TouchableOpacity
-                      style={[
-                        styles.subtleActionBtn,
-                        (!draft || working === 'add') && styles.btnDisabled,
-                      ]}
-                      disabled={!draft || working === 'add'}
-                      onPress={() => setAbsoluteQty()}>
-                      {working === 'add' ? (
-                        <ActivityIndicator size="small" color={Colors.primary} />
-                      ) : (
-                        <Text style={styles.subtleActionBtnText}>Set qty</Text>
-                      )}
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              )}
-            </View>
+            </DetailFieldRow>
           ) : null}
 
-          <View style={styles.field}>
-            <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Counted Items</Text>
-              <View style={styles.countBadge}>
-                <Text style={styles.countBadgeText}>
-                  {countedLines.length} {countedLines.length === 1 ? 'line' : 'lines'}
-                </Text>
-              </View>
-            </View>
-
-            {countedLines.length ? (
-              countedLines.map((line, index) => {
-                const { hasSystem, systemQty, comparedQty, diff, snap } =
-                  lineVariance(line);
-                const hasVariance =
-                  hasSystem && diff != null && Math.abs(diff) > 0.0001;
+          {activeBinCode
+            ? materialRows.map(mat => {
+                const serialCount = serialCountFor(mat.material_code);
+                const qtyValue = mat.is_serial_managed
+                  ? String(serialCount)
+                  : zeroed[mat.material_code]
+                    ? '0'
+                    : rowQty[mat.material_code] ?? savedQtyFor(mat.material_code);
+                if (mat.material_code !== openCode) {
+                  return (
+                    <TouchableOpacity
+                      key={mat.material_code}
+                      style={styles.matLine}
+                      activeOpacity={0.7}
+                      onPress={() =>
+                        setOpenMaterialCode(current =>
+                          current === mat.material_code ? null : mat.material_code,
+                        )
+                      }>
+                      <Text style={styles.matLineCode} numberOfLines={1}>
+                        {mat.material_code}
+                        {mat.material_name ? ` - ${mat.material_name}` : ''}
+                      </Text>
+                      <Text style={styles.matLineQty}>{qtyValue || '—'}</Text>
+                    </TouchableOpacity>
+                  );
+                }
                 return (
-                  <View
-                    key={line.id}
-                    style={[
-                      styles.countedRow,
-                      hasVariance && styles.countedRowVariance,
-                    ]}>
-                    <View style={styles.countedRowHeader}>
-                      <Text style={styles.countedMain}>
-                        #{index + 1} · {line.bin_code}
+                  <View key={mat.material_code} style={styles.matCard}>
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() => setOpenMaterialCode(null)}>
+                      <Text style={styles.matTitle}>
+                        Mat.# {mat.material_code}
+                        {mat.material_name ? ` - ${mat.material_name}` : ''}
                       </Text>
-                      {draft ? (
-                        <TouchableOpacity
-                          onPress={() => removeLine(line)}
-                          disabled={working === `remove-${line.id}`}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                          {working === `remove-${line.id}` ? (
-                            <ActivityIndicator
-                              size="small"
-                              color={Colors.danger}
-                            />
-                          ) : (
-                            <Text style={styles.removeText}>Remove</Text>
-                          )}
-                        </TouchableOpacity>
-                      ) : null}
-                    </View>
-
-                    <Text style={styles.countedMatCode}>{line.material_code}</Text>
-                    {line.material_name ? (
-                      <Text style={styles.countedMatName} numberOfLines={1}>
-                        {line.material_name}
-                      </Text>
-                    ) : null}
-                    {line.serial_number ? (
-                      <View style={styles.serialChipInline}>
-                        <Text style={styles.serialChipInlineText}>
-                          SR #{line.serial_number}
-                        </Text>
-                      </View>
-                    ) : null}
-
-                    <View style={styles.qtyGrid}>
-                      <View style={styles.qtyGridCol}>
-                        <Text style={styles.qtyLabel}>System</Text>
-                        <Text style={styles.qtyVal}>
-                          {hasSystem
-                            ? `${formatQty(systemQty)} ${line.uom || snap?.uom || ''}`
-                            : '—'}
-                        </Text>
-                      </View>
-                      <View style={styles.qtyGridCol}>
-                        <Text style={styles.qtyLabel}>Counted</Text>
-                        <Text style={styles.qtyValBold}>
-                          {formatQty(comparedQty)} {line.uom}
-                        </Text>
-                      </View>
-                      <View style={styles.qtyGridCol}>
-                        <Text style={styles.qtyLabel}>Diff</Text>
-                        <Text
+                    </TouchableOpacity>
+                    <DetailFieldRow
+                      label={mat.is_serial_managed ? 'Scan Serial' : 'Scan Material'}>
+                      <TextInput
+                        style={[
+                          styles.textInput,
+                          !draft ? styles.textInputDisabled : styles.textInputActive,
+                        ]}
+                        value={rowScan[mat.material_code] || ''}
+                        onChangeText={text =>
+                          setRowScan(prev => ({ ...prev, [mat.material_code]: text }))
+                        }
+                        onSubmitEditing={() => {
+                          const text = (rowScan[mat.material_code] || '').trim();
+                          if (!text) {
+                            return;
+                          }
+                          if (mat.is_serial_managed) {
+                            addPendingSerial(text, mat);
+                          } else {
+                            setSelectedMaterial(mat);
+                            resolveMaterial(text);
+                          }
+                        }}
+                        placeholder="Search"
+                        placeholderTextColor={Colors.placeholder}
+                        editable={draft && working !== 'material'}
+                        autoCapitalize="characters"
+                        autoCorrect={false}
+                        returnKeyType="done"
+                      />
+                      <CameraScanButton
+                        onPress={() => {
+                          setSelectedMaterial(mat);
+                          setScannerTarget(mat.is_serial_managed ? 'serial' : 'material');
+                        }}
+                        disabled={!draft}
+                        label=""
+                        compact
+                      />
+                    </DetailFieldRow>
+                    <DetailFieldRow label="Counted Quantity">
+                      <TextInput
+                        style={[
+                          styles.textInput,
+                          mat.is_serial_managed || zeroed[mat.material_code]
+                            ? styles.textInputDisabled
+                            : styles.textInputActive,
+                        ]}
+                        value={qtyValue}
+                        onChangeText={text => {
+                          setZeroed(prev => ({ ...prev, [mat.material_code]: false }));
+                          setRowQty(prev => ({ ...prev, [mat.material_code]: text }));
+                        }}
+                        onSubmitEditing={() => commitMaterialQty(mat, qtyValue)}
+                        editable={
+                          draft &&
+                          !mat.is_serial_managed &&
+                          !zeroed[mat.material_code] &&
+                          working !== 'add'
+                        }
+                        keyboardType="decimal-pad"
+                        placeholder="0"
+                        placeholderTextColor={Colors.placeholder}
+                      />
+                      <TouchableOpacity
+                        style={[
+                          styles.goButton,
+                          (!draft || working === 'add' || mat.is_serial_managed) &&
+                            styles.btnDisabled,
+                        ]}
+                        disabled={!draft || working === 'add' || mat.is_serial_managed}
+                        onPress={() => commitMaterialQty(mat, qtyValue)}>
+                        <Text style={styles.goButtonText}>»</Text>
+                      </TouchableOpacity>
+                    </DetailFieldRow>
+                    {!mat.is_serial_managed ? (
+                      <TouchableOpacity
+                        style={styles.zeroRow}
+                        disabled={!draft}
+                        onPress={() => toggleZero(mat)}>
+                        <View
                           style={[
-                            styles.qtyValBold,
-                            hasVariance ? styles.diffBad : styles.diffOk,
+                            styles.zeroBox,
+                            zeroed[mat.material_code] && styles.zeroBoxOn,
                           ]}>
-                          {hasSystem
-                            ? hasVariance
-                              ? formatDiff(diff)
-                              : '✓ 0'
-                            : '—'}
-                        </Text>
-                      </View>
-                    </View>
+                          {zeroed[mat.material_code] ? (
+                            <Text style={styles.zeroMark}>✓</Text>
+                          ) : null}
+                        </View>
+                        <Text style={styles.zeroLabel}>Zero</Text>
+                      </TouchableOpacity>
+                    ) : null}
                   </View>
                 );
               })
-            ) : (
-              <View style={styles.emptyLinesBox}>
-                <Text style={styles.emptyLines}>
-                  No items counted yet. Scan materials above to count.
-                </Text>
-              </View>
-            )}
-          </View>
+            : null}
 
-          {countedLines.length > 0 ? (
-            <View style={styles.field}>
-              <View style={styles.fieldHeader}>
-                <Text style={styles.fieldLabel}>Count Summary</Text>
+          {pendingSerials.length > 0 ? (
+            <View style={styles.serialListContainer}>
+              <View style={styles.serialListHeader}>
+                <Text style={styles.serialListTitle}>
+                  Pending serials ({pendingSerials.length})
+                </Text>
+                <TouchableOpacity
+                  onPress={() => flushPendingSerials()}
+                  disabled={!draft || working === 'add'}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  {working === 'add' ? (
+                    <ActivityIndicator size="small" color={Colors.primary} />
+                  ) : (
+                    <Text style={styles.addLink}>Add</Text>
+                  )}
+                </TouchableOpacity>
               </View>
-              <View style={styles.summaryGrid}>
-                <View style={styles.summaryCol}>
-                  <Text style={styles.summaryLabel}>Active bin</Text>
-                  <Text style={styles.summaryValue}>{activeBinCode || '—'}</Text>
-                </View>
-                <View style={styles.summaryCol}>
-                  <Text style={styles.summaryLabel}>Lines</Text>
-                  <Text style={styles.summaryValue}>{countedLines.length}</Text>
-                </View>
-                <View style={styles.summaryCol}>
-                  <Text style={styles.summaryLabel}>Variances</Text>
-                  <Text style={styles.summaryValue}>{varianceCount}</Text>
-                </View>
+              <View style={styles.serialItemsList}>
+                {pendingSerials.map((sn, idx) => (
+                  <View key={sn} style={styles.serialRow}>
+                    <Text style={styles.serialIndexText}>{idx + 1}.</Text>
+                    <Text style={styles.serialRowText} numberOfLines={1}>
+                      {sn}
+                    </Text>
+                  </View>
+                ))}
               </View>
             </View>
           ) : null}
 
-          <TouchableOpacity
-            style={[
-              styles.completeBtn,
-              (!draft || working === 'complete') && styles.btnDisabled,
-            ]}
-            disabled={!draft || working === 'complete'}
-            activeOpacity={0.8}
-            onPress={() => completeCount()}>
-            {working === 'complete' ? (
-              <ActivityIndicator size="small" color={Colors.white} />
-            ) : (
-              <Text style={styles.completeBtnText}>Complete Count</Text>
-            )}
-          </TouchableOpacity>
-        </View>
+          {countedLines.length > 0 ? (
+            <View style={styles.serialListContainer}>
+              <TouchableOpacity
+                style={styles.serialListHeader}
+                activeOpacity={0.7}
+                onPress={() => setLinesExpanded(prev => !prev)}>
+                <Text style={styles.serialListTitle}>
+                  Counted items ({countedLines.length})
+                </Text>
+                <Text style={styles.serialListArrow}>
+                  {linesExpanded ? '▲' : '▼'}
+                </Text>
+              </TouchableOpacity>
+              {linesExpanded ? (
+                <View style={styles.serialItemsList}>
+                  {countedLines.map(line => {
+                    const { hasSystem, comparedQty, diff } = lineVariance(line);
+                    const hasVariance =
+                      hasSystem && diff != null && Math.abs(diff) > 0.0001;
+                    const serial = String(line.serial_number || '').trim();
+                    return (
+                      <View key={line.id} style={styles.serialRow}>
+                        <View style={styles.countedCopy}>
+                          <Text style={styles.serialRowText} numberOfLines={1}>
+                            {line.material_code}
+                            {serial ? ` · ${serial}` : ''}
+                          </Text>
+                          <Text style={styles.countedMeta} numberOfLines={1}>
+                            {line.bin_code} · {formatQty(comparedQty)} {line.uom || ''}
+                            {hasVariance ? ` · ${formatDiff(diff)}` : ''}
+                          </Text>
+                        </View>
+                        {draft ? (
+                          <TouchableOpacity
+                            onPress={() => removeLine(line)}
+                            disabled={working === `remove-${line.id}`}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                            {working === `remove-${line.id}` ? (
+                              <ActivityIndicator size="small" color={Colors.danger} />
+                            ) : (
+                              <Text style={styles.chipRemoveText}>×</Text>
+                            )}
+                          </TouchableOpacity>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
+          <ConfirmActionButton
+            title="Complete Count"
+            onPress={() => completeCount()}
+            loading={working === 'complete'}
+            disabled={!draft}
+            style={styles.completeButton}
+          />
+        </DetailSheet>
       </ScrollView>
+
+      <Modal
+        visible={binPickerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setBinPickerOpen(false)}>
+        <Pressable style={styles.pickerOverlay} onPress={() => setBinPickerOpen(false)}>
+          <Pressable style={styles.pickerSheet} onPress={() => {}}>
+            <Text style={styles.pickerTitle}>Select bin</Text>
+            <TextInput
+              value={binSearch}
+              onChangeText={setBinSearch}
+              placeholder="Search"
+              placeholderTextColor="#9AA3B2"
+              autoCapitalize="characters"
+              autoCorrect={false}
+              style={styles.pickerSearch}
+            />
+            <ScrollView style={styles.pickerList} keyboardShouldPersistTaps="handled">
+              {pickerBins.length ? (
+                pickerBins.map(bin => {
+                  const selected = bin === pickedBin;
+                  return (
+                    <TouchableOpacity
+                      key={bin}
+                      style={[styles.pickerOption, selected && styles.pickerOptionSelected]}
+                      onPress={() => {
+                        setBinPickerOpen(false);
+                        setPickedBin(bin);
+                        if (bin === activeBinCode) {
+                          return;
+                        }
+                        setBinCode('');
+                        setActiveBinCode('');
+                        setBinMaterials([]);
+                        setSelectedMaterial(null);
+                        setMaterialInput('');
+                        setPendingSerials([]);
+                        setQty('1');
+                        setRowQty({});
+                        setRowScan({});
+                        setZeroed({});
+                        setOpenMaterialCode(null);
+                        setFeedback(null);
+                      }}>
+                      <Text
+                        style={[
+                          styles.pickerOptionText,
+                          selected && styles.pickerOptionTextSelected,
+                        ]}>
+                        {bin}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })
+              ) : (
+                <Text style={styles.pickerEmpty}>No matching bins</Text>
+              )}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       {scannerTarget ? (
         <BarcodeScannerModal
           visible
-          title={scannerTarget === 'serial' ? 'Scan Serial' : 'Scan Material'}
+          title={
+            scannerTarget === 'bin'
+              ? 'Scan Bin'
+              : scannerTarget === 'serial'
+                ? 'Scan Serial'
+                : 'Scan Material'
+          }
           onClose={() => setScannerTarget(null)}
           onScan={handleScannerResult}
         />
@@ -1199,6 +1208,12 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
+    backgroundColor: Colors.background,
+  },
+  centered: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
     backgroundColor: Colors.background,
   },
   header: {
@@ -1232,14 +1247,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     color: Colors.text,
-    letterSpacing: 0,
-  },
-  headerSubtitle: {
-    marginTop: 1,
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-    letterSpacing: 0,
   },
   container: {
     flex: 1,
@@ -1250,106 +1257,26 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 16,
   },
-  centered: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: Colors.background,
-  },
-  sheet: {
-    backgroundColor: Colors.white,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: 12,
-    paddingTop: 12,
-    paddingBottom: 12,
-  },
-  field: {
-    marginTop: 10,
-  },
-  summaryTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8,
-  },
-  docBadge: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  docBadgeLabel: {
-    fontSize: 11,
+  grTitle: {
+    fontSize: 16,
+    lineHeight: 22,
     fontWeight: '700',
-    color: Colors.primary,
-    backgroundColor: '#E3F2FD',
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: Radius.sm,
-    overflow: 'hidden',
-    letterSpacing: 0,
+    color: '#1A1A1A',
+    marginBottom: 4,
   },
-  docBadgeValue: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.text,
-    letterSpacing: 0,
-  },
-  warehouseBadge: {
-    backgroundColor: '#F1F5F9',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: Radius.round,
-  },
-  warehouseText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    letterSpacing: 0,
-  },
-  statusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: Radius.round,
-  },
-  statusDraft: {
-    backgroundColor: '#FEF3C7',
-  },
-  statusCompleted: {
-    backgroundColor: '#DCFCE7',
-  },
-  statusBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0,
-  },
-  statusTextDraft: {
-    color: '#92400E',
-  },
-  statusTextCompleted: {
-    color: '#15803D',
-  },
-  feedbackBanner: {
+  feedbackBox: {
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: Radius.sm,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    marginTop: 10,
+    marginTop: 8,
     gap: 8,
-    borderWidth: 1,
-  },
-  feedbackSuccess: {
-    backgroundColor: '#F0FDF4',
-    borderColor: '#86EFAC',
   },
   feedbackError: {
     backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
   },
   feedbackIcon: {
     fontSize: 13,
@@ -1359,423 +1286,304 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     fontWeight: '600',
-    letterSpacing: 0,
-  },
-  feedbackTextSuccess: {
-    color: '#15803D',
+    lineHeight: 16,
   },
   feedbackTextError: {
-    color: '#DC2626',
-  },
-  fieldHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 6,
-    gap: 8,
-  },
-  fieldLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.text,
-    letterSpacing: 0,
-  },
-  verifiedBadge: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.success,
-    letterSpacing: 0,
-  },
-  noMarginField: {
-    marginBottom: 0,
-  },
-  helperText: {
-    marginTop: 6,
-    fontSize: 11,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-    letterSpacing: 0,
-  },
-  binSpinner: {
-    marginRight: 6,
-  },
-  subtleResolveBtn: {
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    borderRadius: Radius.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    marginRight: 4,
-  },
-  subtleResolveBtnText: {
-    color: Colors.primary,
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  inlineVerifiedRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 3,
-  },
-  inlineVerifiedInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    flex: 1,
-  },
-  inlineSuccessCheck: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: Colors.success,
-  },
-  inlineSuccessDetail: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#15803D',
-  },
-  clearLinkText: {
-    fontSize: 11,
-    fontWeight: '700',
     color: Colors.danger,
   },
-  inputWithScannerRow: {
+  lineSelect: {
+    height: 36,
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'space-between',
+    backgroundColor: Colors.white,
+  },
+  lineSelectText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  lineSelectChevron: {
+    marginLeft: 8,
+    fontSize: 14,
+    color: '#6B7280',
+  },
+  detailValue: {
+    flex: 1,
+    minWidth: 0,
+    marginTop: 12,
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: '#1A1A1A',
+  },
+  uomText: {
+    marginTop: 12,
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: '#1A1A1A',
+  },
+  qtyInput: {
+    width: 72,
+    height: 42,
+    borderWidth: 1,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 0,
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  qtyInputReadOnly: {
+    backgroundColor: '#F8FAFC',
+    borderColor: '#E2E8F0',
+    color: Colors.text,
+  },
+  textInputActive: {
+    backgroundColor: Colors.white,
+    borderColor: Colors.border,
+    color: Colors.text,
+  },
+  noMarginField: {
+    flex: 1,
+    marginBottom: 0,
+  },
+  inputSpinnerContainer: {
+    paddingHorizontal: 6,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   textInput: {
     flex: 1,
     minWidth: 0,
     height: 42,
     borderWidth: 1,
-    borderColor: Colors.border,
     borderRadius: Radius.sm,
-    backgroundColor: Colors.white,
     paddingHorizontal: 10,
     paddingVertical: 0,
-    fontSize: 13,
+    fontSize: 14,
     color: Colors.text,
-    letterSpacing: 0,
   },
   textInputDisabled: {
     backgroundColor: '#F3F4F6',
     borderColor: '#E5E7EB',
     color: '#9CA3AF',
   },
-
-  // 4. Materials in Bin (SubSection)
-  subSection: {
-    marginTop: 8,
-  },
-  subSectionTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    marginBottom: 6,
-    letterSpacing: 0,
-  },
-  materialsList: {
-    gap: 4,
-  },
-  materialRow: {
-    backgroundColor: '#FAFBFC',
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radius.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-  },
-  materialRowSelected: {
-    backgroundColor: '#EFF6FF',
-    borderColor: '#93C5FD',
-  },
-  materialRowHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  matCode: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: Colors.text,
-  },
-  serialBadge: {
-    backgroundColor: '#EDE9FE',
-    borderRadius: Radius.sm,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-  },
-  serialBadgeText: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: '#6D28D9',
-    textTransform: 'uppercase',
-  },
-  matName: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-    marginTop: 1,
-  },
-  matMeta: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-    fontWeight: '600',
-    marginTop: 1,
-  },
-  emptyStockBox: {
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radius.sm,
-    padding: 8,
-    marginTop: 4,
-    alignItems: 'center',
-  },
-  emptyStockText: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-  },
-
-  // 5. Selected Material
-  selectedMaterialInfo: {
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radius.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    marginBottom: 4,
-  },
-  selectedMatCode: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: Colors.text,
-  },
-  selectedMatName: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-    marginTop: 1,
-  },
-  qtyInputRow: {
+  matLine: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-  },
-  qtyInput: {
-    height: 42,
-    fontWeight: '400',
-    fontSize: 13,
-    textAlign: 'left',
-  },
-  subtleActionBtn: {
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    borderRadius: Radius.sm,
-    paddingHorizontal: 12,
-    height: 42,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  subtleActionBtnText: {
-    color: Colors.primary,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  pendingSerialsWrap: {
-    marginTop: 6,
-    gap: 4,
-  },
-  pendingHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  pendingLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-  },
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 4,
-    marginTop: 2,
-  },
-  serialChip: {
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    borderRadius: Radius.sm,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  serialChipText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.primary,
-  },
-
-  // 6. Counted Items
-  countBadge: {
-    backgroundColor: '#F1F5F9',
-    borderRadius: Radius.round,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-  },
-  countBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-  },
-  countedRow: {
-    backgroundColor: '#FAFBFC',
-    borderColor: Colors.border,
-    borderWidth: 1,
-    borderRadius: Radius.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    marginBottom: 4,
-  },
-  countedRowVariance: {
-    backgroundColor: '#FFFBEB',
-    borderColor: '#FDE68A',
-  },
-  countedRowHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  countedMain: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-  },
-  removeText: {
-    fontSize: 11,
-    color: Colors.danger,
-    fontWeight: '700',
-  },
-  countedMatCode: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: Colors.text,
-    marginTop: 1,
-  },
-  countedMatName: {
-    fontSize: 10,
-    color: Colors.textSecondary,
-    marginTop: 1,
-  },
-  serialChipInline: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#EDE9FE',
-    borderRadius: Radius.sm,
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-    marginTop: 2,
-  },
-  serialChipInlineText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#6D28D9',
-  },
-  qtyGrid: {
-    flexDirection: 'row',
-    marginTop: 4,
-    paddingTop: 4,
+    paddingVertical: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: Colors.border,
   },
-  qtyGridCol: {
+  matLineCode: {
     flex: 1,
-  },
-  qtyLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    letterSpacing: 0,
-  },
-  qtyVal: {
-    fontSize: 11,
+    minWidth: 0,
+    fontSize: 13,
     fontWeight: '600',
-    color: Colors.text,
-    marginTop: 1,
+    color: '#1A1A1A',
   },
-  qtyValBold: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: Colors.text,
-    marginTop: 1,
-  },
-  diffBad: {
-    color: '#D97706',
-    fontWeight: '800',
-  },
-  diffOk: {
-    color: Colors.success,
-    fontWeight: '800',
-  },
-  emptyLinesBox: {
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radius.sm,
-    padding: 10,
-    alignItems: 'center',
-  },
-  emptyLines: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-  },
-
-  // 7. Count Summary
-  summaryGrid: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    backgroundColor: '#FAFBFC',
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radius.sm,
-    padding: 6,
-  },
-  summaryCol: {
-    alignItems: 'center',
-    flex: 1,
-  },
-  summaryLabel: {
-    fontSize: 10,
+  matLineQty: {
+    fontSize: 13,
     fontWeight: '700',
-    color: Colors.textSecondary,
-    letterSpacing: 0,
+    color: '#374151',
   },
-  summaryValue: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: Colors.text,
-    marginTop: 1,
+  matCard: {
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
   },
-
-  completeBtn: {
-    marginTop: 10,
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.sm,
+  matTitle: {
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '700',
+    color: '#1A1A1A',
+  },
+  goButton: {
+    width: 42,
     height: 42,
+    borderRadius: 6,
+    backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  completeBtnText: {
+  goButtonText: {
     color: Colors.white,
-    fontSize: 14,
+    fontSize: 18,
     fontWeight: '700',
-    letterSpacing: 0,
+    lineHeight: 20,
+  },
+  zeroRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 140,
+    marginTop: 2,
+    marginBottom: 6,
+  },
+  zeroBox: {
+    width: 18,
+    height: 18,
+    borderWidth: 1,
+    borderColor: '#9CA3AF',
+    borderRadius: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.white,
+  },
+  zeroBoxOn: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  zeroMark: {
+    color: Colors.white,
+    fontSize: 12,
+    fontWeight: '700',
+    lineHeight: 14,
+  },
+  zeroLabel: {
+    marginLeft: 8,
+    fontSize: 14,
+    color: '#1A1A1A',
+  },
+  serialListContainer: {
+    marginTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
+    paddingTop: 8,
+  },
+  serialListHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  serialListTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+  },
+  serialListArrow: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+  },
+  addLink: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.primary,
+  },
+  serialItemsList: {
+    marginTop: 6,
+    gap: 6,
+  },
+  serialRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderColor: Colors.border,
+    borderWidth: 1,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 8,
+  },
+  serialIndexText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  serialRowText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  countedCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  countedMeta: {
+    marginTop: 2,
+    fontSize: 12,
+    color: '#6B7280',
+  },
+  chipRemoveText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.danger,
+    lineHeight: 16,
+  },
+  completeButton: {
+    marginTop: 12,
   },
   btnDisabled: {
     backgroundColor: '#E5E7EB',
+  },
+  pickerOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  pickerSheet: {
+    maxHeight: '70%',
+    backgroundColor: Colors.white,
+    borderRadius: Radius.md,
+    padding: 12,
+  },
+  pickerTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.text,
+    marginBottom: 8,
+  },
+  pickerSearch: {
+    height: 36,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    marginBottom: 8,
+    fontSize: 14,
+    color: Colors.text,
+  },
+  pickerList: {
+    maxHeight: 280,
+  },
+  pickerOption: {
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderRadius: Radius.sm,
+  },
+  pickerOptionSelected: {
+    backgroundColor: '#EFF6FF',
+  },
+  pickerOptionText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  pickerOptionTextSelected: {
+    color: Colors.primary,
+  },
+  pickerOptionMeta: {
+    marginTop: 2,
+    fontSize: 12,
+    color: '#6B7280',
+  },
+  pickerEmpty: {
+    padding: 12,
+    textAlign: 'center',
+    color: Colors.textSecondary,
+    fontSize: 13,
   },
 });

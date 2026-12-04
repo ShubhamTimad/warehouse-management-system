@@ -96,13 +96,20 @@ def _parse_assigned_bins(raw: str | None) -> list[str]:
 
 def _serialize_session(session: PhysicalScanSession, *, include_lines: bool = False) -> PhysicalScanSessionPublic:
     lines = list(session.lines or [])
+    assigned_bins = _parse_assigned_bins(getattr(session, "assigned_bins", None))
+    if not assigned_bins:
+        assigned_bins = list(dict.fromkeys(
+            str(line.bin_code).strip().upper()
+            for line in lines
+            if str(line.bin_code or "").strip()
+        ))
     return PhysicalScanSessionPublic(
         id=session.id,
         session_no=session.session_no,
         warehouse_code=session.warehouse_code,
         plant_code=session.plant_code,
         storage_location_code=getattr(session, "storage_location_code", None),
-        assigned_bins=_parse_assigned_bins(getattr(session, "assigned_bins", None)),
+        assigned_bins=assigned_bins,
         status=_normalize_session_status(session.status),
         remarks=session.remarks,
         started_at=session.started_at,

@@ -2,21 +2,80 @@ import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
-  FlatList,
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  ScrollView,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import SearchBar from '../../components/common/SearchBar';
 import LabelService from '../../api/labelService';
-import { Colors, Radius, Spacing } from '../../constants';
+import { ListFilterBar, ListFilterChip } from '../../components/common/ListFilterBar';
+import { ListPanel } from '../../components/common/ListPanel';
+import { Colors } from '../../constants';
 import {
-  formatLabelDate,
   matchesLabelSearch,
   type WarehouseLabelItem,
 } from '../../utils/label-print';
+
+function displayMovementCode(code?: string | null) {
+  const raw = String(code || '').trim();
+  if (!raw) {
+    return '';
+  }
+  const last = raw.split('-').pop() || raw;
+  return /^\d+$/.test(last) ? last : raw;
+}
+
+function formatListDate(value?: string | null) {
+  if (!value) {
+    return '';
+  }
+  const raw = String(value).trim();
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) {
+    return `${iso[3]}.${iso[2]}.${iso[1]}`;
+  }
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) {
+    return raw;
+  }
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  return `${day}.${month}.${date.getFullYear()}`;
+}
+
+function formatReceivedQty(value: unknown, uom?: string) {
+  const num = typeof value === 'number' ? value : Number(value);
+  let text = '—';
+  if (Number.isFinite(num)) {
+    text = Number.isInteger(num) ? String(num) : String(Number(num.toFixed(3)));
+  } else if (value != null && String(value).trim()) {
+    text = String(value);
+  }
+  return uom ? `${text} ${uom}` : text;
+}
+
+function formatGrLabel(item: any) {
+  const doc = item.document_no || item.label_no || '—';
+  if (!item.document_no || item.line_no == null || item.line_no === '') {
+    return item.document_no ? `GR# ${doc}` : String(doc);
+  }
+  return `GR# ${doc}/${String(item.line_no).padStart(4, '0')}`;
+}
+
+function formatVendor(item: any) {
+  const code = String(item.supplier_code || '').trim();
+  const name = String(item.supplier_name || '').trim();
+  if (code && name) {
+    return `V:${code} - ${name}`;
+  }
+  if (code) {
+    return `V:${code}`;
+  }
+  return name || '—';
+}
 
 function getLabelTimestamp(item: WarehouseLabelItem): number | null {
   const dateStr =
@@ -24,14 +83,11 @@ function getLabelTimestamp(item: WarehouseLabelItem): number | null {
     (item as any).created_at ??
     (item as any).document_date ??
     (item as any).posting_date ??
-    (item as any).gr_date ??
-    (item as any).date ??
     (item as any).updated_at;
 
   if (!dateStr) {
     return null;
   }
-
   const time = new Date(dateStr).getTime();
   return Number.isNaN(time) ? null : time;
 }
@@ -43,13 +99,13 @@ function compareLabelsDescending(
   const leftTime = getLabelTimestamp(left);
   const rightTime = getLabelTimestamp(right);
 
-  if (leftTime !== null && rightTime !== null) {
-    if (rightTime !== leftTime) {
-      return rightTime - leftTime;
-    }
-  } else if (leftTime !== null) {
+  if (leftTime !== null && rightTime !== null && rightTime !== leftTime) {
+    return rightTime - leftTime;
+  }
+  if (leftTime !== null && rightTime === null) {
     return -1;
-  } else if (rightTime !== null) {
+  }
+  if (rightTime !== null && leftTime === null) {
     return 1;
   }
 
@@ -62,9 +118,12 @@ function compareLabelsDescending(
 }
 
 export default function ReprintScreen({ navigation }: any) {
+  const insets = useSafeAreaInsets();
   const [search, setSearch] = useState('');
   const [data, setData] = useState<WarehouseLabelItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [movementFilter, setMovementFilter] = useState<string | null>(null);
+  const [vendorFilter, setVendorFilter] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -75,12 +134,9 @@ export default function ReprintScreen({ navigation }: any) {
   const loadLabels = async () => {
     try {
       setLoading(true);
-
       const response = await LabelService.getLabels({ limit: 500 });
       const labels = Array.isArray(response) ? response : [];
-      const sorted = [...labels].sort(compareLabelsDescending);
-
-      setData(sorted);
+      setData([...labels].sort(compareLabelsDescending));
     } catch (error) {
       console.log('Label list error:', error);
       setData([]);
@@ -89,60 +145,73 @@ export default function ReprintScreen({ navigation }: any) {
     }
   };
 
-  const filteredData = useMemo(
-    () => data.filter(label => matchesLabelSearch(label, search)),
-    [data, search],
-  );
+  const movementOptions = useMemo(() => {
+    const codes = new Set<string>();
+    data.forEach(item => {
+      const label = displayMovementCode(item.movement_code);
+      if (label) {
+        codes.add(label);
+      }
+    });
+    return Array.from(codes);
+  }, [data]);
+
+  const vendorOptions = useMemo(() => {
+    const vendors = new Set<string>();
+    data.forEach(item => {
+      const label = formatVendor(item);
+      if (label !== '—') {
+        vendors.add(label);
+      }
+    });
+    return Array.from(vendors);
+  }, [data]);
+
+  const filteredData = useMemo(() => {
+    return data.filter(item => {
+      if (!matchesLabelSearch(item, search)) {
+        return false;
+      }
+      const movement = displayMovementCode(item.movement_code);
+      const vendor = formatVendor(item);
+      if (movementFilter && movement !== movementFilter) {
+        return false;
+      }
+      if (vendorFilter && vendor !== vendorFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [data, movementFilter, search, vendorFilter]);
+
+  const filterActive = Boolean(movementFilter || vendorFilter);
 
   const renderItem = ({ item }: { item: WarehouseLabelItem }) => {
-    const serialManaged = Boolean(
-      item.serial_number || item.serial_no || item.is_serial_managed,
-    );
-    const trackingValue = serialManaged
-      ? item.serial_number || item.serial_no || 'Serial'
-      : item.batch_code || item.su_no || 'Standard';
-    const printedLabel = `${item.print_count ?? 0} printed`;
-    const lastPrinted = formatLabelDate(item.last_printed_at);
+    const dateLabel = formatListDate(item.last_printed_at);
+    const movement = displayMovementCode(item.movement_code);
+    const vendor = formatVendor(item);
+    const qtyLabel = formatReceivedQty(item.quantity, item.uom);
+    const material = [item.material_code, item.material_name]
+      .map(value => String(value || '').trim())
+      .filter(Boolean)
+      .join(' - ');
+    const title = formatGrLabel(item);
 
     return (
       <TouchableOpacity
-        style={styles.card}
-        activeOpacity={0.8}
-        onPress={() =>
-          navigation.navigate('ReprintDetail', {
-            label: item,
-          })
-        }>
-        <View style={styles.cardTop}>
-          <Text style={styles.labelNo} numberOfLines={1}>
-            {item.label_no || item.document_no || '—'}
-          </Text>
-          <View style={styles.statusBadge}>
-            <Text style={styles.statusText}>{item.status || 'Printed'}</Text>
-          </View>
+        style={styles.row}
+        activeOpacity={0.7}
+        onPress={() => navigation.navigate('ReprintDetail', { label: item })}>
+        <View style={styles.rowTop}>
+          <Text style={styles.grNo}>{title}</Text>
+          {dateLabel ? <Text style={styles.date}>{dateLabel}</Text> : null}
         </View>
-
-        <Text style={styles.materialCode} numberOfLines={1}>
-          {item.material_code || '—'}
-        </Text>
-        {item.material_name ? (
-          <Text style={styles.materialName} numberOfLines={1}>
-            {item.material_name}
-          </Text>
+        {material ? <Text style={styles.line}>{material}</Text> : null}
+        {vendor !== '—' ? <Text style={styles.line}>{vendor}</Text> : null}
+        <Text style={styles.line}>Received Quantity: {qtyLabel}</Text>
+        {movement ? (
+          <Text style={styles.line}>Movement Type: {movement}</Text>
         ) : null}
-
-        <View style={styles.metaRow}>
-          <View style={styles.whChip}>
-            <Text style={styles.whChipText} numberOfLines={1}>
-              {trackingValue}
-            </Text>
-          </View>
-          <Text style={styles.meta} numberOfLines={1}>
-            {item.document_no ? `${item.document_no} · ` : ''}
-            {printedLabel}
-            {lastPrinted && lastPrinted !== '-' ? ` · ${lastPrinted}` : ''}
-          </Text>
-        </View>
       </TouchableOpacity>
     );
   };
@@ -156,28 +225,61 @@ export default function ReprintScreen({ navigation }: any) {
   }
 
   return (
-    <View style={styles.container}>
-      <SearchBar
-        placeholder="Search label, GR, material, or batch"
+    <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+      <ListFilterBar
         value={search}
         onChangeText={setSearch}
-        showIcon={false}
-        autoCapitalize="none"
-        containerStyle={styles.searchBar}
-      />
+        filterActive={filterActive}>
+        <Text style={styles.filterLabel}>Movement Type</Text>
+        <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false}>
+          <View style={styles.chipRow}>
+            <ListFilterChip
+              label="All"
+              selected={!movementFilter}
+              onPress={() => setMovementFilter(null)}
+            />
+            {movementOptions.map(code => (
+              <ListFilterChip
+                key={code}
+                label={code}
+                selected={movementFilter === code}
+                onPress={() => setMovementFilter(code)}
+              />
+            ))}
+          </View>
+        </ScrollView>
+        {vendorOptions.length > 0 ? (
+          <>
+            <Text style={styles.filterLabel}>Vendor</Text>
+            <ScrollView style={styles.vendorScroll} nestedScrollEnabled>
+              <View style={styles.chipWrap}>
+                <ListFilterChip
+                  label="All"
+                  selected={!vendorFilter}
+                  onPress={() => setVendorFilter(null)}
+                />
+                {vendorOptions.map(vendor => (
+                  <ListFilterChip
+                    key={vendor}
+                    label={vendor}
+                    selected={vendorFilter === vendor}
+                    onPress={() => setVendorFilter(vendor)}
+                  />
+                ))}
+              </View>
+            </ScrollView>
+          </>
+        ) : null}
+      </ListFilterBar>
 
-      <FlatList
+      <ListPanel
         data={filteredData}
-        keyExtractor={item => item.id}
         renderItem={renderItem}
-        contentContainerStyle={styles.listContent}
-        showsVerticalScrollIndicator={false}
-        ListEmptyComponent={
-          <Text style={styles.emptyText}>
-            {data.length
-              ? 'No matching printed labels.'
-              : 'No printed labels are available for reprint.'}
-          </Text>
+        keyExtractor={item => item.id}
+        emptyText={
+          data.length
+            ? 'No matching printed labels.'
+            : 'No printed labels are available for reprint.'
         }
       />
     </View>
@@ -187,100 +289,65 @@ export default function ReprintScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.background,
-    paddingHorizontal: Spacing.screenPadding,
-    paddingTop: 12,
+    backgroundColor: '#E7EEF5',
+    paddingHorizontal: 12,
+    paddingTop: 10,
   },
   loaderContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: Colors.background,
+    backgroundColor: '#E7EEF5',
   },
-  searchBar: {
-    marginBottom: 12,
-    height: 42,
-  },
-  listContent: {
-    paddingBottom: 16,
-  },
-  card: {
+  row: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     backgroundColor: Colors.white,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    marginBottom: 8,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
   },
-  cardTop: {
+  rowTop: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
-    alignItems: 'center',
     gap: 8,
   },
-  labelNo: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: Colors.text,
+  grNo: {
     flex: 1,
-    letterSpacing: 0,
-  },
-  statusBadge: {
-    borderRadius: Radius.round,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    backgroundColor: '#F1F5F9',
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    letterSpacing: 0,
-  },
-  materialCode: {
-    marginTop: 6,
     fontSize: 14,
+    lineHeight: 18,
     fontWeight: '700',
-    color: Colors.text,
-    letterSpacing: 0,
+    color: '#1A1A1A',
   },
-  materialName: {
-    marginTop: 2,
+  date: {
+    flexShrink: 0,
+    marginTop: 1,
     fontSize: 12,
-    color: Colors.textSecondary,
-    letterSpacing: 0,
+    lineHeight: 18,
+    color: '#6B7280',
   },
-  metaRow: {
+  line: {
+    marginTop: 3,
+    fontSize: 13,
+    lineHeight: 17,
+    color: '#374151',
+  },
+  filterLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#4B5563',
+    marginBottom: 8,
+    marginTop: 4,
+  },
+  chipRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     gap: 8,
-    marginTop: 8,
+    paddingBottom: 12,
   },
-  whChip: {
-    backgroundColor: '#F1F5F9',
-    borderRadius: Radius.round,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    maxWidth: '42%',
+  vendorScroll: {
+    maxHeight: 160,
   },
-  whChipText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    letterSpacing: 0,
-  },
-  meta: {
-    flex: 1,
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '500',
-    letterSpacing: 0,
-  },
-  emptyText: {
-    textAlign: 'center',
-    marginTop: 40,
-    color: Colors.textSecondary,
-    fontSize: 14,
+  chipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
   },
 });

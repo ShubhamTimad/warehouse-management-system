@@ -1,7 +1,7 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const BASE_URL = 'http://185.209.229.33:9006';
+const BASE_URL = 'http://185.209.229.33:9001';
 
 /** In-memory token cache — AsyncStorage on every request was slowing putaway scans. */
 let cachedAccessToken: string | null | undefined;

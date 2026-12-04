@@ -39,6 +39,7 @@ def upgrade() -> None:
         unique=False,
     )
 
+    # Backfill bins that have a complete, valid hierarchy.
     op.execute(
         """
         UPDATE bins AS b
@@ -48,21 +49,38 @@ def upgrade() -> None:
         JOIN aisles AS a ON a.id = r.aisle_id
         JOIN stations AS s ON s.id = a.station_id
         WHERE b.level_id = l.id
+          AND b.storage_location_id IS NULL
         """
     )
 
     connection = op.get_bind()
-    missing_count = connection.execute(
-        sa.text("SELECT COUNT(*) FROM bins WHERE storage_location_id IS NULL")
-    ).scalar_one()
-    if missing_count:
+    missing_bins = connection.execute(
+        sa.text(
+            """
+            SELECT id, bin_code, bin_name
+            FROM bins
+            WHERE storage_location_id IS NULL
+            ORDER BY bin_code, bin_name
+            """
+        )
+    ).fetchall()
+
+    if missing_bins:
+        details = ", ".join(
+            f"{row.bin_code} ({row.bin_name}, id={row.id})"
+            for row in missing_bins
+        )
         raise RuntimeError(
-            f"Unable to backfill storage_location_id for {missing_count} bin rows."
+            "Cannot migrate bins: storage_location_id could not be "
+            f"determined for {len(missing_bins)} bin(s): {details}. "
+            "Assign each bin to its correct storage location before "
+            "retrying the migration."
         )
 
     op.alter_column(
         "bins",
         "storage_location_id",
+        existing_type=sa.Uuid(),
         nullable=False,
     )
 
@@ -75,8 +93,7 @@ def upgrade() -> None:
             SELECT con.conname
             INTO constraint_name
             FROM pg_constraint AS con
-            JOIN pg_class AS rel
-              ON rel.oid = con.conrelid
+            JOIN pg_class AS rel ON rel.oid = con.conrelid
             JOIN pg_attribute AS att
               ON att.attrelid = rel.oid
              AND att.attnum = ANY(con.conkey)
@@ -95,8 +112,8 @@ def upgrade() -> None:
         $$;
         """
     )
-    op.drop_column("bins", "level_id")
 
+    op.drop_column("bins", "level_id")
 
 def downgrade() -> None:
     raise NotImplementedError(
