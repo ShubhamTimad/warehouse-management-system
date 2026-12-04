@@ -31,6 +31,12 @@ import {
   matchesTransferDocumentSearch,
   matchesTransferSourceSearch,
 } from "@/features/transfer/transfer-shared";
+import {
+  buildAutoPickPlan,
+  lookupMaterialFirstCandidates,
+  TransferMaterialFirstLookupBox,
+  TransferScanMaterialSection,
+} from "@/features/transfer/transfer-scan-section";
 import { TransferListToolbar } from"@/features/transfer/transfer-list-toolbar";
 import { TransferInfoGrid, TransferStatusPill } from "@/features/transfer/transfer-document-detail";
 import { AdminPanel } from"@/components/layout/admin-ui";
@@ -133,10 +139,12 @@ export function PlantTransferInboundView({
   const [remarks, setRemarks] = useState("");
   const [creationFeedback, setCreationFeedback] = useState(null);
 
-  // SR Location Finder State
-  const [srLookupQuery, setSrLookupQuery] = useState("");
-  const [srLookupResult, setSrLookupResult] = useState(null);
-  const [srLookupLoading, setSrLookupLoading] = useState(false);
+  // Material / SR First Scan & Origin Bin Auto-Finder State
+  const [materialLookupQuery, setMaterialLookupQuery] = useState("");
+  const [materialLookupResult, setMaterialLookupResult] = useState(null);
+  const [materialLookupLoading, setMaterialLookupLoading] = useState(false);
+  const [highlightMaterialCode, setHighlightMaterialCode] = useState("");
+  const pendingAutoAddSerialRef = useRef(null);
 
   // ==========================================
   // RECEIVING WIZARD STATE (STEPS 4, 5, 6)
@@ -152,10 +160,17 @@ export function PlantTransferInboundView({
   const [cameraScanTarget, setCameraScanTarget] = useState(null);
 
   // Auto-focus Input Refs
+  const materialScanInputRef = useRef(null);
   const sourceBinInputRef = useRef(null);
   const serialScanInputRef = useRef(null);
   const destinationBinInputRef = useRef(null);
   const destinationRescanInputRef = useRef(null);
+
+  useEffect(() => {
+    if (stage === "create" && !selectedSourceBin && !isListLocked) {
+      setTimeout(() => materialScanInputRef.current?.focus(), 50);
+    }
+  }, [stage, selectedSourceBin, isListLocked]);
 
   // Auto-dismiss alert feedback after 3 seconds
   useEffect(() => {
@@ -734,6 +749,10 @@ export function PlantTransferInboundView({
     setReferenceNo("");
     setRemarks("");
     setCreationFeedback(null);
+    setMaterialLookupQuery("");
+    setMaterialLookupResult(null);
+    setHighlightMaterialCode("");
+    pendingAutoAddSerialRef.current = null;
     onStartNewTransfer?.();
     setStage("create");
     onViewChange?.("create","Dispatch Plant Transfer");
@@ -775,6 +794,15 @@ export function PlantTransferInboundView({
       setSourceQuants(quants);
       setAvailableSerials(serials);
 
+      if (quants[0]) {
+        if (!selectedSourceWarehouse && quants[0].warehouse_code) {
+          setSelectedSourceWarehouse(String(quants[0].warehouse_code).trim().toUpperCase());
+        }
+        if (!selectedSourceSLoc && quants[0].storage_location_code) {
+          setSelectedSourceSLoc(String(quants[0].storage_location_code).trim().toUpperCase());
+        }
+      }
+
       if (quants.length === 0) {
         setCreationFeedback({
           type:"error",
@@ -792,51 +820,83 @@ export function PlantTransferInboundView({
   }
 
   function addQuantToTransferList(quant, quantityOverride = null, scannedSerial = null) {
-    const rawQty = quantityOverride !== null ? quantityOverride : quantDraftQtyMap[quant.id] ?? quant.available_qty;
-    const qty = Number.parseFloat(rawQty);
+    if (!quant) return false;
 
-    if (isNaN(qty) || qty <= 0) {
-      toast.error("Please enter a valid transfer quantity (> 0).");
-      return;
-    }
+    const available = Number.parseFloat(quant.available_qty || 0);
+    const sn = scannedSerial ? scannedSerial.trim().toUpperCase() : null;
 
-    if (qty > Number.parseFloat(quant.available_qty)) {
-      toast.error(`Quantity cannot exceed available stock (${quant.available_qty} ${quant.uom}).`);
-      return;
-    }
-
-    setLockedTransferItems((prev) => {
-      const existingIdx = prev.findIndex(
-        (i) => i.quant_id === quant.id && (scannedSerial ? i.serial_number === scannedSerial : true),
-      );
-
-      if (existingIdx >= 0) {
-        const updated = [...prev];
-        updated[existingIdx] = {
-          ...updated[existingIdx],
-          quantity: scannedSerial ? 1 : qty,
-        };
-        return updated;
+    let targetQty = 1;
+    if (!sn && !quant.is_serial_managed) {
+      const draftVal = quantDraftQtyMap[quant.id];
+      const parsed = quantityOverride !== null ? Number.parseFloat(quantityOverride) : draftVal ? Number.parseFloat(draftVal) : available;
+      if (isNaN(parsed) || parsed <= 0) {
+        toast.error("Please enter a valid transfer quantity (> 0).");
+        return false;
       }
+      targetQty = parsed;
+    }
 
-      return [
-        ...prev,
-        {
-          id: `${quant.id}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-          quant_id: quant.id,
-          material_code: quant.material_code,
-          material_name: quant.material_name,
-          uom: quant.uom,
-          batch_code: quant.batch_code || null,
-          from_bin_code: quant.bin_code,
-          quantity: scannedSerial ? 1 : qty,
-          serial_number: scannedSerial || null,
-        },
-      ];
-    });
+    const currentAdded = lockedTransferItems
+      .filter((i) => i.quant_id === quant.id)
+      .reduce((sum, i) => sum + Number.parseFloat(i.transfer_qty ?? i.quantity ?? 1), 0);
+
+    const neededQty = sn ? 1 : targetQty;
+    if (currentAdded + neededQty > available) {
+      scannerAudio.playError();
+      const remaining = Math.max(0, available - currentAdded);
+      toast.error(`Quantity exceeds available stock. Only ${remaining} ${quant.uom} remaining in bin.`);
+      return false;
+    }
+
+    const isDuplicate = lockedTransferItems.some(
+      (item) => item.quant_id === quant.id && (sn ? item.serial_number === sn : !item.serial_number),
+    );
+
+    if (isDuplicate) {
+      scannerAudio.playError();
+      toast.error(`${sn || quant.material_code} is already in the transfer manifest.`);
+      return false;
+    }
+
+    const qty = sn ? 1 : targetQty;
+    setLockedTransferItems((prev) => [
+      ...prev,
+      {
+        id: `${quant.id}-${sn || "nosn"}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        quant_id: quant.id,
+        material_code: quant.material_code,
+        material_name: quant.material_name,
+        uom: quant.uom || "EA",
+        batch_code: quant.batch_code || null,
+        su_no: quant.su_no || null,
+        from_bin_code: quant.bin_code || selectedSourceBin,
+        available_qty: available,
+        transfer_qty: qty,
+        quantity: qty,
+        serial_number: sn,
+        is_serial_managed: Boolean(quant.is_serial_managed || sn),
+      },
+    ]);
 
     scannerAudio.playSuccess();
-    toast.success(`Added ${quant.material_code} (${qty} ${quant.uom}) to outbound list.`);
+    toast.success(`Added ${quant.material_code} (${sn ? `SR No: ${sn}` : `${qty} ${quant.uom || "EA"}`}) to outbound list.`);
+    return true;
+  }
+
+  function updateManifestItemQty(itemId, newQtyStr) {
+    if (isListLocked) return;
+    const digitsOnly = String(newQtyStr ?? "").replace(/[^\d]/g, "");
+    const parsed = digitsOnly === "" ? 1 : Number.parseInt(digitsOnly, 10);
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+
+    setLockedTransferItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== itemId || item.serial_number) return item;
+        const maxQty = Math.max(1, Math.floor(Number(item.available_qty) || parsed));
+        const clamped = Math.min(parsed, maxQty);
+        return { ...item, transfer_qty: clamped, quantity: clamped };
+      }),
+    );
   }
 
   function removeTransferItem(itemId) {
@@ -845,7 +905,7 @@ export function PlantTransferInboundView({
   }
 
   async function handleSerialScan(rawInput) {
-    const clean = (rawInput ||"").trim().toUpperCase();
+    const clean = parseScannedQrText(rawInput || "", "SERIAL").trim().toUpperCase();
     if (!clean) return;
 
     if (!selectedSourceBin) {
@@ -873,12 +933,14 @@ export function PlantTransferInboundView({
         sourceQuants[0];
       addQuantToTransferList(targetQuant, 1, clean);
       setSerialScanInput("");
+      setTimeout(() => serialScanInputRef.current?.focus(), 50);
       return;
     }
 
     if (matchingQuant && !matchingQuant.is_serial_managed) {
       addQuantToTransferList(matchingQuant);
       setSerialScanInput("");
+      setTimeout(() => serialScanInputRef.current?.focus(), 50);
       return;
     }
 
@@ -894,6 +956,7 @@ export function PlantTransferInboundView({
           const targetQuant = sourceQuants.find((q) => q.material_code === match.material_code) || serialQuant || sourceQuants[0];
           addQuantToTransferList(targetQuant, 1, clean);
           setSerialScanInput("");
+          setTimeout(() => serialScanInputRef.current?.focus(), 50);
           return;
         }
       }
@@ -901,36 +964,128 @@ export function PlantTransferInboundView({
 
     scannerAudio.playError();
     toast.error(`Serial / Material '${clean}' not found in ${selectedSourceBin}.`);
+    setSerialScanInput("");
+    setTimeout(() => serialScanInputRef.current?.focus(), 50);
   }
 
-  async function handleLookupSrLocation(query) {
-    const clean = (query ||"").trim().toUpperCase();
-    if (!clean) return;
+  const binsByCode = useMemo(() => {
+    const map = new Map();
+    [...(combinedEmptyBins || []), ...(plantTransferSourceCandidates || []), ...(internalQuants || [])].forEach((b) => {
+      if (b?.bin_code) map.set(String(b.bin_code).trim().toUpperCase(), b);
+    });
+    return map;
+  }, [combinedEmptyBins, plantTransferSourceCandidates, internalQuants]);
 
-    setSrLookupLoading(true);
-    setSrLookupResult(null);
+  function applyMatchedOriginBin(match) {
+    if (!match?.bin_code) return;
+    if (match.warehouse_code) {
+      setSelectedSourceWarehouse(match.warehouse_code);
+    }
+    if (match.storage_location_code) {
+      setSelectedSourceSLoc(match.storage_location_code);
+    }
+    setHighlightMaterialCode(match.material_code || "");
+    if (match.matched_serial) {
+      pendingAutoAddSerialRef.current = {
+        bin: match.bin_code.trim().toUpperCase(),
+        serial: match.matched_serial,
+      };
+    } else {
+      pendingAutoAddSerialRef.current = null;
+    }
+    void handleSourceBinSelect(match.bin_code);
+  }
+
+  function handleDeselectOriginBin() {
+    pendingAutoAddSerialRef.current = null;
+    setSelectedSourceBin("");
+    setSourceQuants([]);
+    setAvailableSerials([]);
+    setQuantDraftQtyMap({});
+    setCreationFeedback(null);
+  }
+
+  async function handleMaterialFirstLookup(rawQuery) {
+    const clean = parseScannedQrText(rawQuery || "", "SERIAL").trim().toUpperCase();
+    if (!clean) return;
+    setMaterialLookupQuery(clean);
+    setMaterialLookupLoading(true);
+    setMaterialLookupResult(null);
 
     try {
-      const res = await api.get(`/warehouse/serials?search=${encodeURIComponent(clean)}&limit=1`, { auth: true });
-      const items = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
-      if (items.length > 0) {
-        const found = items[0];
-        setSrLookupResult({
-          found: true,
-          serial_number: found.serial_no || found.serial_number || clean,
-          bin_code: found.current_bin_code || found.bin_code ||"Unknown",
-          material_code: found.material_code,
-          material_name: found.material_name,
-        });
+      const result = await lookupMaterialFirstCandidates(clean, {
+        allowedWarehouseCodes,
+        allowedPlantCodes,
+        binsByCode,
+      });
+      setMaterialLookupResult(result);
+
+      if (result.found && result.matchedBins.length === 1) {
+        applyMatchedOriginBin(result.matchedBins[0]);
+      } else if (result.found) {
+        setHighlightMaterialCode(result.query);
+        scannerAudio.playSuccess();
       } else {
-        setSrLookupResult({ found: false, message: `SR No. '${clean}' was not found in any bin.` });
+        setHighlightMaterialCode("");
+        scannerAudio.playError();
       }
-    } catch (err) {
-      setSrLookupResult({ found: false, message:"Lookup query failed." });
+    } catch {
+      setMaterialLookupResult({ found: false, query: clean, mode: "material", matchedBins: [] });
+      scannerAudio.playError();
     } finally {
-      setSrLookupLoading(false);
+      setMaterialLookupLoading(false);
     }
   }
+
+  function handleQuickAddMatchedBin(match, qtyStr) {
+    if (!match?.quant || isListLocked) return;
+    if (!selectedSourceBin.trim()) {
+      applyMatchedOriginBin(match);
+    }
+    addQuantToTransferList(match.quant, qtyStr);
+  }
+
+  function handleAutoPickMatchedBins(bins, neededQty) {
+    if (isListLocked) return;
+    const { picks, allocatedTotal } = buildAutoPickPlan(bins, neededQty, lockedTransferItems);
+    if (picks.length === 0) {
+      scannerAudio.playError();
+      toast.error("No remaining stock available to auto-pick from those bins.");
+      return;
+    }
+    if (!selectedSourceBin.trim()) {
+      applyMatchedOriginBin(picks[0].match);
+    }
+    const now = Date.now();
+    const newItems = picks.map((p, idx) => ({
+      id: `${p.quant.id}-nosn-${now}-${idx}`,
+      quant_id: p.quant.id,
+      material_code: p.quant.material_code,
+      material_name: p.quant.material_name,
+      uom: p.quant.uom || "EA",
+      batch_code: p.quant.batch_code || null,
+      su_no: p.quant.su_no || null,
+      from_bin_code: p.match.bin_code,
+      available_qty: Number.parseFloat(p.quant.available_qty || 0),
+      transfer_qty: p.qty,
+      quantity: p.qty,
+      serial_number: null,
+      is_serial_managed: false,
+    }));
+    setLockedTransferItems((prev) => [...prev, ...newItems]);
+    scannerAudio.playSuccess();
+    toast.success(
+      `Auto-picked ${allocatedTotal} ${picks[0].quant.uom || "EA"} across ${picks.length} bin(s).`,
+    );
+  }
+
+  useEffect(() => {
+    const pending = pendingAutoAddSerialRef.current;
+    if (!pending || sourceQuantsLoading || !selectedSourceBin.trim()) return;
+    if (selectedSourceBin.trim().toUpperCase() !== pending.bin || sourceQuants.length === 0) return;
+    pendingAutoAddSerialRef.current = null;
+    void handleSerialScan(pending.serial);
+  }, [selectedSourceBin, sourceQuants, availableSerials, sourceQuantsLoading]);
 
   async function handleDispatchTransfer() {
     if (lockedTransferItems.length === 0) {
@@ -950,7 +1105,7 @@ export function PlantTransferInboundView({
         destination_warehouse_code: selectedDestinationWarehouse || undefined,
         items: lockedTransferItems.map((item) => ({
           material_code: item.material_code,
-          quantity: item.quantity,
+          quantity: Number(item.transfer_qty ?? item.quantity ?? 1),
           uom: item.uom,
           from_bin_code: item.from_bin_code || selectedSourceBin,
           batch_code: item.batch_code || undefined,
@@ -998,7 +1153,7 @@ export function PlantTransferInboundView({
   const isFullyVerified = totalReceivingCount > 0 && verifiedCount === totalReceivingCount;
 
   function handleDestinationRescan(rawInput) {
-    const clean = (rawInput ||"").trim().toUpperCase();
+    const clean = parseScannedQrText(rawInput || "", "SERIAL").trim().toUpperCase();
     if (!clean) return;
 
     const unverifiedItem = itemsToVerify.find((item) => {
@@ -1094,7 +1249,7 @@ export function PlantTransferInboundView({
                     :"border-border/60 bg-muted/40 text-muted-foreground",
                 )}
               >
-                1. Scan Source Bin
+                1. Scan Material
               </div>
               <div
                 className={cn("rounded-md border py-2 px-1 transition-all",
@@ -1103,12 +1258,12 @@ export function PlantTransferInboundView({
                     :"border-border/60 bg-muted/40 text-muted-foreground",
                 )}
               >
-                2. Scan / Add Items ({lockedTransferItems.length})
+                2. Origin Bin &amp; Items ({lockedTransferItems.length})
               </div>
               <div
                 className={cn("rounded-md border py-2 px-1 transition-all",
                   isListLocked
-                    ?"border-primary bg-primary text-primary-foreground shadow-xs"
+                    ?"border-amber-500 bg-amber-500 text-white shadow-xs"
                     :"border-border/60 bg-muted/40 text-muted-foreground",
                 )}
               >
@@ -1117,14 +1272,14 @@ export function PlantTransferInboundView({
             </div>
 
             <div className="grid gap-4 lg:grid-cols-3">
-              {/* STEP 1: CASCADING SELECTION: WH -> SL -> BIN */}
+              {/* STEP 1: MATERIAL SCAN FIRST -> AUTO-FIND & SELECT ORIGIN BIN */}
               <section className="space-y-3 rounded-lg border border-border/60 p-3 bg-card shadow-2xs">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-bold uppercase tracking-wide text-foreground flex items-center gap-1.5">
                     <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground font-bold">
                       1
                     </span>
-                    Origin Plant
+                    Scan Material
                   </p>
                   {selectedSourceBin ? (
                     <span className="text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded">
@@ -1133,11 +1288,37 @@ export function PlantTransferInboundView({
                   ) : null}
                 </div>
 
-                {/* 1. Origin Warehouse Select */}
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">
-                    1. Origin Warehouse (WH)
-                  </label>
+                <TransferMaterialFirstLookupBox
+                  inputRef={materialScanInputRef}
+                  query={materialLookupQuery}
+                  onQueryChange={(val) => {
+                    setMaterialLookupQuery(val);
+                    if (!val.trim()) {
+                      setMaterialLookupResult(null);
+                      setHighlightMaterialCode("");
+                    }
+                  }}
+                  onLookup={handleMaterialFirstLookup}
+                  loading={materialLookupLoading}
+                  lookupResult={materialLookupResult}
+                  selectedSourceBin={selectedSourceBin}
+                  onSelectMatchedBin={applyMatchedOriginBin}
+                  onDeselectBin={handleDeselectOriginBin}
+                  onQuickAddQuant={handleQuickAddMatchedBin}
+                  onAutoPickQty={handleAutoPickMatchedBins}
+                  onOpenScanner={() => setCameraScanTarget("material-lookup")}
+                  disabled={isListLocked}
+                />
+
+                <div className="space-y-2 pt-2 border-t border-border/40">
+                  <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">
+                    Or Select Origin Manually
+                  </p>
+                  {/* 1. Origin Warehouse Select */}
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">
+                      Origin Warehouse (WH)
+                    </label>
                   <SearchableSelect
                     value={selectedSourceWarehouse}
                     disabled={isListLocked}
@@ -1195,7 +1376,14 @@ export function PlantTransferInboundView({
                     <Input
                       ref={sourceBinInputRef}
                       value={selectedSourceBin}
-                      onChange={(e) => setSelectedSourceBin(e.target.value.toUpperCase())}
+                      onChange={(e) => {
+                        const val = e.target.value.toUpperCase();
+                        if (!val.trim()) {
+                          handleDeselectOriginBin();
+                        } else {
+                          setSelectedSourceBin(val);
+                        }
+                      }}
                       onKeyDown={(e) => {
                         if (e.key ==="Enter" && selectedSourceBin.trim()) {
                           e.preventDefault();
@@ -1225,7 +1413,11 @@ export function PlantTransferInboundView({
                     searchPlaceholder="Type to search…"
                     mono={true}
                     onChange={(next) => {
-                      if (next) handleSourceBinSelect(next);
+                      if (next) {
+                        handleSourceBinSelect(next);
+                      } else {
+                        handleDeselectOriginBin();
+                      }
                     }}
                     options={sourceBinOptions.map((bin) => ({
                       value: bin.bin_code,
@@ -1234,245 +1426,35 @@ export function PlantTransferInboundView({
                     }))}
                   />
                 </div>
-
-                {/* SR No. Location Finder */}
-                <div className="space-y-1.5 pt-2 border-t border-border/60">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                    <MapPin className="h-3 w-3 text-primary" />
-                    Find SR No. Bin Location
-                  </span>
-                  <div className="flex gap-1.5">
-                    <Input
-                      value={srLookupQuery}
-                      onChange={(e) => setSrLookupQuery(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key ==="Enter") {
-                          e.preventDefault();
-                          handleLookupSrLocation(srLookupQuery);
-                        }
-                      }}
-                      placeholder="e.g. SN-000213..."
-                      className="h-8 font-mono text-xs bg-background"
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      className="h-8 px-2.5"
-                      onClick={() => handleLookupSrLocation(srLookupQuery)}
-                      disabled={srLookupLoading || !srLookupQuery.trim()}
-                    >
-                      <Search className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-
-                  {srLookupResult ? (
-                    <div className="rounded-md border p-2 bg-background text-[11px]">
-                      {srLookupResult.found ? (
-                        <div>
-                          <p className="font-bold text-primary flex items-center gap-1">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                            {srLookupResult.serial_number}
-                          </p>
-                          <p className="text-muted-foreground pt-0.5">
-                            Located in Bin:{""}
-                            <span className="font-bold text-foreground bg-amber-100 px-1 rounded dark:bg-amber-950 dark:text-amber-300">
-                              {srLookupResult.bin_code}
-                            </span>
-                          </p>
-                        </div>
-                      ) : (
-                        <p className="text-destructive font-medium">{srLookupResult.message}</p>
-                      )}
-                    </div>
-                  ) : null}
                 </div>
               </section>
 
-              {/* STEP 2: PICK / SCAN MATERIAL ITEMS */}
-              <section
-                className={cn("rounded-lg border border-border/60 p-3 bg-card shadow-2xs transition-all",
-                  isListLocked
-                    ?"flex h-full max-h-[min(36rem,calc(100vh-14rem))] min-h-0 flex-col gap-3"
-                    :"space-y-3",
-                  (!selectedSourceBin || isListLocked) &&"opacity-75",
-                )}
-              >
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-bold uppercase tracking-wide text-foreground flex items-center gap-1.5">
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground">
-                      2
-                    </span>
-                    Scan Material
-                  </p>
-                  {isListLocked ? (
-                    <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900 dark:bg-amber-950 dark:text-amber-300">
-                      <Lock className="h-3 w-3" /> Locked
-                    </span>
-                  ) : null}
-                </div>
-
-                {/* Serial Barcode Scanner */}
-                {!isListLocked && (
-                  <div className="space-y-2 rounded-lg border border-primary/40 bg-primary/5 p-3 dark:bg-primary/10">
-                    <span className="flex items-center gap-1.5 text-xs font-bold text-primary">
-                      <QrCode className="h-4 w-4" />
-                      Scan Serial Barcode / QR (SR No.)
-                    </span>
-                    <div className="flex gap-2">
-                      <Input
-                        ref={serialScanInputRef}
-                        value={serialScanInput}
-                        onChange={(e) => setSerialScanInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key ==="Enter") {
-                            e.preventDefault();
-                            handleSerialScan(serialScanInput);
-                          }
-                        }}
-                        placeholder="Scan SR No. belonging to source bin..."
-                        disabled={!selectedSourceBin || isListLocked}
-                        className="font-mono text-xs bg-background h-9"
-                      />
-                      <Button
-                        type="button"
-                        variant="default"
-                        size="sm"
-                        className="h-9 text-xs font-bold gap-1"
-                        onClick={() => handleSerialScan(serialScanInput)}
-                        disabled={!selectedSourceBin || isListLocked}
-                      >
-                        <Tag className="h-3.5 w-3.5" />
-                        Scan
-                      </Button>
-                      <ScanPillButton
-                        onClick={() => setCameraScanTarget("source-serial")}
-                        disabled={!selectedSourceBin || isListLocked}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* Stock Quants List in Source Bin */}
-                {!isListLocked && selectedSourceBin ? (
-                  <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
-                    <p className="text-[11px] font-semibold text-muted-foreground">Source Bin Stock Items:</p>
-                    {sourceQuants.map((quant) => {
-                      const draftQty = quantDraftQtyMap[quant.id] ?? String(quant.available_qty || 1);
-                      return (
-                        <div
-                          key={quant.id || `${quant.material_code}-${quant.batch_code ||"nobatch"}`}
-                          className="flex flex-col gap-2 rounded-md border border-border/60 p-2.5 bg-background text-xs"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div>
-                              <p className="font-bold text-sm text-foreground">{quant.material_code}</p>
-                              <p className="text-[11px] text-muted-foreground truncate max-w-[180px]">{quant.material_name}</p>
-                              {quant.batch_code ? (
-                                <span className="font-bold text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 mt-1 inline-block">
-                                  Batch: {quant.batch_code}
-                                </span>
-                              ) : null}
-                            </div>
-                            <span className="font-bold text-xs bg-muted/60 px-2 py-1 rounded text-foreground shrink-0">
-                              {quant.available_qty} {quant.uom}
-                            </span>
-                          </div>
-
-                          {quant.is_serial_managed ? null : (
-                            <div className="flex items-center gap-2 pt-1 border-t border-border/40">
-                              <span className="text-[11px] text-muted-foreground shrink-0 font-medium">Qty to transfer:</span>
-                              <Input
-                                type="number"
-                                min="0.001"
-                                max={quant.available_qty}
-                                step="0.001"
-                                value={draftQty}
-                                onChange={(e) =>
-                                  setQuantDraftQtyMap((prev) => ({ ...prev, [quant.id]: e.target.value }))
-                                }
-                                className="h-7 text-xs font-mono w-24 bg-muted/20"
-                              />
-                              <span className="text-xs text-muted-foreground">{quant.uom}</span>
-                              <Button
-                                type="button"
-                                size="xs"
-                                variant="outline"
-                                className="ml-auto text-xs font-bold"
-                                onClick={() => addQuantToTransferList(quant)}
-                              >
-                                <Plus className="h-3.5 w-3.5 mr-1" />
-                                Add
-                              </Button>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : null}
-                <div
-                  className={cn("space-y-2 pt-2 border-t border-border/60",
-                    isListLocked &&"flex min-h-0 flex-1 flex-col",
-                  )}
-                >
-                  <div className="flex shrink-0 items-center justify-between">
-                    <span className="text-xs font-bold text-foreground">
-                      Transfer Items ({lockedTransferItems.length} items / SR)
-                    </span>
-                    {lockedTransferItems.length > 0 && (
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant={isListLocked ?"outline" :"default"}
-                        onClick={() => setIsListLocked((prev) => !prev)}
-                        className="text-xs font-bold gap-1"
-                      >
-                        <Lock className="h-3 w-3" />
-                        {isListLocked ?"Unlock" :"Lock"}
-                      </Button>
-                    )}
-                  </div>
-
-                  {lockedTransferItems.length === 0 ? (
-                    <p className="text-xs text-muted-foreground italic py-2">No items added to transfer list yet.</p>
-                  ) : (
-                    <div
-                      className={cn("space-y-1.5 overflow-y-auto overscroll-contain",
-                        isListLocked ?"min-h-0 flex-1" :"max-h-40",
-                      )}
-                    >
-                      {lockedTransferItems.map((item) => (
-                        <div
-                          key={item.id}
-                          className="flex items-center justify-between rounded-md border border-border/80 bg-muted/30 p-2 text-xs"
-                        >
-                          <div>
-                            <p className="font-bold text-foreground">{item.material_code}</p>
-                            {item.serial_number ? (
-                              <p className="text-[11px] text-primary">SR: {item.serial_number}</p>
-                            ) : null}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold">
-                              {item.quantity} {item.uom}
-                            </span>
-                            {!isListLocked && (
-                              <button
-                                type="button"
-                                onClick={() => removeTransferItem(item.id)}
-                                className="text-destructive hover:opacity-80 p-1"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </section>
+              {/* STEP 2 & 3: ORIGIN BIN ITEMS & LOCK LIST */}
+              <TransferScanMaterialSection
+                sourceBinCode={selectedSourceBin}
+                highlightMaterialCode={highlightMaterialCode}
+                isListLocked={isListLocked}
+                serialScanInput={serialScanInput}
+                onSerialScanInputChange={setSerialScanInput}
+                onSerialScanSubmit={handleSerialScan}
+                serialScanInputRef={serialScanInputRef}
+                onOpenSerialScanner={() => setCameraScanTarget("source-serial")}
+                sourceQuants={sourceQuants}
+                quantDraftQtyMap={quantDraftQtyMap}
+                onQuantDraftQtyChange={(quantId, val) =>
+                  setQuantDraftQtyMap((prev) => ({ ...prev, [quantId]: val }))
+                }
+                onAddQuant={addQuantToTransferList}
+                lockedTransferItems={lockedTransferItems}
+                onLockList={() => {
+                  setIsListLocked(true);
+                  scannerAudio.playSuccess();
+                  toast.success(`Manifest locked with ${lockedTransferItems.length} item(s). Select destination plant.`);
+                }}
+                onUnlockList={() => setIsListLocked(false)}
+                onUpdateManifestItemQty={updateManifestItemQty}
+                onRemoveManifestItem={removeTransferItem}
+              />
 
               {/* STEP 3: TARGET PLANT & DISPATCH */}
               <section
@@ -1569,13 +1551,21 @@ export function PlantTransferInboundView({
         {cameraScanTarget ? (
           <CameraQrModal
             key={cameraScanTarget}
-            title={cameraScanTarget ==="source-bin" ?"Scan Source Bin QR" :"Scan Serial Barcode (SR No.)"}
+            title={
+              cameraScanTarget ==="material-lookup"
+                ?"Scan Material / SR No. / Batch"
+                : cameraScanTarget ==="source-bin"
+                  ?"Scan Source Bin QR"
+                  :"Scan Serial Barcode (SR No.)"
+            }
             onClose={() => setCameraScanTarget(null)}
             onResult={(val) => {
               const target = cameraScanTarget;
               setCameraScanTarget(null);
               if (!val) return;
-              if (target ==="source-bin") {
+              if (target ==="material-lookup") {
+                void handleMaterialFirstLookup(val);
+              } else if (target ==="source-bin") {
                 const parsed = parseScannedQrText(val,"BIN");
                 handleSourceBinSelect(parsed);
               } else if (target ==="source-serial") {

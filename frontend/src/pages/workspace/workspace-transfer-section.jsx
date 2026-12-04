@@ -780,6 +780,14 @@ export function WorkspaceTransferSection({
   function handleSelectBinTransferSourceBin(binCode) {
     const val = (binCode ?? "").trim().toUpperCase();
     setBinTransferSourceBinCode(val);
+    if (!val) {
+      setBinTransferSourceQuants([]);
+      setBinTransferAvailableSerials([]);
+      setSelectedBinTransferQuantId("");
+      setBinTransferToBinCode("");
+      setBinTransferFeedback(null);
+      return;
+    }
     void loadBinTransferSourceQuants(val);
   }
 
@@ -1335,9 +1343,15 @@ export function WorkspaceTransferSection({
     setLastStorageLocationTransferResult(null);
   }
 
-  async function loadStorageLocationTransferSourceQuants(binCode) {
+  async function loadStorageLocationTransferSourceQuants(binCode, storageLocationCodeOverride = "") {
     const normalizedBinCode = (binCode ?? storageLocationTransferSourceBinCode).trim().toUpperCase();
-    const selectedSLoc = storageLocationTransferSourceStorageLocationCode.trim().toUpperCase();
+    const selectedSLoc = (
+      storageLocationCodeOverride ||
+      storageLocationTransferSourceStorageLocationCode ||
+      ""
+    )
+      .trim()
+      .toUpperCase();
     if (!selectedSLoc) {
       setStorageLocationTransferFeedback({
         type: "error",
@@ -1348,6 +1362,11 @@ export function WorkspaceTransferSection({
     if (!normalizedBinCode) {
       setStorageLocationTransferFeedback({ type: "error", text: "Enter or scan a source bin code first." });
       return;
+    }
+    if (storageLocationCodeOverride && selectedSLoc !== storageLocationTransferSourceStorageLocationCode.trim().toUpperCase()) {
+      setStorageLocationTransferSourceStorageLocationCode(selectedSLoc);
+      setStorageLocationTransferToBinCode("");
+      setStorageLocationTransferDestinationStorageLocationCode("");
     }
     setStorageLocationTransferSourceQuantsLoading(true);
     setStorageLocationTransferFeedback(null);
@@ -1391,17 +1410,38 @@ export function WorkspaceTransferSection({
     }
   }
 
-  function handleSelectStorageLocationTransferSourceBin(binCode) {
-    if (!storageLocationTransferSourceStorageLocationCode.trim()) {
+  function handleSelectStorageLocationTransferSourceBin(binCode, storageLocationCodeOverride = "") {
+    const val = (binCode ?? "").trim().toUpperCase();
+    if (!val) {
+      setStorageLocationTransferSourceBinCode("");
+      setStorageLocationTransferSourceQuants([]);
+      setStorageLocationTransferAvailableSerials([]);
+      setSelectedStorageLocationTransferQuantId("");
+      setStorageLocationTransferToBinCode("");
+      setStorageLocationTransferFeedback(null);
+      return;
+    }
+    const effectiveSLoc = (
+      storageLocationCodeOverride ||
+      storageLocationTransferSourceStorageLocationCode ||
+      ""
+    )
+      .trim()
+      .toUpperCase();
+    if (!effectiveSLoc) {
       setStorageLocationTransferFeedback({
         type: "error",
         text: "Select a source storage location first.",
       });
       return;
     }
-    const val = (binCode ?? "").trim().toUpperCase();
+    if (storageLocationCodeOverride) {
+      setStorageLocationTransferSourceStorageLocationCode(effectiveSLoc);
+      setStorageLocationTransferToBinCode("");
+      setStorageLocationTransferDestinationStorageLocationCode("");
+    }
     setStorageLocationTransferSourceBinCode(val);
-    void loadStorageLocationTransferSourceQuants(val);
+    void loadStorageLocationTransferSourceQuants(val, effectiveSLoc);
   }
 
   async function handleSelectStorageLocationTransferDestinationBin(binCode) {
@@ -1843,6 +1883,7 @@ export function WorkspaceTransferSection({
       {activePage === "bin-transfer" ? (
         <BinTransferInboundView
           key={`bin-transfer-${navResetKey}`}
+          activeWarehouseCode={assignedWarehouseCode}
           sourceStorageLocationCode={selectedBinTransferSourceBin?.storage_location_code || ""}
           sourceBinCode={binTransferSourceBinCode}
           sourceBinOptions={binTransferSourceBinOptions}
@@ -1873,6 +1914,7 @@ export function WorkspaceTransferSection({
           onAddLockedSerial={handleAddBinTransferLockedSerial}
           onRemoveLockedSerial={handleRemoveBinTransferLockedSerial}
           onOpenSerialScanner={() => setCameraScanTarget("bin-transfer-serial-source")}
+          onOpenMaterialLookupScanner={() => setCameraScanTarget("bin-transfer-material-lookup")}
           onOpenDestinationRescanScanner={() => setCameraScanTarget("bin-transfer-serial-dest")}
           latestCameraScan={binTransferCameraScanCode}
           onDestinationBinCodeChange={setBinTransferToBinCode}
@@ -2018,17 +2060,19 @@ export function WorkspaceTransferSection({
         <CameraQrModal
           key={cameraScanTarget}
           title={
-            cameraScanTarget === "bin-transfer-source-bin"
-              ? "Scan Source Bin"
-              : cameraScanTarget === "bin-transfer-dest-bin"
-                ? "Scan Destination Bin"
-                : cameraScanTarget === "bin-transfer-serial-source"
-                  ? "Scan Serial Barcode / QR (Camera)"
-                  : cameraScanTarget === "bin-transfer-serial-dest"
-                    ? "Re-scan Destination Barcode (Camera)"
-                    : cameraScanTarget === "storage-location-transfer-source-bin"
-                      ? "Scan Source Bin"
-                      : "Scan Destination Bin"
+            cameraScanTarget === "bin-transfer-material-lookup"
+              ? "Scan Material / SR No. / Batch"
+              : cameraScanTarget === "bin-transfer-source-bin"
+                ? "Scan Source Bin"
+                : cameraScanTarget === "bin-transfer-dest-bin"
+                  ? "Scan Destination Bin"
+                  : cameraScanTarget === "bin-transfer-serial-source"
+                    ? "Scan Serial Barcode / QR (SR No.)"
+                    : cameraScanTarget === "bin-transfer-serial-dest"
+                      ? "Re-scan Destination Barcode (Camera)"
+                      : cameraScanTarget === "storage-location-transfer-source-bin"
+                        ? "Scan Source Bin"
+                        : "Scan Destination Bin"
           }
           onClose={() => setCameraScanTarget(null)}
           onResult={(value) => {
@@ -2036,7 +2080,9 @@ export function WorkspaceTransferSection({
             setCameraScanTarget(null);
             if (!value || !target) return;
             const cleanCode = parseScannedQrText(value, "SERIAL");
-            if (target === "bin-transfer-source-bin") {
+            if (target === "bin-transfer-material-lookup") {
+              setBinTransferCameraScanCode({ type: "material-lookup", code: cleanCode, timestamp: Date.now() });
+            } else if (target === "bin-transfer-source-bin") {
               handleBinTransferSourceBinScan(cleanCode);
             } else if (target === "bin-transfer-dest-bin") {
               handleBinTransferDestinationBinScan(cleanCode);

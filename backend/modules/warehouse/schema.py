@@ -1015,6 +1015,7 @@ class BinTransferBatchItemRequest(BaseModel):
     material_code: str = Field(min_length=1, max_length=64)
     quantity: Decimal = Field(gt=0)
     uom: str | None = Field(default=None, min_length=1, max_length=32)
+    from_bin_code: str | None = Field(default=None, max_length=64)
     batch_code: str | None = Field(default=None, max_length=64)
     su_no: str | None = Field(default=None, max_length=64)
     quant_id: uuid.UUID | None = Field(default=None)
