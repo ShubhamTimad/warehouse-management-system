@@ -54,7 +54,7 @@ export function LabelReprintInboundView({
   labels,
   selectedLabel,
   reprintCopies,
-  reprintReason = "Damaged Label",
+  reprintReason = "",
   printerName,
   labelSize ="large",
   codeType ="qr",
@@ -84,12 +84,6 @@ export function LabelReprintInboundView({
       setStage("list");
     }
   }, [selectedLabel]);
-
-  useEffect(() => {
-    if (!reprintReason && onReprintReasonChange) {
-      onReprintReasonChange("Damaged Label");
-    }
-  }, [reprintReason, onReprintReasonChange]);
 
   const activeLabel = useMemo(() => {
     if (!selectedLabel) return null;
@@ -125,9 +119,7 @@ export function LabelReprintInboundView({
 
   function openLabel(label) {
     onSelectLabel(label);
-    if (!reprintReason) {
-      onReprintReasonChange?.("Damaged Label");
-    }
+    onReprintReasonChange?.("");
     setStage("detail");
     onViewChange?.("detail", label.label_no);
   }
@@ -195,10 +187,7 @@ export function LabelReprintInboundView({
             </div>
           </AdminPanel>
 
-          <AdminPanel
-            title="Reprint Label"
-          // description=""
-          >
+          <AdminPanel title="Reprint Label">
             <div className="space-y-4 p-4">
               {/* <p className="text-xs font-normal text-black dark:text-white">
                 Use reprint only when the original label is missing, damaged,
@@ -215,14 +204,14 @@ export function LabelReprintInboundView({
                   value={
                     REPRINT_REASON_OPTIONS.includes(reprintReason)
                       ? reprintReason
-                      : "Damaged Label"
+                      : ""
                   }
                   onChange={(event) =>
                     onReprintReasonChange(event.target.value)
                   }
                 >
                   <option value="" disabled>
-                    Select Reason *
+                    Select Reason
                   </option>
                   {REPRINT_REASON_OPTIONS.map((opt) => (
                     <option key={opt} value={opt}>

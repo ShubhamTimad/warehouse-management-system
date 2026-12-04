@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from"react";
+import { useEffect, useMemo, useRef, useState } from"react";
 import {
   ArrowLeft,
   Check,
@@ -256,6 +256,17 @@ export function PutawayInboundView({
     : isMaterialValidated
       ? 1
       : 0;
+  const isMaterialReadyForBin = Boolean(
+    activePutawayTask?.is_serial_managed
+      ? (putawayMaterialScanProgress?.current || 0) > 0
+      : isMaterialValidated,
+  );
+  const isMaterialReadyForConfirm = Boolean(
+    activePutawayTask?.is_serial_managed
+      ? (putawayMaterialScanProgress?.current || 0) > 0 &&
+          Number(putawayConfirmQty || 0) <= (putawayMaterialScanProgress?.current || 0)
+      : isMaterialValidated,
+  );
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const pageSize = 10;
@@ -264,6 +275,107 @@ export function PutawayInboundView({
   const [tabFilter, setTabFilter] = useState("all");
   const [fromDate, setFromDate] = useState(initialFromDate || "");
   const [toDate, setToDate] = useState(initialToDate || "");
+
+  const lastAutoMatAttemptRef = useRef("");
+  const lastAutoBinAttemptRef = useRef("");
+  const matAutoTimerRef = useRef(null);
+  const binAutoTimerRef = useRef(null);
+  const onValidateMaterialRef = useRef(onValidatePutawayMaterial);
+  const onValidateBinRef = useRef(onValidatePutawayBin);
+
+  useEffect(() => {
+    onValidateMaterialRef.current = onValidatePutawayMaterial;
+  }, [onValidatePutawayMaterial]);
+
+  useEffect(() => {
+    onValidateBinRef.current = onValidatePutawayBin;
+  }, [onValidatePutawayBin]);
+
+  useEffect(() => {
+    lastAutoMatAttemptRef.current = "";
+    lastAutoBinAttemptRef.current = "";
+  }, [activePutawayTask?.id]);
+
+  useEffect(() => {
+    if (!putawayMaterialScanInput.trim()) {
+      lastAutoMatAttemptRef.current = "";
+    }
+  }, [putawayMaterialScanInput]);
+
+  useEffect(() => {
+    if (!putawayDestinationBinInput.trim()) {
+      lastAutoBinAttemptRef.current = "";
+    }
+  }, [putawayDestinationBinInput]);
+
+  useEffect(() => {
+    if (stage !== "detail" || !activePutawayTask || !canScanTasks) return;
+    const trimmed = (putawayMaterialScanInput || "").trim();
+    if (!trimmed || working === "scan-putaway-material") return;
+    if (!activePutawayTask.is_serial_managed && isMaterialValidated) return;
+    if (activePutawayTask.is_serial_managed && trimmed.length < 2) return;
+
+    const attemptKey = `${activePutawayTask.id}:${trimmed.toUpperCase()}`;
+    if (lastAutoMatAttemptRef.current === attemptKey) return;
+
+    if (activePutawayTask.is_serial_managed) {
+      const cleanSerial = parseScannedQrText(trimmed, "SERIAL").toUpperCase();
+      const alreadyScanned = (activePutawayTask.scanned_serials || []).some(
+        (sn) => parseScannedQrText(sn, "SERIAL").toUpperCase() === cleanSerial,
+      );
+      if (alreadyScanned) return;
+    }
+
+    const timerId = window.setTimeout(() => {
+      lastAutoMatAttemptRef.current = attemptKey;
+      onValidateMaterialRef.current?.(trimmed);
+    }, 400);
+    matAutoTimerRef.current = timerId;
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [
+    stage,
+    activePutawayTask,
+    canScanTasks,
+    putawayMaterialScanInput,
+    isMaterialValidated,
+    working,
+  ]);
+
+  useEffect(() => {
+    if (stage !== "detail" || !activePutawayTask || !isMaterialReadyForBin) return;
+    const trimmed = (putawayDestinationBinInput || "").trim();
+    if (!trimmed || working === "scan-putaway-bin") return;
+    if (
+      isBinValidated &&
+      trimmed.toUpperCase() === (putawayDestinationBinCode || "").trim().toUpperCase()
+    ) {
+      return;
+    }
+
+    const attemptKey = `${activePutawayTask.id}:${trimmed.toUpperCase()}`;
+    if (lastAutoBinAttemptRef.current === attemptKey) return;
+
+    const timerId = window.setTimeout(() => {
+      lastAutoBinAttemptRef.current = attemptKey;
+      onValidateBinRef.current?.(trimmed);
+    }, 400);
+    binAutoTimerRef.current = timerId;
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [
+    stage,
+    activePutawayTask,
+    isMaterialReadyForBin,
+    putawayDestinationBinInput,
+    isBinValidated,
+    putawayDestinationBinCode,
+    working,
+  ]);
 
   useEffect(() => {
     setPage(1);
@@ -716,14 +828,8 @@ export function PutawayInboundView({
 
           {activePutawayTask ? (
             <>
-              {putawayFeedback ? (
-                <p
-                  className={cn("text-sm font-medium",
-                    putawayFeedback.type ==="error"
-                      ?"text-destructive"
-                      :"text-emerald-700 dark:text-emerald-400",
-                  )}
-                >
+              {putawayFeedback?.type === "error" ? (
+                <p className="text-sm font-medium text-destructive">
                   {putawayFeedback.text}
                 </p>
               ) : null}
@@ -755,128 +861,8 @@ export function PutawayInboundView({
                 ) : (
                   <>
                     <div className="grid gap-4 md:grid-cols-2">
-                      {/* Left: Receiving Bin Card */}
-                      <div className="space-y-3 rounded-xl border border-border/70 bg-card p-4 shadow-2xs">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <div className="flex size-6 items-center justify-center rounded-md bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
-                              <MapPin className="size-3.5" />
-                            </div>
-                            <span className="text-sm font-bold text-foreground">
-                              Receiving Bin
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            {isNewMaterial ? (
-                              <span className="inline-flex items-center rounded-md bg-blue-500/10 px-2 py-0.5 text-[11px] font-semibold text-blue-600 dark:text-blue-400">
-                                New Material · Empty Bins
-                              </span>
-                            ) : existingMaterialBins.length > 0 ? (
-                              <span className="inline-flex items-center rounded-md bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                                {existingMaterialBins.length} Existing Bin{existingMaterialBins.length > 1 ? "s" : ""}
-                              </span>
-                            ) : null}
-
-                            {putawayDestinationBinCode ? (
-                              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                                ✓ Verified
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-2 py-0.5 text-[11px] font-bold text-amber-600 dark:text-amber-400">
-                                Required First
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* 1. Suggested / Empty Bin Selection with Fuzzy Search */}
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide flex items-center justify-between">
-                            <span>Select Bin (Suggested / Empty)</span>
-                            {existingMaterialBins.length > 0 ? (
-                              <span className="text-[10px] text-blue-600 font-semibold normal-case">
-                                {existingMaterialBins.length} currently holding this material
-                              </span>
-                            ) : (
-                              <span className="text-[10px] text-muted-foreground font-medium normal-case">
-                                {emptyBinOptions.length} empty bins available
-                              </span>
-                            )}
-                          </label>
-                          <SearchableSelect
-                            value={putawayDestinationBinCode || ""}
-                            placeholder={
-                              existingMaterialBins.length > 0
-                                ? `-- Choose Bin (${existingMaterialBins.length} existing, ${emptyBinOptions.length} empty) --`
-                                : `-- Choose Empty Bin (${emptyBinOptions.length} available) --`
-                            }
-                            searchPlaceholder="Fuzzy search bin code, location, or stock…"
-                            options={suggestedBinOptions}
-                            onChange={(nextBin) => {
-                              onPutawayBinInputChange(nextBin || "");
-                              if (nextBin) {
-                                onValidatePutawayBin(nextBin);
-                              }
-                            }}
-                          />
-                        </div>
-
-                        {/* 2. Or Manual Input / Scan Barcode */}
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">
-                            Or Scan / Enter Bin Code
-                          </label>
-                          <div className="flex items-center gap-2">
-                            <div className="relative flex-1">
-                              <QrCode className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-blue-600 dark:text-blue-400" />
-                              <Input
-                                value={putawayDestinationBinInput}
-                                onChange={(event) =>
-                                  onPutawayBinInputChange(event.target.value)
-                                }
-                                placeholder="Scan or Enter Bin Code"
-                                className="pl-9 text-sm font-mono"
-                                onKeyDown={(event) => {
-                                  if (event.key === "Enter") {
-                                    event.preventDefault();
-                                    onValidatePutawayBin(putawayDestinationBinInput);
-                                  }
-                                }}
-                              />
-                            </div>
-                            <ScanPillButton onClick={onOpenPutawayBinScanner} />
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between pt-1">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="border-blue-500/30 text-blue-600 hover:bg-blue-50 dark:border-blue-500/40 dark:text-blue-400 dark:hover:bg-blue-950/40 font-semibold"
-                            onClick={() => onValidatePutawayBin(putawayDestinationBinInput)}
-                            disabled={working === "scan-putaway-bin"}
-                          >
-                            {working === "scan-putaway-bin"
-                              ? "Validating..."
-                              : "Validate Bin"}
-                          </Button>
-
-                          <p className="text-xs font-medium text-muted-foreground">
-                            Selected Bin:{" "}
-                            <span className="font-bold text-foreground">
-                              {putawayDestinationBinCode || "—"}
-                            </span>
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Right: Serial No. Scan / Material Scan Card */}
-                      <div
-                        className={cn("space-y-3 rounded-xl border border-border/70 bg-card p-4 shadow-2xs transition-all",
-                          !isBinValidated &&"opacity-80",
-                        )}
-                      >
+                      {/* Step 1 (Left): Material Scan / Serial No. Scan Card */}
+                      <div className="space-y-3 rounded-xl border border-border/70 bg-card p-4 shadow-2xs transition-all">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <div className="flex size-6 items-center justify-center rounded-md bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
@@ -884,96 +870,104 @@ export function PutawayInboundView({
                             </div>
                             <span className="text-sm font-bold text-foreground">
                               {activePutawayTask?.is_serial_managed
-                                ?"Serial No. Scan"
-                                :"Material Scan"}
+                                ? "Serial No. Scan"
+                                : "Material Scan"}
                             </span>
                           </div>
-                          <div className="flex items-center gap-1.5">
-                            {isBinValidated ? (
-                              activePutawayTask?.is_serial_managed ? (
-                                <span className="inline-flex items-center rounded-md bg-blue-500/10 px-2 py-0.5 text-[11px] font-bold text-blue-600 dark:text-blue-400">
-                                  Serial Managed
-                                </span>
-                              ) : isMaterialValidated ? (
-                                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                                  ✓ Verified
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-2 py-0.5 text-[11px] font-bold text-amber-600 dark:text-amber-400">
-                                  Required
-                                </span>
-                              )
-                            ) : (
-                              <span className="inline-flex items-center rounded-md bg-amber-500/10 px-2 py-0.5 text-[11px] font-bold text-amber-600 dark:text-amber-400">
-                                Validate Bin First
-                              </span>
-                            )}
-                          </div>
+                          {activePutawayTask?.is_serial_managed ? (
+                            <span className="inline-flex items-center rounded-md bg-blue-500/10 px-2 py-0.5 text-[11px] font-bold text-blue-600 dark:text-blue-400">
+                              Serial Managed
+                            </span>
+                          ) : null}
                         </div>
 
-                        <div className="flex items-center gap-2">
-                          <div className="relative flex-1">
-                            <QrCode className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-blue-600 dark:text-blue-400" />
-                            <Input
-                              value={putawayMaterialScanInput}
-                              disabled={!isBinValidated}
-                              onChange={(event) =>
-                                onPutawayMaterialInputChange(event.target.value)
-                              }
-                              placeholder={
-                                !isBinValidated
-                                  ? "Disabled — Validate Bin First"
-                                  : activePutawayTask?.is_serial_managed
-                                    ? "Scan or Enter Serial No."
-                                    : "Scan or enter material code"
-                              }
-                              className="pl-9 text-sm font-mono"
-                              onKeyDown={(event) => {
-                                if (event.key === "Enter" && isBinValidated) {
-                                  event.preventDefault();
-                                  onValidatePutawayMaterial();
+                        <div className="space-y-1.5">
+                          <label className="block text-xs font-semibold text-foreground">
+                            {activePutawayTask?.is_serial_managed
+                              ? "Scan / Enter Serial No."
+                              : "Scan / Enter Material Code"}
+                          </label>
+                          <div className="flex items-center gap-2">
+                            <div className="relative flex-1">
+                              <Input
+                                value={putawayMaterialScanInput}
+                                onChange={(event) =>
+                                  onPutawayMaterialInputChange(event.target.value)
                                 }
-                              }}
-                            />
+                                placeholder={
+                                  activePutawayTask?.is_serial_managed
+                                    ? "Scan or enter serial no."
+                                    : "Scan or enter material code"
+                                }
+                                className={cn(
+                                  "text-sm font-mono",
+                                  isMaterialValidated &&
+                                    "border-emerald-500 pr-9 focus-visible:border-emerald-500 focus-visible:ring-emerald-500/20",
+                                )}
+                                onKeyDown={(event) => {
+                                  if (event.key === "Enter") {
+                                    event.preventDefault();
+                                    if (matAutoTimerRef.current) {
+                                      window.clearTimeout(matAutoTimerRef.current);
+                                    }
+                                    const trimmed = (putawayMaterialScanInput || "").trim();
+                                    if (trimmed && activePutawayTask) {
+                                      lastAutoMatAttemptRef.current = `${activePutawayTask.id}:${trimmed.toUpperCase()}`;
+                                    }
+                                    onValidatePutawayMaterial(trimmed);
+                                  }
+                                }}
+                              />
+                              {isMaterialValidated ? (
+                                <CheckCircle2
+                                  className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-emerald-600"
+                                  aria-hidden
+                                />
+                              ) : null}
+                            </div>
+                            <ScanPillButton onClick={onOpenPutawayMaterialScanner} />
                           </div>
-                          <ScanPillButton
-                            onClick={onOpenPutawayMaterialScanner}
-                            disabled={!isBinValidated}
-                          />
+
+                          {working === "scan-putaway-material" ? (
+                            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                              <Clock className="size-3.5" aria-hidden />
+                              Verifying...
+                            </p>
+                          ) : isMaterialValidated ? (
+                            <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                              <CheckCircle2 className="size-3.5 shrink-0" aria-hidden />
+                              {activePutawayTask?.is_serial_managed
+                                ? "All serials successfully verified"
+                                : "Material successfully verified"}
+                            </p>
+                          ) : activePutawayTask?.is_serial_managed &&
+                            (putawayMaterialScanProgress?.current || 0) > 0 ? (
+                            <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                              <CheckCircle2 className="size-3.5 shrink-0" aria-hidden />
+                              {putawayMaterialScanProgress.current} of{" "}
+                              {putawayMaterialScanProgress.required} serial(s) verified
+                            </p>
+                          ) : null}
                         </div>
 
-                        <div className="flex items-center justify-between pt-1">
-                          <div className="flex items-center gap-3">
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              className="border-blue-500/30 text-blue-600 hover:bg-blue-50 dark:border-blue-500/40 dark:text-blue-400 dark:hover:bg-blue-950/40 font-semibold"
-                              onClick={onValidatePutawayMaterial}
-                              disabled={
-                                !isBinValidated ||
-                                !activePutawayTask ||
-                                working === "scan-putaway-material"
-                              }
-                            >
-                              {working === "scan-putaway-material"
-                                ? "Validating..."
-                                : activePutawayTask?.is_serial_managed
-                                  ? "Validate Serial"
-                                  : "Validate Material"}
-                            </Button>
-                            <span className="text-xs font-semibold tabular-nums text-muted-foreground">
+                        <div className="space-y-2 border-t border-border/60 pt-3 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium text-muted-foreground">
+                              Verified Material
+                            </span>
+                            <span className="font-bold text-foreground">
+                              {isMaterialValidated ? (activePutawayTask?.material_code || "—") : "—"}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium text-muted-foreground">
+                              Scan Status
+                            </span>
+                            <span className="font-semibold tabular-nums text-foreground">
                               {effectiveMaterialScanCount} /{" "}
                               {putawayMaterialScanProgress.required} Scanned
                             </span>
                           </div>
-
-                          <p className="text-xs font-medium text-muted-foreground">
-                            Verified Material Code:{" "}
-                            <span className="font-bold text-foreground">
-                              {isMaterialValidated ? (activePutawayTask?.material_code || "—") : "—"}
-                            </span>
-                          </p>
                         </div>
 
                         {activePutawayTask?.is_serial_managed &&
@@ -1010,6 +1004,127 @@ export function PutawayInboundView({
                             </div>
                           </div>
                         ) : null}
+                      </div>
+
+                      {/* Step 2 (Right): Bin Scan / Receiving Bin Card */}
+                      <div
+                        className={cn(
+                          "space-y-3 rounded-xl border border-border/70 bg-card p-4 shadow-2xs transition-all",
+                          !isMaterialReadyForBin && "opacity-80",
+                        )}
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <div className="flex size-6 items-center justify-center rounded-md bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
+                              <MapPin className="size-3.5" />
+                            </div>
+                            <span className="text-sm font-bold text-foreground">
+                              Receiving Bin
+                            </span>
+                          </div>
+                          {!isMaterialReadyForBin ? (
+                            <span className="inline-flex items-center rounded-md bg-amber-500/10 px-2 py-0.5 text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                              {activePutawayTask?.is_serial_managed
+                                ? "Scan Serial First"
+                                : "Scan Material First"}
+                            </span>
+                          ) : null}
+                        </div>
+
+                        {/* 1. Suggested / Empty Bin Selection with Fuzzy Search */}
+                        <div className="space-y-1.5">
+                          <label className="block text-xs font-semibold text-foreground">
+                            Select Bin (Suggested / Empty)
+                          </label>
+                          <SearchableSelect
+                            value={putawayDestinationBinCode || ""}
+                            disabled={!isMaterialReadyForBin}
+                            placeholder={
+                              existingMaterialBins.length > 0
+                                ? `-- Choose Bin (${existingMaterialBins.length} existing, ${emptyBinOptions.length} empty) --`
+                                : `-- Choose Empty Bin (${emptyBinOptions.length} available) --`
+                            }
+                            searchPlaceholder="Fuzzy search bin code, location, or stock…"
+                            options={suggestedBinOptions}
+                            onChange={(nextBin) => {
+                              if (binAutoTimerRef.current) {
+                                window.clearTimeout(binAutoTimerRef.current);
+                              }
+                              onPutawayBinInputChange(nextBin || "");
+                              if (nextBin && isMaterialReadyForBin) {
+                                if (activePutawayTask) {
+                                  lastAutoBinAttemptRef.current = `${activePutawayTask.id}:${nextBin.trim().toUpperCase()}`;
+                                }
+                                onValidatePutawayBin(nextBin);
+                              }
+                            }}
+                          />
+                        </div>
+
+                        {/* 2. Or Manual Input / Scan Barcode */}
+                        <div className="space-y-1.5">
+                          <label className="block text-xs font-semibold text-foreground">
+                            Or Scan / Enter Bin Code
+                          </label>
+                          <div className="flex items-center gap-2">
+                            <div className="relative flex-1">
+                              <Input
+                                value={putawayDestinationBinInput}
+                                disabled={!isMaterialReadyForBin}
+                                onChange={(event) =>
+                                  onPutawayBinInputChange(event.target.value)
+                                }
+                                placeholder={
+                                  !isMaterialReadyForBin
+                                    ? activePutawayTask?.is_serial_managed
+                                      ? "Scan Serial First"
+                                      : "Scan Material First"
+                                    : "Scan or enter bin code"
+                                }
+                                className={cn(
+                                  "text-sm font-mono",
+                                  isBinValidated &&
+                                    "border-emerald-500 pr-9 focus-visible:border-emerald-500 focus-visible:ring-emerald-500/20",
+                                )}
+                                onKeyDown={(event) => {
+                                  if (event.key === "Enter" && isMaterialReadyForBin) {
+                                    event.preventDefault();
+                                    if (binAutoTimerRef.current) {
+                                      window.clearTimeout(binAutoTimerRef.current);
+                                    }
+                                    const trimmed = (putawayDestinationBinInput || "").trim();
+                                    if (trimmed && activePutawayTask) {
+                                      lastAutoBinAttemptRef.current = `${activePutawayTask.id}:${trimmed.toUpperCase()}`;
+                                    }
+                                    onValidatePutawayBin(trimmed);
+                                  }
+                                }}
+                              />
+                              {isBinValidated ? (
+                                <CheckCircle2
+                                  className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-emerald-600"
+                                  aria-hidden
+                                />
+                              ) : null}
+                            </div>
+                            <ScanPillButton
+                              onClick={onOpenPutawayBinScanner}
+                              disabled={!isMaterialReadyForBin}
+                            />
+                          </div>
+
+                          {working === "scan-putaway-bin" ? (
+                            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                              <Clock className="size-3.5" aria-hidden />
+                              Validating bin...
+                            </p>
+                          ) : isBinValidated ? (
+                            <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                              <CheckCircle2 className="size-3.5 shrink-0" aria-hidden />
+                              Bin successfully verified
+                            </p>
+                          ) : null}
+                        </div>
                       </div>
                     </div>
 
@@ -1070,7 +1185,7 @@ export function PutawayInboundView({
                           !putawayConfirmQty ||
                           Number(putawayConfirmQty) <= 0 ||
                           Number(putawayConfirmQty) > putawayRemainingQty ||
-                          !isMaterialValidated
+                          !isMaterialReadyForConfirm
                         }
                       >
                         <Check className="size-4" />

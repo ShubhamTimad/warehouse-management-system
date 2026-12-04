@@ -206,7 +206,7 @@ export function WorkspaceInboundSection({
   const [labelPreviewAction, setLabelPreviewAction] = useState("print");
 
   const [reprintCopies, setReprintCopies] = useState(1);
-  const [reprintReason, setReprintReason] = useState("Damaged Label");
+  const [reprintReason, setReprintReason] = useState("");
 
   const [tasks, setTasks] = useState([]);
   const [selectedTask, setSelectedTask] = useState(null);
@@ -287,7 +287,9 @@ export function WorkspaceInboundSection({
     const rawVal = val ?? "";
     setPutawayMaterialScanInput(rawVal);
     if (activePutawayTask && !activePutawayTask.is_serial_managed) {
-      if (rawVal.trim() !== "" && (activePutawayTask.valid_material_scan_count || 0) > 0) {
+      const normalizedInput = rawVal.trim().toUpperCase();
+      const expectedMaterial = (activePutawayTask.material_code || "").trim().toUpperCase();
+      if (normalizedInput !== expectedMaterial && (activePutawayTask.valid_material_scan_count || 0) > 0) {
         applyTaskUpdate({
           ...activePutawayTask,
           valid_material_scan_count: 0,
@@ -932,17 +934,22 @@ export function WorkspaceInboundSection({
   // API Reprint Action
   async function handleReprintLabel() {
     if (!selectedLabel) return false;
+    const normalizedReason = reprintReason.trim();
+    if (!normalizedReason) {
+      toast.error("Please select a reprint reason.");
+      return false;
+    }
 
     setWorking("reprint-label");
     try {
       await labelService.reprintLabel({
         label_no: selectedLabel.label_no,
-        reason: (reprintReason || "Damaged Label").trim(),
+        reason: normalizedReason,
         copies: Number(reprintCopies) || 1,
       });
       toast.success("Label reprinted successfully.");
       await loadLabelData({ includePending: false, includeReceipts: false });
-      setReprintReason("Damaged Label");
+      setReprintReason("");
       return true;
     } catch (caught) {
       toast.error(renderError(caught, "Unable to reprint the label."));
@@ -966,15 +973,6 @@ export function WorkspaceInboundSection({
 
   async function handleValidatePutawayMaterialScan(candidateValue) {
     if (!activePutawayTask) return;
-
-    const validatedBin = putawayDestinationBinCode || activePutawayTask.to_bin_code || activePutawayTask.last_valid_bin_code;
-    if (!validatedBin) {
-      setPutawayFeedback({
-        type: "error",
-        text: "Please scan and validate the destination bin first.",
-      });
-      return;
-    }
 
     const rawInput = candidateValue ?? putawayMaterialScanInput;
     const normalizedValue = parseScannedQrText(
@@ -1018,14 +1016,17 @@ export function WorkspaceInboundSection({
       }
 
       applyTaskUpdate(response.task);
-      setPutawayMaterialScanInput("");
+      const nextMaterialInput = response.task.is_serial_managed
+        ? ""
+        : response.matched_entity?.code || normalizedValue;
+      setPutawayMaterialScanInput(nextMaterialInput);
       const suggestedQty = getSuggestedPutawayConfirmQty(response.task);
       if (suggestedQty) {
         setPutawayConfirmQty(suggestedQty);
       }
       void savePutawayDraft(response.task, {
-        currentStep: "Material scanned",
-        putawayMaterialScanInput: "",
+        currentStep: putawayDestinationBinCode ? "Ready to confirm" : "Material scanned",
+        putawayMaterialScanInput: nextMaterialInput,
         putawayConfirmQty: suggestedQty || putawayConfirmQty,
       });
       const feedbackObj = {
@@ -1040,7 +1041,7 @@ export function WorkspaceInboundSection({
           ...prev,
           [activePutawayTask.id]: {
             ...(prev[activePutawayTask.id] || {}),
-            materialScanInput: "",
+            materialScanInput: nextMaterialInput,
             confirmQty: suggestedQty || putawayConfirmQty,
             feedback: feedbackObj,
           },
@@ -1100,6 +1101,21 @@ export function WorkspaceInboundSection({
 
   async function handleValidatePutawayBin(candidateCode) {
     if (!activePutawayTask) return;
+
+    const isMaterialScanned = activePutawayTask.is_serial_managed
+      ? (activePutawayTask.valid_serial_scan_count || 0) > 0
+      : (activePutawayTask.valid_material_scan_count || 0) >= 1;
+    if (!isMaterialScanned) {
+      setPutawayDestinationBinCode("");
+      setPutawayDestinationBinId(null);
+      setPutawayFeedback({
+        type: "error",
+        text: activePutawayTask.is_serial_managed
+          ? "Please scan and validate at least one serial QR first."
+          : "Please scan and validate the material QR first.",
+      });
+      return;
+    }
 
     const taskWh =
       String(activePutawayTask.warehouse_code || "").trim().toUpperCase() ||
@@ -1396,6 +1412,18 @@ export function WorkspaceInboundSection({
           delete next[activePutawayTask.id];
           return next;
         });
+      } else {
+        setPutawayTaskFormState((prev) => ({
+          ...prev,
+          [activePutawayTask.id]: {
+            ...(prev[activePutawayTask.id] || {}),
+            destinationBinId: "",
+            destinationBinCode: "",
+            destinationBinInput: "",
+            confirmQty: "",
+            feedback: null,
+          },
+        }));
       }
 
       if (updatedTask && remainingOnLine > 0) {
@@ -1573,7 +1601,7 @@ export function WorkspaceInboundSection({
           onPutawayMaterialInputChange={handlePutawayMaterialInputChange}
           onOpenPutawayBinScanner={() => setCameraScanTarget("putaway-bin")}
           onOpenPutawayMaterialScanner={() => setCameraScanTarget("putaway-material")}
-          onValidatePutawayMaterial={() => void handleValidatePutawayMaterialScan()}
+          onValidatePutawayMaterial={(candidateValue) => void handleValidatePutawayMaterialScan(candidateValue)}
           onRemoveScannedSerial={(sn) => void handleRemovePutawaySerialScan(sn)}
           onValidatePutawayBin={(candidateCode) => void handleValidatePutawayBin(candidateCode)}
           onConfirmPutawayTask={handleConfirmPutawayTask}

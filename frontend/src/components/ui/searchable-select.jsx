@@ -249,9 +249,9 @@ export function SearchableSelect({
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
-                  className="p-0.5 text-muted-foreground hover:text-foreground"
+                  className="p-0.5 text-black hover:text-black/75 dark:text-white dark:hover:text-white/80"
                 >
-                  <X className="size-3.5" />
+                  <X className="size-3.5" strokeWidth={1.5} />
                 </button>
               ) : null}
             </div>

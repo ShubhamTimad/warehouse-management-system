@@ -887,10 +887,6 @@ class WarehouseOpsService:
         if task.task_type != "PUTAWAY":
             return False, None, "Material QR scans are supported only for PutAway tasks."
 
-        _, _, valid_bin_scans = self._get_task_scan_summary(task)
-        if not valid_bin_scans and task.to_bin_id is None:
-            return False, None, "Please scan and validate the destination bin first."
-
         _, material, _, storage_unit = self._get_task_material_context(task)
         if material is None:
             return False, None, "Task is missing material context."
@@ -941,10 +937,6 @@ class WarehouseOpsService:
     ) -> tuple[bool, MatchedEntityPublic | None, str]:
         if task.task_type != "PUTAWAY":
             return False, None, "Serial QR scans are supported only for PutAway tasks."
-
-        _, _, valid_bin_scans = self._get_task_scan_summary(task)
-        if not valid_bin_scans and task.to_bin_id is None:
-            return False, None, "Please scan and validate the destination bin first."
 
         _, material, _, _ = self._get_task_material_context(task)
         if material is None or not material.is_serial_managed:
