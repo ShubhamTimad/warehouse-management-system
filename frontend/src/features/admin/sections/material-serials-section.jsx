@@ -36,7 +36,7 @@ export function MaterialSerialsSection() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
   const [qrTarget, setQrTarget] = useState(null);
 
   useEffect(() => {
@@ -235,6 +235,7 @@ export function MaterialSerialsSection() {
           total={filteredSerials.length}
           pageSize={pageSize}
           onPageChange={setPage}
+          onPageSizeChange={setPageSize}
         />
       </AdminDataTable>
 

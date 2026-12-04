@@ -188,7 +188,7 @@ export function WarehouseReservationSection({
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
   const [view, setView] = useState("list");
   const [returnBinCode, setReturnBinCode] = useState("WMSD-RET-01");
   const [stockConfirmOpen, setStockConfirmOpen] = useState(false);
@@ -496,13 +496,8 @@ export function WarehouseReservationSection({
                 </span>
                 <Input
                   value={form.reservation_number}
-                  onChange={(e) =>
-                    setForm((c) => ({
-                      ...c,
-                      reservation_number: e.target.value.toUpperCase(),
-                    }))
-                  }
-                  placeholder="Auto-generated if blank"
+                  disabled
+                  placeholder="Auto-Generate"
                 />
               </label>
               <label className="space-y-1.5 text-sm">
@@ -1174,6 +1169,7 @@ export function WarehouseReservationSection({
         total={filteredReservations.length}
         pageSize={pageSize}
         onPageChange={setPage}
+        onPageSizeChange={setPageSize}
       />
     </AdminDataTable>
   );

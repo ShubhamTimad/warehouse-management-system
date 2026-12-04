@@ -1,8 +1,6 @@
 import { useMemo, useState } from"react";
 import {
   Boxes,
-  ChevronLeft,
-  ChevronRight,
   FileText,
   Pencil,
   Search,
@@ -17,7 +15,7 @@ import {
   AdminTableHeaderRow,
   DetailBackButton,
 } from"@/components/layout/admin-ui";
-import { AdminTableBodyRow } from"@/components/layout/list-page-ui";
+import { AdminTableBodyRow, AdminTablePagination } from"@/components/layout/list-page-ui";
 import { Table, TableBody, TableHeader } from"@/components/ui/table";
 import { cn } from"@/lib/utils";
 import {
@@ -46,7 +44,7 @@ export function GoodsReceiptDetailView({
 }) {
   const [search, setSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
 
   const displayDocumentNo = formatGoodsReceiptDisplayNumber(document?.document_no);
 
@@ -261,53 +259,15 @@ export function GoodsReceiptDetailView({
           </Table>
         </div>
 
-        {/* Footer with Item Count & Pagination */}
-        <div className="flex items-center justify-between border-t border-border/60 bg-muted/10 px-5 py-3 text-xs">
-          <div className="font-bold text-foreground">
-            Total Items: {filteredItems.length}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="size-8 rounded-lg border-border/70 cursor-pointer"
-              disabled={currentPage <= 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            >
-              <ChevronLeft className="size-4" />
-            </Button>
-
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
-              <Button
-                key={pageNum}
-                type="button"
-                variant={currentPage === pageNum ?"default" :"outline"}
-                size="sm"
-                className={cn("size-8 p-0 text-xs font-bold rounded-lg cursor-pointer",
-                  currentPage === pageNum
-                    ?"bg-blue-600 text-white hover:bg-blue-700"
-                    :"border-border/70 hover:bg-muted"
-                )}
-                onClick={() => setCurrentPage(pageNum)}
-              >
-                {pageNum}
-              </Button>
-            ))}
-
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="size-8 rounded-lg border-border/70 cursor-pointer"
-              disabled={currentPage >= totalPages}
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-            >
-              <ChevronRight className="size-4" />
-            </Button>
-          </div>
-        </div>
+        {/* Footer with Pagination */}
+        <AdminTablePagination
+          page={currentPage}
+          totalPages={totalPages}
+          total={filteredItems.length}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+        />
       </div>
     </div>
   );

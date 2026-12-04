@@ -66,7 +66,7 @@ export function PurchaseOrderMasterSection({
   onResetPurchaseOrderForm,
 }) {
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
   const totalPages = Math.max(1, Math.ceil((purchaseOrders || []).length / pageSize));
   const paginatedPurchaseOrders = useMemo(() => {
     return (purchaseOrders || []).slice((page - 1) * pageSize, page * pageSize);
@@ -661,6 +661,7 @@ export function PurchaseOrderMasterSection({
           total={(purchaseOrders || []).length}
           pageSize={pageSize}
           onPageChange={setPage}
+          onPageSizeChange={setPageSize}
         />
       </AdminPanel>
     </div>

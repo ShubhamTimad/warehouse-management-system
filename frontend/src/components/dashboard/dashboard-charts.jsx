@@ -22,6 +22,7 @@ import {
   TrendingUp,
   Warehouse,
 } from "lucide-react";
+import { AdminTablePagination } from "@/components/layout/list-page-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -1326,7 +1327,7 @@ export function MaterialsRequiringAttentionTable({
 }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [showAll, setShowAll] = useState(false);
-  const pageSize = 5;
+  const [pageSize, setPageSize] = useState(5);
 
   const classified = useMemo(() => {
     return classifyWarehouseMaterials(
@@ -1561,66 +1562,16 @@ export function MaterialsRequiringAttentionTable({
       </div>
 
       {/* Pagination Footer */}
-      <div className="flex items-center justify-between border-t border-slate-100 pt-3.5 text-xs text-slate-500">
-        <div>
-          Showing {rows.length > 0 ? (currentPage - 1) * pageSize + 1 : 0}–
-          {Math.min(currentPage * pageSize, rows.length)} of {rows.length} materials
-        </div>
-
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            disabled={currentPage === 1}
-            className="flex size-7 items-center justify-center rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none"
-          >
-            <ChevronLeft className="size-3.5" />
-          </button>
-
-          {Array.from({ length: totalPages }, (_, i) => i + 1).slice(0, 5).map((page) => (
-            <button
-              key={page}
-              type="button"
-              onClick={() => setCurrentPage(page)}
-              className={cn(
-                "flex size-7 items-center justify-center rounded border text-xs font-semibold transition-all",
-                currentPage === page
-                  ? "border-blue-600 bg-blue-50 text-blue-600 font-bold"
-                  : "border-slate-200 text-slate-600 hover:bg-slate-50",
-              )}
-            >
-              {page}
-            </button>
-          ))}
-
-          {totalPages > 5 && (
-            <>
-              <span className="px-1 text-slate-400">...</span>
-              <button
-                type="button"
-                onClick={() => setCurrentPage(totalPages)}
-                className={cn(
-                  "flex size-7 items-center justify-center rounded border text-xs font-semibold transition-all",
-                  currentPage === totalPages
-                    ? "border-blue-600 bg-blue-50 text-blue-600 font-bold"
-                    : "border-slate-200 text-slate-600 hover:bg-slate-50",
-                )}
-              >
-                {totalPages}
-              </button>
-            </>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-            disabled={currentPage === totalPages}
-            className="flex size-7 items-center justify-center rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none"
-          >
-            <ChevronRight className="size-3.5" />
-          </button>
-        </div>
-      </div>
+      <AdminTablePagination
+        page={currentPage}
+        totalPages={totalPages}
+        total={rows.length}
+        pageSize={pageSize}
+        onPageChange={setCurrentPage}
+        onPageSizeChange={setPageSize}
+        pageSizeOptions={[5, 10, 25, 50]}
+        className="-mx-5 -mb-5 rounded-b-[var(--app-radius-surface)]"
+      />
     </div>
   );
 }

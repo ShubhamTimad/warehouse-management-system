@@ -298,7 +298,7 @@ export function MaterialMasterSection({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState(() => parseTabId(activeInitialTab));
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
     if (activeInitialTab) {
@@ -811,6 +811,7 @@ export function MaterialMasterSection({
         total={filteredMaterials.length}
         pageSize={pageSize}
         onPageChange={setPage}
+        onPageSizeChange={setPageSize}
       />
     </AdminDataTable>
   );

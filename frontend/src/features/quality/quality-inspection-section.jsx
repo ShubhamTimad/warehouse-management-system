@@ -189,7 +189,7 @@ export function QualityInspectionSection({
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
     setPage(1);
@@ -873,6 +873,7 @@ export function QualityInspectionSection({
           total={filteredGroups.length}
           pageSize={pageSize}
           onPageChange={setPage}
+          onPageSizeChange={setPageSize}
         />
       </AdminDataTable>
 

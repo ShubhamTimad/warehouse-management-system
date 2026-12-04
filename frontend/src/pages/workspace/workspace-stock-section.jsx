@@ -1,12 +1,7 @@
 import { useEffect, useMemo, useState } from"react";
 import { useSearchParams } from"react-router-dom";
 import {
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   Download,
-  Filter,
   Search,
   Warehouse as WarehouseIcon,
 } from"lucide-react";
@@ -24,6 +19,7 @@ import {
 import {
   AdminDataTable,
   AdminTableBodyRow,
+  AdminTablePagination,
 } from"@/components/layout/list-page-ui";
 import {
   AdminTableCell,
@@ -558,10 +554,10 @@ export function WorkspaceStockSection({
           </TableBody>
         </Table>
 
-        <PaginationBar
-          currentPage={page}
+        <AdminTablePagination
+          page={page}
           pageSize={pageSize}
-          totalItems={filteredBinSummaries.length}
+          total={filteredBinSummaries.length}
           onPageChange={setPage}
           onPageSizeChange={setPageSize}
         />
@@ -650,10 +646,10 @@ export function WorkspaceStockSection({
           </TableBody>
         </Table>
 
-        <PaginationBar
-          currentPage={page}
+        <AdminTablePagination
+          page={page}
           pageSize={pageSize}
-          totalItems={filteredEmptyBins.length}
+          total={filteredEmptyBins.length}
           onPageChange={setPage}
           onPageSizeChange={setPageSize}
         />

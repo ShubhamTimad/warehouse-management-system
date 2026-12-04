@@ -101,7 +101,7 @@ export function UsersSection({
   const [viewMode, setViewMode] = useState("list"); // 'list' | 'profile' | 'create' | 'edit'
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
   const [auditSummary, setAuditSummary] = useState(null);
   const [loadingAudit, setLoadingAudit] = useState(false);
 
@@ -725,6 +725,7 @@ export function UsersSection({
           total={filteredUsers.length}
           pageSize={pageSize}
           onPageChange={setPage}
+          onPageSizeChange={setPageSize}
         />
       </AdminDataTable>
     </div>

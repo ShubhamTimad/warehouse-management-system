@@ -1,6 +1,7 @@
 import * as React from "react";
-import { Search, ChevronLeft, ChevronRight, Inbox, Eye } from "lucide-react";
+import { Search, Inbox, Eye } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { AdminTablePagination } from "@/components/layout/list-page-ui";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -254,39 +255,15 @@ export function CommonListView({
         </div>
 
         {/* Pagination Footer */}
-        {pagination && pagination.totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3 bg-slate-50/40 text-xs font-medium text-slate-600 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
-            <span>
-              Showing {((pagination.page - 1) * (pagination.pageSize || 10)) + 1}–
-              {Math.min(pagination.page * (pagination.pageSize || 10), pagination.total || data.length)} of{" "}
-              {pagination.total || data.length} records
-            </span>
-            <div className="flex items-center gap-1.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7 w-7 p-0 rounded-lg border-slate-200"
-                disabled={pagination.page <= 1}
-                onClick={() => pagination.onPageChange?.(pagination.page - 1)}
-              >
-                <ChevronLeft className="size-3.5" />
-              </Button>
-              <span className="px-2 text-xs font-bold text-slate-800 dark:text-slate-200">
-                {pagination.page} / {pagination.totalPages}
-              </span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7 w-7 p-0 rounded-lg border-slate-200"
-                disabled={pagination.page >= pagination.totalPages}
-                onClick={() => pagination.onPageChange?.(pagination.page + 1)}
-              >
-                <ChevronRight className="size-3.5" />
-              </Button>
-            </div>
-          </div>
+        {pagination ? (
+          <AdminTablePagination
+            page={pagination.page}
+            totalPages={pagination.totalPages}
+            total={pagination.total ?? data.length}
+            pageSize={pagination.pageSize || 10}
+            onPageChange={pagination.onPageChange}
+            onPageSizeChange={pagination.onPageSizeChange}
+          />
         ) : null}
       </div>
     </div>

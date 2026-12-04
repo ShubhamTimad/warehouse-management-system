@@ -1,0 +1,317 @@
+================================================================================
+FUNCTIONAL REQUIREMENTS SPECIFICATION (FRS)
+MODULE: PHYSICAL INVENTORY (PI)
+================================================================================
+
+1. OVERVIEW & SCOPE
+--------------------------------------------------------------------------------
+1.1 Purpose
+The Physical Inventory (PI) module enables warehouse teams to perform physical
+stock counts across an active warehouse, specific storage locations (SLocs),
+or specific storage bins, compare counted quantities against live system book
+balances, track variances, and generate audit reports and multi-count comparisons.
+
+1.2 Non-Stock-Mutating Design Principle
+The active Physical Inventory workflow (Physical Scan Sessions) is strictly an
+audit, count, and variance-reporting workflow:
+- Creating, editing, deleting, or completing a PI session or any of its count
+  lines NEVER alters live stock quantities (`InventoryQuant`), bin balances, or
+  serial master records (`MaterialSerial`).
+- Stock variances are calculated dynamically (`Difference = Counted Qty - System Qty`)
+  for verification and reporting.
+
+1.3 Supported Channels
+- Web Workspace: Warehouse Operations -> Physical Inventory
+  (`WorkspacePhysicalSection` / `PhysicalScanSection`)
+- Web Reports Center: Reports -> Physical Inventory (`warehouse-reports-view.jsx`)
+- Mobile App (Handheld / Camera / RFID): Physical Inventory -> Count Screen
+  (`PhysicalInventoryScreen.tsx`, `PhysicalScanCountScreen.tsx`)
+- Backend API: `/api/warehouse/physical-scan/*` and `/api/warehouse/reports/physical-inventory*`
+
+
+2. ROLES & PERMISSIONS
+--------------------------------------------------------------------------------
+Access to Physical Inventory operations and APIs is governed by role-based
+permissions:
+
+- `warehouse_ops.physical_inventory.view`
+  Required to:
+  * List PI sessions (`GET /warehouse/physical-scan/sessions`)
+  * View PI session details (`GET /warehouse/physical-scan/sessions/{session_id}`)
+  * View and export PI session reports (JSON, PDF, CSV)
+  * Run session-to-session comparisons and date-range comparisons (JSON, PDF, CSV)
+
+- `warehouse_ops.physical_inventory.count`
+  Required to:
+  * Create / start a new PI count session (`POST /warehouse/physical-scan/sessions`)
+  * Add scanned/counted lines to a Draft session (`POST .../lines`)
+  * Update counted quantity on an existing Draft line (`PATCH .../lines/{line_id}`)
+  * Remove counted lines from a Draft session (`DELETE .../lines/{line_id}`)
+  * Complete a PI session (`POST .../complete`)
+  * Delete a PI session (`DELETE /warehouse/physical-scan/sessions/{session_id}`)
+
+
+3. DOCUMENT NUMBERING & SESSION LIFECYCLE
+--------------------------------------------------------------------------------
+3.1 PI Document Number Format
+- Automatically generated upon session creation in format: `PI-YYYYMMDD-####`
+  (e.g., `PI-20261201-0001`), using the UTC current date and 4-digit daily
+  sequence counter.
+
+3.2 Session Statuses
+- `DRAFT` (displayed in UI as `Draft`; legacy `OPEN` or empty status also
+  normalizes to `DRAFT`):
+  * Initial status when a PI count is started.
+  * Multiple Draft sessions can exist concurrently for the same warehouse.
+  * Users may leave a Draft session anytime (`Save` / `Back`) and resume later
+    via `Continue`.
+  * Supports adding, updating, and removing counted lines.
+- `COMPLETED` (displayed in UI as `Completed`):
+  * Set when the user clicks `Complete count` and the session has at least 1
+    counted line.
+  * Records `completed_at` timestamp (UTC).
+  * Becomes immutable for counting: adding, editing, or deleting lines on a
+    Completed session is rejected by the backend.
+  * Eligible for Reporting and Session Comparisons (`compare` and `compare-by-date`).
+
+3.3 Session Deletion
+- Any session (`DRAFT` or `COMPLETED`) can be removed via the Delete action on
+  the Web Operations list (with confirmation prompt).
+- Deleting a session deletes only the PI session header and its counted lines.
+  Stock, bins, serials, and materials remain untouched.
+
+
+4. WEB WORKSPACE: OPERATIONS LIST & START NEW COUNT MODAL
+--------------------------------------------------------------------------------
+4.1 Header & Navigation Tabs
+- Tabs: `Operations` and `Reports` (when embedded in Operations workspace).
+- Toolbar Actions (Operations view):
+  * Active Warehouse badge (`WH: <WAREHOUSE_CODE>`)
+  * `Refresh` button
+  * `+ Start New Count` button
+
+4.2 Operations Table (`Physical Inventory Operations`)
+- Displays header draft counter (`<N> draft(s)`).
+- Columns:
+  1. `PI No.` (e.g., `PI-20261201-0003`)
+  2. `Warehouse` (e.g., `P01-WH01`)
+  3. `Started` (date/time)
+  4. `Scope / Bins` (Badge showing `<N> Bin(s)` with tooltip listing assigned bins,
+     or `All Bins` when unrestricted)
+  5. `Status` (`Draft` or `Completed`)
+  6. `Lines` (count of scanned/recorded lines)
+  7. `Actions`:
+     - For `Draft` sessions: `Continue` button + Delete (trash) icon
+     - For `Completed` sessions: `Preview` (opens PDF report) button + Delete icon
+
+4.3 "Start Physical Inventory Count" Modal (Web)
+Allows creating a scoped or warehouse-wide count session:
+- Fields & Controls:
+  1. `Active Warehouse` (read-only context from workspace; required before
+     starting a session).
+  2. `Storage Locations` (optional multi-select dropdown with `Select All` and
+     `Clear` quick actions):
+     - Default empty selection = `All Storage Locations (Warehouse-wide)`.
+     - Selecting one or more SLocs filters the available bins list to those SLocs
+       and pre-fills `storage_location_code` when exactly 1 SLoc is selected.
+  3. `Count Scope (Bin Selection)` toggle:
+     - `Select Specific Bins`:
+       * Displays searchable checklist of stocked bins in the active warehouse
+         (with per-bin SLoc tag, material count, and total qty summary, e.g.,
+         `BIN_02`, `ENP-SL01`, `4 mat - qty 780`).
+       * Supports `Select All (<N>)` and `Clear All`.
+       * Displays selection counter (`X of Y bins selected`).
+       * Validation: Must select at least 1 bin to enable `+ Start PI Count`.
+     - `All Bins in Scope`:
+       * Leaves `assigned_bins` empty (`[]`), allowing counting in any bin in the
+         warehouse (within optional SLoc scope).
+  4. `Remarks / Count Note (Optional)`:
+     - Free-text note trimmed and saved on the session header.
+  5. Footer Actions: `Cancel`, `+ Start PI Count`.
+
+4.4 Mobile App Session List & Creation (`PhysicalInventoryScreen.tsx`)
+- Lists sessions filtered by the logged-in user's assigned warehouse (`profile.warehouse_code`),
+  searchable by PI number, warehouse, or status.
+- Tapping `+ New` validates that a warehouse is assigned to the user profile and
+  creates a new `DRAFT` session directly (`warehouse_code` scope, opening
+  `PhysicalScanCountScreen`).
+- Tapping an existing session card opens `PhysicalScanCountScreen` for that session.
+
+
+5. COUNTING & SCANNING WORKFLOW
+--------------------------------------------------------------------------------
+5.1 Restricted Bin Scope Enforcement
+- If `assigned_bins` is non-empty on the session:
+  * Web UI renders a "Restricted Count Scope: N Assigned Bin(s)" banner showing
+    clickable bin chips indicating Active, Counted (green check), or Pending status.
+  * Clicking a bin chip or scanning/selecting a bin checks membership in `assigned_bins`.
+  * Backend `add_line` independently enforces `assigned_bins`: attempting to record
+    a line for an unassigned bin fails with a Conflict error listing allowed bins.
+
+5.2 Step 1 — Scan / Select Location & Bin
+- On Web:
+  * Operator selects `Origin Storage Location` (or auto-selected when session SLoc
+    is set / clicking an assigned bin chip) and then either chooses from the
+    `Origin Bin` searchable dropdown or scans/types in `Scan Bin Code` (keyboard
+    Enter or camera QR/barcode scanner).
+  * If the resolved bin's SLoc differs from the selected SLoc, an error is shown.
+- On Mobile (`PhysicalScanCountScreen.tsx`):
+  * Operator scans/enters bin code or selects from stocked bins in the warehouse.
+- On Bin Resolution:
+  * System fetches positive stock quants (`GET /warehouse/inventory/quants?bin_code=...&only_positive=true`)
+    and active serials in that bin (`GET /warehouse/serials?bin_code=...`).
+  * Hydrates the UI's System Qty snapshot map (`bin|material -> available_qty`, `uom`)
+    and lists the bin's materials for reference/quick selection.
+
+5.3 Step 2 — Scan Material / Serial & Record Quantity
+Supports two material tracking modes:
+
+A. Non-Serial-Managed (Batch / Quantity) Materials (`is_serial_managed = false`):
+- Scanning or entering the material code selects the material (from bin stock or
+  material master lookup via `/warehouse/materials`).
+- Operator can record quantity in two ways:
+  1. Incremental scan (`+1`): Scanning the same material code again while it is
+     selected calls `POST .../lines` with `quantity = 1`. Backend merges lines
+     sharing `(bin_code, material_code)` where `serial_number` is empty by adding
+     `quantity` onto the existing line and updating `scanned_at`.
+  2. Absolute quantity override: Typing a whole number (`>= 1`, `gt > 0` on API)
+     and clicking `Add to counted list` calls `PATCH .../lines/{line_id}` if a
+     non-serial line already exists for `(bin_code, material_code)` (replacing
+     its quantity with the entered total), or `POST .../lines` if none exists yet.
+
+B. Serial-Managed Materials (`is_serial_managed = true`, e.g., `MAT-SER`):
+- Requires a `serial_number` (SR No.); backend rejects `add_line` without a
+  serial number if `material.is_serial_managed` is true.
+- Operator can either:
+  * Scan an SR No. directly in the Material/Serial field -> verified immediately and
+    added (`quantity = 1`, `serial_number = <SR>`), or
+  * Select the serial-managed material first, scan/type multiple SR Nos. into the
+    pending serial chips list (keyboard/camera/RFID), remove mistakes if needed,
+    and click `Add to counted list` to submit all pending serials as lines.
+- Serial Validation Rules (Backend & UI):
+  1. Serial number must exist in `MaterialSerial` master table.
+  2. If scanned as a material code instead of material field, backend detects it is
+     an SR No. and raises a clear error if material code lookup fails or directs user.
+  3. Serial must belong to the same `material_code` and session `warehouse_code`.
+  4. Serial status must NOT be in `("ISSUED", "CONSUMED", "CANCELLED", "SCRAPPED")`.
+  5. Serial's current bin (`bin_id`) must match the active counted `bin_code`
+     (if stored in another bin or not placed in a bin, backend rejects with an
+     explicit message showing the serial's actual bin).
+  6. Duplicate serial scan within the same PI session is rejected
+     ("SR No. <SN> is already scanned in this count").
+  7. Each serial line has quantity = `1`.
+
+5.4 Counted Items Review & Variance Display (During Draft)
+- Displays grouped counted items (`Counted Items` table on Web):
+  Columns: `Sr. No.`, `Bin`, `Material Code`, `System`, `Counted`, `Diff`, `Time`, `Action`.
+- Calculation:
+  * Serial-managed materials: `Counted` = count of scanned serials for `(Bin, Material)`
+    in the session; expandable/removable per serial or per line.
+  * Non-serial materials: `Counted` = summed/set line quantity for `(Bin, Material)`.
+  * `Diff = Counted - System` (positive `+N`, negative `-N`, or `0` matched).
+- Actions on Draft Lines:
+  * `Remove` (trash icon): Calls `DELETE .../lines/{line_id}` to delete that line
+    (or reset batch count for that bin/material) without affecting inventory.
+  * `Clear scans`: Resets the active input fields without deleting saved Draft lines.
+  * `Save`: Returns to the Operations list keeping the session in `DRAFT`.
+
+5.5 Completing a Count Session
+- Triggered by clicking `Complete count` (Web) or `Complete` (Mobile).
+- If the user has unsubmitted pending serials or a selected non-serial material with
+  valid qty (`>= 1`), Web/Mobile automatically attempts to submit/flush them to the
+  session first before calling `/complete`.
+- Backend Validation (`complete_session`):
+  * Session must exist and must not have `0` lines ("Add at least one scanned line
+    before completing the physical inventory session").
+  * Marks session `status = "COMPLETED"` and stamps `completed_at`.
+  * Returns user to the Operations list.
+
+
+6. REPORTING, COMPARISON & EXPORTS
+--------------------------------------------------------------------------------
+6.1 Session Report Grouping & Variance Logic (Backend `ops_reports.py` / `physical_scan.py`)
+For any PI session (especially `COMPLETED` sessions):
+- Rows are grouped per `(Session, Bin Code, Material Code)`:
+  * `Counted Qty`: Sum of `line.quantity` across lines in that `(bin, material)` group.
+  * `SR. No. / Batch No.`: Comma-separated list of scanned `serial_number`s (for
+    serial-managed items), or resolved `MaterialBatch.batch_code` from active
+    `InventoryQuant` in that bin (with fallback to historical quant batch if stock
+    moved/zeroed after count).
+  * `System Qty` (`book_qty`):
+    - For serial-managed lines: count of active `MaterialSerial` records
+      (excluding `ISSUED`, `CONSUMED`, `CANCELLED`, `SCRAPPED`) currently in that
+      `(warehouse, bin, material)`.
+    - For non-serial lines: sum of `available_qty + allocated_qty + blocked_qty`
+      from `InventoryQuant` for that `(warehouse, bin, material)`.
+  * `Variance` (`difference_qty`): `Counted Qty - System Qty`.
+  * `Counted By` / `Verified By`: Full name or username of the scanning/creating user.
+- If a session has no lines (e.g., viewing a Draft via report endpoint), returns
+  one placeholder row with `Material Code = "—"` and `Material Description = "No lines counted"`.
+
+6.2 Export Formats Supported
+1. Web Workspace (`Reports` tab & Operations `Preview`):
+   - `Preview`: Opens PDF preview dialog (`GET /warehouse/physical-scan/sessions/{id}/report.pdf`).
+   - `Download` modal:
+     * `PDF`: Downloads `physical-inventory-report.pdf` (from `/report.pdf`).
+     * `XLSX`: Fetches `/warehouse/reports/physical-inventory?warehouse_code=...&pi_no=...`
+       and exports `PI-YYYYMMDD-####-report.xlsx` with default PI columns (`DD/MM/YYYY`
+       dates and numeric quantities).
+     * When rendered with `pdfOnly=true`, only PDF download is shown.
+2. Backend Report Endpoints:
+   - `GET /warehouse/physical-scan/sessions/{session_id}/report` -> Session JSON detail
+   - `GET /warehouse/physical-scan/sessions/{session_id}/report.pdf` -> `<PI_NO>-report.pdf`
+   - `GET /warehouse/physical-scan/sessions/{session_id}/report.csv` -> `<PI_NO>-report.csv`
+   - `GET /warehouse/reports/physical-inventory` -> Combined PI report JSON rows
+   - `GET /warehouse/reports/physical-inventory.pdf` -> Filtered PDF report (supports
+     `warehouse_code`, `date_from`, `date_to`, `pi_no`, and custom `columns` list)
+
+Default PDF / CSV Report Columns (`PI_DEFAULT_KEYS`):
+`Document No.`, `Count Date`, `Bin Code`, `Material Code`, `Material Description`,
+`SR. No. / Batch No.`, `System Qty`, `Counted Qty`, `Variance`, `UOM`, `Status`, `Verified By`
+(Optional selectable columns in Web Reports Center / PDF: `Doc Date`, `Item`,
+`Storage Loc`, `Plant`, `Warehouse`, `Counted By`, `Remarks`).
+
+6.3 Two-Session Comparison (`compare` & `compare.csv`)
+- Endpoint: `GET /warehouse/physical-scan/sessions/compare?left_id=...&right_id=...`
+  and `.../compare.csv`
+- Business Rules:
+  * `left_id` and `right_id` must be two different sessions (`left_id != right_id`).
+  * Both sessions must have status `COMPLETED`.
+  * Matches lines by `(bin_code, material_code, serial_number)`.
+  * Outputs `left_qty`, `right_qty`, `qty_delta` (`right_qty - left_qty` when
+    present on both), and `side` (`BOTH`, `LEFT_ONLY`, or `RIGHT_ONLY`).
+
+6.4 Multi-Session Date-Range Comparison (`compare-by-date`)
+- Endpoints:
+  * `GET /warehouse/physical-scan/sessions/compare-by-date?from=YYYY-MM-DD&to=YYYY-MM-DD&warehouse_code=...`
+  * `GET /warehouse/physical-scan/sessions/compare-by-date.pdf?...`
+- Business Rules:
+  * Requires `date_from <= date_to`.
+  * Selects all `COMPLETED` sessions whose `COALESCE(completed_at, started_at)`
+    date falls between `date_from` and `date_to` (optionally filtered by
+    `warehouse_code`), ordered chronologically.
+  * Builds a matrix with rows `(Bin, Material, Serial Number)` and one quantity
+    column per completed session (`<session_no> (YYYY-MM-DD)`), showing `null`/blank
+    where an item was not counted in a session.
+
+
+7. BACKEND API ENDPOINTS SUMMARY (`/api/warehouse/physical-scan`)
+--------------------------------------------------------------------------------
+Method | Path                                      | Permission                              | Purpose
+-------|-------------------------------------------|-----------------------------------------|----------------------------------------
+POST   | /physical-scan/sessions                   | warehouse_ops.physical_inventory.count  | Create Draft PI session (with optional SLoc/bins/remarks)
+GET    | /physical-scan/sessions                   | warehouse_ops.physical_inventory.view   | List PI sessions (filter by warehouse, status, date, limit)
+GET    | /physical-scan/sessions/{session_id}      | warehouse_ops.physical_inventory.view   | Get PI session header and scanned lines
+POST   | /physical-scan/sessions/{session_id}/lines| warehouse_ops.physical_inventory.count  | Add scanned line (enforces Draft, bin scope, serial rules)
+PATCH  | /physical-scan/sessions/{session_id}/lines/{line_id} | warehouse_ops.physical_inventory.count | Replace counted qty on existing Draft batch line
+DELETE | /physical-scan/sessions/{session_id}/lines/{line_id} | warehouse_ops.physical_inventory.count | Delete a Draft line (does not alter stock)
+POST   | /physical-scan/sessions/{session_id}/complete        | warehouse_ops.physical_inventory.count | Complete Draft session (requires >= 1 line)
+DELETE | /physical-scan/sessions/{session_id}      | warehouse_ops.physical_inventory.count  | Delete session and its lines (does not alter stock)
+GET    | /physical-scan/sessions/{session_id}/report          | warehouse_ops.physical_inventory.view | Get session detail for report
+GET    | /physical-scan/sessions/{session_id}/report.pdf      | warehouse_ops.physical_inventory.view | Download single-session PI variance PDF
+GET    | /physical-scan/sessions/{session_id}/report.csv      | warehouse_ops.physical_inventory.view | Download single-session PI variance CSV
+GET    | /physical-scan/sessions/compare           | warehouse_ops.physical_inventory.view   | Compare two Completed PI sessions
+GET    | /physical-scan/sessions/compare.csv       | warehouse_ops.physical_inventory.view   | Export two-session comparison as CSV
+GET    | /physical-scan/sessions/compare-by-date   | warehouse_ops.physical_inventory.view   | Matrix comparison across Completed sessions in date range
+GET    | /physical-scan/sessions/compare-by-date.pdf | warehouse_ops.physical_inventory.view | Export date-range matrix comparison as PDF
+================================================================================

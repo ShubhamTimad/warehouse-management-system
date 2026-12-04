@@ -140,7 +140,7 @@ export function MasterSetupSection({
   const [activeTab, setActiveTab] = useState("plants");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
   const [createDialog, setCreateDialog] = useState(null);
   const [qrTarget, setQrTarget] = useState(null);
 
@@ -666,6 +666,7 @@ export function MasterSetupSection({
               total={filteredPlants.length}
               pageSize={pageSize}
               onPageChange={setPage}
+              onPageSizeChange={setPageSize}
             />
           </AdminDataTable>
         </WorkspaceTabsContent>
@@ -796,6 +797,7 @@ export function MasterSetupSection({
               total={filteredWarehouses.length}
               pageSize={pageSize}
               onPageChange={setPage}
+              onPageSizeChange={setPageSize}
             />
           </AdminDataTable>
         </WorkspaceTabsContent>
@@ -931,6 +933,7 @@ export function MasterSetupSection({
               total={filteredStorageLocations.length}
               pageSize={pageSize}
               onPageChange={setPage}
+              onPageSizeChange={setPageSize}
             />
           </AdminDataTable>
         </WorkspaceTabsContent>
@@ -1077,6 +1080,7 @@ export function MasterSetupSection({
               total={filteredRacks.length}
               pageSize={pageSize}
               onPageChange={setPage}
+              onPageSizeChange={setPageSize}
             />
           </AdminDataTable>
         </WorkspaceTabsContent>
@@ -1250,6 +1254,7 @@ export function MasterSetupSection({
               total={filteredBins.length}
               pageSize={pageSize}
               onPageChange={setPage}
+              onPageSizeChange={setPageSize}
             />
           </AdminDataTable>
         </WorkspaceTabsContent>
@@ -1354,6 +1359,7 @@ export function MasterSetupSection({
               total={filteredSuppliers.length}
               pageSize={pageSize}
               onPageChange={setPage}
+              onPageSizeChange={setPageSize}
             />
           </AdminDataTable>
         </WorkspaceTabsContent>
