@@ -1134,16 +1134,20 @@ export function QualityInspectionSection({
             ) : null}
 
             {/* Remarks */}
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-foreground block">
                 Remark
               </label>
               <textarea
+                maxLength={200}
                 value={remarks}
-                onChange={(e) => setRemarks(e.target.value)}
+                onChange={(e) => setRemarks(e.target.value.slice(0, 200))}
                 placeholder="Optional inspection observations, lot notes, or QA certificate reference"
                 className="w-full min-h-[60px] rounded-lg border border-input bg-background p-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden"
               />
+              <div className="flex justify-end text-[11px] text-muted-foreground tabular-nums">
+                {(remarks || "").length} / 200 characters
+              </div>
             </div>
 
             {/* Modal Actions */}

@@ -30,6 +30,17 @@ import {
 export const REPRINT_REASON_OPTIONS = ["Damaged Label","Barcode Not Scanning","Lost Label","Incorrect Label Information","Printer Error","Duplicate Label Required","Other",
 ];
 
+function resolveLabelSerialNo(label) {
+  if (!label) return "";
+  const direct = label.serial_number || label.serial_no || label.serialNumber;
+  if (direct) return String(direct).trim();
+  if (label.qr_payload && typeof label.qr_payload === "object") {
+    const nested = label.qr_payload.serial_no || label.qr_payload.serial_number;
+    if (nested) return String(nested).trim();
+  }
+  return "";
+}
+
 function matchesLabelSearch(label, query) {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return true;
@@ -132,13 +143,13 @@ export function LabelReprintInboundView({
   function exportList() {
     downloadXlsx(
       "label-reprint-list.xlsx",
-      ["Label No.", "GR No.", "Material Code", "Material Desc", "SR no. / Batch no.", "Printed", "Last printed", "Status"],
+      ["Label No.", "GR No.", "Material Code", "Material Description", "SR no. / Batch no.", "Printed", "Last printed", "Status"],
       filteredLabels.map((label) => [
         label.label_no,
         label.document_no ?? "",
         label.material_code ?? "",
         label.material_name ?? label.material_code ?? "",
-        label.serial_number || label.serial_no || label.batch_code || label.su_no || "",
+        resolveLabelSerialNo(label) || label.batch_code || label.su_no || "",
         label.print_count,
         formatDate(label.last_printed_at),
         label.status,
@@ -148,6 +159,11 @@ export function LabelReprintInboundView({
   }
 
   if (stage ==="detail" && activeLabel) {
+    const activeSerialNo = resolveLabelSerialNo(activeLabel);
+    const activeBatchNo = activeLabel.batch_code || activeLabel.su_no || "";
+    const trackingLabel = activeSerialNo ? "Serial No." : "Batch";
+    const trackingValue = activeSerialNo || activeBatchNo || "—";
+
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -165,9 +181,7 @@ export function LabelReprintInboundView({
                 ["Quantity",
                   formatQuantityWithUom(activeLabel.quantity, activeLabel.uom),
                 ],
-                ["Batch",
-                  activeLabel.batch_code ?? activeLabel.su_no ??"—",
-                ],
+                [trackingLabel, trackingValue],
                 ["Printed Count", String(activeLabel.print_count)],
                 ["Last Printed", formatDate(activeLabel.last_printed_at)],
               ].map(([label, value]) => (
@@ -267,7 +281,7 @@ export function LabelReprintInboundView({
           onSearchChange={setSearch}
           filteredCount={filteredLabels.length}
           totalCount={labels.length}
-          placeholder="Search by Label no., GR No., Material Code, Material Desc, SR no. / Batch no..."
+          placeholder="Search by Label no., GR No., Material Code, Material Description, SR no. / Batch no..."
           onExport={exportList}
         />
 
@@ -278,7 +292,7 @@ export function LabelReprintInboundView({
               <AdminTableHeadCell>Label no.</AdminTableHeadCell>
               <AdminTableHeadCell>GR No.</AdminTableHeadCell>
               <AdminTableHeadCell>Material Code</AdminTableHeadCell>
-              <AdminTableHeadCell>Material Desc</AdminTableHeadCell>
+              <AdminTableHeadCell>Material Description</AdminTableHeadCell>
               <AdminTableHeadCell>SR no. / Batch no.</AdminTableHeadCell>
               <AdminTableHeadCell className="!text-left">
                 Printed
@@ -310,7 +324,7 @@ export function LabelReprintInboundView({
                     {label.material_name || label.material_code || "—"}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
-                    {label.serial_number || label.serial_no || label.batch_code || label.su_no || "—"}
+                    {resolveLabelSerialNo(label) || label.batch_code || label.su_no || "—"}
                   </AdminTableCell>
                   <AdminTableCell className={cn(inboundCompactCellClass, "tabular-nums")}>
                     {label.print_count}

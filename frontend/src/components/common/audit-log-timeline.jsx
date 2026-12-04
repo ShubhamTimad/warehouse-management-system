@@ -24,6 +24,36 @@ import { Button } from "@/components/ui/button";
  * @param {boolean} collapsible - Whether collapse/expand is enabled (default true)
  * @param {boolean} defaultCollapsed - Whether it starts collapsed (default true)
  */
+/**
+ * Sort chronological audit events newest-first using raw timestamps,
+ * breaking equal-timestamp ties in reverse insertion order.
+ */
+export function sortAuditEventsNewestFirst(events = []) {
+  if (!Array.isArray(events) || events.length <= 1) {
+    return Array.isArray(events) ? events : [];
+  }
+
+  return events
+    .map((item, idx) => {
+      const rawTime =
+        item?.sortTime || item?.timestamp || item?.created_at || item?.time || 0;
+      const parsedTime =
+        typeof rawTime === "number" ? rawTime : Date.parse(rawTime);
+      return {
+        item,
+        idx,
+        parsedTime: Number.isFinite(parsedTime) ? parsedTime : 0,
+      };
+    })
+    .sort((left, right) => {
+      if (right.parsedTime !== left.parsedTime) {
+        return right.parsedTime - left.parsedTime;
+      }
+      return right.idx - left.idx;
+    })
+    .map((entry) => entry.item);
+}
+
 export function AuditLogTimeline({
   items = [],
   emptyText = "No audit logs recorded yet.",

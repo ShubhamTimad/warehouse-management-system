@@ -294,6 +294,20 @@ export function WorkspaceInboundSection({
           ...activePutawayTask,
           valid_material_scan_count: 0,
         });
+        setPutawayDestinationBinCode("");
+        setPutawayDestinationBinId("");
+        setPutawayDestinationBinInput("");
+        setPutawayTaskFormState((prev) => ({
+          ...prev,
+          [activePutawayTask.id]: {
+            ...(prev[activePutawayTask.id] || {}),
+            materialScanInput: rawVal,
+            destinationBinId: "",
+            destinationBinCode: "",
+            destinationBinInput: "",
+          },
+        }));
+        return;
       }
     }
     if (activePutawayTask) {
@@ -752,37 +766,40 @@ export function WorkspaceInboundSection({
         ? emptyBins.find((bin) => bin.bin_code === backendMatch.destination_bin_code)
         : null;
 
-    const restoredBinCode =
-      saved?.destinationBinCode ||
-      activePutawayTask.to_bin_code ||
-      activePutawayTask.last_valid_bin_code ||
-      backendMatch?.destination_bin_code ||
-      "";
+    const isMaterialAlreadyVerified = activePutawayTask.is_serial_managed
+      ? (activePutawayTask.valid_serial_scan_count || 0) > 0
+      : (activePutawayTask.valid_material_scan_count || 0) >= 1;
 
-    const restoredBinId =
-      saved?.destinationBinId ||
-      activePutawayTask.to_bin_id ||
-      backendBin?.bin_id ||
-      "";
+    const hasScannedBin =
+      (activePutawayTask.valid_bin_scan_count || 0) > 0 &&
+      Boolean(activePutawayTask.last_valid_bin_code);
 
-    const restoredBinInput =
-      saved?.destinationBinInput ||
-      restoredBinCode ||
-      "";
+    const restoredBinCode = isMaterialAlreadyVerified
+      ? saved?.destinationBinCode ||
+        (hasScannedBin ? activePutawayTask.last_valid_bin_code : "") ||
+        backendMatch?.destination_bin_code ||
+        ""
+      : "";
+
+    const restoredBinId = isMaterialAlreadyVerified
+      ? saved?.destinationBinId ||
+        backendBin?.bin_id ||
+        ""
+      : "";
+
+    const restoredBinInput = isMaterialAlreadyVerified
+      ? saved?.destinationBinInput || restoredBinCode || ""
+      : "";
 
     const restoredConfirmQty =
       saved?.confirmQty ||
       getSuggestedPutawayConfirmQty(activePutawayTask) ||
       "";
 
-    const isMaterialAlreadyVerified =
-      !activePutawayTask.is_serial_managed &&
-      (activePutawayTask.valid_material_scan_count || 0) >= 1;
-
     const restoredMaterialInput =
-      saved?.materialScanInput !== undefined
+      !activePutawayTask.is_serial_managed && saved?.materialScanInput !== undefined
         ? saved.materialScanInput
-        : isMaterialAlreadyVerified
+        : !activePutawayTask.is_serial_managed && isMaterialAlreadyVerified
           ? activePutawayTask.material_code || ""
           : "";
 

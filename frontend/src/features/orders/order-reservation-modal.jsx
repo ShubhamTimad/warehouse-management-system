@@ -1,5 +1,8 @@
 import { useState, useEffect, useMemo } from "react";
-import { AuditLogTimeline } from "@/components/common/audit-log-timeline";
+import {
+  AuditLogTimeline,
+  sortAuditEventsNewestFirst,
+} from "@/components/common/audit-log-timeline";
 import {
   Dialog,
   DialogContent,
@@ -499,20 +502,23 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
           {/* TAB 3: AUDIT TRAIL */}
           <TabsContent value="audit" className="space-y-4 pt-3 max-h-[380px] overflow-y-auto pr-1">
             <AuditLogTimeline
-              items={audits.map((a) => ({
-                id: a.id,
-                title: `${a.action || "Reservation Event"} · ${a.material_code || "Material"}`,
-                display_time: formatDateTime(a.created_at),
-                actor_name: a.user_name || "System",
-                details: a.remarks,
-                fields: [
-                  {
-                    label: "Quantity Change",
-                    value: `${Number(a.change_quantity) > 0 ? `+${a.change_quantity}` : a.change_quantity} (New Balance: ${a.new_quantity})`,
-                  },
-                  { label: "Status", value: a.new_status },
-                ],
-              }))}
+              items={sortAuditEventsNewestFirst(
+                audits.map((a) => ({
+                  id: a.id,
+                  title: `${a.action || "Reservation Event"} · ${a.material_code || "Material"}`,
+                  display_time: formatDateTime(a.created_at),
+                  sortTime: a.created_at,
+                  actor_name: a.user_name || "System",
+                  details: a.remarks,
+                  fields: [
+                    {
+                      label: "Quantity Change",
+                      value: `${Number(a.change_quantity) > 0 ? `+${a.change_quantity}` : a.change_quantity} (New Balance: ${a.new_quantity})`,
+                    },
+                    { label: "Status", value: a.new_status },
+                  ],
+                })),
+              )}
               emptyText="No reservation audit logs recorded yet."
             />
           </TabsContent>

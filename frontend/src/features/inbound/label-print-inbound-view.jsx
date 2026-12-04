@@ -320,15 +320,15 @@ export function LabelPrintInboundView({
                 }
               >
                 <AdminTableHeaderRow>
-                  <AdminTableHeadCell className="!text-[13px]">
-                    Line
+                  <AdminTableHeadCell className="!text-[13px] w-14">
+                    Sr. No.
                   </AdminTableHeadCell>
                   <AdminTableHeadCell className="!text-[13px]">
                     Material Code
                   </AdminTableHeadCell>
 
                   <AdminTableHeadCell className="!text-[13px]">
-                    Material Desc
+                    Material Description
                   </AdminTableHeadCell>
 
                   <AdminTableHeadCell className="!text-[13px]">
@@ -342,9 +342,8 @@ export function LabelPrintInboundView({
               </TableHeader>
               <TableBody>
                 {filteredLineItems.length ? (
-                  filteredLineItems.map((item) => {
+                  filteredLineItems.map((item, idx) => {
                     const isSelected = activeLineItem?.id === item.id;
-                    const rowIndex = lineItems.findIndex((li) => li.id === item.id);
                     return (
                     <AdminTableBodyRow
                       key={item.id}
@@ -355,8 +354,8 @@ export function LabelPrintInboundView({
                           : undefined
                       }
                     >
-                      <AdminTableCell className={inboundCompactCellClass}>
-                        {rowIndex >= 0 ? rowIndex + 1 : 1}
+                      <AdminTableCell className={cn(inboundCompactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
+                        {idx + 1}
                       </AdminTableCell>
                       <AdminTableCell className={inboundCompactCellClass}>
                         <div className="text-sm font-normal">
@@ -445,7 +444,7 @@ export function LabelPrintInboundView({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5 text-xs">
                     <span className="text-xs font-bold text-black dark:text-white">
-                      Copies
+                      Label Count
                     </span>
                     <div className="flex h-9 w-full items-center rounded-md border border-input bg-muted/30 px-3 text-xs font-semibold tabular-nums text-foreground">
                       {autoCopyCount}

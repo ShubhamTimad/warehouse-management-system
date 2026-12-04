@@ -217,7 +217,7 @@ function MaterialToolbar({
               className="h-9 gap-1.5 font-medium"
             >
               <SlidersHorizontal className="size-3.5 text-muted-foreground" aria-hidden />
-              <span>Actions</span>
+              <span>Action</span>
               <ChevronDown className="size-3.5 text-muted-foreground opacity-70" aria-hidden />
             </Button>
           </DropdownMenuTrigger>

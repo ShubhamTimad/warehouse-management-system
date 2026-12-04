@@ -647,15 +647,8 @@ export function LabelPreviewModal({
 
           <div className="grid grid-cols-2">
             <div className="border-r-2 border-black p-3.5">
-              <div className="flex items-center justify-between gap-1 mb-0.5">
-                <span className="text-[10px] uppercase font-bold text-black tracking-wider">
-                  {target.serialNumber ? "SERIAL NO." : "BATCH"}
-                </span>
-                {target.packageRef ? (
-                  <span className="rounded bg-black/10 px-1.5 py-0.2 text-[10px] font-bold text-black font-mono">
-                    {target.packageRef}
-                  </span>
-                ) : null}
+              <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
+                {target.serialNumber ? "SERIAL NO." : "BATCH"}
               </div>
               <div className="text-sm font-bold text-black font-mono truncate">
                 {target.serialNumber || target.batchCode || "-"}
@@ -733,15 +726,8 @@ export function LabelPreviewModal({
 
         <div className="grid grid-cols-[160px_1fr_1fr]">
           <div className="border-r-2 border-black p-4">
-            <div className="flex items-center justify-between gap-1 mb-1">
-              <span className="text-[11px] uppercase font-bold text-black tracking-wider">
-                {target.serialNumber ? "SERIAL NO." : "BATCH"}
-              </span>
-              {target.packageRef ? (
-                <span className="rounded bg-black/10 px-1.5 py-0.5 text-[10px] font-bold text-black font-mono">
-                  {target.packageRef}
-                </span>
-              ) : null}
+            <div className="text-[11px] uppercase font-bold text-black tracking-wider mb-1">
+              {target.serialNumber ? "SERIAL NO." : "BATCH"}
             </div>
 
             <div className="text-lg font-normal text-black font-mono">

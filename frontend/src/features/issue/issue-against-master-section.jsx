@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from"react";
 import { CheckCircle2, ChevronRight, ClipboardList, Clock, History, Search, ShieldCheck } from"lucide-react";
-import { AuditLogTimeline } from"@/components/common/audit-log-timeline";
+import {
+  AuditLogTimeline,
+  sortAuditEventsNewestFirst,
+} from"@/components/common/audit-log-timeline";
 import { useAuth } from"@/context/auth-context";
 import {
   AdminDataTable,
@@ -425,6 +428,10 @@ export function IssueAgainstMasterSection({
             title: `${docTypeLabel} Created & Open for Issue`,
             action:"CREATED",
             display_time: createdTime,
+            sortTime:
+              selectedSource.created_at ||
+              selectedSource.order_date ||
+              selectedSource.reservation_date,
             actor_name: creatorName,
             description: `${docTypeLabel} ${docNo} created for Plant ${selectedSource.plant_code || 'Plant'} (${selectedSource.warehouse_code || 'Warehouse'}). Total demand lines: ${(selectedSource.items || []).length}.`,
             iconColor:"text-blue-600 bg-blue-500/10 border-blue-500/20",
@@ -447,6 +454,10 @@ export function IssueAgainstMasterSection({
                   selectedSource.updated_at,
                   selectedSource.created_at,
                 ),
+                sortTime:
+                  item.updated_at ||
+                  selectedSource.updated_at ||
+                  selectedSource.created_at,
                 actor_name: operatorName,
                 description: `Issued ${formatQuantityWithUom(issuedQty, item.uom)} of ${matCode} (${matName}) for ${docNo}. Remaining open quantity: ${formatQuantityWithUom(openQty, item.uom)}.`,
                 iconColor:"text-emerald-600 bg-emerald-500/10 border-emerald-500/20",
@@ -468,6 +479,11 @@ export function IssueAgainstMasterSection({
                   task.updated_at,
                   task.created_at,
                 ),
+                sortTime:
+                  task.confirmed_at ||
+                  task.completed_at ||
+                  task.updated_at ||
+                  task.created_at,
                 actor_name: operatorName,
                 description: `Source bin ${binCode} scanned and validated for material line ${task.material_code || 'Item'}.`,
                 iconColor:"text-purple-600 bg-purple-500/10 border-purple-500/20",
@@ -489,6 +505,10 @@ export function IssueAgainstMasterSection({
               title: `${docTypeLabel} Fulfillment Completed`,
               action:"COMPLETED",
               display_time: completedTime,
+              sortTime:
+                selectedSource.completed_at ||
+                selectedSource.updated_at ||
+                selectedSource.created_at,
               actor_name: operatorName,
               description: `All items on ${docNo} have been picked and issued from warehouse bins. Document status closed.`,
               iconColor:"text-emerald-600 bg-emerald-500/10 border-emerald-500/20",
@@ -510,7 +530,7 @@ export function IssueAgainstMasterSection({
               </div>
 
               <div className="pt-2">
-                <AuditLogTimeline items={events} emptyText="No activity trail recorded yet." />
+                <AuditLogTimeline items={sortAuditEventsNewestFirst(events)} emptyText="No activity trail recorded yet." />
               </div>
             </div>
           );

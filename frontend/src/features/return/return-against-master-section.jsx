@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from"react";
 import { ChevronRight, ClipboardList, History, Search } from"lucide-react";
 import { useAuth } from"@/context/auth-context";
-import { AuditLogTimeline } from"@/components/common/audit-log-timeline";
+import {
+  AuditLogTimeline,
+  sortAuditEventsNewestFirst,
+} from"@/components/common/audit-log-timeline";
 import { PageLoader } from"@/components/ui/page-loader";
 import {
   AdminDataTable,
@@ -332,6 +335,7 @@ export function ReturnAgainstMasterSection({
       id:"doc-created",
       title: `${docTypeLabel} Scheduled & Open for Issue`,
       display_time: formatDateTime(selectedSource.created_at || sourceDate),
+      sortTime: selectedSource.created_at || sourceDate,
       actor_name: creatorName,
       fields: [
         { label:"Document", value: sourceNumber },
@@ -478,15 +482,16 @@ export function ReturnAgainstMasterSection({
       const sourceBin = resolveSourceBinCode(item);
 
       if (issuedQty > 0) {
+        const rawIssuedAt =
+          item.issued_at ||
+          item.updated_at ||
+          selectedSource.updated_at ||
+          selectedSource.created_at;
         auditEvents.push({
           id: `item-issued-${item.id || idx}`,
           title: `Stock Picked & Issued (${matCode})`,
-          display_time: formatDateTime(
-            item.issued_at ||
-              item.updated_at ||
-              selectedSource.updated_at ||
-              selectedSource.created_at,
-          ),
+          display_time: formatDateTime(rawIssuedAt),
+          sortTime: rawIssuedAt,
           actor_name: operatorName,
           fields: [
             {
@@ -514,13 +519,14 @@ export function ReturnAgainstMasterSection({
       // 3. Return Putaway from Floor back into Bin
       if (returnedQty > 0) {
         const destBin = resolveDestinationBinCode(item);
+        const rawReturnedAt =
+          item.returned_at || item.updated_at || selectedSource.updated_at;
 
         auditEvents.push({
           id: `item-returned-${item.id || idx}`,
           title: `Return Putaway Confirmed (${matCode})`,
-          display_time: formatDateTime(
-            item.returned_at || item.updated_at || selectedSource.updated_at,
-          ),
+          display_time: formatDateTime(rawReturnedAt),
+          sortTime: rawReturnedAt,
           actor_name: operatorName,
           fields: [
             {
@@ -551,12 +557,13 @@ export function ReturnAgainstMasterSection({
       selectedSource.returns.forEach((retDoc, rIdx) => {
         const retItems = Array.isArray(retDoc.items) ? retDoc.items : [];
         retItems.forEach((rItem, iIdx) => {
+          const rawRetDocAt =
+            rItem.created_at || retDoc.created_at || selectedSource.updated_at;
           auditEvents.push({
             id: `ret-doc-${retDoc.id || rIdx}-${rItem.id || iIdx}`,
             title: `Return Putaway Voucher (${rItem.material_code ||"Material"})`,
-            display_time: formatDateTime(
-              rItem.created_at || retDoc.created_at || selectedSource.updated_at,
-            ),
+            display_time: formatDateTime(rawRetDocAt),
+            sortTime: rawRetDocAt,
             actor_name: retDoc.created_by_name || operatorName,
             fields: [
               {
@@ -589,14 +596,15 @@ export function ReturnAgainstMasterSection({
       normalizeStatus(selectedSource.status) ==="COMPLETED";
 
     if (isClosed) {
+      const rawClosedAt =
+        selectedSource.completed_at ||
+        selectedSource.updated_at ||
+        selectedSource.created_at;
       auditEvents.push({
         id:"doc-closed",
         title: `${docTypeLabel} Closed`,
-        display_time: formatDateTime(
-          selectedSource.completed_at ||
-            selectedSource.updated_at ||
-            selectedSource.created_at,
-        ),
+        display_time: formatDateTime(rawClosedAt),
+        sortTime: rawClosedAt,
         actor_name: operatorName,
         fields: [{ label:"Status", value:"CLOSED" }],
         description: `All material issuance and return operations for ${sourceNumber} have been finalized and recorded.`,
@@ -744,7 +752,7 @@ export function ReturnAgainstMasterSection({
 
           <div className="pt-2">
             <AuditLogTimeline
-              items={auditEvents}
+              items={sortAuditEventsNewestFirst(auditEvents)}
               emptyText="No return or issue audit records found."
             />
           </div>

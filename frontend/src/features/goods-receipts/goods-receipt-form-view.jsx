@@ -437,6 +437,17 @@ export function GoodsReceiptFormView({
                     materials.find(
                       (material) => material.material_code === item.material_code,
                     );
+                  const materialMasterUom = String(
+                    matchedMaterial?.base_uom || matchedMaterial?.uom || "",
+                  ).trim();
+                  const hasMaterialUom = Boolean(materialMasterUom);
+                  const lockedUomValue = hasMaterialUom
+                    ? normalizeUomForForm(materialMasterUom)
+                    : "";
+                  const lockedUomDisplay = lockedUomValue
+                    ? UOM_OPTIONS.find((opt) => opt.value === lockedUomValue)?.label ||
+                      lockedUomValue
+                    : "";
                   const isBatchManaged = Boolean(
                     item.is_batch_managed ||
                     matchedMaterial?.is_batch_managed ||
@@ -523,11 +534,11 @@ export function GoodsReceiptFormView({
                             label={
                               <div className="flex w-full items-center justify-between">
                                 <span>Material Description</span>
-                                {matchedMaterial ? (
+                                {/* {matchedMaterial ? (
                                   <span className="text-[11px] font-normal text-muted-foreground">
-                                    (Auto-filled from master)
+                                    
                                   </span>
-                                ) : null}
+                                ) : null} */}
                               </div>
                             }
                           >
@@ -581,18 +592,30 @@ export function GoodsReceiptFormView({
                           </MasterField>
 
                           <MasterField label="Unit of Measure">
-                            <MasterFieldSelect
-                              value={
-                                item.uom || item.base_uom
-                                  ? normalizeUomForForm(item.uom || item.base_uom)
-                                  : ""
-                              }
-                              onValueChange={(uom) =>
-                                onUpdateLine(item.rowKey, "uom", uom)
-                              }
-                              options={UOM_OPTIONS}
-                              placeholder="Select UOM"
-                            />
+                            {hasMaterialUom ? (
+                              <Input
+                                className={cn(
+                                  masterInputClass,
+                                  "cursor-not-allowed bg-muted/50 font-medium text-muted-foreground",
+                                )}
+                                value={lockedUomDisplay}
+                                disabled
+                                readOnly
+                              />
+                            ) : (
+                              <MasterFieldSelect
+                                value={
+                                  item.uom || item.base_uom
+                                    ? normalizeUomForForm(item.uom || item.base_uom)
+                                    : ""
+                                }
+                                onValueChange={(uom) =>
+                                  onUpdateLine(item.rowKey, "uom", uom)
+                                }
+                                options={UOM_OPTIONS}
+                                placeholder="Select UOM"
+                              />
+                            )}
                           </MasterField>
 
                           {isBatchManaged || isSerialManaged ? (

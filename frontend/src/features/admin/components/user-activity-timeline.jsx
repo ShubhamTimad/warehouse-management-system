@@ -71,7 +71,20 @@ export function UserActivityTimeline({ userId, user }) {
     api
       .get(`/users/${userId}/activity?limit=50`, { auth: true })
       .then((res) => {
-        setActivities(Array.isArray(res) ? res : []);
+        const list = Array.isArray(res) ? res : [];
+        const sorted = list
+          .map((act, idx) => {
+            const raw = act?.timestamp || act?.created_at || act?.sortTime || 0;
+            const parsed = typeof raw === "number" ? raw : Date.parse(raw);
+            return {
+              act,
+              idx,
+              time: Number.isFinite(parsed) ? parsed : 0,
+            };
+          })
+          .sort((a, b) => (b.time !== a.time ? b.time - a.time : a.idx - b.idx))
+          .map((entry) => entry.act);
+        setActivities(sorted);
       })
       .catch(() => {
         setActivities([]);

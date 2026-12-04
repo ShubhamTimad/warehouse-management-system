@@ -1373,9 +1373,12 @@ export function WarehouseWorkspacePage() {
           nextItem.material_code = normalizedCode;
           const matchedMaterial = goodsReceiptMaterialMap.get(normalizedCode);
           if (matchedMaterial) {
+            const masterUom = String(
+              matchedMaterial.base_uom ?? matchedMaterial.uom ?? "",
+            ).trim();
             nextItem.material_name = matchedMaterial.material_name ?? matchedMaterial.name ?? "";
             nextItem.material_description = matchedMaterial.material_description ?? matchedMaterial.description ?? "";
-            nextItem.base_uom = matchedMaterial.base_uom ?? matchedMaterial.uom ?? "UNIT";
+            nextItem.base_uom = masterUom;
             nextItem.material_group = matchedMaterial.material_group ?? "";
             nextItem.is_batch_managed = Boolean(
               matchedMaterial.is_batch_managed ||
@@ -1387,9 +1390,7 @@ export function WarehouseWorkspacePage() {
               matchedMaterial.tracking_type === "SERIAL" ||
               matchedMaterial.tracking_type === "SERIAL_MANAGED"
             );
-            nextItem.uom = normalizeUomForForm(
-              matchedMaterial.base_uom ?? matchedMaterial.uom ?? "UNIT",
-            );
+            nextItem.uom = masterUom ? normalizeUomForForm(masterUom) : "";
             if (nextItem.is_serial_managed) {
               nextItem.batch_code = "";
               nextItem.is_batch_managed = false;
@@ -1471,6 +1472,10 @@ export function WarehouseWorkspacePage() {
       }
       if (!item.quantity || Number(item.quantity) <= 0) {
         toast.error(`Valid quantity is required for Line ${idx + 1} (${item.material_code}).`);
+        return;
+      }
+      if (!(item.uom || item.base_uom)?.trim()) {
+        toast.error(`Unit of Measure is required for Line ${idx + 1} (${item.material_code}).`);
         return;
       }
       if (item.item_text && item.item_text.trim().length > 500) {
