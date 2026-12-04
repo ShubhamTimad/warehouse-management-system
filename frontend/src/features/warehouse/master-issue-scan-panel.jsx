@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertCircle,
@@ -1025,6 +1025,105 @@ export function MasterIssueScanPanel({
     setScannedSerials((current) => current.filter((item) => item !== sn));
   }
 
+  const lastAutoMatAttemptRef = useRef("");
+  const lastAutoBinAttemptRef = useRef("");
+  const matAutoTimerRef = useRef(null);
+  const binAutoTimerRef = useRef(null);
+  const onValidateMaterialRef = useRef(validateMaterialOrSerialScan);
+  const onValidateBinRef = useRef(validateSourceBin);
+
+  useEffect(() => {
+    onValidateMaterialRef.current = validateMaterialOrSerialScan;
+  });
+
+  useEffect(() => {
+    onValidateBinRef.current = validateSourceBin;
+  });
+
+  useEffect(() => {
+    lastAutoMatAttemptRef.current = "";
+    lastAutoBinAttemptRef.current = "";
+  }, [selectedLine?.id]);
+
+  useEffect(() => {
+    if (!materialScanInput.trim()) {
+      lastAutoMatAttemptRef.current = "";
+    }
+  }, [materialScanInput]);
+
+  useEffect(() => {
+    if (!binScanInput.trim()) {
+      lastAutoBinAttemptRef.current = "";
+    }
+  }, [binScanInput]);
+
+  useEffect(() => {
+    if (!selectedLine) return;
+    const trimmed = (materialScanInput || "").trim();
+    if (!trimmed || working === "confirm-issue") return;
+    if (!isSerialManaged && isMaterialValidated) return;
+    if (isSerialManaged && trimmed.length < 2) return;
+
+    const attemptKey = `${selectedLine.id}:${trimmed.toUpperCase()}`;
+    if (lastAutoMatAttemptRef.current === attemptKey) return;
+
+    if (isSerialManaged) {
+      const cleanSerial = parseScannedQrText(trimmed, "SERIAL").toUpperCase();
+      if (scannedSerials.some((sn) => String(sn).trim().toUpperCase() === cleanSerial)) {
+        return;
+      }
+    }
+
+    const timerId = window.setTimeout(() => {
+      lastAutoMatAttemptRef.current = attemptKey;
+      onValidateMaterialRef.current?.(trimmed);
+    }, 400);
+    matAutoTimerRef.current = timerId;
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [
+    selectedLine,
+    materialScanInput,
+    isSerialManaged,
+    isMaterialValidated,
+    scannedSerials,
+    working,
+  ]);
+
+  useEffect(() => {
+    if (!selectedLine || !isMaterialValidated) return;
+    const trimmed = (binScanInput || "").trim();
+    if (!trimmed || working === "confirm-issue") return;
+    if (
+      isBinValidated &&
+      trimmed.toUpperCase() === (validatedBinCode || "").trim().toUpperCase()
+    ) {
+      return;
+    }
+
+    const attemptKey = `${selectedLine.id}:${trimmed.toUpperCase()}`;
+    if (lastAutoBinAttemptRef.current === attemptKey) return;
+
+    const timerId = window.setTimeout(() => {
+      lastAutoBinAttemptRef.current = attemptKey;
+      onValidateBinRef.current?.(trimmed);
+    }, 400);
+    binAutoTimerRef.current = timerId;
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [
+    selectedLine,
+    isMaterialValidated,
+    binScanInput,
+    isBinValidated,
+    validatedBinCode,
+    working,
+  ]);
+
   async function handleCloseRemaining() {
     if (!onCloseRemaining) return;
     setFeedback(null);
@@ -1541,6 +1640,13 @@ export function MasterIssueScanPanel({
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
                     event.preventDefault();
+                    if (matAutoTimerRef.current) {
+                      window.clearTimeout(matAutoTimerRef.current);
+                    }
+                    const trimmed = (materialScanInput || "").trim();
+                    if (trimmed && selectedLine) {
+                      lastAutoMatAttemptRef.current = `${selectedLine.id}:${trimmed.toUpperCase()}`;
+                    }
                     validateMaterialOrSerialScan();
                   }
                 }}
@@ -1554,19 +1660,6 @@ export function MasterIssueScanPanel({
                 onClick={() => setCameraScanTarget("SERIAL_MATERIAL")}
                 disabled={working === "confirm-issue"}
               />
-            </div>
-
-            <div className="flex items-center justify-between pt-0.5">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="border-blue-500/30 text-blue-600 hover:bg-blue-50 dark:border-blue-500/40 dark:text-blue-400 dark:hover:bg-blue-950/40 font-semibold"
-                onClick={() => validateMaterialOrSerialScan()}
-                disabled={working === "confirm-issue"}
-              >
-                {isSerialManaged ? "Validate Serial" : "Validate Material"}
-              </Button>
             </div>
 
             {/* AVAILABLE SERIALS QUICK SCAN BADGES */}
@@ -1693,6 +1786,13 @@ export function MasterIssueScanPanel({
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
                     event.preventDefault();
+                    if (binAutoTimerRef.current) {
+                      window.clearTimeout(binAutoTimerRef.current);
+                    }
+                    const trimmed = (binScanInput || "").trim();
+                    if (trimmed && selectedLine) {
+                      lastAutoBinAttemptRef.current = `${selectedLine.id}:${trimmed.toUpperCase()}`;
+                    }
                     validateSourceBin();
                   }
                 }}
@@ -1703,19 +1803,6 @@ export function MasterIssueScanPanel({
                 onClick={() => setCameraScanTarget("BIN")}
                 disabled={!isMaterialValidated || working === "confirm-issue"}
               />
-            </div>
-
-            <div className="flex items-center justify-between pt-0.5">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="border-blue-500/30 text-blue-600 hover:bg-blue-50 dark:border-blue-500/40 dark:text-blue-400 dark:hover:bg-blue-950/40 font-semibold"
-                onClick={() => validateSourceBin()}
-                disabled={!isMaterialValidated || working === "confirm-issue"}
-              >
-                Validate Bin
-              </Button>
             </div>
 
             <div className="space-y-1.5 pt-1">

@@ -1150,7 +1150,7 @@ export function PutawayInboundView({
 
                     {/* Bottom Action Buttons */}
                     <div className="flex items-center justify-end gap-3 pt-2">
-                      <Button
+                      {/* <Button
                         type="button"
                         variant="outline"
                         className="gap-2 border-blue-500/30 text-blue-600 hover:bg-blue-50 dark:border-blue-500/40 dark:text-blue-400 dark:hover:bg-blue-950/40 font-semibold shadow-2xs"
@@ -1159,7 +1159,7 @@ export function PutawayInboundView({
                       >
                         <FileText className="size-4" />
                         Save to Draft
-                      </Button>
+                      </Button> */}
                       <Button
                         type="button"
                         className="gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-xs"
