@@ -1068,7 +1068,7 @@ export function PhysicalInventoryDetail({
           <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-200">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="text-base font-bold text-slate-900">Count History & Audit Trail</h3>
+                <h3 className="text-base font-bold text-slate-900">Audit Trail</h3>
                 <p className="text-xs text-slate-500 font-mono">
                   {selectedAuditItem.material_code} in {selectedAuditItem.bin_code}
                 </p>

@@ -54,6 +54,63 @@ export function sortAuditEventsNewestFirst(events = []) {
     .map((entry) => entry.item);
 }
 
+function format12HourTime(hours24, minutes) {
+  const period = hours24 >= 12 ? "PM" : "AM";
+  const hours12 = hours24 % 12 || 12;
+  return `${hours12}:${String(minutes).padStart(2, "0")} ${period}`;
+}
+
+/**
+ * Split an audit item's timestamp into stacked Date and Time (`h:mm AM/PM`) lines.
+ */
+function splitAuditDateAndTime(item) {
+  const raw = item?.sortTime || item?.timestamp || item?.created_at || item?.time;
+  if (raw) {
+    const parsed = new Date(raw);
+    if (!Number.isNaN(parsed.getTime())) {
+      const day = String(parsed.getDate()).padStart(2, "0");
+      const month = String(parsed.getMonth() + 1).padStart(2, "0");
+      const year = parsed.getFullYear();
+      return {
+        dateLine: `${day}/${month}/${year}`,
+        timeLine: format12HourTime(parsed.getHours(), parsed.getMinutes()),
+      };
+    }
+  }
+
+  const display = String(item?.display_time || "").trim();
+  if (!display || display === "—") {
+    return { dateLine: "—", timeLine: "" };
+  }
+
+  if (display.includes("\n")) {
+    const [d = "", t = ""] = display.split("\n").map((s) => s.trim());
+    return { dateLine: d || display, timeLine: t };
+  }
+
+  const match = display.match(
+    /^(\d{2}[/-]\d{2}[/-]\d{2,4})(?:[,\s]+(\d{1,2}):(\d{2})(?::\d{2})?(?:\s*(AM|PM))?)?$/i,
+  );
+  if (match) {
+    const dateLine = match[1];
+    if (match[2] != null && match[3] != null) {
+      if (match[4]) {
+        return {
+          dateLine,
+          timeLine: `${Number(match[2])}:${match[3]} ${match[4].toUpperCase()}`,
+        };
+      }
+      return {
+        dateLine,
+        timeLine: format12HourTime(Number(match[2]), Number(match[3])),
+      };
+    }
+    return { dateLine, timeLine: "" };
+  }
+
+  return { dateLine: display, timeLine: "" };
+}
+
 export function AuditLogTimeline({
   items = [],
   emptyText = "No audit logs recorded yet.",
@@ -82,104 +139,85 @@ export function AuditLogTimeline({
   const hiddenCount = items.length - collapsedLimit;
 
   return (
-    <div className={cn("space-y-4", className)}>
-      {/* Top summary & quick collapse toggle bar when more than collapsedLimit records exist */}
-      {collapsible && items.length > collapsedLimit ? (
-        <div className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground">
-          <span className="font-medium">
-            {isExpanded
-              ? `Showing all ${items.length} audit records`
-              : `Showing first ${collapsedLimit} of ${items.length} audit records`}
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setIsExpanded((prev) => !prev)}
-            className="h-6 gap-1 px-2 text-xs font-semibold text-primary hover:bg-primary/10 hover:text-primary cursor-pointer"
-          >
-            {isExpanded ? (
-              <>
-                <ChevronUp className="size-3.5" />
-                <span>Collapse</span>
-              </>
-            ) : (
-              <>
-                <ChevronDown className="size-3.5" />
-                <span>View all ({items.length})</span>
-              </>
-            )}
-          </Button>
-        </div>
-      ) : null}
+    <div className={cn("space-y-3", className)}>
+      <div className="overflow-x-auto max-h-[360px] overflow-y-auto">
+        <table className="w-full border-collapse text-left text-sm">
+          <thead className="sticky top-0 z-10 bg-card">
+            <tr className="border-b border-border/70">
+              <th className="w-28 sm:w-36 py-2.5 pr-4 text-xs font-semibold text-foreground/80">
+                Date / Time
+              </th>
+              <th className="w-32 sm:w-44 py-2.5 pr-4 text-xs font-semibold text-foreground/80">
+                User
+              </th>
+              <th className="py-2.5 text-xs font-semibold text-foreground/80">
+                Event
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border/50">
+            {displayedItems.map((item, idx) => {
+              const title = item.title || item.action || "Activity Log";
+              const { dateLine, timeLine } = splitAuditDateAndTime(item);
+              const actor = item.actor_name || item.by || item.user_name || item.user || "System";
+              const details = item.description || item.details || item.remarks;
+              const fields = item.fields || [];
 
-      <div className="relative pl-6 space-y-6 before:absolute before:bottom-2 before:left-[7px] before:top-2 before:w-[2px] before:bg-primary/30 dark:before:bg-primary/40">
-        {displayedItems.map((item, idx) => {
-          const title = item.title || item.action || "Activity Log";
-          const time = item.display_time || item.timestamp || item.created_at || item.time || "";
-          const actor = item.actor_name || item.by || item.user_name || item.user;
-          const details = item.description || item.details || item.remarks;
-          const fields = item.fields || [];
-
-          return (
-            <div key={item.id || idx} className="relative group">
-              {/* Timeline bullet dot in application primary color */}
-              <div className="absolute -left-6 top-1 flex size-4 items-center justify-center">
-                <span className="size-2.5 rounded-full bg-primary ring-4 ring-primary/15 transition-transform duration-200 group-hover:scale-125" />
-              </div>
-
-              {/* Content container */}
-              <div className="space-y-1 text-xs">
-                {/* Header: Title on left, Timestamp on right */}
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h4 className="text-sm font-bold text-foreground tracking-tight">
-                    {title}
-                  </h4>
-                  {time ? (
-                    <span className="text-xs font-mono text-muted-foreground whitespace-nowrap">
-                      {time}
-                    </span>
-                  ) : null}
-                </div>
-
-                {/* Explicit fields (like Status: A -> B, Bin: C -> D) */}
-                {fields && fields.length > 0 ? (
-                  <div className="space-y-0.5 pt-0.5">
-                    {fields.map((f, fIdx) => (
-                      <div key={fIdx} className="text-muted-foreground">
-                        <span className="font-semibold text-foreground/90">{f.label}:</span>{" "}
-                        {f.from || f.to ? (
-                          <span>
-                            {f.from ? <span className="line-through text-muted-foreground/75 mr-1">{f.from}</span> : null}
-                            <span className="text-primary font-semibold font-mono">→ {f.to}</span>
-                          </span>
-                        ) : (
-                          <span className="font-medium text-foreground">{f.value}</span>
-                        )}
+              return (
+                <tr key={item.id || idx} className="align-top transition-colors hover:bg-muted/20">
+                  <td className="py-3 pr-4 whitespace-nowrap">
+                    <div className="text-xs font-medium text-foreground tabular-nums">
+                      {dateLine}
+                    </div>
+                    {timeLine ? (
+                      <div className="text-[11px] text-muted-foreground tabular-nums mt-0.5">
+                        {timeLine}
                       </div>
-                    ))}
-                  </div>
-                ) : null}
+                    ) : null}
+                  </td>
 
-                {/* Details / Description text */}
-                {details ? (
-                  <div className="text-xs text-muted-foreground leading-relaxed">
-                    <span className="font-semibold text-foreground/80">Details:</span>{" "}
-                    <span>{details}</span>
-                  </div>
-                ) : null}
+                  <td className="py-3 pr-4 text-xs sm:text-sm font-medium text-foreground">
+                    {actor}
+                  </td>
 
-                {/* By / Actor info */}
-                {actor ? (
-                  <div className="text-xs text-muted-foreground">
-                    <span className="font-semibold text-foreground/80">By:</span>{" "}
-                    <span className="font-medium text-foreground">{actor}</span>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          );
-        })}
+                  <td className="py-3 space-y-1">
+                    <div className="text-xs sm:text-sm font-semibold text-foreground">
+                      {title}
+                    </div>
+
+                    {fields && fields.length > 0 ? (
+                      <div className="space-y-0.5 text-xs text-muted-foreground">
+                        {fields.map((f, fIdx) => (
+                          <div key={fIdx}>
+                            <span className="font-semibold text-foreground/85">{f.label}:</span>{" "}
+                            {f.from || f.to ? (
+                              <span>
+                                {f.from ? (
+                                  <span className="line-through text-muted-foreground/75 mr-1">
+                                    {f.from}
+                                  </span>
+                                ) : null}
+                                <span className="font-medium text-foreground">→ {f.to}</span>
+                              </span>
+                            ) : (
+                              <span className="text-foreground/90">{f.value}</span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {details ? (
+                      <div className="text-xs text-muted-foreground leading-relaxed">
+                        {details}
+                      </div>
+                    ) : null}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
 
       {collapsible && items.length > collapsedLimit ? (

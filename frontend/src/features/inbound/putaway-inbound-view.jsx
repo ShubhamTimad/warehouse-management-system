@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from"react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   CheckCircle2,
@@ -12,16 +12,16 @@ import {
   ScanLine,
   ShieldCheck,
   X,
-} from"lucide-react";
+} from "lucide-react";
 import {
   AuditLogTimeline,
   sortAuditEventsNewestFirst,
-} from"@/components/common/audit-log-timeline";
-import { useAuth } from"@/context/auth-context";
+} from "@/components/common/audit-log-timeline";
+import { useAuth } from "@/context/auth-context";
 import {
   InboundListToolbar,
   inboundCompactCellClass,
-} from"@/features/inbound/inbound-list-toolbar";
+} from "@/features/inbound/inbound-list-toolbar";
 import {
   downloadXlsx,
   downloadCsv,
@@ -31,9 +31,9 @@ import {
   putawayManagementLabel,
   summarizePutawayDocumentStatus,
 } from "@/features/inbound/inbound-shared";
-import { parseScannedQrText } from"@/utils/qr-scan-parser";
-import { ScanPillButton } from"@/components/ui/scan-button";
-import { AdminPanel, DetailBackButton } from"@/components/layout/admin-ui";
+import { parseScannedQrText } from "@/utils/qr-scan-parser";
+import { ScanPillButton } from "@/components/ui/scan-button";
+import { AdminPanel, DetailBackButton } from "@/components/layout/admin-ui";
 import {
   AdminDataTable,
   AdminTableBodyRow,
@@ -44,19 +44,19 @@ import {
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from"@/components/layout/admin-ui";
+} from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { api } from "@/lib/api";
-import { Table, TableBody, TableHeader } from"@/components/ui/table";
-import { cn, displayLineNo } from"@/lib/utils";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { cn, displayLineNo } from "@/lib/utils";
 import {
   formatDate,
   formatDateTime,
   formatQuantityWithUom,
   StatusBadge,
-} from"@/pages/workspace/workspace-shared";
+} from "@/pages/workspace/workspace-shared";
 
 function isoDay(value) {
   if (!value) return "";
@@ -71,7 +71,7 @@ function isoDay(value) {
   return `${year}-${month}-${day}`;
 }
 
-function DetailRow({ label, value, labelWidth ="w-36 sm:w-44" }) {
+function DetailRow({ label, value, labelWidth = "w-36 sm:w-44" }) {
   return (
     <div className="flex items-start text-xs sm:text-sm">
       <span className={cn("shrink-0 font-semibold text-foreground", labelWidth)}>
@@ -79,7 +79,7 @@ function DetailRow({ label, value, labelWidth ="w-36 sm:w-44" }) {
       </span>
       <span className="mr-3 shrink-0 text-muted-foreground">:</span>
       <span className="min-w-0 flex-1 font-medium text-foreground break-words">
-        {value ||"—"}
+        {value || "—"}
       </span>
     </div>
   );
@@ -109,21 +109,21 @@ function buildPutawaySummaries(putawayTasks, goodsReceipts) {
         documentId: task.document_id,
         documentNo: task.document_no ?? task.task_no,
         postingDate: receipt?.posting_date ?? receipt?.document_date ?? receipt?.created_at ?? task.posting_date ?? task.document_date ?? task.completed_at ?? task.created_at ?? null,
-        plantCode: receipt?.plant_code ?? task.plant_code ??"",
-        warehouseCode: receipt?.warehouse_code ?? task.warehouse_code ??"",
-        supplierCode: receipt?.supplier_code ??"",
-        supplierName: receipt?.supplier_name ??"",
+        plantCode: receipt?.plant_code ?? task.plant_code ?? "",
+        warehouseCode: receipt?.warehouse_code ?? task.warehouse_code ?? "",
+        supplierCode: receipt?.supplier_code ?? "",
+        supplierName: receipt?.supplier_name ?? "",
         poNumber:
           receipt?.po_number ??
           receipt?.purchase_order_number ??
           receipt?.external_reference_no ??
           receipt?.reference_no ??
-          task.po_number ??"—",
+          task.po_number ?? "—",
         deliveryNote:
           receipt?.delivery_note ??
           receipt?.delivery_note_no ??
           receipt?.bill_of_lading ??
-          receipt?.vendor_doc_no ??"—",
+          receipt?.vendor_doc_no ?? "—",
         totalLines: 1,
         pendingQuantity: remainingQty,
         pendingQuantityUom: task.uom,
@@ -142,13 +142,13 @@ function buildPutawaySummaries(putawayTasks, goodsReceipts) {
     existing.tasks.push(task);
     if (!existing.warehouseCode) {
       existing.warehouseCode =
-        receipt?.warehouse_code ?? task.warehouse_code ??"";
+        receipt?.warehouse_code ?? task.warehouse_code ?? "";
     }
     if (!existing.plantCode) {
-      existing.plantCode = receipt?.plant_code ??"";
+      existing.plantCode = receipt?.plant_code ?? "";
     }
     if (
-      existing.poNumber ==="—" &&
+      existing.poNumber === "—" &&
       (receipt?.po_number ||
         receipt?.purchase_order_number ||
         receipt?.external_reference_no)
@@ -159,7 +159,7 @@ function buildPutawaySummaries(putawayTasks, goodsReceipts) {
         receipt.external_reference_no;
     }
     if (
-      existing.deliveryNote ==="—" &&
+      existing.deliveryNote === "—" &&
       (receipt?.delivery_note ||
         receipt?.delivery_note_no ||
         receipt?.bill_of_lading)
@@ -187,8 +187,8 @@ function buildPutawaySummaries(putawayTasks, goodsReceipts) {
       ),
     }))
     .sort((left, right) => {
-      const leftDate = left.postingDate ??"";
-      const rightDate = right.postingDate ??"";
+      const leftDate = left.postingDate ?? "";
+      const rightDate = right.postingDate ?? "";
       if (leftDate !== rightDate) return rightDate.localeCompare(leftDate);
       return left.documentNo.localeCompare(right.documentNo);
     });
@@ -204,7 +204,7 @@ function matchesPutawaySearch(summary, query) {
     summary.plantCode,
     summary.warehouseCode,
     summary.status,
-    ...summary.tasks.map((task) => task.material_code ??""),
+    ...summary.tasks.map((task) => task.material_code ?? ""),
   ]
     .join("")
     .toLowerCase()
@@ -246,11 +246,11 @@ export function PutawayInboundView({
   const isMaterialValidated = Boolean(
     activePutawayTask?.is_serial_managed
       ? putawayMaterialScanProgress?.current >= (putawayMaterialScanProgress?.required || 1) &&
-          (putawayMaterialScanProgress?.required || 0) > 0
+      (putawayMaterialScanProgress?.required || 0) > 0
       : (activePutawayTask?.valid_material_scan_count || 0) >= 1 &&
-          (!putawayMaterialScanInput.trim() ||
-            putawayMaterialScanInput.trim().toUpperCase() ===
-              (activePutawayTask?.material_code || "").trim().toUpperCase()),
+      (!putawayMaterialScanInput.trim() ||
+        putawayMaterialScanInput.trim().toUpperCase() ===
+        (activePutawayTask?.material_code || "").trim().toUpperCase()),
   );
   const effectiveMaterialScanCount = activePutawayTask?.is_serial_managed
     ? (putawayMaterialScanProgress?.current || 0)
@@ -264,13 +264,13 @@ export function PutawayInboundView({
   );
   const isBinValidated = Boolean(
     isMaterialReadyForBin &&
-      putawayDestinationBinCode &&
-      putawayDestinationBinCode.trim(),
+    putawayDestinationBinCode &&
+    putawayDestinationBinCode.trim(),
   );
   const isMaterialReadyForConfirm = Boolean(
     activePutawayTask?.is_serial_managed
       ? (putawayMaterialScanProgress?.current || 0) > 0 &&
-          Number(putawayConfirmQty || 0) <= (putawayMaterialScanProgress?.current || 0)
+      Number(putawayConfirmQty || 0) <= (putawayMaterialScanProgress?.current || 0)
       : isMaterialValidated,
   );
   const [search, setSearch] = useState("");
@@ -402,7 +402,7 @@ export function PutawayInboundView({
         const list = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
         if (list.length > 0) setInternalQuants(list);
       })
-      .catch(() => {});
+      .catch(() => { });
 
     api
       .get("/warehouse/inventory/empty-bins?limit=2000", { auth: true })
@@ -410,7 +410,7 @@ export function PutawayInboundView({
         const list = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
         if (list.length > 0) setInternalEmptyBins(list);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const allQuants = useMemo(() => {
@@ -457,7 +457,7 @@ export function PutawayInboundView({
 
     const existingBins = Array.from(occupiedMap.values()).map((b) => ({
       value: b.bin_code,
-      label: `📦 ${b.bin_code} · Current Stock: ${b.total_qty} ${b.uom} (Existing Material Bin)`,
+      label: `📦 ${b.bin_code} · Current Stock: ${b.total_qty} ${b.uom}`,
       searchText: `${b.bin_code} ${targetMatCode} existing stock current ${b.storage_location_code}`,
       isExisting: true,
       stockQty: b.total_qty,
@@ -513,18 +513,18 @@ export function PutawayInboundView({
   }, [summaries, fromDate, toDate]);
 
   const statusFilteredSummaries = useMemo(() => {
-    if (tabFilter ==="open") return dateFilteredSummaries.filter((s) => s.status ==="OPEN");
-    if (tabFilter ==="in_progress") return dateFilteredSummaries.filter((s) => s.status ==="IN_PROGRESS");
-    if (tabFilter ==="closed") return dateFilteredSummaries.filter((s) => s.status ==="CLOSED");
+    if (tabFilter === "open") return dateFilteredSummaries.filter((s) => s.status === "OPEN");
+    if (tabFilter === "in_progress") return dateFilteredSummaries.filter((s) => s.status === "IN_PROGRESS");
+    if (tabFilter === "closed") return dateFilteredSummaries.filter((s) => s.status === "CLOSED");
     return dateFilteredSummaries;
   }, [dateFilteredSummaries, tabFilter]);
 
   const counts = useMemo(() => {
     const c = { all: dateFilteredSummaries.length, open: 0, in_progress: 0, closed: 0 };
     dateFilteredSummaries.forEach((s) => {
-      if (s.status ==="OPEN") c.open += 1;
-      else if (s.status ==="IN_PROGRESS") c.in_progress += 1;
-      else if (s.status ==="CLOSED") c.closed += 1;
+      if (s.status === "OPEN") c.open += 1;
+      else if (s.status === "IN_PROGRESS") c.in_progress += 1;
+      else if (s.status === "CLOSED") c.closed += 1;
     });
     return c;
   }, [dateFilteredSummaries]);
@@ -555,7 +555,7 @@ export function PutawayInboundView({
   }, [activePutawayTask]);
 
   useEffect(() => {
-    if (stage !=="detail" || !selectedDocument || activePutawayTask) {
+    if (stage !== "detail" || !selectedDocument || activePutawayTask) {
       return;
     }
     const fallbackTask = firstOpenPutawayTask(selectedDocument.tasks);
@@ -582,7 +582,7 @@ export function PutawayInboundView({
 
   async function handleConfirmPutaway() {
     const result = await onConfirmPutawayTask?.();
-    if (result ==="complete") {
+    if (result === "complete") {
       backToList();
     }
   }
@@ -606,12 +606,12 @@ export function PutawayInboundView({
   }
 
   const auth = useAuth();
-  const operatorName = auth?.user?.full_name || auth?.user?.username ||"System User";
+  const operatorName = auth?.user?.full_name || auth?.user?.username || "System User";
 
   const auditEvents = useMemo(() => {
     if (!selectedDocument) return [];
     const events = [];
-    const docNo = selectedDocument.documentNo ||"GR";
+    const docNo = selectedDocument.documentNo || "GR";
     const grRawTime =
       selectedDocument.createdAt ||
       selectedDocument.created_at ||
@@ -620,20 +620,20 @@ export function PutawayInboundView({
 
     // 1. Goods Receipt Created Event
     events.push({
-      id:"gr-created",
-      title:"Goods Receipt Created & Awaiting Putaway",
-      action:"CREATED",
+      id: "gr-created",
+      title: "Goods Receipt Created & Awaiting Putaway",
+      action: "CREATED",
       display_time: dateStr,
       sortTime: grRawTime,
       actor_name: selectedDocument.created_by_name || operatorName,
       description: `Goods Receipt ${docNo} posted for supplier ${selectedDocument.supplierName || selectedDocument.supplierCode || 'Supplier'} at ${selectedDocument.plantCode || 'Plant'}. ${selectedDocument.totalLines} putaway ${selectedDocument.totalLines === 1 ? 'line' : 'lines'} generated.`,
-      iconColor:"text-blue-600 bg-blue-500/10 border-blue-500/20",
+      iconColor: "text-blue-600 bg-blue-500/10 border-blue-500/20",
     });
 
     // 2. Scan & Validation Events from Putaway Tasks
     (selectedDocumentTasks || []).forEach((task) => {
-      const matCode = task.material_code ||"Material";
-      const matName = task.material_name ||"";
+      const matCode = task.material_code || "Material";
+      const matName = task.material_name || "";
       const isSerial = task.is_serial_managed;
       const scannedSerials = task.scanned_serials || [];
       const validScans = task.valid_material_scan_count || 0;
@@ -650,13 +650,13 @@ export function PutawayInboundView({
       if (validScans > 0 || scannedSerials.length > 0) {
         events.push({
           id: `mat-validated-${task.id}`,
-          title:"Material & Serial QR Validated",
-          action:"SCANNED",
+          title: "Material & Serial QR Validated",
+          action: "SCANNED",
           display_time: taskTime,
           sortTime: rawTaskTime,
           actor_name: operatorName,
           description: `Material ${matCode} (${matName}) QR code validated.${isSerial && scannedSerials.length ? ` Scanned serial units: ${scannedSerials.join(', ')}.` : ''}`,
-          iconColor:"text-emerald-600 bg-emerald-500/10 border-emerald-500/20",
+          iconColor: "text-emerald-600 bg-emerald-500/10 border-emerald-500/20",
         });
       }
 
@@ -664,31 +664,31 @@ export function PutawayInboundView({
         const targetBin = putawayDestinationBinCode || task.to_bin_code;
         events.push({
           id: `bin-validated-${task.id}`,
-          title:"Destination Bin Validated",
-          action:"BIN_ASSIGNED",
+          title: "Destination Bin Validated",
+          action: "BIN_ASSIGNED",
           display_time: taskTime,
           sortTime: rawTaskTime,
           actor_name: operatorName,
           description: `Destination bin ${targetBin} validated for putaway line ${displayLineNo(task.line_no ?? 1)} (${matCode}).`,
-          iconColor:"text-purple-600 bg-purple-500/10 border-purple-500/20",
+          iconColor: "text-purple-600 bg-purple-500/10 border-purple-500/20",
         });
       }
 
       if (
-        task.status ==="CONFIRMED" ||
-        task.status ==="COMPLETED" ||
-        selectedDocument.status ==="CLOSED" ||
-        selectedDocument.status ==="COMPLETED"
+        task.status === "CONFIRMED" ||
+        task.status === "COMPLETED" ||
+        selectedDocument.status === "CLOSED" ||
+        selectedDocument.status === "COMPLETED"
       ) {
         events.push({
           id: `putaway-confirmed-${task.id}`,
-          title:"Putaway Confirmed & Inventory Posted",
-          action:"COMPLETED",
+          title: "Putaway Confirmed & Inventory Posted",
+          action: "COMPLETED",
           display_time: taskTime,
           sortTime: rawTaskTime,
           actor_name: operatorName,
           description: `Putaway completed for ${matCode}. Quantity transferred from ${task.from_bin_code || 'GR receiving area'} to ${task.to_bin_code || putawayDestinationBinCode || 'Destination bin'}. Stock updated in ${selectedDocument.plantCode || 'Plant'}.`,
-          iconColor:"text-emerald-600 bg-emerald-500/10 border-emerald-500/20",
+          iconColor: "text-emerald-600 bg-emerald-500/10 border-emerald-500/20",
         });
       }
     });
@@ -696,7 +696,7 @@ export function PutawayInboundView({
     return sortAuditEventsNewestFirst(events);
   }, [selectedDocument, selectedDocumentTasks, putawayDestinationBinCode, operatorName]);
 
-  if (stage ==="detail" && selectedDocument) {
+  if (stage === "detail" && selectedDocument) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         {/* 1. GR Information Card */}
@@ -722,11 +722,11 @@ export function PutawayInboundView({
             <div className="space-y-2">
               <DetailRow label="GR No." value={selectedDocument.documentNo} />
               <DetailRow label="Posting Date" value={formatDate(selectedDocument.postingDate)} />
-              <DetailRow label="Supplier" value={selectedDocument.supplierName || selectedDocument.supplierCode ||"—"} />
+              <DetailRow label="Supplier" value={selectedDocument.supplierName || selectedDocument.supplierCode || "—"} />
             </div>
             <div className="space-y-2">
-              <DetailRow label="Plant" value={selectedDocument.plantCode ||"—"} />
-              <DetailRow label="Warehouse" value={selectedDocument.warehouseCode ||"—"} />
+              <DetailRow label="Plant" value={selectedDocument.plantCode || "—"} />
+              <DetailRow label="Warehouse" value={selectedDocument.warehouseCode || "—"} />
               <DetailRow label="Line Items" value={String(selectedDocument.totalLines)} />
             </div>
           </div>
@@ -748,17 +748,17 @@ export function PutawayInboundView({
               <div className="space-y-2">
                 <DetailRow
                   label="Material Code"
-                  value={activePutawayTask.material_code ??"—"}
+                  value={activePutawayTask.material_code ?? "—"}
                 />
                 <DetailRow
                   label="Material Description"
-                  value={activePutawayTask.material_name ||"—"}
+                  value={activePutawayTask.material_name || "—"}
                 />
                 {activePutawayTask.is_batch_managed ? (
                   <>
                     <DetailRow
                       label="Batch"
-                      value={activePutawayTask.batch_code ??"—"}
+                      value={activePutawayTask.batch_code ?? "—"}
                     />
                     {activePutawayTask.expiry_date ? (
                       <DetailRow
@@ -803,7 +803,7 @@ export function PutawayInboundView({
             </span>
             <select
               className="flex h-10 w-full rounded-lg border border-input bg-background px-3 text-sm shadow-2xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer"
-              value={activePutawayTask?.id ??""}
+              value={activePutawayTask?.id ?? ""}
               onChange={(event) => {
                 const nextTask = selectedDocumentTasks.find(
                   (task) => task.id === event.target.value,
@@ -813,7 +813,7 @@ export function PutawayInboundView({
             >
               {selectedDocumentTasks.map((task, idx) => (
                 <option key={task.id} value={task.id}>
-                  Line {idx + 1} · {task.material_code ??"—"} · {task.material_name ? `${task.material_name} · ` :""}{formatQuantityWithUom(String(getPutawayRemainingQuantity(task)), task.uom)}
+                  Line {idx + 1} · {task.material_code ?? "—"} · {task.material_name ? `${task.material_name} · ` : ""}{formatQuantityWithUom(String(getPutawayRemainingQuantity(task)), task.uom)}
                 </option>
               ))}
             </select>
@@ -835,11 +835,11 @@ export function PutawayInboundView({
 
               {(() => {
                 const isPutawayTaskClosed =
-                  selectedDocument?.status ==="CLOSED" ||
-                  selectedDocument?.status ==="COMPLETED" ||
-                  activePutawayTask?.status ==="CONFIRMED" ||
-                  activePutawayTask?.status ==="COMPLETED" ||
-                  activePutawayTask?.status ==="CLOSED" ||
+                  selectedDocument?.status === "CLOSED" ||
+                  selectedDocument?.status === "COMPLETED" ||
+                  activePutawayTask?.status === "CONFIRMED" ||
+                  activePutawayTask?.status === "COMPLETED" ||
+                  activePutawayTask?.status === "CLOSED" ||
                   Number(putawayRemainingQty ?? 0) <= 0;
 
                 return isPutawayTaskClosed ? (
@@ -893,7 +893,7 @@ export function PutawayInboundView({
                                 className={cn(
                                   "text-sm font-mono",
                                   isMaterialValidated &&
-                                    "border-emerald-500 pr-9 focus-visible:border-emerald-500 focus-visible:ring-emerald-500/20",
+                                  "border-emerald-500 pr-9 focus-visible:border-emerald-500 focus-visible:ring-emerald-500/20",
                                 )}
                                 onKeyDown={(event) => {
                                   if (event.key === "Enter") {
@@ -962,14 +962,14 @@ export function PutawayInboundView({
                         </div>
 
                         {activePutawayTask?.is_serial_managed &&
-                        (activePutawayTask.scanned_serials || []).length > 0 ? (
+                          (activePutawayTask.scanned_serials || []).length > 0 ? (
                           <div className="mt-2 space-y-1.5 border-t border-border/40 pt-2">
                             <p className="text-[11px] font-semibold text-muted-foreground">
                               Scanned Serial Units:
                             </p>
                             <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
                               {(activePutawayTask.scanned_serials || []).map((sn, idx) => {
-                                const cleanSn = parseScannedQrText(sn,"SERIAL");
+                                const cleanSn = parseScannedQrText(sn, "SERIAL");
                                 return (
                                   <span
                                     key={`${cleanSn}-${idx}`}
@@ -1025,7 +1025,7 @@ export function PutawayInboundView({
                         {/* 1. Suggested / Empty Bin Selection with Fuzzy Search */}
                         <div className="space-y-1.5">
                           <label className="block text-xs font-semibold text-foreground">
-                            Select Bin (Suggested / Empty)
+                            Select Bin
                           </label>
                           <SearchableSelect
                             value={isMaterialReadyForBin ? (putawayDestinationBinCode || "") : ""}
@@ -1035,7 +1035,7 @@ export function PutawayInboundView({
                                 ? `-- Choose Bin (${existingMaterialBins.length} existing, ${emptyBinOptions.length} empty) --`
                                 : `-- Choose Empty Bin (${emptyBinOptions.length} available) --`
                             }
-                            searchPlaceholder="Fuzzy search bin code, location, or stock…"
+                            searchPlaceholder="search bin code, location, or stock…"
                             options={suggestedBinOptions}
                             onChange={(nextBin) => {
                               if (binAutoTimerRef.current) {
@@ -1055,7 +1055,7 @@ export function PutawayInboundView({
                         {/* 2. Or Manual Input / Scan Barcode */}
                         <div className="space-y-1.5">
                           <label className="block text-xs font-semibold text-foreground">
-                            Or Scan / Enter Bin Code
+                            Scan / Enter Bin Code
                           </label>
                           <div className="flex items-center gap-2">
                             <div className="relative flex-1">
@@ -1075,7 +1075,7 @@ export function PutawayInboundView({
                                 className={cn(
                                   "text-sm font-mono",
                                   isBinValidated &&
-                                    "border-emerald-500 pr-9 focus-visible:border-emerald-500 focus-visible:ring-emerald-500/20",
+                                  "border-emerald-500 pr-9 focus-visible:border-emerald-500 focus-visible:ring-emerald-500/20",
                                 )}
                                 onKeyDown={(event) => {
                                   if (event.key === "Enter" && isMaterialReadyForBin) {
@@ -1177,9 +1177,9 @@ export function PutawayInboundView({
                         }
                       >
                         <Check className="size-4" />
-                        {working ==="confirm-putaway"
-                          ?"Confirming..."
-                          :"Confirm Putaway"}
+                        {working === "confirm-putaway"
+                          ? "Confirming..."
+                          : "Confirm Putaway"}
                       </Button>
                     </div>
                   </>
@@ -1199,11 +1199,11 @@ export function PutawayInboundView({
             <div className="flex items-center gap-2.5">
               <History className="size-5 text-primary" aria-hidden />
               <h2 className="text-base font-bold tracking-tight text-foreground">
-                Putaway Logs
+                Audit Trail
               </h2>
             </div>
             <span className="text-xs font-medium text-muted-foreground">
-              {auditEvents.length} {auditEvents.length === 1 ?"record" :"records"}
+              {auditEvents.length} {auditEvents.length === 1 ? "record" : "records"}
             </span>
           </div>
 
@@ -1224,10 +1224,10 @@ export function PutawayInboundView({
         <div className="flex flex-wrap items-center justify-between border-b border-border/60 bg-muted/20 px-4 py-2">
           <div className="flex items-center gap-1">
             {[
-              { id:"all", label:"All" },
-              { id:"open", label:"Open" },
-              { id:"in_progress", label:"In Progress" },
-              { id:"closed", label:"Closed" },
+              { id: "all", label: "All" },
+              { id: "open", label: "Open" },
+              { id: "in_progress", label: "In Progress" },
+              { id: "closed", label: "Closed" },
             ].map((tab) => {
               const isActive = tabFilter === tab.id;
               return (
@@ -1237,8 +1237,8 @@ export function PutawayInboundView({
                   onClick={() => setTabFilter(tab.id)}
                   className={cn("inline-flex items-center rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
                     isActive
-                      ?"bg-background text-foreground shadow-sm border border-border/80"
-                      :"text-muted-foreground hover:bg-background/50 hover:text-foreground",
+                      ? "bg-background text-foreground shadow-sm border border-border/80"
+                      : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
                   )}
                 >
                   {tab.label}
@@ -1313,19 +1313,19 @@ export function PutawayInboundView({
                   <AdminTableCell className={cn(inboundCompactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
                     {(page - 1) * pageSize + idx + 1}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.documentNo}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {formatDate(summary.postingDate)}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
-                    {summary.supplierName || summary.supplierCode ||"—"}
+                  <AdminTableCell className={cn(inboundCompactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                    {summary.supplierName || summary.supplierCode || "—"}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
-                    {summary.warehouseCode ||"—"}
+                  <AdminTableCell className={cn(inboundCompactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                    {summary.warehouseCode || "—"}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(inboundCompactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}>
                     {summary.totalLines}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
@@ -1333,7 +1333,7 @@ export function PutawayInboundView({
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
-                      inboundCompactCellClass,"w-16",
+                      inboundCompactCellClass, "w-16",
                     )}
                   >
                     <Button
@@ -1354,8 +1354,8 @@ export function PutawayInboundView({
             ) : (
               <AdminTableEmptyRow colSpan={8}>
                 {summaries.length
-                  ?"No matching GR documents."
-                  :"No printed GR documents are waiting for putaway."}
+                  ? "No matching GR documents."
+                  : "No printed GR documents are waiting for putaway."}
               </AdminTableEmptyRow>
             )}
           </TableBody>

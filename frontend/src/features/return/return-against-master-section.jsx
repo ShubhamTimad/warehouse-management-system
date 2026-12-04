@@ -742,7 +742,7 @@ export function ReturnAgainstMasterSection({
             <div className="flex items-center gap-2.5">
               <History className="size-5 text-primary" aria-hidden />
               <h2 className="text-base font-bold tracking-tight text-foreground">
-                {docTypeLabel} Return & Issue Audit Log
+                Audit Trail
               </h2>
             </div>
             <span className="text-xs font-medium text-muted-foreground">
