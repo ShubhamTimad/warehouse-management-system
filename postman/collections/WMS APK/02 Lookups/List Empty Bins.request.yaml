@@ -1,0 +1,19 @@
+$kind: http-request
+description: Step 8. Destination bins for putaway and bin transfer.
+url: '{{baseUrl}}/warehouse/inventory/empty-bins?limit=200'
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  limit: '200'
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/List Empty Bins.resources/examples
+order: 8000

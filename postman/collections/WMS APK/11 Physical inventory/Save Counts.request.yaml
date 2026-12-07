@@ -1,0 +1,25 @@
+$kind: http-request
+description: Step 7. Save first-count quantities.
+url: '{{baseUrl}}/warehouse/inventory-count/documents/:document_id/save-counts'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: document_id
+  value: '{{pi_document_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"items\": [\n    {\n      \"item_id\": \"{{pi_item_id}}\",\n      \"first_physical_quantity\": 1,\n      \"counted_serials\": []\n    }\n  ]\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Save Counts.resources/examples
+order: 7000

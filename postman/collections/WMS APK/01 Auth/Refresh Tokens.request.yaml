@@ -1,0 +1,19 @@
+$kind: http-request
+description: Step 7. Exchange the refresh token after the access token expires.
+url: '{{baseUrl}}/refresh'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}"
+settings: {}
+examples: ./.resources/Refresh Tokens.resources/examples
+order: 7000
+auth:
+  type: noauth

@@ -1,0 +1,19 @@
+$kind: http-request
+description: Step 10. Serial lookup. Add search={{serial_number}} or bin_code={{from_bin_code}} to match a scan.
+url: '{{baseUrl}}/warehouse/serials?limit=20'
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  limit: '20'
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/List Material Serials.resources/examples
+order: 10000

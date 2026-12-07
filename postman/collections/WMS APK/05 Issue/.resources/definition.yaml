@@ -1,0 +1,3 @@
+$kind: collection
+description: Issue against an order or a reservation, create pick tasks, then confirm the pick. Run list orders or list reservations first. Create only one of the two issue documents unless you mean to test both.
+order: 5000

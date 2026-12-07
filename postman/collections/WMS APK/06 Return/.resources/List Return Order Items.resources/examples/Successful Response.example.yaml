@@ -1,0 +1,118 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/returns/orders/:document_id/items"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: document_id
+      value: "{{return_document_id}}"
+      disabled: false
+      description: "(Required) "
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "id": "913541b2-f42d-5ba3-e131-370e133818bf",
+          "document_id": "c782ac93-fde0-e99f-dd13-5ec8aacafbce",
+          "line_no": 8683,
+          "material_id": "bf85ebc3-bf1f-d02c-1c59-c844e820d8a0",
+          "material_code": "string",
+          "material_name": "string",
+          "quantity": "0275315.38807850",
+          "processed_quantity": "0760.",
+          "uom": "string",
+          "status": "string",
+          "created_at": "1974-05-31T07:23:25.400Z",
+          "updated_at": "2025-05-12T10:26:24.869Z",
+          "document_no": "string",
+          "document_type": "string",
+          "is_batch_managed": false,
+          "is_serial_managed": false,
+          "batch_id": "a427d8be-5836-d45c-941b-e7394e738ab5",
+          "batch_code": "string",
+          "storage_unit_id": "319d0fc1-99f9-a219-11dd-41f32af5b52f",
+          "su_no": "string",
+          "from_bin_id": "979f0e18-2522-c696-8692-9f20c22fe75f",
+          "from_bin_code": "string",
+          "to_bin_id": "d137c9bf-6fd4-b76e-7cb2-5afbb04ca9a3",
+          "to_bin_code": "string",
+          "from_plant_id": 6167,
+          "from_plant_code": "string",
+          "from_plant_name": "string",
+          "to_plant_id": 160,
+          "to_plant_code": "string",
+          "to_plant_name": "string",
+          "open_quantity": "000000025489485267",
+          "movement_type_id": "5bd58380-a2f9-38b4-f5ab-e2b22a9d119c",
+          "movement_code": "string",
+          "movement_name": "string",
+          "external_item_ref": "string",
+          "item_text": "string",
+          "pack_type": "string",
+          "unit_per_pack": "-00000000005231899265.5167",
+          "qr_payload": {
+            "key_0": "string"
+          }
+        },
+        {
+          "id": "a7917db9-7512-88cf-4086-6afccf7b4f2a",
+          "document_id": "1fac84f6-0bb1-f175-d45f-65eded5e22bb",
+          "line_no": 243,
+          "material_id": "1479c6a4-2cbc-1d1e-9a6b-9676c9f5b5d7",
+          "material_code": "string",
+          "material_name": "string",
+          "quantity": "000000005.04793169",
+          "processed_quantity": "0000000002224198",
+          "uom": "string",
+          "status": "string",
+          "created_at": "1957-05-24T13:31:08.081Z",
+          "updated_at": "1957-09-29T00:14:17.496Z",
+          "document_no": "string",
+          "document_type": "string",
+          "is_batch_managed": false,
+          "is_serial_managed": false,
+          "batch_id": "5cb34f66-d009-4a46-966a-650d0d373b6a",
+          "batch_code": "string",
+          "storage_unit_id": "bff23834-bc06-2d8f-77fe-9a60aa4302e0",
+          "su_no": "string",
+          "from_bin_id": "231d2a98-102e-1c74-7ef3-7a028fc6b79a",
+          "from_bin_code": "string",
+          "to_bin_id": "99229cec-b47a-385a-f656-677a4a6c0ac9",
+          "to_bin_code": "string",
+          "from_plant_id": 900,
+          "from_plant_code": "string",
+          "from_plant_name": "string",
+          "to_plant_id": 1549,
+          "to_plant_code": "string",
+          "to_plant_name": "string",
+          "open_quantity": "0005431028.25",
+          "movement_type_id": "65e19e73-66c2-0b7a-a938-0790f4ac50c9",
+          "movement_code": "string",
+          "movement_name": "string",
+          "external_item_ref": "string",
+          "item_text": "string",
+          "pack_type": "string",
+          "unit_per_pack": "0169789321710175",
+          "qr_payload": {
+            "key_0": true
+          }
+        }
+      ]
+order: 1000

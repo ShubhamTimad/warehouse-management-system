@@ -1,0 +1,19 @@
+$kind: http-request
+description: Step 5. Open issue documents created from orders.
+url: '{{baseUrl}}/warehouse/issues/orders?limit=100'
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  limit: '100'
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/List Issue Orders.resources/examples
+order: 5000

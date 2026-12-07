@@ -1,0 +1,28 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/auth/policy"
+  method: GET
+  headers:
+    Accept: application/json
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "password_enabled": true,
+        "mfa_enabled": false,
+        "captcha_enabled": false,
+        "mfa_enforced": false
+      }
+order: 1000

@@ -1,0 +1,25 @@
+$kind: http-request
+description: Step 8. Count a single line.
+url: '{{baseUrl}}/warehouse/inventory-count/items/:item_id/count'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: item_id
+  value: '{{pi_item_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"counted_qty\": 1\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Count Inventory Item.resources/examples
+order: 8000

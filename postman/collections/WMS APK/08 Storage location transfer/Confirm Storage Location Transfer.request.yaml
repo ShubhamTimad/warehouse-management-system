@@ -1,0 +1,25 @@
+$kind: http-request
+description: Step 3. Confirm the transfer. The APK also sends serial_numbers; this model keeps item_ids and remarks.
+url: '{{baseUrl}}/warehouse/transfers/storage-location-to-storage-location/:document_id/confirm'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: document_id
+  value: '{{storage_transfer_document_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"item_ids\": [],\n  \"remarks\": \"Storage Location Transfer completed via Mobile\"\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Confirm Storage Location Transfer.resources/examples
+order: 3000

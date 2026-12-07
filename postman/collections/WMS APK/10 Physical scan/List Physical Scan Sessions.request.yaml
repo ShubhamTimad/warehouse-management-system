@@ -1,0 +1,19 @@
+$kind: http-request
+description: Step 1. Existing scan sessions.
+url: '{{baseUrl}}/warehouse/physical-scan/sessions?limit=50'
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  limit: '50'
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/List Physical Scan Sessions.resources/examples
+order: 1000

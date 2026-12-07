@@ -1,0 +1,19 @@
+$kind: http-request
+description: Step 4. Run only when login returns mfa_required and setup_required is false. Use the same client_type as login.
+url: '{{baseUrl}}/auth/mfa/verify'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"challenge_token\": \"{{challenge_token}}\",\n  \"otp\": \"{{otp}}\",\n  \"client_type\": \"mobile\"\n}"
+settings: {}
+examples: ./.resources/Verify Mfa Otp.resources/examples
+order: 4000
+auth:
+  type: noauth

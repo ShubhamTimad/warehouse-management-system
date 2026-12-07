@@ -1,0 +1,17 @@
+$kind: http-request
+description: Step 4. Plants and warehouses for physical inventory and transfer screens.
+url: '{{baseUrl}}/warehouse/goods-receipts/form-options'
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Goods Receipt Form Options.resources/examples
+order: 4000

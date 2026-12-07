@@ -1,0 +1,17 @@
+$kind: http-request
+description: Step 6. Reservation form options used while preparing a warehouse transfer.
+url: '{{baseUrl}}/warehouse/reservations/form-options'
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Load Warehouse Reservation Form Options.resources/examples
+order: 6000

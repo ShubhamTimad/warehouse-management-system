@@ -1,0 +1,69 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/drafts?transaction_type=string&limit=100"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  queryParams:
+    transaction_type: string
+    limit: "100"
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "id": "c6dc01b6-5001-650b-869c-75f58440d6df",
+          "transaction_type": "string",
+          "status": "string",
+          "user_id": 776,
+          "created_at": "1987-10-28T23:51:16.557Z",
+          "updated_at": "1963-02-05T22:34:21.792Z",
+          "gr_number": "string",
+          "material_code": "string",
+          "batch_code": "string",
+          "serial_number": "string",
+          "quantity": "000000000036.97",
+          "source_bin_code": "string",
+          "destination_bin_code": "string",
+          "source_storage_location_code": "string",
+          "destination_storage_location_code": "string",
+          "warehouse_id": "d3984e38-5727-f4b6-fc04-63d46acd5c59",
+          "current_step": "string"
+        },
+        {
+          "id": "143c2d2d-8eca-0bd8-3009-e7bec62ef340",
+          "transaction_type": "string",
+          "status": "string",
+          "user_id": 4584,
+          "created_at": "1973-09-16T02:08:58.411Z",
+          "updated_at": "2003-05-09T09:35:18.910Z",
+          "gr_number": "string",
+          "material_code": "string",
+          "batch_code": "string",
+          "serial_number": "string",
+          "quantity": "0084.9904",
+          "source_bin_code": "string",
+          "destination_bin_code": "string",
+          "source_storage_location_code": "string",
+          "destination_storage_location_code": "string",
+          "warehouse_id": "2299006e-1af6-6388-ddce-c387a61d6fcf",
+          "current_step": "string"
+        }
+      ]
+order: 1000

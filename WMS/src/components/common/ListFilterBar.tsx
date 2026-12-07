@@ -22,6 +22,7 @@ type ListFilterBarProps = {
   filterActive?: boolean;
   onOpen?: () => void;
   onClose?: () => void;
+  onFilterPress?: () => void;
   children?: React.ReactNode;
 };
 
@@ -67,11 +68,16 @@ export function ListFilterBar({
   filterActive = false,
   onOpen,
   onClose,
+  onFilterPress,
   children,
 }: ListFilterBarProps) {
   const [open, setOpen] = useState(false);
 
   const openFilter = () => {
+    if (onFilterPress) {
+      onFilterPress();
+      return;
+    }
     onOpen?.();
     setOpen(true);
   };
@@ -99,6 +105,7 @@ export function ListFilterBar({
         </TouchableOpacity>
       </View>
 
+      {onFilterPress ? null : (
       <Modal
         visible={open}
         transparent
@@ -121,6 +128,7 @@ export function ListFilterBar({
           </Pressable>
         </Pressable>
       </Modal>
+      )}
     </>
   );
 }

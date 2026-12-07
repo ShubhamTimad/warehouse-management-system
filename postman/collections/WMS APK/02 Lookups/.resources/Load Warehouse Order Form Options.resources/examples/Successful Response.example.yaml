@@ -1,0 +1,78 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/orders/form-options"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "plants": [
+          {
+            "id": 1457,
+            "code": "string",
+            "name": "string"
+          },
+          {
+            "id": 8692,
+            "code": "string",
+            "name": "string"
+          }
+        ],
+        "warehouses": [
+          {
+            "id": "52c891ce-b192-178c-ab3f-906806812d89",
+            "warehouse_code": "string",
+            "warehouse_name": "string",
+            "plant_id": 8781,
+            "plant_code": "string"
+          },
+          {
+            "id": "0f605802-101e-3a6b-c145-1fdcd42cca77",
+            "warehouse_code": "string",
+            "warehouse_name": "string",
+            "plant_id": 7734,
+            "plant_code": "string"
+          }
+        ],
+        "materials": [
+          {
+            "id": "ce99e617-9ca0-01a9-7ebf-2b7bab2396f4",
+            "material_code": "string",
+            "material_name": "string",
+            "base_uom": "string",
+            "is_batch_managed": true,
+            "is_serial_managed": true,
+            "material_description": "string",
+            "material_group": "string"
+          },
+          {
+            "id": "e2572d65-b1df-f71d-badc-4364e7958cf5",
+            "material_code": "string",
+            "material_name": "string",
+            "base_uom": "string",
+            "is_batch_managed": true,
+            "is_serial_managed": true,
+            "material_description": "string",
+            "material_group": "string"
+          }
+        ]
+      }
+order: 1000

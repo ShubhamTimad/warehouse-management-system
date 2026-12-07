@@ -1,0 +1,64 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/transfers/bin-to-bin/execute"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: json
+    content: |-
+      {
+        "from_bin_code": "{{from_bin_code}}",
+        "to_bin_code": "{{to_bin_code}}",
+        "material_code": "{{material_code}}",
+        "quantity": 1,
+        "uom": "{{uom}}",
+        "batch_code": null,
+        "su_no": null,
+        "quant_id": "{{quant_id}}",
+        "serial_number": null,
+        "serial_numbers": null,
+        "movement_code": "WMSD-311",
+        "remarks": ""
+      }
+response:
+  statusCode: 422
+  statusText: Unprocessable Entity (WebDAV) (RFC 4918)
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "detail": [
+          {
+            "loc": [
+              "string",
+              "string"
+            ],
+            "msg": "string",
+            "type": "string",
+            "input": {},
+            "ctx": {}
+          },
+          {
+            "loc": [
+              "string",
+              "string"
+            ],
+            "msg": "string",
+            "type": "string",
+            "input": {},
+            "ctx": {}
+          }
+        ]
+      }
+order: 2000

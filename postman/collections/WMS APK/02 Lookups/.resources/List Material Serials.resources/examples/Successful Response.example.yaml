@@ -1,0 +1,71 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/serials?search=string&material_code=string&bin_code=string&limit=20"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  queryParams:
+    search: string
+    material_code: string
+    bin_code: string
+    limit: "20"
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "id": "9504608d-d71e-3512-6a49-7752eea67998",
+          "material_id": "9fc4df49-565e-f100-a619-ea5d549b5877",
+          "serial_number": "string",
+          "status": "string",
+          "created_at": "1989-03-03T09:55:35.832Z",
+          "updated_at": "2009-03-01T19:10:26.769Z",
+          "material_code": "string",
+          "material_name": "string",
+          "batch_id": "c4e07cff-046a-a9b3-0153-f6cf57560b6a",
+          "batch_code": "string",
+          "warehouse_id": "c616721a-1033-5e79-bfd1-eb554e892ac4",
+          "warehouse_code": "string",
+          "storage_location_id": "31fc99f7-1177-7ee0-8214-bdab28f0d927",
+          "storage_location_code": "string",
+          "bin_id": "59df7e16-2cd9-57b7-5b6f-c64b47c8a176",
+          "bin_code": "string",
+          "document_no": "string"
+        },
+        {
+          "id": "6ce039e6-c2ff-6e53-0188-fb2e8bf7405d",
+          "material_id": "ffcc2dbe-811f-116c-1f0f-c43b4c959815",
+          "serial_number": "string",
+          "status": "string",
+          "created_at": "1985-09-29T00:33:05.944Z",
+          "updated_at": "1949-05-09T01:55:58.459Z",
+          "material_code": "string",
+          "material_name": "string",
+          "batch_id": "9ee9f5ec-6bcd-4f65-f926-23681d4acc06",
+          "batch_code": "string",
+          "warehouse_id": "9f932f62-ac59-0343-f79c-437eede77941",
+          "warehouse_code": "string",
+          "storage_location_id": "67f28987-a417-a41b-d816-93ffe33757bd",
+          "storage_location_code": "string",
+          "bin_id": "93c34e24-ada8-50c0-9a7c-ecff6018ddaf",
+          "bin_code": "string",
+          "document_no": "string"
+        }
+      ]
+order: 1000

@@ -1,0 +1,3 @@
+$kind: collection
+description: Move stock from one bin to another. Run Lookups first so from_bin_code, to_bin_code, material_code, and quant_id are filled. These calls post inventory.
+order: 7000

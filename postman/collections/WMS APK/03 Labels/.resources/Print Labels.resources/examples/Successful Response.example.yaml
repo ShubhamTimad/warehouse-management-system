@@ -1,0 +1,112 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/labels/print"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: json
+    content: |-
+      {
+        "document_id": "{{document_id}}",
+        "item_ids": [
+          "{{item_id}}"
+        ],
+        "copies": 1,
+        "printer_name": null,
+        "label_technology": "SCANNER_CODE"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "items": [
+          {
+            "id": "e8938139-7197-246c-8762-cd041cf2e331",
+            "label_no": "string",
+            "material_id": "edab9278-2569-dc85-ea40-7c6aed2d997e",
+            "material_code": "string",
+            "material_name": "string",
+            "quantity": "-00.903",
+            "uom": "string",
+            "print_count": 5897,
+            "status": "string",
+            "document_id": "383f04f6-5add-9823-f55d-567046e3d03e",
+            "document_no": "string",
+            "document_item_id": "bb1b881c-044a-cf4a-350a-4b470cc8d13e",
+            "line_no": 8035,
+            "storage_unit_id": "8a1bc335-348a-a439-a771-99ede807cdd6",
+            "su_no": "string",
+            "batch_id": "3784fd64-392b-40f4-69aa-196aad2a282f",
+            "batch_code": "string",
+            "serial_number": "string",
+            "is_serial_managed": false,
+            "last_printed_at": "2005-01-24T00:12:36.362Z",
+            "last_reprint_reason": "string",
+            "label_technology": "string",
+            "print_format": "string",
+            "barcode_value": "string",
+            "qrcode_value": "string",
+            "barcode_image_url": "string",
+            "qrcode_image_url": "string",
+            "warehouse_code": "string",
+            "supplier_code": "string",
+            "supplier_name": "string",
+            "movement_code": "string",
+            "item_text": "string",
+            "created_at": "2022-02-02T10:04:42.522Z",
+            "updated_at": "1982-05-24T23:32:36.523Z"
+          },
+          {
+            "id": "9b2fc9f8-940a-ac10-d0d5-0936b54dd4b5",
+            "label_no": "string",
+            "material_id": "0efc60c9-50af-3951-6b92-ded5768bbb46",
+            "material_code": "string",
+            "material_name": "string",
+            "quantity": "-0235",
+            "uom": "string",
+            "print_count": 8196,
+            "status": "string",
+            "document_id": "a0bd2cdd-6eda-5180-f639-1d39fe1603d8",
+            "document_no": "string",
+            "document_item_id": "b8291172-8cb0-ca77-a574-704b7a292423",
+            "line_no": 1915,
+            "storage_unit_id": "73251c1f-be6a-567d-d525-1fceffc756b4",
+            "su_no": "string",
+            "batch_id": "89efa119-f516-65cb-b6ba-fa6d097e940a",
+            "batch_code": "string",
+            "serial_number": "string",
+            "is_serial_managed": false,
+            "last_printed_at": "1975-07-13T06:33:17.544Z",
+            "last_reprint_reason": "string",
+            "label_technology": "string",
+            "print_format": "string",
+            "barcode_value": "string",
+            "qrcode_value": "string",
+            "barcode_image_url": "string",
+            "qrcode_image_url": "string",
+            "warehouse_code": "string",
+            "supplier_code": "string",
+            "supplier_name": "string",
+            "movement_code": "string",
+            "item_text": "string",
+            "created_at": "1997-06-01T19:49:16.043Z",
+            "updated_at": "1951-03-26T00:45:28.650Z"
+          }
+        ],
+        "total_printed": 5104
+      }
+order: 1000

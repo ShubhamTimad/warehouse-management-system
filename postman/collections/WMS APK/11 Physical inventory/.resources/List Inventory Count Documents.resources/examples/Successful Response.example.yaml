@@ -1,0 +1,105 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/inventory-count/documents?status=string&plant_id=1263&warehouse_id=c73b5f73-9198-d9c1-5b7e-47e240c57889&limit=50"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  queryParams:
+    status: string
+    plant_id: "1263"
+    warehouse_id: c73b5f73-9198-d9c1-5b7e-47e240c57889
+    limit: "50"
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "id": "14840923-7b85-2f88-1dfb-76675f3e6d38",
+          "pi_no": "string",
+          "plant_id": 2857,
+          "warehouse_id": "c8043707-0fe9-56a2-a9ff-22b9118c95b7",
+          "status": "string",
+          "freeze_book_qty": false,
+          "created_at": "1993-10-25T04:37:01.466Z",
+          "updated_at": "1991-07-27T03:04:53.746Z",
+          "plant_code": "string",
+          "plant_name": "string",
+          "warehouse_code": "string",
+          "warehouse_name": "string",
+          "count_due_date": "1982-05-16",
+          "created_by_user_id": 3230,
+          "created_by_name": "string",
+          "verified_by_user_id": 4051,
+          "verified_by_name": "string",
+          "approved_by_user_id": 1191,
+          "approved_by_name": "string",
+          "approved_at": "1999-04-03T04:04:40.379Z",
+          "rejected_by_user_id": 9969,
+          "rejected_by_name": "string",
+          "rejected_at": "1973-07-20T13:32:51.123Z",
+          "rejection_reason": "string",
+          "posted_by_user_id": 1847,
+          "posted_by_name": "string",
+          "posted_at": "1991-04-20T23:27:34.884Z",
+          "remarks": "string",
+          "item_count": 0,
+          "counted_item_count": 0,
+          "verified_item_count": 0,
+          "difference_item_count": 0,
+          "recount_required_item_count": 0,
+          "recounted_item_count": 0
+        },
+        {
+          "id": "a5f5d19c-b240-8d35-cdd4-7197ef997de2",
+          "pi_no": "string",
+          "plant_id": 9314,
+          "warehouse_id": "7fb0024f-bf26-d141-c475-568bf3cdbf3e",
+          "status": "string",
+          "freeze_book_qty": true,
+          "created_at": "2007-11-16T23:29:52.856Z",
+          "updated_at": "1991-08-14T07:55:05.499Z",
+          "plant_code": "string",
+          "plant_name": "string",
+          "warehouse_code": "string",
+          "warehouse_name": "string",
+          "count_due_date": "2001-02-22",
+          "created_by_user_id": 3969,
+          "created_by_name": "string",
+          "verified_by_user_id": 5518,
+          "verified_by_name": "string",
+          "approved_by_user_id": 125,
+          "approved_by_name": "string",
+          "approved_at": "2026-06-26T01:05:25.170Z",
+          "rejected_by_user_id": 9583,
+          "rejected_by_name": "string",
+          "rejected_at": "2007-06-16T08:35:08.207Z",
+          "rejection_reason": "string",
+          "posted_by_user_id": 7205,
+          "posted_by_name": "string",
+          "posted_at": "1972-01-16T15:32:05.258Z",
+          "remarks": "string",
+          "item_count": 0,
+          "counted_item_count": 0,
+          "verified_item_count": 0,
+          "difference_item_count": 0,
+          "recount_required_item_count": 0,
+          "recounted_item_count": 0
+        }
+      ]
+order: 1000

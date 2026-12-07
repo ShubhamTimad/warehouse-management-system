@@ -1,0 +1,9 @@
+localResources:
+  collections:
+    - ../docs/postman/WMS-APK.postman_collection.json
+  environments:
+    - ../docs/postman/WMS-APK.postman_environment.json
+  specs:
+    - ../postman/specs/wms-apk.openapi.yaml
+workspace:
+  id: ''

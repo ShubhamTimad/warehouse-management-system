@@ -1,0 +1,21 @@
+$kind: http-request
+description: Step 4. Reservation detail, including line ids.
+url: '{{baseUrl}}/warehouse/reservations/:reservation_id'
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+- key: reservation_id
+  value: '{{reservation_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Get Warehouse Reservation.resources/examples
+order: 4000

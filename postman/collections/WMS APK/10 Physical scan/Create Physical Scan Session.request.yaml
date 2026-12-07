@@ -1,0 +1,21 @@
+$kind: http-request
+description: Step 2. Start a session. Stores session_id.
+url: '{{baseUrl}}/warehouse/physical-scan/sessions'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"warehouse_code\": \"{{warehouse_code}}\",\n  \"plant_code\": \"{{plant_code}}\",\n  \"remarks\": \"Physical scan from mobile app\"\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Create Physical Scan Session.resources/examples
+order: 2000

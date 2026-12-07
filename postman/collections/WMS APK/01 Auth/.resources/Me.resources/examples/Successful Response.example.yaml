@@ -1,0 +1,75 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/me"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": 3614,
+        "full_name": "string",
+        "email": "string",
+        "phone": "string",
+        "created_at": "1994-11-01T00:17:33.693Z",
+        "is_superuser": true,
+        "is_active": false,
+        "permissions": [
+          "string",
+          "string"
+        ],
+        "role": "string",
+        "org_unit": "string",
+        "plant_scope_all": true,
+        "plants": [
+          {
+            "id": 1994,
+            "code": "string",
+            "name": "string"
+          },
+          {
+            "id": 6366,
+            "code": "string",
+            "name": "string"
+          }
+        ],
+        "warehouse_scope_all": true,
+        "warehouses": [
+          {
+            "id": "cac88eb2-5c83-9a4a-b95e-c084f89bceb2",
+            "warehouse_code": "string",
+            "warehouse_name": "string",
+            "plant_id": 7490,
+            "plant_code": "string",
+            "is_quality_inspection_enabled": false,
+            "is_rfid_enabled": false
+          },
+          {
+            "id": "a49538b2-2307-0591-bf1d-6b197c92ba0b",
+            "warehouse_code": "string",
+            "warehouse_name": "string",
+            "plant_id": 3414,
+            "plant_code": "string",
+            "is_quality_inspection_enabled": false,
+            "is_rfid_enabled": false
+          }
+        ]
+      }
+order: 1000

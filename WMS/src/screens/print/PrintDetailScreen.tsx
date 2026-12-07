@@ -31,11 +31,14 @@ import {
 } from '../../utils/label-print';
 
 function formatGrLabel(item: any) {
-  const doc = item.document_no || '—';
-  if (item.line_no == null || item.line_no === '') {
-    return `GR# ${doc}`;
-  }
-  return `GR# ${doc}/${String(item.line_no).padStart(4, '0')}`;
+  return `GR# ${item?.document_no || '—'}`;
+}
+
+function materialLabelFor(item: any) {
+  return [item?.material_code, item?.material_name]
+    .map((value: unknown) => String(value || '').trim())
+    .filter(Boolean)
+    .join(' - ');
 }
 
 function formatPlainQty(value: unknown, uom?: string) {
@@ -53,17 +56,22 @@ export default function PrintDetailScreen({
   navigation,
   route,
 }: any) {
-  const { item: initialItem } = route.params;
+  const initialItem = route.params?.item;
+  const lines = useMemo(() => {
+    const supplied = Array.isArray(route.params?.lines) ? route.params.lines : [];
+    return supplied.length ? supplied : initialItem ? [initialItem] : [];
+  }, [initialItem, route.params?.lines]);
 
-  const [item, setItem] = useState(initialItem);
+  const [item, setItem] = useState(lines[0] ?? initialItem);
   const [labelSize, setLabelSize] = useState<LabelSizeKey>('large');
   const [labelCount, setLabelCount] = useState('1');
   const [printerName, setPrinterName] = useState('');
   const [sizePickerOpen, setSizePickerOpen] = useState(false);
+  const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [poText, setPoText] = useState(
-    String(initialItem?.item_text || initialItem?.po_text || '').trim(),
+    String(lines[0]?.item_text || lines[0]?.po_text || '').trim(),
   );
 
   useLayoutEffect(() => {
@@ -95,10 +103,14 @@ export default function PrintDetailScreen({
     item.uom,
   );
   const copyCount = Math.max(1, Number(labelCount) || 1);
-  const materialLabel = [item.material_code, item.material_name]
-    .map((value: unknown) => String(value || '').trim())
-    .filter(Boolean)
-    .join(' - ');
+  const materialLabel = materialLabelFor(item);
+  const canSelectMaterial = lines.length > 1;
+
+  const selectMaterial = (line: any) => {
+    setItem(line);
+    setPoText(String(line?.item_text || line?.po_text || '').trim());
+    setMaterialPickerOpen(false);
+  };
 
   const handlePrinted = async (copies: number) => {
     const nextPrintedCount = (item.printed_labels ?? 0) + copies;
@@ -167,7 +179,19 @@ export default function PrintDetailScreen({
           <Text style={styles.grTitle}>{formatGrLabel(item)}</Text>
 
           <DetailFieldRow label="Material" compact>
-            <DetailValue compact>{materialLabel || '—'}</DetailValue>
+            {canSelectMaterial ? (
+              <TouchableOpacity
+                style={styles.sizeSelect}
+                onPress={() => setMaterialPickerOpen(true)}
+                activeOpacity={0.85}>
+                <Text style={styles.sizeSelectText} numberOfLines={1}>
+                  {materialLabel || 'Select material'}
+                </Text>
+                <Text style={styles.selectChevron}>▾</Text>
+              </TouchableOpacity>
+            ) : (
+              <DetailValue compact>{materialLabel || '—'}</DetailValue>
+            )}
           </DetailFieldRow>
 
           <DetailFieldRow label="Label Size" compact>
@@ -216,6 +240,47 @@ export default function PrintDetailScreen({
           </View>
         </DetailSheet>
       </ScrollView>
+
+      <Modal
+        visible={materialPickerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMaterialPickerOpen(false)}>
+        <Pressable
+          style={styles.pickerOverlay}
+          onPress={() => setMaterialPickerOpen(false)}>
+          <Pressable style={styles.pickerSheet} onPress={() => { }}>
+            <Text style={styles.pickerTitle}>Select material</Text>
+            <ScrollView style={styles.materialList} keyboardShouldPersistTaps="handled">
+              {lines.map((line: any) => {
+                const selected = line.item_id === item?.item_id;
+                const lineNo =
+                  line.line_no == null ? '' : String(line.line_no).padStart(4, '0');
+                const label = [lineNo, materialLabelFor(line)]
+                  .filter(Boolean)
+                  .join(' · ');
+                return (
+                  <TouchableOpacity
+                    key={String(line.item_id || line.line_no)}
+                    style={[
+                      styles.pickerOption,
+                      selected && styles.pickerOptionSelected,
+                    ]}
+                    onPress={() => selectMaterial(line)}>
+                    <Text
+                      style={[
+                        styles.pickerOptionText,
+                        selected && styles.pickerOptionTextSelected,
+                      ]}>
+                      {label || 'Material'}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       <Modal
         visible={sizePickerOpen}
@@ -571,6 +636,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 28,
+  },
+  materialList: {
+    maxHeight: 320,
   },
   pickerTitle: {
     fontSize: 15,

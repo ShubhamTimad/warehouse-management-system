@@ -1,0 +1,19 @@
+$kind: http-request
+description: Step 3. Plants. The warehouse-transfer screen also tries GET /org-units, which is not mounted.
+url: '{{baseUrl}}/admin/org-units?type=PLANT'
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  type: PLANT
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/List Org Units.resources/examples
+order: 3000

@@ -1,0 +1,126 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/issues/reservations?status=string&plant_id=1263&warehouse_id=c73b5f73-9198-d9c1-5b7e-47e240c57889&document_no=string&external_reference_no=string&material_code=string&limit=100"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  queryParams:
+    status: string
+    plant_id: "1263"
+    warehouse_id: c73b5f73-9198-d9c1-5b7e-47e240c57889
+    document_no: string
+    external_reference_no: string
+    material_code: string
+    limit: "100"
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "id": "9cea08c0-1bb7-4ca2-f96d-4ba59a7a8048",
+          "document_no": "string",
+          "document_type": "string",
+          "status": "string",
+          "plant_id": 5001,
+          "source_system": "string",
+          "item_count": 3061,
+          "open_item_count": 9103,
+          "total_quantity": "-0.29",
+          "material_codes": [
+            "string",
+            "string"
+          ],
+          "movement_codes": [
+            "string",
+            "string"
+          ],
+          "created_at": "1982-02-27T02:06:28.280Z",
+          "updated_at": "1971-10-05T19:18:30.075Z",
+          "transaction_id": "string",
+          "transaction_code": "string",
+          "plant_code": "string",
+          "plant_name": "string",
+          "warehouse_id": "f190ac32-0a88-0c5a-12ea-c6da9eddda0c",
+          "warehouse_code": "string",
+          "warehouse_name": "string",
+          "external_reference_no": "string",
+          "po_no": "string",
+          "reference_no": "string",
+          "po_reference_no": "string",
+          "posting_date": "1960-05-11",
+          "document_date": "1990-05-23",
+          "supplier_id": "ac794773-0e03-9b60-a952-5b0c379a8150",
+          "supplier_code": "string",
+          "supplier_name": "string",
+          "requested_by_user_id": 937,
+          "approved_by_user_id": 9872,
+          "remarks": "string",
+          "meta_json": {
+            "key_0": 8749
+          },
+          "quantity_uom": "string"
+        },
+        {
+          "id": "9cd4bccd-64b6-30b2-ca80-72e3c079d056",
+          "document_no": "string",
+          "document_type": "string",
+          "status": "string",
+          "plant_id": 8761,
+          "source_system": "string",
+          "item_count": 9049,
+          "open_item_count": 2734,
+          "total_quantity": "-000015150",
+          "material_codes": [
+            "string",
+            "string"
+          ],
+          "movement_codes": [
+            "string",
+            "string"
+          ],
+          "created_at": "1989-12-13T14:39:54.201Z",
+          "updated_at": "1954-07-30T08:59:51.666Z",
+          "transaction_id": "string",
+          "transaction_code": "string",
+          "plant_code": "string",
+          "plant_name": "string",
+          "warehouse_id": "cbbebe50-4543-16f5-d8b8-605304ce5a4d",
+          "warehouse_code": "string",
+          "warehouse_name": "string",
+          "external_reference_no": "string",
+          "po_no": "string",
+          "reference_no": "string",
+          "po_reference_no": "string",
+          "posting_date": "2009-10-03",
+          "document_date": "1968-12-28",
+          "supplier_id": "352ae1bd-11d5-45dc-80cc-5ee7d9103c6f",
+          "supplier_code": "string",
+          "supplier_name": "string",
+          "requested_by_user_id": 6270,
+          "approved_by_user_id": 989,
+          "remarks": "string",
+          "meta_json": {
+            "key_0": 4812,
+            "key_1": 35,
+            "key_2": true
+          },
+          "quantity_uom": "string"
+        }
+      ]
+order: 1000

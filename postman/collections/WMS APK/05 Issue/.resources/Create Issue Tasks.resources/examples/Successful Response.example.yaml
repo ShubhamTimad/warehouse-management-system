@@ -1,0 +1,135 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/issues/:document_id/tasks"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: document_id
+      value: "{{issue_document_id}}"
+      disabled: false
+      description: "(Required) "
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: json
+    content: |-
+      {
+        "assigned_to_user_id": null,
+        "priority": "NORMAL",
+        "due_at": null
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "id": "f4376942-5e3a-cc73-0612-72ddfc3eab1e",
+          "task_no": "string",
+          "task_type": "string",
+          "status": "string",
+          "planned_qty": "0000705532187.11252283",
+          "confirmed_qty": "+008890526866",
+          "uom": "string",
+          "priority": "string",
+          "created_at": "2008-06-15T19:16:15.701Z",
+          "updated_at": "1969-02-05T03:37:10.731Z",
+          "document_id": "b70655b6-d7ee-3600-124b-cf08a5d95b42",
+          "document_no": "string",
+          "document_item_id": "650d0d53-023f-2b66-2cd6-2017e2ea3d39",
+          "line_no": 723,
+          "warehouse_id": "60e0256a-c865-311b-8399-9f8b15138af0",
+          "warehouse_code": "string",
+          "from_bin_id": "eca19426-fc7f-3daf-0688-1fb4a625ba36",
+          "from_bin_code": "string",
+          "to_bin_id": "19e378c6-8897-70e5-cf35-141ed9995909",
+          "to_bin_code": "string",
+          "material_id": "0c98d32a-faa7-128a-a39b-a5e7df354be1",
+          "material_code": "string",
+          "material_name": "string",
+          "is_batch_managed": false,
+          "is_serial_managed": false,
+          "batch_id": "4131fd34-d435-e796-a48f-73e7d15000bc",
+          "batch_code": "string",
+          "manufacturing_date": "1979-02-19",
+          "expiry_date": "1963-12-24",
+          "storage_unit_id": "c11c73eb-e013-a157-88fb-71f43a2a63b3",
+          "su_no": "string",
+          "material_qr_payload": "string",
+          "required_scan_count": 3521,
+          "valid_material_scan_count": 0,
+          "valid_serial_scan_count": 0,
+          "scanned_serials": [
+            "string",
+            "string"
+          ],
+          "valid_bin_scan_count": 0,
+          "last_valid_bin_code": "string",
+          "assigned_to_user_id": 3414,
+          "due_at": "1970-12-09T18:57:23.632Z",
+          "confirmed_at": "1947-12-23T19:38:55.045Z",
+          "confirmed_by_user_id": 1800,
+          "exception_code": "string",
+          "exception_note": "string"
+        },
+        {
+          "id": "f48a46f1-4761-30ac-72e1-625235788f84",
+          "task_no": "string",
+          "task_type": "string",
+          "status": "string",
+          "planned_qty": "0794639",
+          "confirmed_qty": "0000315964425",
+          "uom": "string",
+          "priority": "string",
+          "created_at": "2016-01-12T21:53:39.700Z",
+          "updated_at": "1964-02-19T23:54:02.656Z",
+          "document_id": "7c7138f3-3d5c-6f77-510e-82117815ce60",
+          "document_no": "string",
+          "document_item_id": "6ef40a65-d62c-8276-ea64-7ce3a2e66e30",
+          "line_no": 565,
+          "warehouse_id": "7cfcafa4-2cb3-dae9-cb34-0b80ac41bdf6",
+          "warehouse_code": "string",
+          "from_bin_id": "d86b7147-8d36-1f66-63db-7c5f734ce8af",
+          "from_bin_code": "string",
+          "to_bin_id": "a9323c7e-356e-1103-0545-6e475976dcf0",
+          "to_bin_code": "string",
+          "material_id": "d265db1a-c80c-7b58-0c81-1fc218e34df8",
+          "material_code": "string",
+          "material_name": "string",
+          "is_batch_managed": false,
+          "is_serial_managed": false,
+          "batch_id": "ddca456e-de4a-5800-c4ae-9ec0a1354d15",
+          "batch_code": "string",
+          "manufacturing_date": "1957-04-01",
+          "expiry_date": "2007-05-12",
+          "storage_unit_id": "ae56292c-cdba-af77-800a-f922c16aa399",
+          "su_no": "string",
+          "material_qr_payload": "string",
+          "required_scan_count": 4576,
+          "valid_material_scan_count": 0,
+          "valid_serial_scan_count": 0,
+          "scanned_serials": [
+            "string",
+            "string"
+          ],
+          "valid_bin_scan_count": 0,
+          "last_valid_bin_code": "string",
+          "assigned_to_user_id": 3392,
+          "due_at": "2020-05-13T22:06:30.557Z",
+          "confirmed_at": "2005-08-31T23:20:02.959Z",
+          "confirmed_by_user_id": 2335,
+          "exception_code": "string",
+          "exception_note": "string"
+        }
+      ]
+order: 1000

@@ -1,0 +1,25 @@
+$kind: http-request
+description: Step 4. Add a counted line. Stores line_id.
+url: '{{baseUrl}}/warehouse/physical-scan/sessions/:session_id/lines'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: session_id
+  value: '{{session_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"bin_code\": \"{{bin_code}}\",\n  \"material_code\": \"{{material_code}}\",\n  \"uom\": \"{{uom}}\",\n  \"quantity\": 1,\n  \"serial_number\": null\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Add Physical Scan Line.resources/examples
+order: 4000

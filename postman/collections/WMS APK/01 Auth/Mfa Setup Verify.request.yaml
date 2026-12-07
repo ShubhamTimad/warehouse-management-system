@@ -1,0 +1,19 @@
+$kind: http-request
+description: Step 6. Finish first-time MFA enrollment, then call login again.
+url: '{{baseUrl}}/auth/mfa/setup/verify'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"setup_token\": \"{{setup_token}}\",\n  \"otp\": \"{{otp}}\"\n}"
+settings: {}
+examples: ./.resources/Mfa Setup Verify.resources/examples
+order: 6000
+auth:
+  type: noauth

@@ -1,0 +1,48 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/admin/org-units?type=string"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  queryParams:
+    type: string
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "id": 1197,
+          "name": "string",
+          "code": "string",
+          "type": "string",
+          "parent_id": 9681,
+          "created_at": "1999-01-01T18:53:40.319Z",
+          "updated_at": "1952-10-22T18:23:36.920Z"
+        },
+        {
+          "id": 8474,
+          "name": "string",
+          "code": "string",
+          "type": "string",
+          "parent_id": 735,
+          "created_at": "2019-05-12T16:32:15.544Z",
+          "updated_at": "1980-10-06T13:28:30.973Z"
+        }
+      ]
+order: 1000

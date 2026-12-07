@@ -1,0 +1,68 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/transfers/plant-to-plant"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: json
+    content: |-
+      {
+        "from_bin_code": "{{from_bin_code}}",
+        "source_warehouse_code": "{{warehouse_code}}",
+        "destination_plant_code": "{{destination_plant_code}}",
+        "destination_warehouse_code": "{{destination_warehouse_code}}",
+        "items": [
+          {
+            "material_code": "{{material_code}}",
+            "quantity": 1,
+            "uom": "{{uom}}",
+            "from_bin_code": "{{from_bin_code}}"
+          }
+        ],
+        "reference_no": "{{reference_no}}",
+        "external_reference_no": "{{reference_no}}",
+        "remark": "Plant transfer from mobile app",
+        "remarks": "Plant transfer from mobile app"
+      }
+response:
+  statusCode: 422
+  statusText: Unprocessable Entity (WebDAV) (RFC 4918)
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "detail": [
+          {
+            "loc": [
+              "string",
+              "string"
+            ],
+            "msg": "string",
+            "type": "string",
+            "input": {},
+            "ctx": {}
+          },
+          {
+            "loc": [
+              "string",
+              "string"
+            ],
+            "msg": "string",
+            "type": "string",
+            "input": {},
+            "ctx": {}
+          }
+        ]
+      }
+order: 2000

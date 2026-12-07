@@ -1,0 +1,21 @@
+$kind: http-request
+description: Step 3. Save an in-progress bin transfer. Does not move stock.
+url: '{{baseUrl}}/warehouse/drafts'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"transaction_type\": \"BIN_TRANSFER\",\n  \"status\": \"DRAFT\",\n  \"source_bin_code\": \"{{from_bin_code}}\",\n  \"destination_bin_code\": \"{{to_bin_code}}\",\n  \"material_code\": \"{{material_code}}\",\n  \"quantity\": 1,\n  \"current_step\": \"SCAN_DESTINATION\"\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Save Draft.resources/examples
+order: 3000

@@ -53,7 +53,7 @@ export default function AppNavigator() {
       <Stack.Screen name="Login" component={LoginScreen} />
       <Stack.Screen name="Dashboard" component={DashboardScreen} />
 
-      <Stack.Screen name="Print" component={PrintScreen} options={{ title: 'Print' }} />
+      <Stack.Screen name="Print" component={PrintScreen} options={{ title: 'Print Label' }} />
       <Stack.Screen
         name="Reprint"
         component={ReprintScreen}

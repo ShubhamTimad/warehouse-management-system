@@ -2,17 +2,21 @@ import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
+  TextInput,
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  Modal,
+  Pressable,
   ScrollView,
 } from 'react-native';
+import Svg, { Path, Rect } from 'react-native-svg';
 
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import LabelService from '../../api/labelService';
-import { ListFilterBar, ListFilterChip } from '../../components/common/ListFilterBar';
+import { ListFilterBar } from '../../components/common/ListFilterBar';
 import { ListPanel } from '../../components/common/ListPanel';
 import { Colors } from '../../constants';
 
@@ -76,17 +80,6 @@ function formatListDate(value?: string | null) {
   return `${day}.${month}.${date.getFullYear()}`;
 }
 
-function formatReceivedQty(value: unknown, uom?: string) {
-  const num = typeof value === 'number' ? value : Number(value);
-  let text = '—';
-  if (Number.isFinite(num)) {
-    text = Number.isInteger(num) ? String(num) : String(Number(num.toFixed(3)));
-  } else if (value != null && String(value).trim()) {
-    text = String(value);
-  }
-  return uom ? `${text} ${uom}` : text;
-}
-
 function displayMovementCode(code?: string | null) {
   const raw = String(code || '').trim();
   if (!raw) {
@@ -96,24 +89,85 @@ function displayMovementCode(code?: string | null) {
   return /^\d+$/.test(last) ? last : raw;
 }
 
-function formatGrLabel(item: any) {
-  const doc = item.document_no || '—';
-  if (item.line_no == null || item.line_no === '') {
-    return `GR# ${doc}`;
-  }
-  return `GR# ${doc}/${String(item.line_no).padStart(4, '0')}`;
+function groupPendingPrint(items: any[]) {
+  const groups = new Map<string, any[]>();
+  items.forEach(item => {
+    const key = String(item.document_id || item.document_no || item.item_id);
+    const lines = groups.get(key) ?? [];
+    lines.push(item);
+    groups.set(key, lines);
+  });
+
+  return Array.from(groups.entries()).map(([key, lines]) => {
+    lines.sort(
+      (left, right) => Number(left.line_no || 0) - Number(right.line_no || 0),
+    );
+    return { key, lines };
+  });
 }
 
-function formatVendor(item: any) {
+function formatTotalItems(lines: any[]) {
+  const total = lines.reduce((sum, line) => {
+    const value = Number(line.open_quantity ?? line.quantity);
+    return sum + (Number.isFinite(value) ? value : 0);
+  }, 0);
+  const text = Number.isInteger(total)
+    ? String(total)
+    : String(Number(total.toFixed(3)));
+  const uoms = [
+    ...new Set(
+      lines.map(line => String(line.uom || '').trim()).filter(Boolean),
+    ),
+  ];
+  return uoms.length === 1 ? `${text} ${uoms[0]}` : text;
+}
+
+function materialLabel(item: any) {
+  return [item?.material_code, item?.material_name]
+    .map(value => String(value || '').trim())
+    .filter(Boolean)
+    .join(' - ');
+}
+
+function groupDateLabel(group: { lines: any[] }) {
+  return formatListDate(
+    group.lines[0]?.posting_date ||
+      group.lines[0]?.document_date ||
+      group.lines[0]?.created_at,
+  );
+}
+
+function dateSortValue(value: string) {
+  const [day, month, year] = value.split('.').map(Number);
+  if (!year || !month || !day) {
+    return null;
+  }
+  return year * 10000 + month * 100 + day;
+}
+
+type ViewSettings = {
+  sortOrder: 'asc' | 'desc';
+  sortBy: 'material' | 'supplier';
+  material: string | null;
+  supplier: string | null;
+  dateFrom: string;
+};
+
+const DEFAULT_SETTINGS: ViewSettings = {
+  sortOrder: 'asc',
+  sortBy: 'material',
+  material: null,
+  supplier: null,
+  dateFrom: '',
+};
+
+function formatSupplier(item: any) {
   const code = String(item.supplier_code || '').trim();
   const name = String(item.supplier_name || '').trim();
   if (code && name) {
-    return `V:${code} - ${name}`;
+    return `${code} - ${name}`;
   }
-  if (code) {
-    return `V:${code}`;
-  }
-  return name || '—';
+  return code || name || '—';
 }
 
 export default function PrintScreen({ navigation }: any) {
@@ -121,8 +175,13 @@ export default function PrintScreen({ navigation }: any) {
   const [search, setSearch] = useState('');
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
-  const [movementFilter, setMovementFilter] = useState<string | null>(null);
-  const [vendorFilter, setVendorFilter] = useState<string | null>(null);
+  const [settings, setSettings] = useState<ViewSettings>(DEFAULT_SETTINGS);
+  const [draft, setDraft] = useState<ViewSettings>(DEFAULT_SETTINGS);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<'sort' | 'filter' | 'date'>('sort');
+  const [filterField, setFilterField] = useState<'material' | 'supplier' | null>(null);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [visibleMonth, setVisibleMonth] = useState(() => new Date());
 
   useFocusEffect(
     useCallback(() => {
@@ -150,100 +209,172 @@ export default function PrintScreen({ navigation }: any) {
     }
   };
 
-  const movementOptions = useMemo(() => {
-    const codes = new Set<string>();
+  const materialOptions = useMemo(() => {
+    const labels = new Set<string>();
     data.forEach(item => {
-      const label = displayMovementCode(item.movement_code);
+      const label = materialLabel(item);
       if (label) {
-        codes.add(label);
+        labels.add(label);
       }
     });
-    return Array.from(codes);
+    return Array.from(labels).sort((left, right) =>
+      left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' }),
+    );
   }, [data]);
 
-  const vendorOptions = useMemo(() => {
+  const supplierOptions = useMemo(() => {
     const vendors = new Set<string>();
     data.forEach(item => {
-      const label = formatVendor(item);
+      const label = formatSupplier(item);
       if (label !== '—') {
         vendors.add(label);
       }
     });
-    return Array.from(vendors);
+    return Array.from(vendors).sort((left, right) =>
+      left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' }),
+    );
   }, [data]);
+
+  const groups = useMemo(() => groupPendingPrint(data), [data]);
 
   const filteredData = useMemo(() => {
     const query = search.trim().toLowerCase();
+    const fromDay = dateSortValue(settings.dateFrom);
 
-    return data.filter(item => {
-      const movement = displayMovementCode(item.movement_code);
-      const vendor = formatVendor(item);
+    const matched = groups.filter(group => {
+      const vendor = formatSupplier(group.lines[0]);
+      const materials = group.lines.map((line: any) => materialLabel(line));
+      const groupDay = dateSortValue(groupDateLabel(group));
 
-      if (movementFilter && movement !== movementFilter) {
+      if (settings.material && !materials.includes(settings.material)) {
         return false;
       }
-      if (vendorFilter && vendor !== vendorFilter) {
+      if (settings.supplier && vendor !== settings.supplier) {
+        return false;
+      }
+      if (fromDay != null && (groupDay == null || groupDay < fromDay)) {
         return false;
       }
       if (!query) {
         return true;
       }
 
-      const haystack = [
-        item.document_no,
-        item.line_no,
-        item.material_code,
-        item.material_name,
-        item.supplier_code,
-        item.supplier_name,
-        item.movement_code,
-        movement,
-        vendor,
-      ]
-        .filter(value => value != null && value !== '')
-        .join(' ')
-        .toLowerCase();
-
-      return haystack.includes(query);
+      return group.lines.some((item: any) => {
+        const haystack = [
+          item.document_no,
+          item.line_no,
+          item.material_code,
+          item.material_name,
+          item.supplier_code,
+          item.supplier_name,
+          item.movement_code,
+          displayMovementCode(item.movement_code),
+          vendor,
+        ]
+          .filter(value => value != null && value !== '')
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(query);
+      });
     });
-  }, [data, movementFilter, search, vendorFilter]);
 
-  const filterActive = Boolean(movementFilter || vendorFilter);
+    const sortKey = (group: { lines: any[] }) =>
+      settings.sortBy === 'material'
+        ? group.lines
+            .map((line: any) => materialLabel(line))
+            .filter(Boolean)
+            .sort((left: string, right: string) =>
+              left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' }),
+            )[0] || ''
+        : formatSupplier(group.lines[0]);
 
-  const renderItem = ({ item }: any) => {
+    return [...matched].sort((left, right) => {
+      const compared = sortKey(left).localeCompare(sortKey(right), undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      });
+      return settings.sortOrder === 'asc' ? compared : -compared;
+    });
+  }, [groups, search, settings]);
+
+  const filterActive =
+    settings.sortOrder !== DEFAULT_SETTINGS.sortOrder ||
+    settings.sortBy !== DEFAULT_SETTINGS.sortBy ||
+    Boolean(settings.material || settings.supplier || settings.dateFrom.trim());
+
+  const openSettings = () => {
+    setDraft(settings);
+    setSettingsTab('sort');
+    setFilterField(null);
+    setCalendarOpen(false);
+    setSettingsOpen(true);
+  };
+
+  const chooseDate = (time: number) => {
+    const date = new Date(time);
+    const text = `${String(date.getDate()).padStart(2, '0')}.${String(date.getMonth() + 1).padStart(2, '0')}.${date.getFullYear()}`;
+    setDraft(current => ({ ...current, dateFrom: text }));
+    setCalendarOpen(false);
+  };
+
+  const calendarCells = useMemo(() => {
+    const year = visibleMonth.getFullYear();
+    const month = visibleMonth.getMonth();
+    const leading = (new Date(year, month, 1).getDay() + 6) % 7;
+    const days = new Date(year, month + 1, 0).getDate();
+    return Array.from({ length: leading + days }, (_, index) => {
+      const day = index - leading + 1;
+      if (day < 1) {
+        return { key: `pad-${index}`, day: null as number | null, time: null as number | null };
+      }
+      return {
+        key: `day-${day}`,
+        day,
+        time: new Date(year, month, day).getTime(),
+      };
+    });
+  }, [visibleMonth]);
+  const monthLabel = visibleMonth.toLocaleDateString(undefined, {
+    month: 'long',
+    year: 'numeric',
+  });
+
+  const renderItem = ({ item: group }: any) => {
+    const item = group.lines[0];
     const dateLabel = formatListDate(
       item.posting_date || item.document_date || item.created_at,
     );
-    const movement = displayMovementCode(item.movement_code);
-    const vendor = formatVendor(item);
-    const qtyLabel = formatReceivedQty(
-      item.open_quantity ?? item.quantity,
-      item.uom || '',
-    );
-    const material = [item.material_code, item.material_name]
-      .map(value => String(value || '').trim())
-      .filter(Boolean)
-      .join(' - ');
+    const supplier = formatSupplier(item);
 
     return (
       <TouchableOpacity
         style={styles.row}
         activeOpacity={0.7}
-        onPress={() => navigation.navigate('PrintDetail', { item })}>
+        onPress={() =>
+          navigation.navigate('PrintDetail', {
+            item,
+            lines: group.lines,
+          })
+        }>
         <View style={styles.rowTop}>
-          <Text style={styles.grNo}>{formatGrLabel(item)}</Text>
+          <Text style={styles.grNo}>
+            <Text style={styles.fieldTitle}>GR NO: </Text>
+            {item.document_no || '—'}
+          </Text>
           {dateLabel ? <Text style={styles.date}>{dateLabel}</Text> : null}
         </View>
-        {material ? (
-          <Text style={styles.line}>{material}</Text>
-        ) : null}
-        {vendor !== '—' ? (
-          <Text style={styles.line}>{vendor}</Text>
-        ) : null}
-        <Text style={styles.line}>Received Quantity: {qtyLabel}</Text>
-        {movement ? (
-          <Text style={styles.line}>Movement Type: {movement}</Text>
-        ) : null}
+        <Text style={styles.line}>
+          <Text style={styles.fieldTitle}>Supplier: </Text>
+          {supplier}
+        </Text>
+        <Text style={styles.line}>
+          <Text style={styles.fieldTitle}>Pending Items: </Text>
+          {group.lines.length}
+        </Text>
+        <Text style={styles.line}>
+          <Text style={styles.fieldTitle}>Total Items: </Text>
+          {formatTotalItems(group.lines)}
+        </Text>
       </TouchableOpacity>
     );
   };
@@ -261,61 +392,289 @@ export default function PrintScreen({ navigation }: any) {
       <ListFilterBar
         value={search}
         onChangeText={setSearch}
-        filterActive={filterActive}>
-        <Text style={styles.filterLabel}>Movement Type</Text>
-        <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false}>
-          <View style={styles.chipRow}>
-            <ListFilterChip
-              label="All"
-              selected={!movementFilter}
-              onPress={() => setMovementFilter(null)}
-            />
-            {movementOptions.map(code => (
-              <ListFilterChip
-                key={code}
-                label={code}
-                selected={movementFilter === code}
-                onPress={() => setMovementFilter(code)}
-              />
-            ))}
-          </View>
-        </ScrollView>
-
-        {vendorOptions.length > 0 ? (
-          <>
-            <Text style={styles.filterLabel}>Vendor</Text>
-            <ScrollView style={styles.vendorScroll} nestedScrollEnabled>
-              <View style={styles.chipWrap}>
-                <ListFilterChip
-                  label="All"
-                  selected={!vendorFilter}
-                  onPress={() => setVendorFilter(null)}
-                />
-                {vendorOptions.map(vendor => (
-                  <ListFilterChip
-                    key={vendor}
-                    label={vendor}
-                    selected={vendorFilter === vendor}
-                    onPress={() => setVendorFilter(vendor)}
-                  />
-                ))}
-              </View>
-            </ScrollView>
-          </>
-        ) : null}
-      </ListFilterBar>
+        filterActive={filterActive}
+        onFilterPress={openSettings}
+      />
 
       <ListPanel
         data={filteredData}
         renderItem={renderItem}
-        keyExtractor={item =>
-          String(item.item_id || item.id || `${item.document_no}-${item.line_no}`)
-        }
+        keyExtractor={item => item.key}
         emptyText={
           data.length ? 'No matching goods receipts.' : 'No pending labels found.'
         }
       />
+
+      <Modal
+        visible={settingsOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSettingsOpen(false)}>
+        <Pressable style={styles.settingsBackdrop} onPress={() => setSettingsOpen(false)}>
+          <Pressable style={styles.settingsCard} onPress={() => {}}>
+            <View style={styles.settingsHeader}>
+              <Text style={styles.settingsTitle}>View Settings</Text>
+              {settingsTab === 'filter' ? (
+                <TouchableOpacity
+                  style={styles.resetButton}
+                  onPress={() =>
+                    setDraft(current => ({ ...current, material: null, supplier: null }))
+                  }>
+                  <Text style={styles.resetText}>Reset</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+
+            <View style={styles.tabRow}>
+              <TouchableOpacity
+                style={[styles.tabButton, settingsTab === 'sort' && styles.tabButtonSelected]}
+                onPress={() => setSettingsTab('sort')}>
+                <SortIcon color={settingsTab === 'sort' ? '#FFFFFF' : '#2B6CB0'} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.tabButton, settingsTab === 'filter' && styles.tabButtonSelected]}
+                onPress={() => setSettingsTab('filter')}>
+                <FilterTabIcon color={settingsTab === 'filter' ? '#FFFFFF' : '#2B6CB0'} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.tabButton, settingsTab === 'date' && styles.tabButtonSelected]}
+                onPress={() => setSettingsTab('date')}>
+                <DateTabIcon color={settingsTab === 'date' ? '#FFFFFF' : '#2B6CB0'} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              style={styles.settingsBody}
+              contentContainerStyle={styles.settingsBodyContent}
+              keyboardShouldPersistTaps="handled">
+              {settingsTab === 'sort' ? (
+                <>
+                  <Text style={styles.sectionLabel}>Sort Order</Text>
+                  <SettingsRadio
+                    label="Ascending"
+                    selected={draft.sortOrder === 'asc'}
+                    onPress={() => setDraft(current => ({ ...current, sortOrder: 'asc' }))}
+                  />
+                  <SettingsRadio
+                    label="Descending"
+                    selected={draft.sortOrder === 'desc'}
+                    onPress={() => setDraft(current => ({ ...current, sortOrder: 'desc' }))}
+                  />
+                  <Text style={styles.sectionLabel}>Sort By</Text>
+                  <SettingsRadio
+                    label="Material-Material Description"
+                    selected={draft.sortBy === 'material'}
+                    onPress={() => setDraft(current => ({ ...current, sortBy: 'material' }))}
+                  />
+                  <SettingsRadio
+                    label="Supplier-Supplier Name"
+                    selected={draft.sortBy === 'supplier'}
+                    onPress={() => setDraft(current => ({ ...current, sortBy: 'supplier' }))}
+                  />
+                </>
+              ) : null}
+
+              {settingsTab === 'filter' ? (
+                <>
+                  <Text style={styles.sectionLabel}>Filter By</Text>
+                  <TouchableOpacity
+                    style={styles.filterRow}
+                    onPress={() =>
+                      setFilterField(current => (current === 'material' ? null : 'material'))
+                    }>
+                    <Text style={styles.filterRowText}>Material - Material Description</Text>
+                    {draft.material ? (
+                      <Text style={styles.filterRowValue}>{draft.material}</Text>
+                    ) : null}
+                  </TouchableOpacity>
+                  {filterField === 'material' ? (
+                    <ValueList
+                      options={materialOptions}
+                      selected={draft.material}
+                      onSelect={value =>
+                        setDraft(current => ({ ...current, material: value }))
+                      }
+                    />
+                  ) : null}
+                  <TouchableOpacity
+                    style={styles.filterRow}
+                    onPress={() =>
+                      setFilterField(current => (current === 'supplier' ? null : 'supplier'))
+                    }>
+                    <Text style={styles.filterRowText}>Supplier-Supplier Name</Text>
+                    {draft.supplier ? (
+                      <Text style={styles.filterRowValue}>{draft.supplier}</Text>
+                    ) : null}
+                  </TouchableOpacity>
+                  {filterField === 'supplier' ? (
+                    <ValueList
+                      options={supplierOptions}
+                      selected={draft.supplier}
+                      onSelect={value =>
+                        setDraft(current => ({ ...current, supplier: value }))
+                      }
+                    />
+                  ) : null}
+                </>
+              ) : null}
+
+              {settingsTab === 'date' ? (
+                <>
+                  <View style={styles.dateSearch}>
+                    <TextInput
+                      value={draft.dateFrom}
+                      onChangeText={text =>
+                        setDraft(current => ({
+                          ...current,
+                          dateFrom: text.replace(/[^\d.]/g, '').slice(0, 10),
+                        }))
+                      }
+                      placeholder="Search date from..."
+                      placeholderTextColor="#9AA3B2"
+                      keyboardType="number-pad"
+                      style={styles.dateInput}
+                    />
+                    <TouchableOpacity
+                      onPress={() => setCalendarOpen(current => !current)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                      <DateTabIcon color="#2B6CB0" />
+                    </TouchableOpacity>
+                  </View>
+                  {calendarOpen ? (
+                    <View style={styles.calendar}>
+                      <View style={styles.calendarHeader}>
+                        <TouchableOpacity
+                          onPress={() =>
+                            setVisibleMonth(
+                              current => new Date(current.getFullYear(), current.getMonth() - 1, 1),
+                            )
+                          }>
+                          <Text style={styles.calendarNav}>‹</Text>
+                        </TouchableOpacity>
+                        <Text style={styles.calendarTitle}>{monthLabel}</Text>
+                        <TouchableOpacity
+                          onPress={() =>
+                            setVisibleMonth(
+                              current => new Date(current.getFullYear(), current.getMonth() + 1, 1),
+                            )
+                          }>
+                          <Text style={styles.calendarNav}>›</Text>
+                        </TouchableOpacity>
+                      </View>
+                      <View style={styles.weekRow}>
+                        {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(label => (
+                          <Text key={label} style={styles.weekDay}>
+                            {label}
+                          </Text>
+                        ))}
+                      </View>
+                      <View style={styles.dayGrid}>
+                        {calendarCells.map(cell => (
+                          <TouchableOpacity
+                            key={cell.key}
+                            style={styles.dayCell}
+                            disabled={cell.day == null}
+                            onPress={() => cell.time != null && chooseDate(cell.time)}>
+                            <Text style={styles.dayText}>{cell.day ?? ''}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </View>
+                  ) : null}
+                </>
+              ) : null}
+            </ScrollView>
+
+            <View style={styles.settingsFooter}>
+              <TouchableOpacity
+                style={styles.okButton}
+                onPress={() => {
+                  setSettings(draft);
+                  setSettingsOpen(false);
+                }}>
+                <Text style={styles.okText}>OK</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.cancelButton}
+                onPress={() => setSettingsOpen(false)}>
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
+  );
+}
+
+function SettingsRadio({
+  label,
+  selected,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity
+      style={[styles.radioRow, selected && styles.radioRowSelected]}
+      onPress={onPress}
+      activeOpacity={0.7}>
+      <View style={[styles.radioOuter, selected && styles.radioOuterSelected]}>
+        {selected ? <View style={styles.radioInner} /> : null}
+      </View>
+      <Text style={styles.radioLabel}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+function ValueList({
+  options,
+  selected,
+  onSelect,
+}: {
+  options: string[];
+  selected: string | null;
+  onSelect: (value: string | null) => void;
+}) {
+  return (
+    <ScrollView style={styles.valueList} nestedScrollEnabled>
+      <SettingsRadio label="All" selected={!selected} onPress={() => onSelect(null)} />
+      {options.map(option => (
+        <SettingsRadio
+          key={option}
+          label={option}
+          selected={selected === option}
+          onPress={() => onSelect(option)}
+        />
+      ))}
+    </ScrollView>
+  );
+}
+
+function SortIcon({ color }: { color: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Path d="M8 7v10M8 7l-3 3M8 7l3 3M16 17V7M16 17l-3-3M16 17l3-3" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function FilterTabIcon({ color }: { color: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Path d="M4 6h16l-6.2 7.2V19l-3.6 1.6v-7.4L4 6z" stroke={color} strokeWidth={1.7} strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function DateTabIcon({ color }: { color: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Rect x={4} y={5} width={16} height={14} rx={2} stroke={color} strokeWidth={1.7} />
+      <Path d="M8 3.5v3M16 3.5v3M4 9h16" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
+    </Svg>
   );
 }
 
@@ -331,6 +690,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: '#E7EEF5',
+  },
+  fieldTitle: {
+    fontWeight: '700',
+    color: '#1A1A1A',
   },
   row: {
     paddingHorizontal: 12,
@@ -363,24 +726,218 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     color: '#374151',
   },
-  filterLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#4B5563',
-    marginBottom: 8,
-    marginTop: 4,
+  settingsBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'center',
+    paddingHorizontal: 28,
   },
-  chipRow: {
+  settingsCard: {
+    backgroundColor: Colors.white,
+    maxHeight: '78%',
+    overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#D5DCE3',
+  },
+  settingsHeader: {
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.white,
+  },
+  settingsTitle: {
+    fontSize: 16,
+    color: '#4B5563',
+  },
+  resetButton: {
+    position: 'absolute',
+    right: 14,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+  },
+  resetText: {
+    color: '#4B5563',
+    fontSize: 15,
+  },
+  tabRow: {
     flexDirection: 'row',
     gap: 8,
-    paddingBottom: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: Colors.white,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E5E7EB',
   },
-  vendorScroll: {
-    maxHeight: 160,
+  tabButton: {
+    width: 42,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.white,
   },
-  chipWrap: {
+  tabButtonSelected: {
+    backgroundColor: '#2B6CB0',
+  },
+  settingsBody: {
+    flexGrow: 0,
+    backgroundColor: Colors.white,
+  },
+  settingsBodyContent: {
+    paddingBottom: 4,
+  },
+  sectionLabel: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 6,
+    color: '#9CA3AF',
+    fontSize: 14,
+  },
+  radioRow: {
+    minHeight: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    gap: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#E5E7EB',
+  },
+  radioRowSelected: {
+    backgroundColor: '#E8F1FA',
+  },
+  radioOuter: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: '#9CA3AF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioOuterSelected: {
+    borderColor: '#2B6CB0',
+  },
+  radioInner: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#2B6CB0',
+  },
+  radioLabel: {
+    flex: 1,
+    fontSize: 16,
+    color: '#1F2937',
+  },
+  filterRow: {
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#E5E7EB',
+  },
+  filterRowText: {
+    fontSize: 16,
+    color: '#1F2937',
+  },
+  filterRowValue: {
+    marginTop: 2,
+    fontSize: 13,
+    color: '#6B7280',
+  },
+  valueList: {
+    maxHeight: 180,
+    backgroundColor: '#F8FAFC',
+  },
+  dateSearch: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    gap: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E5E7EB',
+  },
+  dateInput: {
+    flex: 1,
+    height: 40,
+    fontSize: 16,
+    color: '#1F2937',
+    paddingVertical: 0,
+  },
+  calendar: {
+    paddingHorizontal: 12,
+    paddingBottom: 8,
+  },
+  calendarHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  calendarNav: {
+    fontSize: 22,
+    color: '#374151',
+    paddingHorizontal: 8,
+  },
+  calendarTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1F2937',
+  },
+  weekRow: {
+    flexDirection: 'row',
+  },
+  weekDay: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 11,
+    color: '#6B7280',
+  },
+  dayGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+  },
+  dayCell: {
+    width: '14.28%',
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dayText: {
+    fontSize: 13,
+    color: '#1F2937',
+  },
+  settingsFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: '#2C333A',
+  },
+  okButton: {
+    minWidth: 76,
+    height: 36,
+    paddingHorizontal: 16,
+    backgroundColor: '#2B6CB0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  okText: {
+    color: Colors.white,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  cancelButton: {
+    minWidth: 76,
+    height: 36,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelText: {
+    color: Colors.white,
+    fontSize: 15,
   },
 });

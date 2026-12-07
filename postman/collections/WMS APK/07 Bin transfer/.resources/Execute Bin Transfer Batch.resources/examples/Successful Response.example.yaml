@@ -1,0 +1,77 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/transfers/bin-to-bin/batch-execute"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: json
+    content: |-
+      {
+        "from_bin_code": "{{from_bin_code}}",
+        "to_bin_code": "{{to_bin_code}}",
+        "movement_code": "WMSD-311",
+        "remarks": "Bin transfer from mobile app",
+        "items": [
+          {
+            "material_code": "{{material_code}}",
+            "quantity": 1,
+            "uom": "{{uom}}",
+            "quant_id": "{{quant_id}}"
+          }
+        ]
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "total_transferred_items": 4843,
+        "from_bin_code": "string",
+        "to_bin_code": "string",
+        "transactions": [
+          {
+            "transaction_no": "string",
+            "from_bin_code": "string",
+            "to_bin_code": "string",
+            "material_code": "string",
+            "material_name": "string",
+            "quantity": "-000000000056184",
+            "uom": "string",
+            "posted_at": "1961-12-14T16:34:07.336Z",
+            "batch_code": "string",
+            "su_no": "string",
+            "warehouse_code": "string",
+            "plant_code": "string"
+          },
+          {
+            "transaction_no": "string",
+            "from_bin_code": "string",
+            "to_bin_code": "string",
+            "material_code": "string",
+            "material_name": "string",
+            "quantity": "0000000000834637381",
+            "uom": "string",
+            "posted_at": "1973-12-25T14:42:27.617Z",
+            "batch_code": "string",
+            "su_no": "string",
+            "warehouse_code": "string",
+            "plant_code": "string"
+          }
+        ],
+        "document_no": "string",
+        "document_id": "afd44930-f1d6-8f91-f60e-85d134664532"
+      }
+order: 1000
