@@ -490,6 +490,13 @@ class SAPTransferOrderItem(BaseModel):
         description="Source Storage Bin (SAP: VLPLA / LGPLA)",
         json_schema_extra={"example": "BIN_01"},
     )
+    NLPLA: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("NLPLA", "DEST_LGPLA", "destination_bin_code", "to_bin_code", "destination_bin"),
+        max_length=64,
+        description="Destination Storage Bin (SAP: NLPLA)",
+        json_schema_extra={"example": "BIN_02"},
+    )
 
 
 class SAPTransferOrderPayload(BaseModel):
@@ -1106,6 +1113,7 @@ def receive_sap_transfer_order(
             order_lines.append(
                 OrderLine(
                     source_bin_code=transfer_orders.code(item.VLPLA) or None,
+                    destination_bin_code=transfer_orders.code(item.NLPLA) or None,
                     material_code=item.MATNR,
                     quantity=item.MENGE,
                     uom=uom_value,

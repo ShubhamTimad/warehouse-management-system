@@ -500,7 +500,7 @@ export function PlantTransferOrdersView({
                     2
                   </span>
                   <h4 className="text-sm font-semibold text-black dark:text-white">
-                    Materials & Planned Quantities
+                    Materials & Transfer Quantities
                   </h4>
                   <AdminPillBadge tone="neutral">
                     {form.items.length}{" "}

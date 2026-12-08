@@ -202,6 +202,22 @@ def validate_plan(svc, payload, actor):
             planned_bins[key] = planned_bins.get(key, Decimal(0)) + item.quantity
             if available < planned_bins[key]:
                 fail(f"Source bin {bin_code} has insufficient available stock for {item.material_code} in the selected source location")
+        if item.destination_bin_code:
+            dest_bin_code = code(item.destination_bin_code)
+            if item.source_bin_code and code(item.source_bin_code) == dest_bin_code:
+                fail("Source and destination bins must differ")
+            dest_bin_row = svc._get_bin_by_code(dest_bin_code)
+            dest_ctx = svc._get_bin_context(dest_bin_row.id)
+            if not dest_ctx.warehouse.is_active or not dest_ctx.storage_location.is_active or not dest_bin_row.is_active:
+                fail("Selected destination bin is inactive")
+            if payload.transfer_type == "PLANT" and not dest_wh_code:
+                if dest_ctx.warehouse.plant_id != dst.plant_id:
+                    fail("Selected destination bin belongs to a different plant")
+            else:
+                if dest_ctx.warehouse.id != dst.id:
+                    fail("Selected destination bin belongs to a different warehouse")
+                if dest_sl and code(dest_ctx.storage_location.storage_location_code) != dest_sl:
+                    fail("Selected destination bin belongs to a different storage location")
     return src, dst, dest_plant_code, dest_wh_code
 
 
@@ -214,7 +230,17 @@ def create(svc, payload, actor, existing=None, *, initial_status: str = "DRAFT")
     data["source_storage_location_code"] = code(data["source_storage_location_code"]) or None
     data["destination_storage_location_code"] = (code(data["destination_storage_location_code"]) or None) if dest_wh_code else None
     data["external_reference_no"] = code(data.get("external_reference_no")) or None
-    data["items"] = [dict(id=str(uuid.uuid4()), material_code=code(i.material_code), quantity=str(i.quantity), uom=code(i.uom), source_bin_code=code(i.source_bin_code) or None) for i in payload.items]
+    data["items"] = [
+        dict(
+            id=str(uuid.uuid4()),
+            material_code=code(i.material_code),
+            quantity=str(i.quantity),
+            uom=code(i.uom),
+            source_bin_code=code(i.source_bin_code) or None,
+            destination_bin_code=code(i.destination_bin_code) or None,
+        )
+        for i in payload.items
+    ]
     data.update(scans=[], actions={})
     if existing:
         if existing.status != "DRAFT":
@@ -286,14 +312,24 @@ def add_scan(svc, order, payload, actor):
     item = next((i for i in data["items"] if i["id"] == str(payload.order_item_id)), None)
     if not item or code(item["material_code"]) != code(payload.material_code):
         fail("Scanned material does not match the order line")
-    if item.get("source_bin_code") and code(payload.source_bin_code) != code(item["source_bin_code"]):
+    planned_source_bin = code(item.get("source_bin_code"))
+    scanned_source_bin = code(payload.source_bin_code)
+    if planned_source_bin and scanned_source_bin and scanned_source_bin != planned_source_bin:
         fail("Scanned source bin does not match the order line source bin")
+    effective_source_bin = scanned_source_bin or planned_source_bin
+    if not effective_source_bin:
+        fail("Source bin is required")
+    planned_dest_bin = code(item.get("destination_bin_code"))
+    scanned_dest_bin = code(payload.destination_bin_code)
+    if planned_dest_bin and scanned_dest_bin and scanned_dest_bin != planned_dest_bin:
+        fail("Scanned destination bin does not match the order line destination bin")
+    effective_dest_bin = scanned_dest_bin or planned_dest_bin or None
     allocated = sum((Decimal(s["quantity"]) for s in data["scans"] if s["order_item_id"] == item["id"]), Decimal(0))
     if allocated + payload.quantity > Decimal(item["quantity"]):
         fail("Scanned quantity exceeds remaining order quantity")
-    source = validate_bin(svc, order, payload.source_bin_code, "source", actor)
-    if payload.destination_bin_code:
-        dest = validate_bin(svc, order, payload.destination_bin_code, "destination", actor)
+    source = validate_bin(svc, order, effective_source_bin, "source", actor)
+    if effective_dest_bin:
+        dest = validate_bin(svc, order, effective_dest_bin, "destination", actor)
         if source.bin.id == dest.bin.id:
             fail("Source and destination bins must differ")
     material = svc._get_material_by_code(item["material_code"])
@@ -324,7 +360,7 @@ def add_scan(svc, order, payload, actor):
         if serial.batch_id != quant.batch_id:
             fail("Serial batch does not match selected stock")
     scan = dict(id=str(uuid.uuid4()), order_item_id=item["id"], material_code=item["material_code"], quantity=str(payload.quantity),
-                uom=item["uom"], source_bin_code=code(payload.source_bin_code), destination_bin_code=code(payload.destination_bin_code) or None,
+                uom=item["uom"], source_bin_code=effective_source_bin, destination_bin_code=effective_dest_bin,
                 serial_numbers=serials, quant_id=str(quant.id), batch_code=quant.batch.batch_code if quant.batch else None,
                 su_no=quant.storage_unit.su_no if quant.storage_unit else None, state="PENDING", actor_user_id=actor)
     data["scans"].append(scan)

@@ -48,15 +48,38 @@ def options(svc: Svc, current: Actor, _: View):
     from modules.platform.org_units.model import OrgUnit
     from modules.platform.warehouse.model import Warehouse
     from modules.platform.storage_location.model import StorageLocation
+    from modules.platform.bin.model import Bin
     permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
     plants = svc._db.scalars(select(OrgUnit).where(OrgUnit.type == "PLANT").order_by(OrgUnit.code)).all()
     warehouses = svc._db.scalars(select(Warehouse).where(Warehouse.is_active.is_(True)).order_by(Warehouse.warehouse_code)).all()
     locations = svc._db.scalars(select(StorageLocation).where(StorageLocation.is_active.is_(True)).order_by(StorageLocation.storage_location_code)).all()
+    bins = svc._db.execute(
+        select(
+            Bin.bin_code,
+            Bin.bin_name,
+            StorageLocation.id.label("storage_location_id"),
+            StorageLocation.storage_location_code,
+            StorageLocation.warehouse_id,
+        )
+        .join(StorageLocation, StorageLocation.id == Bin.storage_location_id)
+        .where(Bin.is_active.is_(True), StorageLocation.is_active.is_(True))
+        .order_by(Bin.bin_code)
+    ).all()
     return {
         "plants": [{"id": p.id, "code": p.code, "name": p.name} for p in plants],
         "warehouses": [{"warehouse_code": w.warehouse_code, "warehouse_name": w.warehouse_name,
                  "plant_id": w.plant_id, "id": str(w.id), "can_source": permitted is None or w.id in permitted} for w in warehouses],
-        "storage_locations": [{"storage_location_code": s.storage_location_code, "warehouse_id": str(s.warehouse_id)} for s in locations],
+        "storage_locations": [{"id": str(s.id), "storage_location_code": s.storage_location_code, "warehouse_id": str(s.warehouse_id)} for s in locations],
+        "bins": [
+            {
+                "bin_code": b.bin_code,
+                "bin_name": b.bin_name,
+                "storage_location_id": str(b.storage_location_id),
+                "storage_location_code": b.storage_location_code,
+                "warehouse_id": str(b.warehouse_id),
+            }
+            for b in bins
+        ],
     }
 
 
@@ -136,6 +159,9 @@ def scan_destination(order_id: uuid.UUID, scan_id: uuid.UUID, payload: Destinati
             raise NotFoundError("Transfer scan", str(scan_id))
         if scan["state"] != "PENDING":
             service.fail("Posted scans cannot be edited")
+        item = next((i for i in data["items"] if i["id"] == scan["order_item_id"]), None)
+        if item and item.get("destination_bin_code") and service.code(payload.destination_bin_code) != service.code(item["destination_bin_code"]):
+            service.fail("Scanned destination bin does not match the order line destination bin")
         destination = service.validate_bin(svc, order, payload.destination_bin_code, "destination", actor)
         source = svc._get_bin_by_code(scan["source_bin_code"])
         if destination.bin.id == source.id:

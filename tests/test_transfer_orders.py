@@ -261,3 +261,43 @@ def test_bin_first_stock_lists_only_materials_available_in_each_bin(env):
     assert orders.source_stock(svc, user.id, "W0", "S1") == []
     quant.available_qty = 0; db.commit()
     assert [r["bin_code"] for r in orders.source_stock(svc, user.id, "W0", "S0")] == ["B1"]
+
+
+def test_planned_destination_bin_persisted_validated_and_enforced(env):
+    db, svc, user, quant, mat, bins = env
+    with pytest.raises(ConflictError, match="must differ"):
+        orders.create(svc, OrderCreate(
+            transfer_type="BIN", source_warehouse_code="W0", destination_warehouse_code="W0",
+            source_storage_location_code="S0", destination_storage_location_code="S0",
+            items=[dict(material_code="M1", quantity="2", uom="EA", source_bin_code="B0", destination_bin_code="B0")],
+        ), user.id)
+    with pytest.raises(ConflictError, match="different storage location"):
+        orders.create(svc, OrderCreate(
+            transfer_type="BIN", source_warehouse_code="W0", destination_warehouse_code="W0",
+            source_storage_location_code="S0", destination_storage_location_code="S0",
+            items=[dict(material_code="M1", quantity="2", uom="EA", source_bin_code="B0", destination_bin_code="B2")],
+        ), user.id)
+    created = orders.create(svc, OrderCreate(
+        transfer_type="STORAGE_LOCATION", source_warehouse_code="W0", destination_warehouse_code="W0",
+        source_storage_location_code="S0", destination_storage_location_code="S1",
+        items=[dict(material_code="M1", quantity="2", uom="EA", source_bin_code="B0", destination_bin_code="b2")],
+    ), user.id)
+    assert created["items"][0]["destination_bin_code"] == "B2"
+    order = orders.load(svc, uuid.UUID(created["id"]), user.id)
+    order.status = "RELEASED"; db.commit()
+    wrong_scan = ScanCreate(
+        request_id=uuid.uuid4(), order_item_id=created["items"][0]["id"],
+        material_code="M1", quantity="2", source_bin_code="B0", destination_bin_code="B1",
+    )
+    with pytest.raises(ConflictError, match="does not match the order line destination bin"):
+        orders.add_scan(svc, order, wrong_scan, user.id)
+    scanned = orders.add_scan(svc, order, ScanCreate(
+        request_id=uuid.uuid4(), order_item_id=created["items"][0]["id"],
+        material_code="M1", quantity="2",
+    ), user.id)
+    assert scanned["scans"][0]["source_bin_code"] == "B0"
+    assert scanned["scans"][0]["destination_bin_code"] == "B2"
+    confirmed = orders.post(svc, order, Execute(request_id=uuid.uuid4()), user.id, "confirm")
+    assert confirmed["status"] == "COMPLETED"
+    target = db.scalar(select(InventoryQuant).where(InventoryQuant.bin_id == bins[2].id))
+    assert target.available_qty == 2

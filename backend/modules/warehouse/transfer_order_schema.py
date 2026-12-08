@@ -11,9 +11,17 @@ class Input(BaseModel):
 
 class OrderLine(Input):
     source_bin_code: str | None = Field(default=None, min_length=1, max_length=64)
+    destination_bin_code: str | None = Field(default=None, min_length=1, max_length=64)
     material_code: str = Field(min_length=1, max_length=64)
     quantity: Decimal = Field(gt=0, max_digits=14, decimal_places=3, json_schema_extra={"example": "1"})
     uom: str = Field(min_length=1, max_length=32)
+
+    @field_validator("source_bin_code", "destination_bin_code", mode="before")
+    @classmethod
+    def blank_bin_to_none(cls, value):
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
 
 # Documentation examples only; quantities remain Decimal for stock calculations.
@@ -46,12 +54,19 @@ class ScanCreate(Input):
     order_item_id: uuid.UUID
     material_code: str = Field(min_length=1, max_length=64)
     quantity: Decimal = Field(gt=0, max_digits=14, decimal_places=3, json_schema_extra={"example": "1"})
-    source_bin_code: str = Field(min_length=1, max_length=64)
-    destination_bin_code: str | None = None
+    source_bin_code: str | None = Field(default=None, min_length=1, max_length=64)
+    destination_bin_code: str | None = Field(default=None, min_length=1, max_length=64)
     quant_id: uuid.UUID | None = None
     batch_code: str | None = None
     su_no: str | None = None
     serial_numbers: list[str] = Field(default_factory=list, max_length=10000)
+
+    @field_validator("source_bin_code", "destination_bin_code", mode="before")
+    @classmethod
+    def blank_scan_bin_to_none(cls, value):
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @field_validator("serial_numbers")
     @classmethod
@@ -113,7 +128,7 @@ class OrderPublic(OrderCreate):
         "items": [{
             "id": "22222222-2222-4222-8222-222222222222",
             "material_code": "EP1011", "quantity": "1", "uom": "UNIT",
-            "source_bin_code": "BIN_05",
+            "source_bin_code": "BIN_05", "destination_bin_code": "BIN_06",
             "executed_quantity": "0", "scanned_quantity": "0",
             "received_quantity": "0", "remaining_quantity": "1",
             "cancelled_quantity": "0",

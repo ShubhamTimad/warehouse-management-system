@@ -90,6 +90,7 @@ Required permissions:
 | `MENGE` | `VERME`, `VEMNG`, `quantity`, `qty` | Yes (`> 0`) | Decimal up to 3 decimal places; whole number for serial-managed |
 | `MEINS` | `ALTME`, `uom`, `unit`, `base_uom` | No | Must match material `base_uom`; defaults to material `base_uom` if omitted |
 | `VLPLA` | `LGPLA`, `source_bin_code`, `from_bin_code`, `bin_code`, `source_bin` | No | Source bin code in source warehouse/SLoc (stock validated on plan) |
+| `NLPLA` | `DEST_LGPLA`, `destination_bin_code`, `to_bin_code`, `destination_bin` | No | Planned destination bin code (optional; validated against destination WH/SLoc) |
 
 #### SAP Test Cases
 
@@ -199,8 +200,8 @@ All endpoints below require user JWT (`Authorization: Bearer $USER_TOKEN`).
 
 ### 3.1 Reference Options & Stock Lookup
 1. **Options (`GET /warehouse/transfer-orders/options`)**
-   - Returns `{ "plants": [...], "warehouses": [...], "storage_locations": [...] }`.
-   - `plants`: `{ id, code, name }`; `warehouses`: `{ id, warehouse_code, warehouse_name, plant_id, can_source }`.
+   - Returns `{ "plants": [...], "warehouses": [...], "storage_locations": [...], "bins": [...] }`.
+   - `plants`: `{ id, code, name }`; `warehouses`: `{ id, warehouse_code, warehouse_name, plant_id, can_source }`; `bins`: `{ bin_code, bin_name, storage_location_id, storage_location_code, warehouse_id }`.
 2. **Stocked Bins & Materials (`GET /warehouse/transfer-orders/source-stock?warehouse_code=P01-WH01&storage_location_code=ENP-SL01`)**
    - Returns positive available stock grouped by bin/material/uom.
 3. **Bins by Material (`GET /warehouse/transfer-orders/source-bins?warehouse_code=P01-WH01&material_code=EP1011`)**
@@ -218,13 +219,14 @@ All endpoints below require user JWT (`Authorization: Bearer $USER_TOKEN`).
   "destination_storage_location_code": "ENP-SL01",
   "remarks": "Bin replenishment",
   "items": [
-    { "material_code": "EP1011", "quantity": "2", "uom": "NOS", "source_bin_code": "BIN_01" }
+    { "material_code": "EP1011", "quantity": "2", "uom": "NOS", "source_bin_code": "BIN_01", "destination_bin_code": "BIN_02" }
   ]
 }
 ```
 2. Optional Draft Edit (`PATCH /warehouse/transfer-orders/{order_id}` with full `OrderCreate` body).
 3. Release (`POST /warehouse/transfer-orders/{order_id}/release` with empty body `{}`) → status becomes `RELEASED`.
-4. Scan (`POST /warehouse/transfer-orders/{order_id}/scan`):
+4. Handheld / Mobile Scan (`POST /warehouse/transfer-orders/{order_id}/scan`):
+   - `source_bin_code` and `destination_bin_code` can either be scanned by the handheld (validated against the order line's planned bins) **or omitted** when already selected during order creation (auto-resolved from the order line).
 ```json
 {
   "request_id": "11111111-1111-4111-8111-111111111101",
@@ -238,7 +240,7 @@ All endpoints below require user JWT (`Authorization: Bearer $USER_TOKEN`).
 ```
    - Optional destination update before confirm: `PATCH /warehouse/transfer-orders/{order_id}/scans/{scan_id}/destination` with `{"destination_bin_code": "BIN_02"}`.
    - Optional scan removal before confirm: `DELETE /warehouse/transfer-orders/{order_id}/scans/{scan_id}`.
-5. Confirm (`POST /warehouse/transfer-orders/{order_id}/confirm`):
+5. Handheld / Mobile Confirm (`POST /warehouse/transfer-orders/{order_id}/confirm`):
 ```json
 { "request_id": "11111111-1111-4111-8111-111111111102" }
 ```

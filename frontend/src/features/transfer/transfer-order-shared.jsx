@@ -51,6 +51,7 @@ export const blankTransferOrderLine = () => ({
   quantity: "",
   uom: "",
   source_bin_code: "",
+  destination_bin_code: "",
 });
 
 export function formatTransferOrderDateTime(value) {
@@ -152,6 +153,9 @@ export function TransferOrderLineRow({
   line,
   stockState,
   warehouseSelected,
+  showDestinationBin = false,
+  destLocationSelected = false,
+  destBinOptions = [],
   canRemove,
   busy,
   onChange,
@@ -160,6 +164,13 @@ export function TransferOrderLineRow({
   const bins = useMemo(
     () => [...new Set(stockState.rows.map((row) => row.bin_code))],
     [stockState.rows],
+  );
+  const filteredDestBins = useMemo(
+    () =>
+      (destBinOptions || []).filter(
+        (b) => b.bin_code && b.bin_code !== line.source_bin_code,
+      ),
+    [destBinOptions, line.source_bin_code],
   );
   const materials = useMemo(
     () => stockState.rows.filter((row) => row.bin_code === line.source_bin_code),
@@ -226,6 +237,9 @@ export function TransferOrderLineRow({
             onChange={(value) =>
               onChange({
                 source_bin_code: value,
+                ...(line.destination_bin_code === value
+                  ? { destination_bin_code: "" }
+                  : {}),
                 material_code: "",
                 quantity: "",
                 uom: "",
@@ -242,7 +256,11 @@ export function TransferOrderLineRow({
           ) : null}
         </MasterField>
 
-        <MasterField label="Material" required className="md:col-span-5">
+        <MasterField
+          label="Material"
+          required
+          className={showDestinationBin ? "md:col-span-3" : "md:col-span-5"}
+        >
           <SearchableSelect
             value={line.material_code}
             disabled={!line.source_bin_code || stockState.loading}
@@ -268,8 +286,34 @@ export function TransferOrderLineRow({
           />
         </MasterField>
 
+        {showDestinationBin ? (
+          <MasterField label="Destination Bin" required className="md:col-span-3">
+            <SearchableSelect
+              value={line.destination_bin_code || ""}
+              disabled={!destLocationSelected}
+              triggerClassName="text-black dark:text-white"
+              placeholder={
+                destLocationSelected
+                  ? "Select destination bin"
+                  : "Select storage location first"
+              }
+              options={filteredDestBins.map((b) => ({
+                value: b.bin_code,
+                label: b.bin_code,
+                searchText: `${b.bin_code} ${b.bin_name || ""}`,
+              }))}
+              onChange={(value) => onChange({ destination_bin_code: value })}
+            />
+            {destLocationSelected && filteredDestBins.length === 0 ? (
+              <p className="text-xs text-amber-700">
+                No active destination bins in this location.
+              </p>
+            ) : null}
+          </MasterField>
+        ) : null}
+
         <MasterField
-          label="Planned Quantity"
+          label="Transfer Quantity"
           required
           className="md:col-span-2"
         >
@@ -299,7 +343,11 @@ export function TransferOrderLineRow({
           ) : null}
         </MasterField>
 
-        <MasterField label="UOM" required className="md:col-span-2">
+        <MasterField
+          label="UOM"
+          required
+          className={showDestinationBin ? "md:col-span-1" : "md:col-span-2"}
+        >
           <Input
             required
             readOnly
@@ -408,6 +456,11 @@ export function TransferOrderDetailView({
   const colsClass = isBin
     ? "grid-cols-2 lg:grid-cols-4"
     : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5";
+
+  const showDestBinCol =
+    isBin ||
+    detail.transfer_type === "STORAGE_LOCATION" ||
+    (detail.items || []).some((i) => i.destination_bin_code);
 
   const row1 = isBin
     ? [
@@ -574,8 +627,11 @@ export function TransferOrderDetailView({
                   <AdminTableHeadCell className="w-16">Sr. No.</AdminTableHeadCell>
                   <AdminTableHeadCell>Material</AdminTableHeadCell>
                   <AdminTableHeadCell>Source Bin</AdminTableHeadCell>
+                  {showDestBinCol ? (
+                    <AdminTableHeadCell>Dest Bin</AdminTableHeadCell>
+                  ) : null}
                   <AdminTableHeadCell className="text-right">
-                    Planned
+                    Transfer Qty
                   </AdminTableHeadCell>
                   <AdminTableHeadCell className="text-right">
                     Scanned
@@ -605,6 +661,11 @@ export function TransferOrderDetailView({
                       <AdminTableCell className="text-black dark:text-white">
                         {i.source_bin_code || "—"}
                       </AdminTableCell>
+                      {showDestBinCol ? (
+                        <AdminTableCell className="text-black dark:text-white">
+                          {i.destination_bin_code || "—"}
+                        </AdminTableCell>
+                      ) : null}
                       <AdminTableCell className="text-right text-black dark:text-white tabular-nums">
                         {i.quantity} {i.uom}
                       </AdminTableCell>
@@ -626,7 +687,7 @@ export function TransferOrderDetailView({
                     </AdminTableBodyRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={9}>
+                  <AdminTableEmptyRow colSpan={showDestBinCol ? 9 : 8}>
                     No order line items.
                   </AdminTableEmptyRow>
                 )}

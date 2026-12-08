@@ -93,6 +93,7 @@ export function TransferOrdersView({
     plants: [],
     warehouses: [],
     storage_locations: [],
+    bins: [],
   });
   const [detail, setDetail] = useState(null);
   const [form, setForm] = useState(null);
@@ -145,6 +146,7 @@ export function TransferOrdersView({
           storage_locations: Array.isArray(opts?.storage_locations)
             ? opts.storage_locations
             : [],
+          bins: Array.isArray(opts?.bins) ? opts.bins : [],
         });
       })
       .catch((e) => {
@@ -250,6 +252,7 @@ export function TransferOrdersView({
           quantity: i.quantity,
           uom: i.uom,
           source_bin_code: i.source_bin_code || "",
+          destination_bin_code: i.destination_bin_code || "",
         })) || [blankTransferOrderLine()],
     });
     setDetail(null);
@@ -293,10 +296,20 @@ export function TransferOrdersView({
       destSlocCode = null;
     }
 
+    const requiresDestBin = ["BIN", "STORAGE_LOCATION"].includes(activeType);
     if (form.items.some((item) => !item.source_bin_code || !item.material_code)) {
       throw new Error(
         "Select a source bin, then a material from that bin for each line.",
       );
+    }
+    if (requiresDestBin && form.items.some((item) => !item.destination_bin_code)) {
+      throw new Error("Select a destination bin for each line.");
+    }
+    if (
+      requiresDestBin &&
+      form.items.some((item) => item.source_bin_code === item.destination_bin_code)
+    ) {
+      throw new Error("Source and destination bins must be different.");
     }
 
     const payload = {
@@ -307,7 +320,15 @@ export function TransferOrdersView({
       source_storage_location_code: form.source_storage_location_code || null,
       destination_storage_location_code: destSlocCode,
       remarks: form.remarks,
-      items: form.items,
+      items: form.items.map((item) => ({
+        material_code: item.material_code,
+        quantity: item.quantity,
+        uom: item.uom,
+        source_bin_code: item.source_bin_code || null,
+        destination_bin_code: requiresDestBin
+          ? item.destination_bin_code || null
+          : null,
+      })),
     };
     const saved = form.id
       ? await api.patch(`${TRANSFER_ORDERS_BASE_PATH}/${form.id}`, payload, {
@@ -386,6 +407,33 @@ export function TransferOrdersView({
       }));
   }
 
+  const showDestinationBinOnLine = ["BIN", "STORAGE_LOCATION"].includes(formType);
+  const destBinLocationSelected =
+    formType === "BIN"
+      ? Boolean(form?.source_warehouse_code && form?.source_storage_location_code)
+      : formType === "STORAGE_LOCATION"
+        ? Boolean(form?.source_warehouse_code && form?.destination_storage_location_code)
+        : false;
+  const destBinOptions = useMemo(() => {
+    if (!["BIN", "STORAGE_LOCATION"].includes(formType)) return [];
+    const wh = warehousesByCode.get(form?.source_warehouse_code || "");
+    const targetSloc =
+      formType === "BIN"
+        ? form?.source_storage_location_code
+        : form?.destination_storage_location_code;
+    if (!wh || !targetSloc) return [];
+    return (options.bins || []).filter(
+      (b) => b.warehouse_id === wh.id && b.storage_location_code === targetSloc,
+    );
+  }, [
+    formType,
+    form?.source_warehouse_code,
+    form?.source_storage_location_code,
+    form?.destination_storage_location_code,
+    options.bins,
+    warehousesByCode,
+  ]);
+
   const statusCounts = useMemo(() => {
     const counts = { ALL: orders.length };
     orders.forEach((o) => {
@@ -400,7 +448,10 @@ export function TransferOrdersView({
       if (statusFilter !== "ALL" && o.status !== statusFilter) return false;
       if (!q) return true;
       const itemText = (o.items || [])
-        .map((i) => `${i.material_code || ""} ${i.source_bin_code || ""}`)
+        .map(
+          (i) =>
+            `${i.material_code || ""} ${i.source_bin_code || ""} ${i.destination_bin_code || ""}`,
+        )
         .join(" ");
       const haystack = [
         o.order_no,
@@ -469,6 +520,7 @@ export function TransferOrdersView({
               items: f.items.map((i) => ({
                 ...i,
                 source_bin_code: "",
+                destination_bin_code: "",
                 material_code: "",
                 quantity: "",
                 uom: "",
@@ -500,6 +552,7 @@ export function TransferOrdersView({
               items: f.items.map((i) => ({
                 ...i,
                 source_bin_code: "",
+                ...(f.transfer_type === "BIN" ? { destination_bin_code: "" } : {}),
                 material_code: "",
                 quantity: "",
                 uom: "",
@@ -555,7 +608,14 @@ export function TransferOrdersView({
                 (s) => s.value !== form.source_storage_location_code,
               )}
               onChange={(value) =>
-                change("destination_storage_location_code", value)
+                setForm((f) => ({
+                  ...f,
+                  destination_storage_location_code: value,
+                  items: f.items.map((i) => ({
+                    ...i,
+                    destination_bin_code: "",
+                  })),
+                }))
               }
             />
           </MasterField>
@@ -609,7 +669,14 @@ export function TransferOrdersView({
               }
               options={slChoices(form.destination_warehouse_code)}
               onChange={(value) =>
-                change("destination_storage_location_code", value)
+                setForm((f) => ({
+                  ...f,
+                  destination_storage_location_code: value,
+                  items: f.items.map((i) => ({
+                    ...i,
+                    destination_bin_code: "",
+                  })),
+                }))
               }
             />
           </MasterField>
@@ -660,6 +727,7 @@ export function TransferOrdersView({
                   items: f.items.map((i) => ({
                     ...i,
                     source_bin_code: "",
+                    destination_bin_code: "",
                     material_code: "",
                     quantity: "",
                     uom: "",
@@ -702,6 +770,7 @@ export function TransferOrdersView({
                   items: f.items.map((i) => ({
                     ...i,
                     source_bin_code: "",
+                    destination_bin_code: "",
                     material_code: "",
                     quantity: "",
                     uom: "",
@@ -782,7 +851,14 @@ export function TransferOrdersView({
                   s.value !== form.source_storage_location_code,
               )}
               onChange={(value) =>
-                change("destination_storage_location_code", value)
+                setForm((f) => ({
+                  ...f,
+                  destination_storage_location_code: value,
+                  items: f.items.map((i) => ({
+                    ...i,
+                    destination_bin_code: "",
+                  })),
+                }))
               }
             />
           </MasterField>
@@ -846,7 +922,7 @@ export function TransferOrdersView({
                     2
                   </span>
                   <h4 className="text-sm font-semibold text-black dark:text-white">
-                    Materials & Planned Quantities
+                    Materials & Transfer Quantities
                   </h4>
                   <AdminPillBadge tone="neutral">
                     {form.items.length}{" "}
@@ -868,6 +944,9 @@ export function TransferOrdersView({
                     line={line}
                     stockState={activeStock}
                     warehouseSelected={Boolean(form.source_warehouse_code)}
+                    showDestinationBin={showDestinationBinOnLine}
+                    destLocationSelected={destBinLocationSelected}
+                    destBinOptions={destBinOptions}
                     canRemove={form.items.length > 1}
                     busy={busy}
                     onChange={(patch) =>
