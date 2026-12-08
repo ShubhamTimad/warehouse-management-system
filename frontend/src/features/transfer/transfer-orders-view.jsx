@@ -207,6 +207,7 @@ export function TransferOrdersView({
     return plantsById.get(String(wh.plant_id)) || null;
   }
 
+  const formType = form?.transfer_type || selectedType || "BIN";
   const isRouteReady = useMemo(() => {
     if (!form) return false;
     if (formType === "BIN") {
@@ -372,7 +373,6 @@ export function TransferOrdersView({
     onViewChange?.("detail", saved.order_no);
   }
 
-  const formType = form?.transfer_type || selectedType || "BIN";
   const isPlantType = formType === "PLANT";
   const sourceWarehousesAll = useMemo(
     () => (options.warehouses || []).filter((w) => w.can_source),
