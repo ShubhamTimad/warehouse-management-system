@@ -238,7 +238,12 @@ export function PlantTransferOrdersView({
       source_storage_location_code: form.source_storage_location_code || null,
       destination_storage_location_code: null,
       remarks: form.remarks,
-      items: form.items,
+      items: form.items.map((item) => ({
+        material_code: item.material_code,
+        quantity: item.quantity,
+        uom: item.uom,
+        source_bin_code: item.source_bin_code || null,
+      })),
     };
     const saved = form.id
       ? await api.patch(`${TRANSFER_ORDERS_BASE_PATH}/${form.id}`, payload, {

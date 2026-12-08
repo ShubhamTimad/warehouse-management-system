@@ -71,6 +71,7 @@ export function createNextTransferOrderLine(items = [], stockRows = []) {
   return {
     ...blankTransferOrderLine(),
     source_bin_code: binCode,
+    lock_source_bin: true,
   };
 }
 
@@ -284,7 +285,12 @@ export function TransferOrderLineRow({
         <MasterField label="Source Bin" required className="md:col-span-3">
           <SearchableSelect
             value={line.source_bin_code}
-            disabled={!routeReady || stockState.loading}
+            disabled={
+              !routeReady ||
+              stockState.loading ||
+              (index > 0 && Boolean(line.lock_source_bin))
+            }
+            allowClear={!(index > 0 && Boolean(line.lock_source_bin))}
             triggerClassName="text-black dark:text-white"
             placeholder={
               !routeReady
