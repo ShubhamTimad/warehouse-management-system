@@ -18,65 +18,66 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { toast } from"sonner";
-import { CameraQrModal } from"@/components/camera/camera-qr-modal";
+import { toast } from "sonner";
+import { CameraQrModal } from "@/components/camera/camera-qr-modal";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
+  AdminTablePagination,
+} from "@/components/layout/list-page-ui";
 import {
   AdminPanel,
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from"@/components/layout/admin-ui";
+} from "@/components/layout/admin-ui";
 import {
   MasterField,
   MasterFormActions,
   MasterFormGrid,
   MasterStepCard,
   masterInputClass,
-} from"@/features/admin/components/master-setup-ui";
-import { Button } from"@/components/ui/button";
-import { ScanPillButton } from"@/components/ui/scan-button";
+} from "@/features/admin/components/master-setup-ui";
+import { Button } from "@/components/ui/button";
+import { ScanPillButton } from "@/components/ui/scan-button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from"@/components/ui/dialog";
-import { Input } from"@/components/ui/input";
-import { SearchableSelect } from"@/components/ui/searchable-select";
-import { Table, TableBody, TableHeader } from"@/components/ui/table";
-import { PdfPreviewDialog } from"@/components/reports/pdf-preview-dialog";
-import { api } from"@/lib/api";
-import { cn } from"@/lib/utils";
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { PdfPreviewDialog } from "@/components/reports/pdf-preview-dialog";
+import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { downloadBlob, renderError } from "@/pages/workspace/workspace-helpers";
 import { downloadXlsx } from "@/utils/excel-export";
 import { getAllFieldsForReport, getDefaultSelectedFields } from "@/features/reports/report-field-definitions";
-import { formatDateTime } from"@/pages/workspace/workspace-shared";
-import { parseScannedQrText } from"@/utils/qr-scan-parser";
+import { formatDateTime } from "@/pages/workspace/workspace-shared";
+import { parseScannedQrText } from "@/utils/qr-scan-parser";
 
 const TABS = [
-  { key:"operations", label:"Operations" },
-  { key:"reports", label:"Reports" },
+  { key: "operations", label: "Operation" },
+  { key: "reports", label: "Report" },
 ];
 
 function formatReportDateTime(value) {
-  if (!value) return"";
+  if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
-  const day = String(date.getDate()).padStart(2,"0");
-  const month = String(date.getMonth() + 1).padStart(2,"0");
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
   const year = date.getFullYear();
-  const hours = String(date.getHours()).padStart(2,"0");
-  const minutes = String(date.getMinutes()).padStart(2,"0");
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
   return `${day}/${month}/${year} ${hours}:${minutes}`;
 }
 
-function downloadTextFile(filename, content, mime ="text/csv;charset=utf-8") {
+function downloadTextFile(filename, content, mime = "text/csv;charset=utf-8") {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
@@ -89,44 +90,44 @@ function downloadTextFile(filename, content, mime ="text/csv;charset=utf-8") {
 }
 
 function lineKey(line) {
-  return `${line.bin_code}|${line.material_code}|${line.serial_number ||""}`;
+  return `${line.bin_code}|${line.material_code}|${line.serial_number || ""}`;
 }
 
 function isDraftStatus(status) {
-  const raw = String(status ||"").toUpperCase();
-  return raw ==="DRAFT" || raw ==="OPEN";
+  const raw = String(status || "").toUpperCase();
+  return raw === "DRAFT" || raw === "OPEN";
 }
 
 function formatScanStatus(status) {
-  if (isDraftStatus(status)) return"Draft";
-  const raw = String(status ||"").toUpperCase();
-  if (raw ==="COMPLETED") return"Completed";
-  return status ||"—";
+  if (isDraftStatus(status)) return "Draft";
+  const raw = String(status || "").toUpperCase();
+  if (raw === "COMPLETED") return "Completed";
+  return status || "—";
 }
 
 function scanStatusClass(status) {
-  if (isDraftStatus(status)) return"bg-slate-100 text-slate-700 ring-1 ring-slate-300";
-  if (String(status ||"").toUpperCase() ==="COMPLETED") {
-    return"bg-emerald-100 text-emerald-800 ring-1 ring-emerald-300";
+  if (isDraftStatus(status)) return "bg-slate-100 text-slate-700 ring-1 ring-slate-300";
+  if (String(status || "").toUpperCase() === "COMPLETED") {
+    return "bg-emerald-100 text-emerald-800 ring-1 ring-emerald-300";
   }
-  return"bg-muted text-foreground ring-1 ring-border";
+  return "bg-muted text-foreground ring-1 ring-border";
 }
 
 function formatQtyDisplay(value) {
   const n = Number(value);
-  if (!Number.isFinite(n)) return"0";
-  return Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/\.?0+$/,"");
+  if (!Number.isFinite(n)) return "0";
+  return Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/\.?0+$/, "");
 }
 
 function formatDiffDisplay(diff) {
   const n = Number(diff);
-  if (!Number.isFinite(n) || n === 0) return"0";
+  if (!Number.isFinite(n) || n === 0) return "0";
   const abs = formatQtyDisplay(Math.abs(n));
   return n > 0 ? `+${abs}` : `-${abs}`;
 }
 
-export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = false, pdfOnly = false }) {
-  const [tab, setTab] = useState(reportsOnly ?"reports" :"operations");
+export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = false, pdfOnly = false }) {
+  const [tab, setTab] = useState(reportsOnly ? "reports" : "operations");
   const [view, setView] = useState("list"); // list | count
   const [operation, setOperation] = useState(null);
   const [history, setHistory] = useState([]);
@@ -138,6 +139,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
   const [storageLocationCode, setStorageLocationCode] = useState("");
   const [storageLocations, setStorageLocations] = useState([]);
   const [bins, setBins] = useState([]);
+  const [emptySlocBins, setEmptySlocBins] = useState([]);
   const [binsLoading, setBinsLoading] = useState(false);
   const [binMaterials, setBinMaterials] = useState([]);
   const [binSerials, setBinSerials] = useState([]);
@@ -155,6 +157,11 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
   const [reportPdfTitle, setReportPdfTitle] = useState("");
   const [reportViewOpen, setReportViewOpen] = useState(false);
   const [downloadChoice, setDownloadChoice] = useState(null);
+  const [scopeBinsModal, setScopeBinsModal] = useState(null);
+  const [opsPage, setOpsPage] = useState(1);
+  const [opsPageSize, setOpsPageSize] = useState(10);
+  const [repPage, setRepPage] = useState(1);
+  const [repPageSize, setRepPageSize] = useState(10);
 
   // Create PI Count Session Modal State
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -171,23 +178,43 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
   const materialRef = useRef(null);
   const qtyRef = useRef(null);
   const serialRef = useRef(null);
+  const binAutoTimerRef = useRef(null);
+  const lastAutoBinAttemptRef = useRef("");
+  const resolveBinRef = useRef(null);
+  const matAutoTimerRef = useRef(null);
+  const lastAutoMatAttemptRef = useRef("");
+  const resolveMaterialRef = useRef(null);
 
   const warehouseCode = String(operation?.warehouse_code || activeWarehouseCode || "").trim().toUpperCase();
 
   const completedSessions = useMemo(
-    () => (history || []).filter((row) => String(row.status).toUpperCase() ==="COMPLETED"),
+    () => (history || []).filter((row) => String(row.status).toUpperCase() === "COMPLETED"),
     [history],
+  );
+
+  const opsTotalPages = Math.max(1, Math.ceil(history.length / opsPageSize));
+  const safeOpsPage = Math.min(Math.max(1, opsPage), opsTotalPages);
+  const pagedHistory = useMemo(
+    () => history.slice((safeOpsPage - 1) * opsPageSize, safeOpsPage * opsPageSize),
+    [history, safeOpsPage, opsPageSize],
+  );
+
+  const repTotalPages = Math.max(1, Math.ceil(completedSessions.length / repPageSize));
+  const safeRepPage = Math.min(Math.max(1, repPage), repTotalPages);
+  const pagedCompletedSessions = useMemo(
+    () => completedSessions.slice((safeRepPage - 1) * repPageSize, safeRepPage * repPageSize),
+    [completedSessions, safeRepPage, repPageSize],
   );
 
   const loadHistory = useCallback(async () => {
     setHistoryLoading(true);
     try {
-      const params = new URLSearchParams({ limit:"200" });
+      const params = new URLSearchParams({ limit: "200" });
       if (warehouseCode) params.set("warehouse_code", warehouseCode);
       const rows = await api.get(`/warehouse/physical-scan/sessions?${params}`, { auth: true });
       setHistory(Array.isArray(rows) ? rows : []);
     } catch (err) {
-      toast.error(renderError(err,"Failed to load scan history"));
+      toast.error(renderError(err, "Failed to load scan history"));
       setHistory([]);
     } finally {
       setHistoryLoading(false);
@@ -211,6 +238,8 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
     setSerialInput("");
     setPendingSerials([]);
     setStorageLocationCode("");
+    setOpsPage(1);
+    setRepPage(1);
   }, [warehouseCode]);
 
   useEffect(() => {
@@ -230,7 +259,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
           const whRows = Array.isArray(formOpts?.warehouses) ? formOpts.warehouses : [];
           const match = whRows.find(
             (w) =>
-              String(w.warehouse_code || w.code ||"")
+              String(w.warehouse_code || w.code || "")
                 .trim()
                 .toUpperCase() === warehouseCode,
           );
@@ -248,7 +277,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
               : [];
           const warehouse = warehouses.find(
             (w) =>
-              String(w.warehouse_code || w.code ||"")
+              String(w.warehouse_code || w.code || "")
                 .trim()
                 .toUpperCase() === warehouseCode,
           );
@@ -265,7 +294,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
           const whList = Array.isArray(whRes?.items) ? whRes.items : Array.isArray(whRes) ? whRes : [];
           const whId = whList.find(
             (w) =>
-              String(w.warehouse_code || w.code ||"")
+              String(w.warehouse_code || w.code || "")
                 .trim()
                 .toUpperCase() === warehouseCode,
           )?.id;
@@ -278,8 +307,8 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
 
         const params = new URLSearchParams({
           warehouse_id: String(warehouseId),
-          limit:"500",
-          is_active:"true",
+          limit: "500",
+          is_active: "true",
         });
         const slRes = await api.get(`/admin/storage-locations?${params}`, { auth: true });
         const list = Array.isArray(slRes?.items) ? slRes.items : Array.isArray(slRes) ? slRes : [];
@@ -298,12 +327,12 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
     // Scoped to active warehouse via API warehouse_id filter.
     const map = new Map();
     (storageLocations || []).forEach((sl) => {
-      const code = String(sl.storage_location_code || sl.code ||"").trim().toUpperCase();
+      const code = String(sl.storage_location_code || sl.code || "").trim().toUpperCase();
       if (!code) return;
       map.set(code, {
         value: code,
-        label: `${code}${sl.storage_location_name || sl.name ? ` (${sl.storage_location_name || sl.name})` :""}`,
-        searchText: `${code} ${sl.storage_location_name || sl.name ||""}`,
+        label: `${code}${sl.storage_location_name || sl.name ? ` (${sl.storage_location_name || sl.name})` : ""}`,
+        searchText: `${code} ${sl.storage_location_name || sl.name || ""}`,
         id: sl.id,
       });
     });
@@ -318,19 +347,20 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
   }, [view, storageLocationCode, storageLocationOptions]);
 
   const selectedStorageLocationId = useMemo(() => {
-    if (!storageLocationCode) return"";
+    if (!storageLocationCode) return "";
     const match = storageLocations.find(
       (sl) =>
-        String(sl.storage_location_code || sl.code ||"")
+        String(sl.storage_location_code || sl.code || "")
           .trim()
           .toUpperCase() === storageLocationCode,
     );
-    return match?.id ? String(match.id) :"";
+    return match?.id ? String(match.id) : "";
   }, [storageLocationCode, storageLocations]);
 
   useEffect(() => {
     if (!storageLocationCode) {
       setBins([]);
+      setEmptySlocBins([]);
       setBinsLoading(false);
       return;
     }
@@ -339,27 +369,47 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       setBinsLoading(true);
       try {
         const params = new URLSearchParams({
-          only_positive:"true",
-          limit:"2000",
+          only_positive: "true",
+          limit: "2000",
         });
         if (warehouseCode) params.set("warehouse_code", warehouseCode);
         if (selectedStorageLocationId) {
           params.set("storage_location_id", selectedStorageLocationId);
         }
-        const quantsRes = await api.get(`/warehouse/inventory/quants?${params}`, { auth: true });
+
+        const emptyParams = new URLSearchParams({
+          storage_location_code: storageLocationCode,
+          limit: "2000",
+        });
+        if (warehouseCode) emptyParams.set("warehouse_code", warehouseCode);
+        if (selectedStorageLocationId) {
+          emptyParams.set("storage_location_id", selectedStorageLocationId);
+        }
+
+        const [quantsRes, emptyRes] = await Promise.all([
+          api.get(`/warehouse/inventory/quants?${params}`, { auth: true }),
+          api
+            .get(`/warehouse/inventory/empty-bins?${emptyParams}`, { auth: true })
+            .catch(() => []),
+        ]);
         const quants = Array.isArray(quantsRes?.items)
           ? quantsRes.items
           : Array.isArray(quantsRes)
             ? quantsRes
             : [];
+        const emptyListRaw = Array.isArray(emptyRes?.items)
+          ? emptyRes.items
+          : Array.isArray(emptyRes)
+            ? emptyRes
+            : [];
 
         const byBin = new Map();
         quants.forEach((q) => {
-          const sloc = String(q.storage_location_code ||"")
+          const sloc = String(q.storage_location_code || "")
             .trim()
             .toUpperCase();
           if (sloc && sloc !== storageLocationCode) return;
-          const code = String(q.bin_code ||"").trim().toUpperCase();
+          const code = String(q.bin_code || "").trim().toUpperCase();
           if (!code) return;
           const existing = byBin.get(code);
           const qty = Number(q.available_qty || q.quantity || 0);
@@ -376,11 +426,22 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
           });
         });
 
+        const matchingEmptyBins = emptyListRaw.filter((bin) => {
+          const bSloc = String(bin.storage_location_code || "")
+            .trim()
+            .toUpperCase();
+          return !bSloc || bSloc === storageLocationCode;
+        });
+
         if (!cancelled) {
           setBins(Array.from(byBin.values()).sort((a, b) => a.bin_code.localeCompare(b.bin_code)));
+          setEmptySlocBins(matchingEmptyBins);
         }
       } catch {
-        if (!cancelled) setBins([]);
+        if (!cancelled) {
+          setBins([]);
+          setEmptySlocBins([]);
+        }
       } finally {
         if (!cancelled) setBinsLoading(false);
       }
@@ -414,19 +475,26 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
     });
 
     if (hasAssigned) {
+      const emptyInSlocMap = new Map();
+      (emptySlocBins || []).forEach((bin) => {
+        const bCode = String(bin.bin_code || "").trim().toUpperCase();
+        if (bCode) emptyInSlocMap.set(bCode, bin);
+      });
+
       allowedBins.forEach((bCode) => {
-        if (!availableBinsMap.has(bCode)) {
+        if (!availableBinsMap.has(bCode) && emptyInSlocMap.has(bCode)) {
+          const emptyBin = emptyInSlocMap.get(bCode);
           availableBinsMap.set(bCode, {
             value: bCode,
             label: `${bCode} (Assigned Bin)`,
-            searchText: bCode,
+            searchText: `${bCode} ${emptyBin?.bin_name || ""}`,
           });
         }
       });
     }
 
     return Array.from(availableBinsMap.values()).sort((a, b) => a.value.localeCompare(b.value));
-  }, [bins, operation?.assigned_bins]);
+  }, [bins, emptySlocBins, operation?.assigned_bins]);
 
   useEffect(() => {
     if (!activeBinCode) {
@@ -625,14 +693,14 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
     setPendingSerials([]);
   }
 
-  function ensureSystemQty(bin, material, qty, uom ="EA") {
-    const key = `${String(bin ||"").toUpperCase()}|${String(material ||"").toUpperCase()}`;
-    if (!key || key ==="|") return;
+  function ensureSystemQty(bin, material, qty, uom = "EA") {
+    const key = `${String(bin || "").toUpperCase()}|${String(material || "").toUpperCase()}`;
+    if (!key || key === "|") return;
     setSystemQtyMap((prev) => {
       if (prev[key]) return prev;
       return {
         ...prev,
-        [key]: { qty: Number(qty) || 0, uom: uom ||"EA" },
+        [key]: { qty: Number(qty) || 0, uom: uom || "EA" },
       };
     });
   }
@@ -642,7 +710,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
     const bins = [
       ...new Set(
         lines
-          .map((l) => String(l.bin_code ||"").trim().toUpperCase())
+          .map((l) => String(l.bin_code || "").trim().toUpperCase())
           .filter(Boolean),
       ),
     ];
@@ -653,7 +721,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
         try {
           const params = new URLSearchParams({
             bin_code: bin,
-            limit:"500",
+            limit: "500",
           });
           if (warehouseCode) params.set("warehouse_code", warehouseCode);
           const quantsRes = await api.get(`/warehouse/inventory/quants?${params}`, {
@@ -666,14 +734,14 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
               : [];
           const byMat = new Map();
           quants.forEach((q) => {
-            const mat = String(q.material_code ||"").trim().toUpperCase();
+            const mat = String(q.material_code || "").trim().toUpperCase();
             if (!mat) return;
             const qtyNum = Number(q.available_qty || 0);
             const existing = byMat.get(mat);
             if (existing) {
               existing.qty += qtyNum;
             } else {
-              byMat.set(mat, { qty: qtyNum, uom: q.uom ||"EA" });
+              byMat.set(mat, { qty: qtyNum, uom: q.uom || "EA" });
             }
           });
           byMat.forEach((val, mat) => {
@@ -685,19 +753,182 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       }),
     );
     lines.forEach((l) => {
-      const bin = String(l.bin_code ||"").trim().toUpperCase();
-      const mat = String(l.material_code ||"").trim().toUpperCase();
+      const bin = String(l.bin_code || "").trim().toUpperCase();
+      const mat = String(l.material_code || "").trim().toUpperCase();
       if (!bin || !mat) return;
       const key = `${bin}|${mat}`;
-      if (!next[key]) next[key] = { qty: 0, uom: l.uom ||"EA" };
+      if (!next[key]) next[key] = { qty: 0, uom: l.uom || "EA" };
     });
     setSystemQtyMap((prev) => ({ ...prev, ...next }));
   }
 
   function clearLocationAndBin() {
     setStorageLocationCode("");
+    lastAutoBinAttemptRef.current = "";
     resetScanInputs();
   }
+
+  useEffect(() => {
+    resolveBinRef.current = resolveBin;
+    resolveMaterialRef.current = resolveMaterial;
+  });
+
+  useEffect(() => {
+    if (!binCode.trim()) {
+      lastAutoBinAttemptRef.current = "";
+    }
+  }, [binCode]);
+
+  useEffect(() => {
+    lastAutoBinAttemptRef.current = "";
+  }, [storageLocationCode, operation?.id]);
+
+  useEffect(() => {
+    if (!materialInput.trim()) {
+      lastAutoMatAttemptRef.current = "";
+    }
+  }, [materialInput]);
+
+  useEffect(() => {
+    lastAutoMatAttemptRef.current = "";
+  }, [activeBinCode, operation?.id]);
+
+  useEffect(() => {
+    if (view !== "count" || !storageLocationCode || binsLoading) return;
+    const rawTrimmed = (binCode || "").trim();
+    if (!rawTrimmed || working === "bin") return;
+
+    const clean = parseScannedQrText(rawTrimmed, "BIN").toUpperCase();
+    if (!clean) return;
+    if (clean === String(activeBinCode || "").trim().toUpperCase()) return;
+
+    const attemptKey = `${storageLocationCode}:${clean}`;
+    if (lastAutoBinAttemptRef.current === attemptKey) return;
+
+    const isQrPayload = rawTrimmed.includes("|");
+    const assignedUpper = (operation?.assigned_bins || [])
+      .map((b) => String(b || "").trim().toUpperCase())
+      .filter(Boolean);
+    const hasAssigned = assignedUpper.length > 0;
+    const knownCandidateBins = Array.from(
+      new Set(
+        (hasAssigned
+          ? binOptions.map((opt) => String(opt.value || "").trim().toUpperCase())
+          : [
+            ...binOptions.map((opt) => String(opt.value || "").trim().toUpperCase()),
+            ...(bins || []).map((b) => String(b.bin_code || "").trim().toUpperCase()),
+            ...(emptySlocBins || []).map((b) => String(b.bin_code || "").trim().toUpperCase()),
+          ]
+        ).filter(Boolean),
+      ),
+    );
+    const allKnown = hasAssigned
+      ? knownCandidateBins
+      : Array.from(new Set([...knownCandidateBins, ...assignedUpper]));
+
+    const isExactMatch = knownCandidateBins.includes(clean);
+    if (!isQrPayload && !isExactMatch) {
+      return;
+    }
+
+    const hasLongerPrefix = allKnown.some(
+      (code) => code.length > clean.length && code.startsWith(clean),
+    );
+
+    const delayMs = isQrPayload ? 150 : hasLongerPrefix ? 900 : 250;
+    const timerId = window.setTimeout(() => {
+      lastAutoBinAttemptRef.current = attemptKey;
+      void resolveBinRef.current?.(rawTrimmed);
+    }, delayMs);
+    binAutoTimerRef.current = timerId;
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [
+    view,
+    storageLocationCode,
+    binsLoading,
+    binCode,
+    activeBinCode,
+    working,
+    binOptions,
+    bins,
+    emptySlocBins,
+    operation?.assigned_bins,
+  ]);
+
+  useEffect(() => {
+    if (view !== "count" || !activeBinCode) return;
+    const rawTrimmed = (materialInput || "").trim();
+    if (!rawTrimmed || working === "material" || working === "add") return;
+
+    const isQrPayload = rawTrimmed.includes("|");
+    const cleanMat = parseScannedQrText(rawTrimmed, "MATERIAL").toUpperCase();
+    const cleanSerial = acceptAnySerial(rawTrimmed);
+    if (!cleanMat && !cleanSerial) return;
+
+    const selectedMatUpper = String(selectedMaterial?.material_code || "").trim().toUpperCase();
+    if (selectedMaterial?.is_serial_managed && cleanMat === selectedMatUpper) {
+      return;
+    }
+
+    const attemptKey = `${activeBinCode}:${rawTrimmed.toUpperCase()}`;
+    if (lastAutoMatAttemptRef.current === attemptKey) return;
+
+    const knownMaterials = Array.from(
+      new Set(
+        (binMaterials || [])
+          .map((m) => String(m.material_code || "").trim().toUpperCase())
+          .filter(Boolean),
+      ),
+    );
+    const knownSerials = Array.from(
+      new Set(
+        (binSerials || [])
+          .filter(isActiveSerialRow)
+          .filter(
+            (s) =>
+              !selectedMaterial?.is_serial_managed ||
+              String(s.material_code || "").trim().toUpperCase() === selectedMatUpper,
+          )
+          .map(serialCodeOf)
+          .filter(Boolean),
+      ),
+    );
+
+    const isMatMatch = Boolean(cleanMat && knownMaterials.includes(cleanMat));
+    const isSerialMatch = Boolean(cleanSerial && knownSerials.includes(cleanSerial));
+    const isExactMatch = isMatMatch || isSerialMatch;
+    if (!isQrPayload && !isExactMatch) {
+      return;
+    }
+
+    const matchedCode = isSerialMatch ? cleanSerial : cleanMat;
+    const allKnown = [...knownMaterials, ...knownSerials];
+    const hasLongerPrefix = allKnown.some(
+      (code) => code.length > matchedCode.length && code.startsWith(matchedCode),
+    );
+
+    const delayMs = isQrPayload ? 150 : hasLongerPrefix ? 900 : 250;
+    const timerId = window.setTimeout(() => {
+      lastAutoMatAttemptRef.current = attemptKey;
+      void resolveMaterialRef.current?.(rawTrimmed);
+    }, delayMs);
+    matAutoTimerRef.current = timerId;
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [
+    view,
+    activeBinCode,
+    materialInput,
+    selectedMaterial,
+    binMaterials,
+    binSerials,
+    working,
+  ]);
 
   async function resolveBin(raw) {
     if (!storageLocationCode) {
@@ -721,8 +952,8 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
     try {
       const params = new URLSearchParams({
         bin_code: clean,
-        only_positive:"true",
-        limit:"200",
+        only_positive: "true",
+        limit: "200",
       });
       if (warehouseCode) params.set("warehouse_code", warehouseCode);
       const [quantsRes, serialsRes] = await Promise.all([
@@ -756,7 +987,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       });
 
       const binSloc = String(
-        quants[0]?.storage_location_code ||"",
+        quants[0]?.storage_location_code || "",
       )
         .trim()
         .toUpperCase();
@@ -767,7 +998,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
 
       const materialsMap = new Map();
       quants.forEach((q) => {
-        const code = String(q.material_code ||"").trim().toUpperCase();
+        const code = String(q.material_code || "").trim().toUpperCase();
         if (!code) return;
         const existing = materialsMap.get(code);
         const qtyNum = Number(q.available_qty || 0);
@@ -778,7 +1009,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
         materialsMap.set(code, {
           material_code: code,
           material_name: q.material_name || code,
-          uom: q.uom ||"EA",
+          uom: q.uom || "EA",
           is_serial_managed: Boolean(q.is_serial_managed),
           available_qty: qtyNum,
         });
@@ -793,7 +1024,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
         materials.forEach((m) => {
           next[`${clean}|${m.material_code}`] = {
             qty: Number(m.available_qty || 0),
-            uom: m.uom ||"EA",
+            uom: m.uom || "EA",
           };
         });
         return next;
@@ -808,20 +1039,20 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
           : `Bin ${clean} ready · no system stock (you can still scan materials)`,
       );
     } catch (err) {
-      toast.error(renderError(err,"Failed to load bin"));
+      toast.error(renderError(err, "Failed to load bin"));
     } finally {
       setWorking(null);
     }
   }
 
   function findBatchLine(bin, material) {
-    const binU = String(bin ||"").trim().toUpperCase();
-    const matU = String(material ||"").trim().toUpperCase();
+    const binU = String(bin || "").trim().toUpperCase();
+    const matU = String(material || "").trim().toUpperCase();
     return (operation?.lines || []).find(
       (line) =>
-        String(line.bin_code ||"").toUpperCase() === binU &&
-        String(line.material_code ||"").toUpperCase() === matU &&
-        !String(line.serial_number ||"").trim(),
+        String(line.bin_code || "").toUpperCase() === binU &&
+        String(line.material_code || "").toUpperCase() === matU &&
+        !String(line.serial_number || "").trim(),
     );
   }
 
@@ -846,7 +1077,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       activeBinCode,
       material.material_code,
       Number(material.available_qty || 0),
-      material.uom ||"EA",
+      material.uom || "EA",
     );
     setWorking("add");
     try {
@@ -856,7 +1087,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
           bin_code: activeBinCode,
           material_code: material.material_code,
           material_name: material.material_name,
-          uom: material.uom ||"EA",
+          uom: material.uom || "EA",
           quantity: amount,
         },
         { auth: true },
@@ -864,19 +1095,19 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       const detail = await refreshOperation(operation.id);
       const line = (detail?.lines || []).find(
         (row) =>
-          String(row.bin_code ||"").toUpperCase() === String(activeBinCode).toUpperCase() &&
-          String(row.material_code ||"").toUpperCase() ===
-            String(material.material_code).toUpperCase() &&
-          !String(row.serial_number ||"").trim(),
+          String(row.bin_code || "").toUpperCase() === String(activeBinCode).toUpperCase() &&
+          String(row.material_code || "").toUpperCase() ===
+          String(material.material_code).toUpperCase() &&
+          !String(row.serial_number || "").trim(),
       );
       const nextQty = Number(line?.quantity || amount);
       setSelectedMaterial(material);
       setQty(String(nextQty));
       setMaterialInput("");
-      toast.success(`${material.material_code} counted → ${nextQty} ${material.uom ||""}`);
+      toast.success(`${material.material_code} counted → ${nextQty} ${material.uom || ""}`);
       return detail;
     } catch (err) {
-      toast.error(renderError(err,"Failed to update count"));
+      toast.error(renderError(err, "Failed to update count"));
       return null;
     } finally {
       setWorking(null);
@@ -996,14 +1227,14 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       toast.error("Scan a bin first.");
       return;
     }
-    const clean = parseScannedQrText(raw || materialInput,"MATERIAL").toUpperCase();
+    const clean = parseScannedQrText(raw || materialInput, "MATERIAL").toUpperCase();
     if (!clean) {
       toast.error("Scan or enter a material / serial code.");
       return;
     }
 
     if (selectedMaterial?.is_serial_managed) {
-      const matCode = String(selectedMaterial.material_code ||"").toUpperCase();
+      const matCode = String(selectedMaterial.material_code || "").toUpperCase();
       const serialText = acceptAnySerial(raw || materialInput);
       if (serialText && serialText !== matCode) {
         await addPendingSerial(serialText);
@@ -1013,7 +1244,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
     }
 
     // Batch material already selected: each scan +1 on counted list (or pending qty before first add).
-    const selectedCode = String(selectedMaterial?.material_code ||"").toUpperCase();
+    const selectedCode = String(selectedMaterial?.material_code || "").toUpperCase();
     if (
       selectedMaterial &&
       !selectedMaterial.is_serial_managed &&
@@ -1078,13 +1309,13 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
           );
           const list = Array.isArray(mats?.items) ? mats.items : Array.isArray(mats) ? mats : [];
           const exact = list.find(
-            (m) => String(m.material_code ||"").toUpperCase() === clean,
+            (m) => String(m.material_code || "").toUpperCase() === clean,
           );
           if (exact) {
             material = {
               material_code: String(exact.material_code).toUpperCase(),
               material_name: exact.material_name || exact.material_code,
-              uom: exact.base_uom ||"EA",
+              uom: exact.base_uom || "EA",
               is_serial_managed: Boolean(exact.is_serial_managed),
               available_qty: 0,
             };
@@ -1100,7 +1331,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
           );
           const list = Array.isArray(mats?.items) ? mats.items : Array.isArray(mats) ? mats : [];
           const exact = list.find(
-            (m) => String(m.material_code ||"").toUpperCase() === clean,
+            (m) => String(m.material_code || "").toUpperCase() === clean,
           );
           if (exact) {
             material = {
@@ -1128,7 +1359,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
         activeBinCode,
         material.material_code,
         fromBin ? Number(fromBin.available_qty || 0) : 0,
-        material.uom ||"EA",
+        material.uom || "EA",
       );
 
       if (material.is_serial_managed) {
@@ -1144,16 +1375,16 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       setWorking(null);
       await bumpBatchCountByScan(material, 1);
     } catch (err) {
-      toast.error(renderError(err,"Failed to resolve material"));
+      toast.error(renderError(err, "Failed to resolve material"));
     } finally {
       setWorking(null);
     }
   }
 
   function acceptAnySerial(raw) {
-    const text = String(raw ||"").trim();
-    if (!text) return"";
-    const parsed = parseScannedQrText(text,"SERIAL");
+    const text = String(raw || "").trim();
+    if (!text) return "";
+    const parsed = parseScannedQrText(text, "SERIAL");
     return String(parsed || text).trim().toUpperCase();
   }
 
@@ -1190,7 +1421,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
           line.bin_code,
           line.material_code,
           0,
-          line.uom ||"EA",
+          line.uom || "EA",
         );
         updated = await api.post(
           `/warehouse/physical-scan/sessions/${operation.id}/lines`,
@@ -1217,7 +1448,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       void loadHistory();
       return updated;
     } catch (err) {
-      toast.error(renderError(err,"Failed to add scan line"));
+      toast.error(renderError(err, "Failed to add scan line"));
       return null;
     } finally {
       setWorking(null);
@@ -1253,7 +1484,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       toast.success(`Removed ${line.material_code} — recount if needed`);
       void loadHistory();
     } catch (err) {
-      toast.error(renderError(err,"Failed to remove counted line"));
+      toast.error(renderError(err, "Failed to remove counted line"));
     } finally {
       setWorking(null);
     }
@@ -1271,7 +1502,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
           bin_code: activeBinCode,
           material_code: selectedMaterial.material_code,
           material_name: selectedMaterial.material_name,
-          uom: selectedMaterial.uom ||"EA",
+          uom: selectedMaterial.uom || "EA",
           quantity: 1,
           serial_number: sn,
         })),
@@ -1299,7 +1530,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
         setQty("1");
         return detail;
       } catch (err) {
-        toast.error(renderError(err,"Failed to update counted qty"));
+        toast.error(renderError(err, "Failed to update counted qty"));
         return null;
       } finally {
         setWorking(null);
@@ -1310,7 +1541,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
         bin_code: activeBinCode,
         material_code: selectedMaterial.material_code,
         material_name: selectedMaterial.material_name,
-        uom: selectedMaterial.uom ||"EA",
+        uom: selectedMaterial.uom || "EA",
         quantity: parsedQty,
       },
     ]);
@@ -1318,7 +1549,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
 
   async function completeSession() {
     if (!operation?.id) return;
-    if (working ==="complete" || working ==="add") return;
+    if (working === "complete" || working === "add") return;
 
     setWorking("complete");
     try {
@@ -1362,7 +1593,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       void loadHistory();
       setTab("operations");
     } catch (err) {
-      toast.error(renderError(err,"Failed to complete count"));
+      toast.error(renderError(err, "Failed to complete count"));
     } finally {
       setWorking(null);
     }
@@ -1392,11 +1623,11 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       }
       toast.success(
         `${result?.session_no || row.session_no} removed` +
-          (result?.lines_removed != null ? ` · ${result.lines_removed} line(s)` :""),
+        (result?.lines_removed != null ? ` · ${result.lines_removed} line(s)` : ""),
       );
       void loadHistory();
     } catch (err) {
-      toast.error(renderError(err,"Failed to remove"));
+      toast.error(renderError(err, "Failed to remove"));
     } finally {
       setWorking(null);
     }
@@ -1407,21 +1638,21 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
     setReportPdfBlob(null);
   }
 
-  async function openReport(sessionId, sessionNo ="") {
+  async function openReport(sessionId, sessionNo = "") {
     if (!sessionId) return;
     setWorking("report");
     try {
       const blob = await api.download(`/warehouse/physical-scan/sessions/${sessionId}/report.pdf`, {
         auth: true,
       });
-      const pdfBlob = blob.type ==="application/pdf" ? blob : new Blob([blob], { type:"application/pdf" });
+      const pdfBlob = blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" });
       setReportPdfBlob(pdfBlob);
       setReportSessionId(sessionId);
-      setReportPdfTitle(sessionNo ||"PI report");
+      setReportPdfTitle(sessionNo || "PI report");
       setReportViewOpen(true);
       setTab("reports");
     } catch (err) {
-      toast.error(renderError(err,"Failed to load PDF preview"));
+      toast.error(renderError(err, "Failed to load PDF preview"));
     } finally {
       setWorking(null);
     }
@@ -1436,6 +1667,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       const params = new URLSearchParams({
         warehouse_code: detail.warehouse_code || warehouseCode || "",
         pi_no: detail.session_no || "",
+        limit: "5000",
       });
       const rowsData = await api.get(`/warehouse/reports/physical-inventory?${params}`, {
         auth: true,
@@ -1481,40 +1713,25 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
       const blob = await api.download(`/warehouse/physical-scan/sessions/${sessionId}/report.pdf`, {
         auth: true,
       });
-      downloadBlob(blob,"physical-inventory-report.pdf");
+      downloadBlob(blob, "physical-inventory-report.pdf");
     } catch (err) {
-      toast.error(renderError(err,"Failed to download PDF"));
+      toast.error(renderError(err, "Failed to download PDF"));
     }
   }
 
   function handleCameraScan(text) {
     const target = cameraTarget;
     setCameraTarget(null);
-    if (target ==="bin") void resolveBin(text);
-    else if (target ==="material") void resolveMaterial(text);
-    else if (target ==="serial") void addPendingSerial(text);
+    if (target === "bin") void resolveBin(text);
+    else if (target === "material") void resolveMaterial(text);
+    else if (target === "serial") void addPendingSerial(text);
   }
 
-  const isCounting = Boolean(operation && isDraftStatus(operation.status) && view ==="count");
+  const isCounting = Boolean(operation && isDraftStatus(operation.status) && view === "count");
   const draftOperations = useMemo(
     () => (history || []).filter((row) => isDraftStatus(row.status)),
     [history],
   );
-
-  const countedBinCodes = useMemo(() => {
-    const set = new Set();
-    (operation?.lines || []).forEach((line) => {
-      const b = String(line.bin_code || "").trim().toUpperCase();
-      if (b) set.add(b);
-    });
-    return set;
-  }, [operation?.lines]);
-
-  const countedAssignedBinsCount = useMemo(() => {
-    const assigned = operation?.assigned_bins || [];
-    if (!assigned.length) return countedBinCodes.size;
-    return assigned.filter((b) => countedBinCodes.has(String(b).trim().toUpperCase())).length;
-  }, [operation?.assigned_bins, countedBinCodes]);
 
   const filteredModalBins = useMemo(() => {
     if (!modalBinSearch.trim()) return modalAvailableBins;
@@ -1530,8 +1747,8 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
   const countedGroups = useMemo(() => {
     const groups = new Map();
     (operation?.lines || []).forEach((line) => {
-      const bin = String(line.bin_code ||"").trim().toUpperCase();
-      const mat = String(line.material_code ||"").trim().toUpperCase();
+      const bin = String(line.bin_code || "").trim().toUpperCase();
+      const mat = String(line.material_code || "").trim().toUpperCase();
       if (!bin || !mat) return;
       const key = `${bin}|${mat}`;
       const current = groups.get(key);
@@ -1545,8 +1762,8 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
           serial_numbers: sn ? [sn] : [],
           bin_code: line.bin_code,
           material_code: line.material_code,
-          material_name: line.material_name ||"",
-          uom: line.uom ||"",
+          material_name: line.material_name || "",
+          uom: line.uom || "",
           quantity: Number(line.quantity || 0),
           scanned_at: scannedAt,
         });
@@ -1566,62 +1783,46 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       {!reportsOnly ? (
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-1 rounded-lg border border-border/70 bg-muted/30 p-1">
-          {TABS.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => {
-                setTab(item.key);
-                if (item.key ==="operations") setView("list");
-              }}
-              className={cn("rounded-md px-3 py-1.5 text-xs font-bold transition-colors",
-                tab === item.key
-                  ?"bg-background text-foreground shadow-xs"
-                  :"text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-2">
-          {warehouseCode ? (
-            <span className="rounded-md bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
-              WH: {warehouseCode}
-            </span>
-          ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="gap-1"
-            onClick={() => void loadHistory()}
-            disabled={historyLoading}
-          >
-            <RefreshCw className={cn("size-3.5", historyLoading &&"animate-spin")} />
-            Refresh
-          </Button>
-          {tab ==="operations" && view ==="list" ? (
-            <Button
-              type="button"
-              size="sm"
-              className="gap-1.5 bg-blue-600 hover:bg-blue-700 font-semibold"
-              disabled={working ==="start" || !warehouseCode}
-              onClick={handleOpenCreateModal}
-            >
-              <Plus className="size-3.5" />
-              {working ==="start" ?"Starting…" :"Start New Count"}
-            </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex gap-1 rounded-lg border border-border/70 bg-muted/30 p-1">
+            {TABS.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => {
+                  setTab(item.key);
+                  if (item.key === "operations") setView("list");
+                }}
+                className={cn("rounded-md px-3 py-1.5 text-xs font-bold transition-colors",
+                  tab === item.key
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          {tab === "operations" && view === "list" ? (
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                className="gap-1.5 bg-blue-600 hover:bg-blue-700 font-semibold"
+                disabled={working === "start" || !warehouseCode}
+                onClick={handleOpenCreateModal}
+              >
+                <Plus className="size-3.5" />
+                {working === "start" ? "Starting…" : "Start New Count"}
+              </Button>
+            </div>
           ) : null}
         </div>
-      </div>
       ) : null}
 
-      {tab ==="operations" && view ==="list" ? (
+      {tab === "operations" && view === "list" ? (
         <AdminDataTable
-          title="Physical Inventory Operations"
+          title="Physical Inventory Operation"
           description="Start saves a Draft. Leave anytime — click Continue on a Draft to count again. Stock is never changed here."
           headerActions={
             draftOperations.length ? (
@@ -1630,35 +1831,56 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
               </span>
             ) : null
           }
+          footer={
+            <AdminTablePagination
+              page={safeOpsPage}
+              totalPages={opsTotalPages}
+              total={history.length}
+              pageSize={opsPageSize}
+              onPageChange={setOpsPage}
+              onPageSizeChange={setOpsPageSize}
+              itemLabel="operations"
+              loading={historyLoading}
+            />
+          }
         >
           <Table>
             <TableHeader>
               <AdminTableHeaderRow>
                 <AdminTableHeadCell>PI No.</AdminTableHeadCell>
                 <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
-                <AdminTableHeadCell>Started</AdminTableHeadCell>
-                <AdminTableHeadCell>Scope / Bins</AdminTableHeadCell>
+                <AdminTableHeadCell>Date/Time</AdminTableHeadCell>
+                <AdminTableHeadCell>Scope / Bin</AdminTableHeadCell>
                 <AdminTableHeadCell>Status</AdminTableHeadCell>
-                <AdminTableHeadCell className="!text-left">Lines</AdminTableHeadCell>
+                <AdminTableHeadCell className="!text-left">Line Item</AdminTableHeadCell>
                 <AdminTableHeadCell className="w-64">Actions</AdminTableHeadCell>
               </AdminTableHeaderRow>
             </TableHeader>
             <TableBody>
-              {history.length ? (
-                history.map((row) => (
+              {pagedHistory.length ? (
+                pagedHistory.map((row) => (
                   <AdminTableBodyRow key={row.id}>
                     <AdminTableCell className="text-sm font-semibold">{row.session_no}</AdminTableCell>
                     <AdminTableCell className="text-xs">{row.warehouse_code}</AdminTableCell>
                     <AdminTableCell className="text-xs">{formatDateTime(row.started_at)}</AdminTableCell>
                     <AdminTableCell className="text-xs">
                       {row.assigned_bins && row.assigned_bins.length > 0 ? (
-                        <span
-                          className="inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700"
-                          title={`Assigned bins (${row.assigned_bins.length}):\n${row.assigned_bins.join(", ")}`}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setScopeBinsModal({
+                              sessionNo: row.session_no,
+                              warehouseCode: row.warehouse_code,
+                              storageLocationCode: row.storage_location_code,
+                              bins: row.assigned_bins,
+                            })
+                          }
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-100 hover:border-blue-300"
+                          title={`Click to view assigned bins (${row.assigned_bins.length})`}
                         >
                           <ListChecks className="size-3 text-blue-600 shrink-0" />
                           {row.assigned_bins.length} Bin{row.assigned_bins.length > 1 ? "s" : ""}
-                        </span>
+                        </button>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-600">
                           <Layers className="size-3 text-slate-500 shrink-0" />
@@ -1720,8 +1942,8 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
               ) : (
                 <AdminTableEmptyRow colSpan={7}>
                   {historyLoading
-                    ?"Loading…"
-                    :"No operations yet. Click Start New Count to create a Draft."}
+                    ? "Loading…"
+                    : "No operations yet. Click Start New Count to create a Draft."}
                 </AdminTableEmptyRow>
               )}
             </TableBody>
@@ -1729,7 +1951,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
         </AdminDataTable>
       ) : null}
 
-      {tab ==="operations" && isCounting ? (
+      {tab === "operations" && isCounting ? (
         <div className="flex flex-col gap-4">
           <AdminPanel
             title={operation.session_no}
@@ -1746,71 +1968,79 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
             }
           >
             <div className="space-y-4">
-              {operation.assigned_bins && operation.assigned_bins.length > 0 ? (
-                <div className="rounded-xl border border-blue-200 bg-gradient-to-r from-blue-50/90 to-indigo-50/60 p-4 text-xs shadow-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex size-7 items-center justify-center rounded-lg bg-blue-600 text-white font-bold text-xs shadow-xs">
-                        PI
-                      </span>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-slate-900 text-sm">
-                            Restricted Count Scope: {operation.assigned_bins.length} Assigned Bin{operation.assigned_bins.length > 1 ? "s" : ""}
-                          </span>
-                          <span className="rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold px-2 py-0.5 border border-blue-200">
-                            Only assigned bins allowed
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                          Click any bin chip below or select it in Step 1 to count its materials. Other bins cannot be counted in this session.
-                        </p>
+              {operation.assigned_bins && operation.assigned_bins.length > 0 ? (() => {
+                const countedBinSet = new Set(
+                  (operation?.lines || [])
+                    .map((line) => String(line.bin_code || "").trim().toUpperCase())
+                    .filter(Boolean),
+                );
+                const slocBinSet = new Set(binOptions.map((opt) => opt.value));
+                const filterBySloc = Boolean(storageLocationCode) && !binsLoading;
+                const countedCount = operation.assigned_bins.filter((b) =>
+                  countedBinSet.has(String(b || "").trim().toUpperCase()),
+                ).length;
+
+                return (
+                  <div className="rounded-xl border border-blue-200/80 bg-blue-50/40 dark:border-blue-900/50 dark:bg-blue-950/20 px-4 py-3 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                        <MapPin className="size-3.5 text-blue-600 dark:text-blue-400" aria-hidden />
+                        <span>Assigned Bin</span>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 font-semibold text-blue-900 bg-white/90 px-3 py-1.5 rounded-lg border border-blue-200 shadow-xs">
-                      <CheckCircle2 className="size-4 text-emerald-600" />
-                      <span>
-                        {countedAssignedBinsCount} / {operation.assigned_bins.length} Bins Counted
+                      <span className="inline-flex items-center rounded-full border border-blue-200 bg-background px-2.5 py-0.5 text-[11px] font-semibold text-blue-700 dark:border-blue-800 dark:text-blue-300 tabular-nums">
+                        {countedCount} / {operation.assigned_bins.length} Counted
                       </span>
                     </div>
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-1.5 pt-2.5 border-t border-blue-100">
-                    {operation.assigned_bins.map((bCode) => {
-                      const isCounted = countedBinCodes.has(bCode);
-                      const isActive = activeBinCode === bCode;
-                      return (
-                        <button
-                          key={bCode}
-                          type="button"
-                          onClick={() => {
-                            if (operation.storage_location_code && !storageLocationCode) {
-                              setStorageLocationCode(operation.storage_location_code);
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {operation.assigned_bins.map((rawBin) => {
+                        const code = String(rawBin || "").trim().toUpperCase();
+                        const isActive = activeBinCode === code;
+                        const isCounted = countedBinSet.has(code);
+                        const inSelectedSloc = !filterBySloc || slocBinSet.has(code);
+                        return (
+                          <button
+                            key={code}
+                            type="button"
+                            disabled={!storageLocationCode || !inSelectedSloc || working === "bin"}
+                            onClick={() => {
+                              if (binAutoTimerRef.current) {
+                                window.clearTimeout(binAutoTimerRef.current);
+                              }
+                              lastAutoBinAttemptRef.current = `${storageLocationCode}:${code}`;
+                              setBinCode(code);
+                              void resolveBin(code);
+                            }}
+                            title={
+                              !storageLocationCode
+                                ? "Select Origin Storage Location first"
+                                : inSelectedSloc
+                                  ? `Select bin ${code}`
+                                  : `Not in ${storageLocationCode}`
                             }
-                            setBinCode(bCode);
-                            void resolveBin(bCode);
-                          }}
-                          className={cn(
-                            "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-mono text-xs font-semibold transition-all cursor-pointer border",
-                            isActive
-                              ? "bg-blue-600 text-white border-blue-700 shadow-xs ring-2 ring-blue-300 scale-105"
-                              : isCounted
-                              ? "bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100 hover:border-emerald-400"
-                              : "bg-white text-slate-700 border-slate-300 hover:border-blue-400 hover:bg-blue-50/50"
-                          )}
-                          title={isCounted ? `Bin ${bCode} is counted. Click to select/edit.` : `Bin ${bCode} is pending count. Click to select.`}
-                        >
-                          {isCounted ? (
-                            <CheckCircle2 className="size-3.5 text-emerald-600 shrink-0" />
-                          ) : (
-                            <span className="size-2 rounded-full bg-slate-300 shrink-0" />
-                          )}
-                          {bCode}
-                        </button>
-                      );
-                    })}
+                            className={cn(
+                              "inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-mono text-xs font-semibold transition-colors",
+                              isActive
+                                ? "border-blue-600 bg-blue-600 text-white shadow-2xs"
+                                : isCounted
+                                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
+                                  : "border-border/80 bg-background text-foreground hover:bg-muted/60",
+                              (!storageLocationCode || !inSelectedSloc) &&
+                              "cursor-not-allowed opacity-50 hover:bg-background",
+                            )}
+                          >
+                            {isCounted && !isActive ? (
+                              <Check className="size-3 shrink-0" aria-hidden />
+                            ) : null}
+                            <span>{code}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              ) : null}
+                );
+              })() : null}
+              <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
                 <MasterStepCard
                   step={1}
                   title="Scan Location"
@@ -1827,37 +2057,42 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
                   }
                 >
                   <MasterFormGrid>
-                    <MasterField label="Origin Storage Location" required>
+                    <MasterField label="Storage Location" required>
                       <SearchableSelect
                         value={storageLocationCode}
                         placeholder="Select storage location"
                         searchPlaceholder="Search SLoc…"
                         onChange={(next) => {
-                          setStorageLocationCode(next ||"");
+                          setStorageLocationCode(next || "");
                           resetScanInputs();
                         }}
                         options={storageLocationOptions}
                       />
                     </MasterField>
 
-                    <MasterField label="Origin Bin" required>
+                    <MasterField label="Bin" required>
                       <SearchableSelect
                         value={activeBinCode || binCode}
                         disabled={!storageLocationCode || binsLoading}
-                          placeholder={
+                        placeholder={
                           !storageLocationCode
-                            ?"Select SLoc first"
+                            ? "Select SLoc first"
                             : binsLoading
-                              ?"Loading stocked bins…"
-                              :"Select bin with stock"
+                              ? "Loading stocked bins…"
+                              : "Select bin with stock"
                         }
                         searchPlaceholder="Search stocked bin…"
                         mono
                         onChange={(next) => {
                           if (!next) {
+                            lastAutoBinAttemptRef.current = "";
                             resetScanInputs();
                             return;
                           }
+                          if (binAutoTimerRef.current) {
+                            window.clearTimeout(binAutoTimerRef.current);
+                          }
+                          lastAutoBinAttemptRef.current = `${storageLocationCode}:${String(next).trim().toUpperCase()}`;
                           setBinCode(next);
                           void resolveBin(next);
                         }}
@@ -1868,51 +2103,52 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
 
                   <div className="mt-4">
                     <MasterField label="Scan Bin Code">
-                      <div className="flex w-1/2 min-w-[16rem] items-center gap-2">
+                      <div className="flex items-center gap-2">
                         <Input
                           ref={binRef}
                           value={binCode}
                           disabled={!storageLocationCode}
                           onChange={(e) => setBinCode(e.target.value.toUpperCase())}
                           onKeyDown={(e) => {
-                            if (e.key ==="Enter") {
+                            if (e.key === "Enter") {
                               e.preventDefault();
+                              if (binAutoTimerRef.current) {
+                                window.clearTimeout(binAutoTimerRef.current);
+                              }
+                              const trimmed = (binCode || "").trim().toUpperCase();
+                              if (trimmed && storageLocationCode) {
+                                lastAutoBinAttemptRef.current = `${storageLocationCode}:${trimmed}`;
+                              }
                               void resolveBin(binCode);
                             }
                           }}
                           placeholder=""
-                          className={cn(masterInputClass,"min-w-0 flex-1 font-mono uppercase")}
+                          className={cn(masterInputClass, "min-w-0 flex-1 font-mono uppercase")}
                         />
                         <ScanPillButton
                           onClick={() => setCameraTarget("bin")}
                           disabled={!storageLocationCode}
                         />
-                        <Button
-                          type="button"
-                          size="sm"
-                          className="h-9 shrink-0 px-4"
-                          disabled={!storageLocationCode || working ==="bin"}
-                          onClick={() => void resolveBin(binCode)}
-                        >
-                          {working ==="bin" ?"Validating…" :"Validate"}
-                        </Button>
                       </div>
                     </MasterField>
+                    {working === "bin" ? (
+                      <p className="mt-1 text-xs font-medium text-muted-foreground">
+                        Validating bin...
+                      </p>
+                    ) : null}
                     {storageLocationCode && !binsLoading && binOptions.length === 0 ? (
                       <p className="mt-1 text-xs text-muted-foreground">
-                        No bins with stock in this SLoc — scan / type a bin to count empty ones.
                       </p>
                     ) : storageLocationCode && binOptions.length > 0 ? (
                       <p className="mt-1 text-xs text-muted-foreground">
-                        List shows bins with stock only. Scan / type for empty bins.
                       </p>
                     ) : null}
                   </div>
                 </MasterStepCard>
 
                 <MasterStepCard step={2} title="Count Materials">
-                  <MasterFormGrid className="mb-4">
-                    <MasterField label="Scan Material / SR">
+                  <div className="mb-4">
+                    <MasterField label="Scan Material / SR NO.">
                       <div className="flex items-center gap-2">
                         <Input
                           ref={materialRef}
@@ -1920,221 +2156,244 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
                           disabled={!activeBinCode}
                           onChange={(e) => setMaterialInput(e.target.value.toUpperCase())}
                           onKeyDown={(e) => {
-                            if (e.key ==="Enter") {
+                            if (e.key === "Enter") {
                               e.preventDefault();
+                              if (matAutoTimerRef.current) {
+                                window.clearTimeout(matAutoTimerRef.current);
+                              }
+                              const trimmed = (materialInput || "").trim().toUpperCase();
+                              if (trimmed && activeBinCode) {
+                                lastAutoMatAttemptRef.current = `${activeBinCode}:${trimmed}`;
+                              }
                               void resolveMaterial(materialInput);
                             }
                           }}
                           placeholder=""
-                          className={cn(masterInputClass,"min-w-0 flex-1 font-mono uppercase")}
+                          className={cn(masterInputClass, "min-w-0 flex-1 font-mono uppercase")}
                         />
                         <ScanPillButton
                           onClick={() => setCameraTarget("material")}
                           disabled={!activeBinCode}
                         />
+                      </div>
+                      {working === "material" || working === "add" ? (
+                        <p className="mt-1 text-xs font-medium text-muted-foreground">
+                          Validating material...
+                        </p>
+                      ) : null}
+                    </MasterField>
+                  </div>
+
+                  <div className={cn(!activeBinCode && "opacity-50 pointer-events-none")}>
+                    {activeBinCode ? (
+                      <div className="overflow-hidden rounded-md border border-border/60">
+                        <Table>
+                          <TableHeader>
+                            <AdminTableHeaderRow>
+                              <AdminTableHeadCell>Material Code</AdminTableHeadCell>
+                              <AdminTableHeadCell>Material Description</AdminTableHeadCell>
+                              <AdminTableHeadCell className="!text-left">System</AdminTableHeadCell>
+                              <AdminTableHeadCell className="w-24">Select</AdminTableHeadCell>
+                            </AdminTableHeaderRow>
+                          </TableHeader>
+                          <TableBody>
+                            {binMaterials.length ? (
+                              binMaterials.map((mat) => {
+                                const matCodeUpper = String(mat.material_code || "").trim().toUpperCase();
+                                const activeBinUpper = String(activeBinCode || "").trim().toUpperCase();
+                                const isSelected =
+                                  Boolean(matCodeUpper) &&
+                                  String(selectedMaterial?.material_code || "").trim().toUpperCase() ===
+                                  matCodeUpper;
+                                const isCountedInBin =
+                                  Boolean(activeBinUpper && matCodeUpper) &&
+                                  (operation?.lines || []).some(
+                                    (line) =>
+                                      String(line.bin_code || "").trim().toUpperCase() === activeBinUpper &&
+                                      String(line.material_code || "").trim().toUpperCase() === matCodeUpper &&
+                                      Number(line.quantity || 0) > 0,
+                                  );
+                                const isCountStarted = isSelected || isCountedInBin;
+                                return (
+                                  <AdminTableBodyRow
+                                    key={mat.material_code}
+                                    data-state={isCountStarted ? "selected" : undefined}
+                                    className={cn(isCountStarted && "dark:!bg-blue-950/40")}
+                                  >
+                                    <AdminTableCell className="text-xs font-semibold">
+                                      {mat.material_code}
+                                    </AdminTableCell>
+                                    <AdminTableCell className="text-xs text-muted-foreground">
+                                      {mat.material_name}
+                                    </AdminTableCell>
+                                    <AdminTableCell className="text-left text-xs">
+                                      {formatQtyDisplay(mat.available_qty)} {mat.uom}
+                                    </AdminTableCell>
+                                    <AdminTableCell>
+                                      <Button
+                                        type="button"
+                                        size="xs"
+                                        variant={
+                                          isSelected
+                                            ? "default"
+                                            : "outline"
+                                        }
+                                        onClick={() => {
+                                          void (async () => {
+                                            let serialManaged = Boolean(mat.is_serial_managed);
+                                            try {
+                                              const mats = await api.get(
+                                                `/warehouse/materials?search=${encodeURIComponent(mat.material_code)}&limit=20`,
+                                                { auth: true },
+                                              );
+                                              const list = Array.isArray(mats?.items)
+                                                ? mats.items
+                                                : Array.isArray(mats)
+                                                  ? mats
+                                                  : [];
+                                              const exact = list.find(
+                                                (m) =>
+                                                  String(m.material_code || "").toUpperCase() ===
+                                                  mat.material_code,
+                                              );
+                                              if (exact?.is_serial_managed) serialManaged = true;
+                                            } catch {
+                                              /* keep quant flag */
+                                            }
+                                            const next = {
+                                              ...mat,
+                                              is_serial_managed: serialManaged,
+                                              available_qty: Number(mat.available_qty || 0),
+                                            };
+                                            if (!serialManaged) {
+                                              await bumpBatchCountByScan(next, 1);
+                                              return;
+                                            }
+                                            setSelectedMaterial(next);
+                                            setMaterialInput(mat.material_code);
+                                            setPendingSerials([]);
+                                            setQty("0");
+                                            toast.message(
+                                              `${mat.material_code} needs SR No — scan serial next`,
+                                            );
+                                          })();
+                                        }}
+                                      >
+                                        Count
+                                      </Button>
+                                    </AdminTableCell>
+                                  </AdminTableBodyRow>
+                                );
+                              })
+                            ) : (
+                              <AdminTableEmptyRow colSpan={4}>
+                                No system stock in this bin — scan material / SR to count.
+                              </AdminTableEmptyRow>
+                            )}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">
+                      </p>
+                    )}
+
+                    {selectedMaterial ? (
+                      <div className="mt-3 space-y-2 rounded-md border border-primary/30 bg-primary/5 p-3">
+                        <p className="text-sm font-bold">{selectedMaterial.material_code}</p>
+                        <p className="text-xs text-muted-foreground">{selectedMaterial.material_name}</p>
+                        {selectedMaterial.is_serial_managed ? (
+                          <>
+                            <div className="text-[11px] font-medium text-muted-foreground">
+                              SR Nos in bin {activeBinCode}:{" "}
+                              <span className="font-semibold text-foreground">
+                                {
+                                  binSerials.filter(
+                                    (s) =>
+                                      String(s.material_code || "").trim().toUpperCase() ===
+                                      String(selectedMaterial.material_code || "").trim().toUpperCase(),
+                                  ).length
+                                }
+                              </span>
+                            </div>
+                            <div className="flex max-w-xl gap-2">
+                              <Input
+                                ref={serialRef}
+                                value={serialInput}
+                                onChange={(e) => setSerialInput(e.target.value.toUpperCase())}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    void addPendingSerial(serialInput);
+                                  }
+                                }}
+                                placeholder={`Scan or type SR No in ${activeBinCode}…`}
+                                className={cn(masterInputClass, "font-mono uppercase")}
+                              />
+                              <ScanPillButton onClick={() => setCameraTarget("serial")} />
+                              <Button type="button" size="sm" onClick={() => void addPendingSerial(serialInput)}>
+                                Add SR
+                              </Button>
+                            </div>
+                            <div className="flex flex-wrap gap-1">
+                              {pendingSerials.map((sn) => (
+                                <span
+                                  key={sn}
+                                  className="inline-flex items-center gap-1 rounded bg-background px-2 py-0.5 font-mono text-[11px] ring-1 ring-border"
+                                >
+                                  {sn}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPendingSerials((prev) => prev.filter((item) => item !== sn))
+                                    }
+                                  >
+                                    <Trash2 className="size-3 text-muted-foreground" />
+                                  </button>
+                                </span>
+                              ))}
+                            </div>
+                          </>
+                        ) : (
+                          <div className="flex flex-col gap-1">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-semibold">Qty</span>
+                              <Input
+                                ref={qtyRef}
+                                type="number"
+                                min={1}
+                                step={1}
+                                value={qty}
+                                onChange={(e) => setQty(e.target.value.replace(/[^\d]/g, ""))}
+                                className="h-9 w-28 font-mono text-sm"
+                              />
+                              <span className="text-xs text-muted-foreground">{selectedMaterial.uom || "EA"}</span>
+                            </div>
+                            <p className="text-[11px] text-muted-foreground">
+                              Scan Material again = +1. Or type full qty here and Add (sets total). Remove to reset.
+                            </p>
+                          </div>
+                        )}
                         <Button
                           type="button"
                           size="sm"
-                          className="h-9 shrink-0 px-4"
-                          disabled={!activeBinCode || working ==="material" || working ==="add"}
-                          onClick={() => void resolveMaterial(materialInput)}
+                          className="gap-1"
+                          disabled={working === "add"}
+                          onClick={() => void confirmMaterialCount()}
                         >
-                          {working ==="material" ?"Validating…" :"Validate"}
+                          <CheckCircle2 className="size-3.5" />
+                          Add to counted list
                         </Button>
                       </div>
-                    </MasterField>
-                  </MasterFormGrid>
-
-                  <div className={cn(!activeBinCode &&"opacity-50 pointer-events-none")}>
-                  {activeBinCode ? (
-                    <div className="overflow-hidden rounded-md border border-border/60">
-                      <Table>
-                        <TableHeader>
-                          <AdminTableHeaderRow>
-                            <AdminTableHeadCell>Material Code</AdminTableHeadCell>
-                            <AdminTableHeadCell>Material Description</AdminTableHeadCell>
-                            <AdminTableHeadCell className="!text-left">System</AdminTableHeadCell>
-                            <AdminTableHeadCell className="w-24">Select</AdminTableHeadCell>
-                          </AdminTableHeaderRow>
-                        </TableHeader>
-                        <TableBody>
-                          {binMaterials.length ? (
-                            binMaterials.map((mat) => (
-                              <AdminTableBodyRow key={mat.material_code}>
-                                <AdminTableCell className="text-xs font-semibold">
-                                  {mat.material_code}
-                                </AdminTableCell>
-                                <AdminTableCell className="text-xs text-muted-foreground">
-                                  {mat.material_name}
-                                </AdminTableCell>
-                                <AdminTableCell className="text-left text-xs">
-                                  {formatQtyDisplay(mat.available_qty)} {mat.uom}
-                                </AdminTableCell>
-                                <AdminTableCell>
-                                  <Button
-                                    type="button"
-                                    size="xs"
-                                    variant={
-                                      selectedMaterial?.material_code === mat.material_code
-                                        ?"default"
-                                        :"outline"
-                                    }
-                                    onClick={() => {
-                                      void (async () => {
-                                        let serialManaged = Boolean(mat.is_serial_managed);
-                                        try {
-                                          const mats = await api.get(
-                                            `/warehouse/materials?search=${encodeURIComponent(mat.material_code)}&limit=20`,
-                                            { auth: true },
-                                          );
-                                          const list = Array.isArray(mats?.items)
-                                            ? mats.items
-                                            : Array.isArray(mats)
-                                              ? mats
-                                              : [];
-                                          const exact = list.find(
-                                            (m) =>
-                                              String(m.material_code ||"").toUpperCase() ===
-                                              mat.material_code,
-                                          );
-                                          if (exact?.is_serial_managed) serialManaged = true;
-                                        } catch {
-                                          /* keep quant flag */
-                                        }
-                                        const next = {
-                                          ...mat,
-                                          is_serial_managed: serialManaged,
-                                          available_qty: Number(mat.available_qty || 0),
-                                        };
-                                        if (!serialManaged) {
-                                          await bumpBatchCountByScan(next, 1);
-                                          return;
-                                        }
-                                        setSelectedMaterial(next);
-                                        setMaterialInput(mat.material_code);
-                                        setPendingSerials([]);
-                                        setQty("0");
-                                        toast.message(
-                                          `${mat.material_code} needs SR No — scan serial next`,
-                                        );
-                                      })();
-                                    }}
-                                  >
-                                    Count
-                                  </Button>
-                                </AdminTableCell>
-                              </AdminTableBodyRow>
-                            ))
-                          ) : (
-                            <AdminTableEmptyRow colSpan={4}>
-                              No system stock in this bin — scan material / SR to count.
-                            </AdminTableEmptyRow>
-                          )}
-                        </TableBody>
-                      </Table>
-                    </div>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">
-                      Select origin SLoc and bin to see materials.
-                    </p>
-                  )}
-
-                  {selectedMaterial ? (
-                    <div className="mt-3 space-y-2 rounded-md border border-primary/30 bg-primary/5 p-3">
-                      <p className="text-sm font-bold">{selectedMaterial.material_code}</p>
-                      <p className="text-xs text-muted-foreground">{selectedMaterial.material_name}</p>
-                      {selectedMaterial.is_serial_managed ? (
-                        <>
-                          <div className="text-[11px] font-medium text-muted-foreground">
-                            SR Nos in bin {activeBinCode}:{" "}
-                            <span className="font-semibold text-foreground">
-                              {
-                                binSerials.filter(
-                                  (s) =>
-                                    String(s.material_code || "").trim().toUpperCase() ===
-                                    String(selectedMaterial.material_code || "").trim().toUpperCase(),
-                                ).length
-                              }
-                            </span>
-                          </div>
-                          <div className="flex max-w-xl gap-2">
-                            <Input
-                              ref={serialRef}
-                              value={serialInput}
-                              onChange={(e) => setSerialInput(e.target.value.toUpperCase())}
-                              onKeyDown={(e) => {
-                                if (e.key ==="Enter") {
-                                  e.preventDefault();
-                                  void addPendingSerial(serialInput);
-                                }
-                              }}
-                              placeholder={`Scan or type SR No in ${activeBinCode}…`}
-                              className={cn(masterInputClass,"font-mono uppercase")}
-                            />
-                            <ScanPillButton onClick={() => setCameraTarget("serial")} />
-                            <Button type="button" size="sm" onClick={() => void addPendingSerial(serialInput)}>
-                              Add SR
-                            </Button>
-                          </div>
-                          <div className="flex flex-wrap gap-1">
-                            {pendingSerials.map((sn) => (
-                              <span
-                                key={sn}
-                                className="inline-flex items-center gap-1 rounded bg-background px-2 py-0.5 font-mono text-[11px] ring-1 ring-border"
-                              >
-                                {sn}
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setPendingSerials((prev) => prev.filter((item) => item !== sn))
-                                  }
-                                >
-                                  <Trash2 className="size-3 text-muted-foreground" />
-                                </button>
-                              </span>
-                            ))}
-                          </div>
-                        </>
-                      ) : (
-                        <div className="flex flex-col gap-1">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-semibold">Qty</span>
-                            <Input
-                              ref={qtyRef}
-                              type="number"
-                              min={1}
-                              step={1}
-                              value={qty}
-                              onChange={(e) => setQty(e.target.value.replace(/[^\d]/g,""))}
-                              className="h-9 w-28 font-mono text-sm"
-                            />
-                            <span className="text-xs text-muted-foreground">{selectedMaterial.uom ||"EA"}</span>
-                          </div>
-                          <p className="text-[11px] text-muted-foreground">
-                            Scan Material again = +1. Or type full qty here and Add (sets total). Remove to reset.
-                          </p>
-                        </div>
-                      )}
-                      <Button
-                        type="button"
-                        size="sm"
-                        className="gap-1"
-                        disabled={working ==="add"}
-                        onClick={() => void confirmMaterialCount()}
-                      >
-                        <CheckCircle2 className="size-3.5" />
-                        Add to counted list
-                      </Button>
-                    </div>
-                  ) : null}
+                    ) : null}
                   </div>
 
                   <MasterFormActions>
                     <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
                       {!(operation.lines || []).length &&
-                      !(selectedMaterial && pendingSerials.length) ? (
+                        !(selectedMaterial && pendingSerials.length) ? (
                         <p className="mr-auto text-xs text-muted-foreground">
-                          Add to counted list first, then complete.
+                          Add to counted list first, then submit.
                         </p>
                       ) : null}
                       <div className="flex flex-wrap justify-end gap-2">
@@ -2147,17 +2406,18 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
                         <Button
                           type="button"
                           className="h-9 gap-1"
-                          disabled={working ==="complete" || working ==="add"}
+                          disabled={working === "complete" || working === "add"}
                           onClick={() => void completeSession()}
                         >
                           <CheckCircle2 className="size-3.5" />
-                          {working ==="complete" ?"Completing…" :"Complete count"}
+                          {working === "complete" ? "Submitting…" : "Submit Physical Inventory"}
                         </Button>
                       </div>
                     </div>
                   </MasterFormActions>
                 </MasterStepCard>
               </div>
+            </div>
           </AdminPanel>
 
           <AdminDataTable
@@ -2188,61 +2448,61 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
                     const diff = hasSystem ? countedQty - systemQty : null;
                     const hasVariance = hasSystem && Math.abs(diff) > 0.0001;
                     return (
-                    <AdminTableBodyRow key={line.key}>
-                      <AdminTableCell className="tabular-nums text-xs text-muted-foreground">
-                        {countedGroups.length - idx}
-                      </AdminTableCell>
-                      <AdminTableCell className="text-xs">{line.bin_code}</AdminTableCell>
-                      <AdminTableCell>
-                        <div className="text-xs font-semibold">{line.material_code}</div>
-                        <div className="text-[11px] text-muted-foreground">{line.material_name}</div>
-                        {line.serial_numbers?.length ? (
-                          <div className="mt-1 flex flex-wrap gap-1">
-                            {line.serial_numbers.map((sn) => (
-                              <span
-                                key={sn}
-                                className="inline-flex rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-medium text-foreground"
-                              >
-                                {sn}
-                              </span>
-                            ))}
-                          </div>
-                        ) : null}
-                      </AdminTableCell>
-                      <AdminTableCell className="text-left text-xs">
-                        {hasSystem ? `${formatQtyDisplay(systemQty)} ${line.uom || snap?.uom ||""}` :"—"}
-                      </AdminTableCell>
-                      <AdminTableCell
-                        className={cn("text-left text-xs font-semibold",
-                          hasVariance &&"text-rose-600",
-                        )}
-                      >
-                        {formatQtyDisplay(countedQty)} {line.uom}
-                      </AdminTableCell>
-                      <AdminTableCell
-                        className={cn("text-left text-xs font-bold",
-                          hasVariance ?"text-rose-600" :"text-muted-foreground",
-                        )}
-                      >
-                        {hasSystem ? formatDiffDisplay(diff) :"—"}
-                      </AdminTableCell>
-                      <AdminTableCell className="text-xs text-muted-foreground">
-                        {line.scanned_at ? formatDateTime(line.scanned_at) :"—"}
-                      </AdminTableCell>
-                      <AdminTableCell>
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="outline"
-                          className="gap-1 text-rose-600 hover:text-rose-700"
-                          disabled={working === `remove-line-${line.id}`}
-                          onClick={() => void removeCountedLine(line)}
+                      <AdminTableBodyRow key={line.key}>
+                        <AdminTableCell className="tabular-nums text-xs text-muted-foreground">
+                          {countedGroups.length - idx}
+                        </AdminTableCell>
+                        <AdminTableCell className="text-xs">{line.bin_code}</AdminTableCell>
+                        <AdminTableCell>
+                          <div className="text-xs font-semibold">{line.material_code}</div>
+                          <div className="text-[11px] text-muted-foreground">{line.material_name}</div>
+                          {line.serial_numbers?.length ? (
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {line.serial_numbers.map((sn) => (
+                                <span
+                                  key={sn}
+                                  className="inline-flex rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-medium text-foreground"
+                                >
+                                  {sn}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+                        </AdminTableCell>
+                        <AdminTableCell className="text-left text-xs">
+                          {hasSystem ? `${formatQtyDisplay(systemQty)} ${line.uom || snap?.uom || ""}` : "—"}
+                        </AdminTableCell>
+                        <AdminTableCell
+                          className={cn("text-left text-xs font-semibold",
+                            hasVariance && "text-rose-600",
+                          )}
                         >
-                          <Trash2 className="size-3" />
-                          Remove
-                        </Button>
-                      </AdminTableCell>
-                    </AdminTableBodyRow>
+                          {formatQtyDisplay(countedQty)} {line.uom}
+                        </AdminTableCell>
+                        <AdminTableCell
+                          className={cn("text-left text-xs font-bold",
+                            hasVariance ? "text-rose-600" : "text-muted-foreground",
+                          )}
+                        >
+                          {hasSystem ? formatDiffDisplay(diff) : "—"}
+                        </AdminTableCell>
+                        <AdminTableCell className="text-xs text-muted-foreground">
+                          {line.scanned_at ? formatDateTime(line.scanned_at) : "—"}
+                        </AdminTableCell>
+                        <AdminTableCell>
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            className="gap-1 text-rose-600 hover:text-rose-700"
+                            disabled={working === `remove-line-${line.id}`}
+                            onClick={() => void removeCountedLine(line)}
+                          >
+                            <Trash2 className="size-3" />
+                            Remove
+                          </Button>
+                        </AdminTableCell>
+                      </AdminTableBodyRow>
                     );
                   })
                 ) : (
@@ -2254,26 +2514,38 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
         </div>
       ) : null}
 
-      {tab ==="reports" ? (
+      {tab === "reports" ? (
         <div className="flex flex-col gap-4">
           <AdminDataTable
-            title="PI Reports"
+            title="PI Report"
             description={`${completedSessions.length} completed count(s)`}
+            footer={
+              <AdminTablePagination
+                page={safeRepPage}
+                totalPages={repTotalPages}
+                total={completedSessions.length}
+                pageSize={repPageSize}
+                onPageChange={setRepPage}
+                onPageSizeChange={setRepPageSize}
+                itemLabel="reports"
+                loading={historyLoading}
+              />
+            }
           >
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell>PI No.</AdminTableHeadCell>
                   <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
-                  <AdminTableHeadCell>Started</AdminTableHeadCell>
+                  <AdminTableHeadCell>Date/Time</AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
-                  <AdminTableHeadCell className="!text-left">Lines</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">Line Item</AdminTableHeadCell>
                   <AdminTableHeadCell>Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
-                {completedSessions.length ? (
-                  completedSessions.map((row) => (
+                {pagedCompletedSessions.length ? (
+                  pagedCompletedSessions.map((row) => (
                     <AdminTableBodyRow key={row.id}>
                       <AdminTableCell className="text-sm font-semibold">{row.session_no}</AdminTableCell>
                       <AdminTableCell className="text-xs">{row.warehouse_code}</AdminTableCell>
@@ -2295,7 +2567,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
                             size="xs"
                             variant="outline"
                             className="h-7 min-w-24 border-sky-500 text-sky-600 hover:bg-sky-50"
-                            disabled={working ==="report"}
+                            disabled={working === "report"}
                             onClick={() => void openReport(row.id, row.session_no)}
                           >
                             <Eye className="size-3" />
@@ -2308,7 +2580,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
                             className="h-7 min-w-24 border-emerald-500 text-emerald-600 hover:bg-emerald-50"
                             onClick={() =>
                               setDownloadChoice({
-                                kind:"session",
+                                kind: "session",
                                 sessionId: row.id,
                                 sessionNo: row.session_no,
                               })
@@ -2332,7 +2604,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
 
       <PdfPreviewDialog
         open={reportViewOpen}
-        title={reportPdfTitle ||"PI report"}
+        title={reportPdfTitle || "PI report"}
         blob={reportPdfBlob}
         onClose={closeReportPreview}
       />
@@ -2349,14 +2621,53 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
           </DialogHeader>
           <div className="flex flex-col gap-2">
             {pdfOnly ? null : (
-            <Button type="button" className="gap-1" onClick={() => void handleDownloadChoice("xlsx")}>
-              <Download className="size-3.5" />
-              XLSX
-            </Button>
+              <Button type="button" className="gap-1" onClick={() => void handleDownloadChoice("xlsx")}>
+                <Download className="size-3.5" />
+                XLSX
+              </Button>
             )}
             <Button type="button" variant="outline" className="gap-1" onClick={() => void handleDownloadChoice("pdf")}>
               <Download className="size-3.5" />
               PDF
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(scopeBinsModal)} onOpenChange={(open) => !open && setScopeBinsModal(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base font-bold">
+              <MapPin className="size-4 text-blue-600 shrink-0" />
+              <span>Assigned Bins</span>
+              {scopeBinsModal?.sessionNo ? (
+                <span className="rounded-md bg-blue-50 border border-blue-200 px-2 py-0.5 font-mono text-xs font-semibold text-blue-700">
+                  {scopeBinsModal.sessionNo}
+                </span>
+              ) : null}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              {scopeBinsModal?.bins?.length || 0} bin{(scopeBinsModal?.bins?.length || 0) === 1 ? "" : "s"} in scope
+              {scopeBinsModal?.warehouseCode ? ` · WH: ${scopeBinsModal.warehouseCode}` : ""}
+              {scopeBinsModal?.storageLocationCode ? ` · SLoc: ${scopeBinsModal.storageLocationCode}` : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-64 overflow-y-auto rounded-lg border border-border/70 bg-muted/20 p-3">
+            <div className="flex flex-wrap gap-2">
+              {(scopeBinsModal?.bins || []).map((bin) => (
+                <span
+                  key={bin}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-blue-200/80 bg-background px-2.5 py-1 font-mono text-xs font-semibold text-foreground shadow-2xs"
+                >
+                  <MapPin className="size-3 text-blue-600 shrink-0" />
+                  {String(bin || "").trim().toUpperCase()}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <Button type="button" variant="outline" size="sm" onClick={() => setScopeBinsModal(null)}>
+              Close
             </Button>
           </div>
         </DialogContent>
@@ -2597,7 +2908,7 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
                             <input
                               type="checkbox"
                               checked={isSelected}
-                              onChange={() => {}}
+                              onChange={() => { }}
                               className="size-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 pointer-events-none"
                             />
                             <div className="min-w-0 font-mono font-bold text-xs truncate">
@@ -2695,11 +3006,11 @@ export function PhysicalScanSection({ activeWarehouseCode ="", reportsOnly = fal
         <CameraQrModal
           key={cameraTarget}
           title={
-            cameraTarget ==="bin"
-              ?"Scan Bin QR"
-              : cameraTarget ==="serial"
-                ?"Scan Serial Number"
-                :"Scan Material / Serial"
+            cameraTarget === "bin"
+              ? "Scan Bin QR"
+              : cameraTarget === "serial"
+                ? "Scan Serial Number"
+                : "Scan Material / Serial"
           }
           onClose={() => setCameraTarget(null)}
           onResult={handleCameraScan}

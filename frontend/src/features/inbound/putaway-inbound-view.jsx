@@ -33,6 +33,7 @@ import {
 } from "@/features/inbound/inbound-shared";
 import { parseScannedQrText } from "@/utils/qr-scan-parser";
 import { ScanPillButton } from "@/components/ui/scan-button";
+import { TransferInfoGrid } from "@/features/transfer/transfer-document-detail";
 import { AdminPanel, DetailBackButton } from "@/components/layout/admin-ui";
 import {
   AdminDataTable,
@@ -69,20 +70,6 @@ function isoDay(value) {
   const month = String(parsed.getMonth() + 1).padStart(2, "0");
   const day = String(parsed.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
-}
-
-function DetailRow({ label, value, labelWidth = "w-36 sm:w-44" }) {
-  return (
-    <div className="flex items-start text-xs sm:text-sm">
-      <span className={cn("shrink-0 font-semibold text-foreground", labelWidth)}>
-        {label}
-      </span>
-      <span className="mr-3 shrink-0 text-muted-foreground">:</span>
-      <span className="min-w-0 flex-1 font-medium text-foreground break-words">
-        {value || "—"}
-      </span>
-    </div>
-  );
 }
 
 function buildPutawaySummaries(putawayTasks, goodsReceipts) {
@@ -275,7 +262,7 @@ export function PutawayInboundView({
   );
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
   const [stage, setStage] = useState("list");
   const [selectedDocumentKey, setSelectedDocumentKey] = useState(null);
   const [tabFilter, setTabFilter] = useState("all");
@@ -697,6 +684,79 @@ export function PutawayInboundView({
   }, [selectedDocument, selectedDocumentTasks, putawayDestinationBinCode, operatorName]);
 
   if (stage === "detail" && selectedDocument) {
+    const grInfoCells = [
+      { key: "gr_no", label: "GR No.", content: selectedDocument.documentNo || "—" },
+      { key: "posting_date", label: "Posting Date", content: formatDate(selectedDocument.postingDate) },
+      {
+        key: "supplier",
+        label: "Supplier",
+        content: selectedDocument.supplierName || selectedDocument.supplierCode || "—",
+      },
+      { key: "plant", label: "Plant", content: selectedDocument.plantCode || "—" },
+      { key: "warehouse", label: "Warehouse", content: selectedDocument.warehouseCode || "—" },
+      { key: "line_items", label: "Line Items", content: String(selectedDocument.totalLines) },
+    ];
+
+    const materialProfileCells = activePutawayTask
+      ? [
+          {
+            key: "material_code",
+            label: "Material Code",
+            content: activePutawayTask.material_code ?? "—",
+          },
+          {
+            key: "material_name",
+            label: "Material Description",
+            content: activePutawayTask.material_name || "—",
+          },
+          {
+            key: "qty",
+            label:
+              Number(activePutawayTask.confirmed_qty || 0) > 0
+                ? "Remaining Qty"
+                : "Quantity",
+            content: formatQuantityWithUom(
+              String(putawayRemainingQty),
+              activePutawayTask.uom,
+            ),
+          },
+          ...(activePutawayTask.is_batch_managed
+            ? [
+                {
+                  key: "batch",
+                  label: "Batch",
+                  content: activePutawayTask.batch_code ?? "—",
+                },
+                ...(activePutawayTask.manufacturing_date
+                  ? [
+                      {
+                        key: "mfg_date",
+                        label: "MFG Date",
+                        content: formatDate(activePutawayTask.manufacturing_date),
+                      },
+                    ]
+                  : []),
+                ...(activePutawayTask.expiry_date
+                  ? [
+                      {
+                        key: "expiry",
+                        label: "Expiry",
+                        content: formatDate(activePutawayTask.expiry_date),
+                      },
+                    ]
+                  : []),
+              ]
+            : []),
+        ]
+      : [];
+
+    const materialColsClass =
+      materialProfileCells.length === 4
+        ? "grid-cols-2 lg:grid-cols-4"
+        : materialProfileCells.length === 5
+          ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+          : "grid-cols-2 lg:grid-cols-3";
+
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         {/* 1. GR Information Card */}
@@ -718,18 +778,10 @@ export function PutawayInboundView({
             </span>
           </div>
 
-          <div className="grid gap-x-12 gap-y-2.5 sm:grid-cols-2">
-            <div className="space-y-2">
-              <DetailRow label="GR No." value={selectedDocument.documentNo} />
-              <DetailRow label="Posting Date" value={formatDate(selectedDocument.postingDate)} />
-              <DetailRow label="Supplier" value={selectedDocument.supplierName || selectedDocument.supplierCode || "—"} />
-            </div>
-            <div className="space-y-2">
-              <DetailRow label="Plant" value={selectedDocument.plantCode || "—"} />
-              <DetailRow label="Warehouse" value={selectedDocument.warehouseCode || "—"} />
-              <DetailRow label="Line Items" value={String(selectedDocument.totalLines)} />
-            </div>
-          </div>
+          <TransferInfoGrid
+            cells={grInfoCells}
+            colsClass="grid-cols-2 lg:grid-cols-3"
+          />
         </div>
 
         {/* 2. Material Profile Card */}
@@ -744,51 +796,10 @@ export function PutawayInboundView({
           </div>
 
           {activePutawayTask ? (
-            <div className="grid gap-x-12 gap-y-2.5 sm:grid-cols-2">
-              <div className="space-y-2">
-                <DetailRow
-                  label="Material Code"
-                  value={activePutawayTask.material_code ?? "—"}
-                />
-                <DetailRow
-                  label="Material Description"
-                  value={activePutawayTask.material_name || "—"}
-                />
-                {activePutawayTask.is_batch_managed ? (
-                  <>
-                    <DetailRow
-                      label="Batch"
-                      value={activePutawayTask.batch_code ?? "—"}
-                    />
-                    {activePutawayTask.expiry_date ? (
-                      <DetailRow
-                        label="Expiry"
-                        value={formatDate(activePutawayTask.expiry_date)}
-                      />
-                    ) : null}
-                  </>
-                ) : null}
-              </div>
-              <div className="space-y-2">
-                <DetailRow
-                  label={
-                    Number(activePutawayTask.confirmed_qty || 0) > 0
-                      ? "Remaining Qty"
-                      : "Quantity"
-                  }
-                  value={formatQuantityWithUom(
-                    String(putawayRemainingQty),
-                    activePutawayTask.uom,
-                  )}
-                />
-                {activePutawayTask.is_batch_managed && activePutawayTask.manufacturing_date ? (
-                  <DetailRow
-                    label="MFG Date"
-                    value={formatDate(activePutawayTask.manufacturing_date)}
-                  />
-                ) : null}
-              </div>
-            </div>
+            <TransferInfoGrid
+              cells={materialProfileCells}
+              colsClass={materialColsClass}
+            />
           ) : (
             <p className="text-xs text-muted-foreground">No active material line selected.</p>
           )}
@@ -1366,6 +1377,7 @@ export function PutawayInboundView({
           total={filteredSummaries.length}
           pageSize={pageSize}
           onPageChange={setPage}
+          onPageSizeChange={setPageSize}
         />
       </AdminDataTable>
     </div>

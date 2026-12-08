@@ -338,7 +338,7 @@ export function MasterIssueScanPanel({
 
     let cancelled = false;
     void api
-      .get(`/warehouse/issues/${issueDocumentId}/candidates`, { auth: true })
+      .get(`/warehouse/issues/${issueDocumentId}/candidates?limit=500`, { auth: true })
       .then((rows) => {
         if (!cancelled) {
           setCandidates(rows);
@@ -1062,22 +1062,43 @@ export function MasterIssueScanPanel({
     const trimmed = (materialScanInput || "").trim();
     if (!trimmed || working === "confirm-issue") return;
     if (!isSerialManaged && isMaterialValidated) return;
-    if (isSerialManaged && trimmed.length < 2) return;
 
-    const attemptKey = `${selectedLine.id}:${trimmed.toUpperCase()}`;
+    const cleanCode = parseScannedQrText(
+      trimmed,
+      isSerialManaged ? "SERIAL" : "MATERIAL",
+    ).toUpperCase();
+    if (!cleanCode) return;
+
+    const attemptKey = `${selectedLine.id}:${cleanCode}`;
     if (lastAutoMatAttemptRef.current === attemptKey) return;
 
     if (isSerialManaged) {
-      const cleanSerial = parseScannedQrText(trimmed, "SERIAL").toUpperCase();
-      if (scannedSerials.some((sn) => String(sn).trim().toUpperCase() === cleanSerial)) {
+      if (scannedSerials.some((sn) => String(sn).trim().toUpperCase() === cleanCode)) {
         return;
       }
     }
 
+    const isQrPayload = trimmed.includes("|");
+    const knownCodes = isSerialManaged
+      ? availableBinSerials
+          .map((s) => String(s.serial_no || s.serial_number || "").trim().toUpperCase())
+          .filter(Boolean)
+      : [String(selectedLine.material_code || "").trim().toUpperCase()].filter(Boolean);
+
+    const isExactMatch = knownCodes.includes(cleanCode);
+    const hasLongerPrefix = knownCodes.some(
+      (code) => code.length > cleanCode.length && code.startsWith(cleanCode),
+    );
+
+    if (!isQrPayload && (cleanCode.length < 3 || (!isExactMatch && hasLongerPrefix))) {
+      return;
+    }
+
+    const delayMs = isQrPayload ? 150 : isExactMatch ? (hasLongerPrefix ? 900 : 250) : 1100;
     const timerId = window.setTimeout(() => {
       lastAutoMatAttemptRef.current = attemptKey;
       onValidateMaterialRef.current?.(trimmed);
-    }, 400);
+    }, delayMs);
     matAutoTimerRef.current = timerId;
 
     return () => {
@@ -1089,6 +1110,7 @@ export function MasterIssueScanPanel({
     isSerialManaged,
     isMaterialValidated,
     scannedSerials,
+    availableBinSerials,
     working,
   ]);
 
@@ -1096,20 +1118,37 @@ export function MasterIssueScanPanel({
     if (!selectedLine || !isMaterialValidated) return;
     const trimmed = (binScanInput || "").trim();
     if (!trimmed || working === "confirm-issue") return;
+
+    const cleanBin = extractScannedBinCode(trimmed).toUpperCase();
+    if (!cleanBin) return;
     if (
       isBinValidated &&
-      trimmed.toUpperCase() === (validatedBinCode || "").trim().toUpperCase()
+      cleanBin === (validatedBinCode || "").trim().toUpperCase()
     ) {
       return;
     }
 
-    const attemptKey = `${selectedLine.id}:${trimmed.toUpperCase()}`;
+    const attemptKey = `${selectedLine.id}:${cleanBin}`;
     if (lastAutoBinAttemptRef.current === attemptKey) return;
 
+    const isQrPayload = trimmed.includes("|");
+    const knownBins = suggestedBins
+      .map((item) => String(item.bin_code || "").trim().toUpperCase())
+      .filter(Boolean);
+    const isExactMatch = knownBins.includes(cleanBin);
+    const hasLongerPrefix = knownBins.some(
+      (code) => code.length > cleanBin.length && code.startsWith(cleanBin),
+    );
+
+    if (!isQrPayload && (cleanBin.length < 3 || (!isExactMatch && hasLongerPrefix))) {
+      return;
+    }
+
+    const delayMs = isQrPayload ? 150 : isExactMatch ? (hasLongerPrefix ? 900 : 250) : 1100;
     const timerId = window.setTimeout(() => {
       lastAutoBinAttemptRef.current = attemptKey;
       onValidateBinRef.current?.(trimmed);
-    }, 400);
+    }, delayMs);
     binAutoTimerRef.current = timerId;
 
     return () => {
@@ -1121,6 +1160,7 @@ export function MasterIssueScanPanel({
     binScanInput,
     isBinValidated,
     validatedBinCode,
+    suggestedBins,
     working,
   ]);
 
