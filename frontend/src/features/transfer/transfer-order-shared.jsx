@@ -578,6 +578,11 @@ export function TransferOrderDetailView({
   } else {
     row2 = [
       {
+        key: "plant",
+        label: "Plant",
+        content: sourcePlant?.code || "—",
+      },
+      {
         key: "src_wh",
         label: "Source Warehouse",
         content: detail.source_warehouse_code,
@@ -591,11 +596,6 @@ export function TransferOrderDetailView({
         key: "dst_wh",
         label: "Destination Warehouse",
         content: detail.destination_warehouse_code || "—",
-      },
-      {
-        key: "dst_sloc",
-        label: "Destination Storage Location",
-        content: detail.destination_storage_location_code || "—",
       },
       { key: "remarks", label: "Remark", content: detail.remarks || "—" },
     ];

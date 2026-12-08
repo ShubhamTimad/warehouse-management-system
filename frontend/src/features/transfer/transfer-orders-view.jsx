@@ -280,6 +280,8 @@ export function TransferOrdersView({
       destSlocCode = form.source_storage_location_code || null;
     } else if (activeType === "STORAGE_LOCATION") {
       destWhCode = form.source_warehouse_code;
+    } else if (activeType === "WAREHOUSE") {
+      destSlocCode = null;
     } else if (activeType === "PLANT") {
       if (!form.source_plant_id || !form.destination_plant_id) {
         throw new Error("Select both a source plant and a destination plant.");
@@ -631,10 +633,10 @@ export function TransferOrdersView({
       );
     }
 
-    // Dedicated WH-to-WH layout: source WH + source SLoc + dest WH + dest SLoc + remarks
+    // Dedicated WH-to-WH layout: source WH + source SLoc + dest WH + remarks (no destination SLoc)
     if (selectedType === "WAREHOUSE") {
       return (
-        <MasterFormGrid className="lg:grid-cols-3">
+        <MasterFormGrid className="md:grid-cols-2">
           {renderWarehouseField("Source Warehouse")}
           {renderSourceSlocField("Source Storage Location", false)}
           <MasterField label="Destination Warehouse" required>
@@ -657,30 +659,7 @@ export function TransferOrdersView({
               }
             />
           </MasterField>
-          <MasterField label="Destination Storage Location">
-            <SearchableSelect
-              value={form.destination_storage_location_code}
-              disabled={!form.destination_warehouse_code}
-              triggerClassName="text-black dark:text-white"
-              placeholder={
-                form.destination_warehouse_code
-                  ? "Select destination storage location"
-                  : "Select destination warehouse first"
-              }
-              options={slChoices(form.destination_warehouse_code)}
-              onChange={(value) =>
-                setForm((f) => ({
-                  ...f,
-                  destination_storage_location_code: value,
-                  items: f.items.map((i) => ({
-                    ...i,
-                    destination_bin_code: "",
-                  })),
-                }))
-              }
-            />
-          </MasterField>
-          <MasterField label="Remarks" className="lg:col-span-2">
+          <MasterField label="Remarks">
             <Input
               value={form.remarks}
               placeholder="Optional instruction or reference"
@@ -828,7 +807,7 @@ export function TransferOrdersView({
               onChange={(plantId) => change("destination_plant_id", plantId)}
             />
           </MasterField>
-        ) : (
+        ) : form.transfer_type !== "WAREHOUSE" ? (
           <MasterField
             label="Destination Storage Location"
             required={["BIN", "STORAGE_LOCATION"].includes(form.transfer_type)}
@@ -862,7 +841,7 @@ export function TransferOrdersView({
               }
             />
           </MasterField>
-        )}
+        ) : null}
 
         <MasterField label="Remarks">
           <Input
