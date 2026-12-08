@@ -1899,7 +1899,7 @@ export function WarehouseWorkspacePage() {
         label: "Transfers",
         items: [
           { key: "bin-transfer", label: "Bin-to-Bin Transfer", pageKey: "bin-transfer", visible: canViewTasks },
-          { key: "storage-location-transfer", label: "SL-to-SL Transfer", pageKey: "storage-location-transfer", visible: canViewTasks },
+          // { key: "storage-location-transfer", label: "SL-to-SL Transfer", pageKey: "storage-location-transfer", visible: canViewTasks },
           { key: "warehouse-transfer", label: "WH-to-WH Transfer", pageKey: "warehouse-transfer", visible: canViewTasks },
           { key: "plant-transfer", label: "Plant-to-Plant Transfer", pageKey: "plant-transfer", visible: canViewTasks },
           {
