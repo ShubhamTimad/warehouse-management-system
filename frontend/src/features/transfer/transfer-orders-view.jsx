@@ -30,6 +30,8 @@ import {
   TRANSFER_ORDER_STATUS_META,
   TRANSFER_ORDER_TYPES,
   TRANSFER_ORDER_TYPE_TONES,
+  OrderMaterialCell,
+  OrderMaterialsDialog,
   TransferOrderDetailView,
   TransferOrderErrorBanner,
   TransferOrderLineRow,
@@ -97,6 +99,7 @@ export function TransferOrdersView({
     bins: [],
   });
   const [detail, setDetail] = useState(null);
+  const [materialsModalOrder, setMaterialsModalOrder] = useState(null);
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
   const [loadingList, setLoadingList] = useState(true);
@@ -1164,9 +1167,9 @@ export function TransferOrdersView({
                     <AdminTableHeadCell>Destination WH</AdminTableHeadCell>
                   </>
                 ) : null}
-                <AdminTableHeadCell>Materials</AdminTableHeadCell>
+                <AdminTableHeadCell>Material</AdminTableHeadCell>
                 <AdminTableHeadCell>Status</AdminTableHeadCell>
-                <AdminTableHeadCell>Created</AdminTableHeadCell>
+                <AdminTableHeadCell>Date / Time</AdminTableHeadCell>
                 <AdminTableHeadCell className="text-right">
                   Action
                 </AdminTableHeadCell>
@@ -1175,11 +1178,6 @@ export function TransferOrdersView({
             <TableBody>
               {pagedOrders.length ? (
                 pagedOrders.map((o, idx) => {
-                  const itemCount = o.items?.length || 0;
-                  const previewCodes = (o.items || [])
-                    .slice(0, 2)
-                    .map((i) => i.material_code)
-                    .join(", ");
                   return (
                     <AdminTableBodyRow
                       key={o.id}
@@ -1246,16 +1244,11 @@ export function TransferOrdersView({
                           </AdminTableCell>
                         </>
                       ) : null}
-                      <AdminTableCell className="text-black dark:text-white whitespace-nowrap">
-                        <span>
-                          {itemCount} {itemCount === 1 ? "item" : "items"}
-                        </span>
-                        {previewCodes ? (
-                          <span className="ml-1.5 text-black dark:text-white">
-                            ({previewCodes}
-                            {itemCount > 2 ? ", …" : ""})
-                          </span>
-                        ) : null}
+                      <AdminTableCell className="text-black dark:text-white">
+                        <OrderMaterialCell
+                          items={o.items}
+                          onShowMore={() => setMaterialsModalOrder(o)}
+                        />
                       </AdminTableCell>
                       <AdminTableCell>
                         <AdminPillBadge
@@ -1310,6 +1303,10 @@ export function TransferOrdersView({
           </Table>
         </AdminDataTable>
       )}
+      <OrderMaterialsDialog
+        order={materialsModalOrder}
+        onClose={() => setMaterialsModalOrder(null)}
+      />
     </div>
   );
 }

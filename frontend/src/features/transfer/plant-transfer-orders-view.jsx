@@ -28,6 +28,8 @@ import {
 import {
   TRANSFER_ORDERS_BASE_PATH,
   TRANSFER_ORDER_STATUS_META,
+  OrderMaterialCell,
+  OrderMaterialsDialog,
   TransferOrderDetailView,
   TransferOrderErrorBanner,
   TransferOrderLineRow,
@@ -51,6 +53,7 @@ export function PlantTransferOrdersView({
     storage_locations: [],
   });
   const [detail, setDetail] = useState(null);
+  const [materialsModalOrder, setMaterialsModalOrder] = useState(null);
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
   const [loadingList, setLoadingList] = useState(true);
@@ -153,8 +156,8 @@ export function PlantTransferOrdersView({
 
   const isRouteReady = Boolean(
     form?.source_plant_id &&
-      form?.source_warehouse_code &&
-      form?.destination_plant_id,
+    form?.source_warehouse_code &&
+    form?.destination_plant_id,
   );
 
   const activeStock = useTransferOrderSourceStock(
@@ -247,8 +250,8 @@ export function PlantTransferOrdersView({
     };
     const saved = form.id
       ? await api.patch(`${TRANSFER_ORDERS_BASE_PATH}/${form.id}`, payload, {
-          auth: true,
-        })
+        auth: true,
+      })
       : await api.post(TRANSFER_ORDERS_BASE_PATH, payload, { auth: true });
     setForm(null);
     setDetail(saved);
@@ -689,7 +692,7 @@ export function PlantTransferOrdersView({
                       {statusKey === "ALL"
                         ? "All"
                         : TRANSFER_ORDER_STATUS_META[statusKey]?.label ||
-                          statusKey}
+                        statusKey}
                     </span>
                     <span className="text-[11px] font-bold">({count})</span>
                   </button>
@@ -722,9 +725,9 @@ export function PlantTransferOrdersView({
                 <AdminTableHeadCell>Order No.</AdminTableHeadCell>
                 <AdminTableHeadCell>Source Plant</AdminTableHeadCell>
                 <AdminTableHeadCell>Destination Plant</AdminTableHeadCell>
-                <AdminTableHeadCell>Materials</AdminTableHeadCell>
+                <AdminTableHeadCell>Material</AdminTableHeadCell>
                 <AdminTableHeadCell>Status</AdminTableHeadCell>
-                <AdminTableHeadCell>Created</AdminTableHeadCell>
+                <AdminTableHeadCell>Date / Time</AdminTableHeadCell>
                 <AdminTableHeadCell className="text-right">
                   Action
                 </AdminTableHeadCell>
@@ -733,11 +736,6 @@ export function PlantTransferOrdersView({
             <TableBody>
               {pagedOrders.length ? (
                 pagedOrders.map((o, idx) => {
-                  const itemCount = o.items?.length || 0;
-                  const previewCodes = (o.items || [])
-                    .slice(0, 2)
-                    .map((i) => i.material_code)
-                    .join(", ");
                   const srcPlant = resolvePlantForWarehouse(
                     o.source_warehouse_code,
                   );
@@ -768,16 +766,11 @@ export function PlantTransferOrdersView({
                       <AdminTableCell className="text-black dark:text-white whitespace-nowrap">
                         {formatPlantLabel(dstPlant)}
                       </AdminTableCell>
-                      <AdminTableCell className="text-black dark:text-white whitespace-nowrap">
-                        <span>
-                          {itemCount} {itemCount === 1 ? "item" : "items"}
-                        </span>
-                        {previewCodes ? (
-                          <span className="ml-1.5 text-black dark:text-white">
-                            ({previewCodes}
-                            {itemCount > 2 ? ", …" : ""})
-                          </span>
-                        ) : null}
+                      <AdminTableCell className="text-black dark:text-white">
+                        <OrderMaterialCell
+                          items={o.items}
+                          onShowMore={() => setMaterialsModalOrder(o)}
+                        />
                       </AdminTableCell>
                       <AdminTableCell>
                         <AdminPillBadge
@@ -824,6 +817,10 @@ export function PlantTransferOrdersView({
           </Table>
         </AdminDataTable>
       )}
+      <OrderMaterialsDialog
+        order={materialsModalOrder}
+        onClose={() => setMaterialsModalOrder(null)}
+      />
     </div>
   );
 }

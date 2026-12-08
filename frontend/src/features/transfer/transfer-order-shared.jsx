@@ -84,6 +84,76 @@ export function formatPlantLabel(plant) {
   return plant.name ? `${plant.code} — ${plant.name}` : plant.code || "—";
 }
 
+export function getUniqueOrderMaterialCodes(items) {
+  return [
+    ...new Set((items || []).map((item) => item?.material_code).filter(Boolean)),
+  ];
+}
+
+export function OrderMaterialCell({ items, onShowMore }) {
+  const uniqueCodes = getUniqueOrderMaterialCodes(items);
+  if (uniqueCodes.length === 0) return "—";
+  if (uniqueCodes.length === 1) return uniqueCodes[0];
+  return (
+    <div
+      className="flex flex-wrap items-center gap-1.5"
+      title={uniqueCodes.join(", ")}
+    >
+      <span>{uniqueCodes[0]}</span>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onShowMore?.();
+        }}
+        className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-100 cursor-pointer dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60"
+      >
+        +{uniqueCodes.length - 1} more
+      </button>
+    </div>
+  );
+}
+
+export function OrderMaterialsDialog({ order, onClose }) {
+  if (!order) return null;
+  const uniqueCodes = getUniqueOrderMaterialCodes(order.items);
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 text-center shadow-2xl space-y-4 animate-in fade-in zoom-in-95"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="space-y-1">
+          <h3 className="text-base font-semibold text-blue-600 dark:text-blue-400">
+            Material Code
+          </h3>
+          <p className="text-xs text-muted-foreground">{order.order_no}</p>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {uniqueCodes.map((code) => (
+            <span
+              key={code}
+              className="inline-flex items-center rounded-full border border-border bg-background px-3 py-1 font-mono text-xs font-medium text-foreground shadow-2xs"
+            >
+              {code}
+            </span>
+          ))}
+        </div>
+
+        <div className="pt-1">
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function useTransferOrderSourceStock(active, sourceWhCode, sourceSlCode) {
   const [stockState, setStockState] = useState({
     key: "",
@@ -271,13 +341,14 @@ export function TransferOrderLineRow({
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="icon"
           disabled={!canRemove || busy}
           onClick={onRemove}
-          className="h-7 gap-1 px-2 text-xs font-semibold text-black hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 dark:text-white"
+          aria-label="Remove line"
+          title="Remove line"
+          className="h-7 w-7 text-black hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 dark:text-white"
         >
-          <Trash2 className="size-3.5" />
-          Remove
+          <Trash2 className="size-4" />
         </Button>
       </div>
 
@@ -464,14 +535,14 @@ export function TransferOrderDetailActions({
             }
           >
             <Send className="size-4" />
-            Release to Mobile
+            Release for Execution
           </Button>
           <Button
             variant="outline"
             disabled={busy}
             onClick={() => onEdit(detail)}
           >
-            Edit Draft
+            Edit
           </Button>
         </>
       ) : null}
@@ -541,7 +612,7 @@ export function TransferOrderDetailView({
       },
       {
         key: "created",
-        label: "Created Date",
+        label: "Date / Time",
         content: formatTransferOrderDateTime(detail.created_at),
       },
       {
@@ -564,7 +635,7 @@ export function TransferOrderDetailView({
       },
       {
         key: "created",
-        label: "Created Date",
+        label: "Date / Time",
         content: formatTransferOrderDateTime(detail.created_at),
       },
       { key: "items", label: "Line Items", content: lineCount },
@@ -686,7 +757,7 @@ export function TransferOrderDetailView({
 
         <div className="space-y-2">
           <h3 className="text-sm font-semibold text-foreground">
-            Order Line Items ({lineCount})
+            Line Item
           </h3>
           <div className="overflow-hidden rounded-xl border border-border/60">
             <Table>
@@ -696,19 +767,19 @@ export function TransferOrderDetailView({
                   <AdminTableHeadCell>Material</AdminTableHeadCell>
                   <AdminTableHeadCell>Source Bin</AdminTableHeadCell>
                   {showDestBinCol ? (
-                    <AdminTableHeadCell>Dest Bin</AdminTableHeadCell>
+                    <AdminTableHeadCell>Destination Bin</AdminTableHeadCell>
                   ) : null}
                   <AdminTableHeadCell className="text-right">
-                    Transfer Qty
+                    Transfer Qty.
                   </AdminTableHeadCell>
                   <AdminTableHeadCell className="text-right">
-                    Scanned
+                    Scanned Qty.
                   </AdminTableHeadCell>
                   <AdminTableHeadCell className="text-right">
-                    Executed
+                    Executed Qty.
                   </AdminTableHeadCell>
                   <AdminTableHeadCell className="text-right">
-                    Received
+                    Received Qty.
                   </AdminTableHeadCell>
                   <AdminTableHeadCell className="text-right">
                     Remaining
@@ -775,7 +846,7 @@ export function TransferOrderDetailView({
                   <AdminTableHeaderRow>
                     <AdminTableHeadCell>Material</AdminTableHeadCell>
                     <AdminTableHeadCell>Source Bin</AdminTableHeadCell>
-                    <AdminTableHeadCell>Dest Bin</AdminTableHeadCell>
+                    <AdminTableHeadCell>Destination Bin</AdminTableHeadCell>
                     <AdminTableHeadCell className="text-right">
                       Qty
                     </AdminTableHeadCell>
