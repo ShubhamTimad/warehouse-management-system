@@ -86,3 +86,5 @@ __all__ = [
     "Rack",
     "Bin"
 ]
+
+from modules.warehouse.transfer_order_model import TransferOrder

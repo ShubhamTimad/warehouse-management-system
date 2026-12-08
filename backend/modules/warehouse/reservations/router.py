@@ -68,7 +68,7 @@ def list_warehouse_reservations(
     svc: Annotated[WarehouseReservationService, Depends(get_warehouse_reservation_service)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
     skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=50, ge=1, le=200),
+    limit: int = Query(default=20, ge=1, le=200),
     plant_id: int | None = Query(default=None, ge=1),
     warehouse_id: uuid.UUID | None = Query(default=None),
     status_filter: str | None = Query(default=None, alias="status"),

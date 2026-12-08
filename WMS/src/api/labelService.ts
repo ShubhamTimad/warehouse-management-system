@@ -29,7 +29,10 @@ class LabelService {
     const response = await api.get(
       ENDPOINTS.LABEL.LIST,
       {
-        params,
+        params: {
+          limit: 200,
+          ...params,
+        },
       },
     );
 

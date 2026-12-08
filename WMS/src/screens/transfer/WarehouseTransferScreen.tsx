@@ -159,8 +159,8 @@ export default function WarehouseTransferScreen({
         api.get('/warehouse/goods-receipts/form-options').catch(() => ({ data: null })),
         api.get('/warehouse/orders/form-options').catch(() => ({ data: null })),
         api.get('/warehouse/reservations/form-options').catch(() => ({ data: null })),
-        api.get('/admin/org-units?type=PLANT').catch(() => ({ data: [] })),
-        api.get('/org-units?type=PLANT').catch(() => ({ data: [] })),
+        api.get('/admin/org-units?type=PLANT&limit=500').catch(() => ({ data: [] })),
+        api.get('/org-units?type=PLANT&limit=500').catch(() => ({ data: [] })),
       ]);
 
       const listA = asList<WarehouseItem>(whRes.data);

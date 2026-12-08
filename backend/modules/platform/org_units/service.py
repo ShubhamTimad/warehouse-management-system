@@ -46,10 +46,20 @@ class OrgUnitService:
         if self._db.scalar(stmt_name.limit(1)) is not None:
             raise DuplicateOrgUnitNameError(f"A plant with name '{name}' already exists.")
 
-    def list_org_units(self, *, org_type: str | None = None) -> list[OrgUnit]:
+    def list_org_units(
+        self,
+        *,
+        org_type: str | None = None,
+        offset: int = 0,
+        limit: int | None = None,
+    ) -> list[OrgUnit]:
         stmt = select(OrgUnit).order_by(OrgUnit.created_at.desc(), OrgUnit.id.desc())
         if org_type:
             stmt = stmt.where(OrgUnit.type == org_type)
+        if offset > 0:
+            stmt = stmt.offset(offset)
+        if limit is not None:
+            stmt = stmt.limit(limit)
         return list(self._db.scalars(stmt).all())
 
     def get_org_unit(self, org_unit_id: int) -> OrgUnit:

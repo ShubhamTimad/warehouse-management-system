@@ -152,7 +152,7 @@ def save_warehouse_map_layout(
 def list_racks(
     svc: Annotated[RackService, Depends(get_rack_service)],
     skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=200, ge=1, le=5000),
+    limit: int = Query(default=20, ge=1, le=5000),
     storage_location_id: uuid.UUID | None = Query(default=None),
     warehouse_id: uuid.UUID | None = Query(default=None),
     is_active: bool | None = Query(default=None),

@@ -6,10 +6,11 @@ import uuid
 from io import BytesIO
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, UploadFile, Query, status
+from fastapi import APIRouter, Depends, File, UploadFile, Query, Response, status
 from fastapi.responses import StreamingResponse
 
 from core.auth import CurrentUser, get_current_user
+from core.pagination import resolve_pagination, set_pagination_headers
 from core.permissions import (
     get_user_permitted_warehouse_ids,
     require_any_permission,
@@ -38,6 +39,7 @@ router = APIRouter(tags=["goods-receipts"])
 
 @router.get("/goods-receipts", response_model=list[WarehouseDocumentPublic])
 def list_goods_receipts(
+    response: Response,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     current: Annotated[CurrentUser, Depends(get_current_user)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
@@ -47,10 +49,15 @@ def list_goods_receipts(
     document_no: str | None = Query(default=None),
     external_reference_no: str | None = Query(default=None),
     material_code: str | None = Query(default=None),
-    limit: int = Query(default=200, ge=1, le=500),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=20, ge=1, le=500),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=500),
 ) -> list[WarehouseDocumentPublic]:
     from core import redis_cache
 
+    paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=500)
     cache_k = redis_cache.cache_key(
         "goods-receipts",
         status=status_filter,
@@ -59,10 +66,12 @@ def list_goods_receipts(
         document_no=document_no,
         external_reference_no=external_reference_no,
         material_code=material_code,
-        limit=limit,
+        offset=paging.offset,
+        limit=paging.limit,
     )
     cached = redis_cache.get_json(cache_k)
     if cached is not None:
+        set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
         return cached
 
     permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
@@ -74,10 +83,12 @@ def list_goods_receipts(
         document_no=document_no,
         external_reference_no=external_reference_no,
         material_code=material_code,
-        limit=limit,
+        offset=paging.offset,
+        limit=paging.limit,
         permitted_warehouse_ids=permitted,
     )
     redis_cache.set_json(cache_k, redis_cache.dump_models(rows), ttl_seconds=60)
+    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
     return rows
 
 

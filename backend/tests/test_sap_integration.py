@@ -12,10 +12,13 @@ from modules.warehouse.routers.sap_router import (
     BinStockSyncResponse,
     SAPGoodsReceiptPayload,
     SAPGoodsReceiptItem,
+    SAPTransferOrderPayload,
+    SAPTransferOrderItem,
     SAPWarehouseOrderPayload,
     SAPWarehouseOrderItem,
     StockMovementEvent,
     StockMovementsSyncResponse,
+    _normalize_sap_transfer_type,
 )
 
 
@@ -252,3 +255,166 @@ def test_sap_goods_receipt_supports_both_german_and_english_field_names():
     assert sap_payload.ITEMS[0].MATNR == english_payload.ITEMS[0].MATNR == "MAT-CB-10"
     assert sap_payload.ITEMS[0].ERFMG == english_payload.ITEMS[0].ERFMG == Decimal("100.0")
     assert sap_payload.ITEMS[0].ERFME == english_payload.ITEMS[0].ERFME == "PC"
+
+
+def test_sap_transfer_order_payload_supports_german_and_english_aliases():
+    sap_payload = SAPTransferOrderPayload.model_validate({
+        "TANUM": "4000001234",
+        "TRANSFER_TYPE": "301",
+        "LGNUM": "P01-WH01",
+        "UMWRK": "ENP-P02",
+        "LGORT": "ENP-SL01",
+        "AUTO_RELEASE": True,
+        "BKTXT": "Urgent plant replenishment",
+        "ITEMS": [
+            {
+                "MATNR": "EP1011",
+                "MENGE": 10,
+                "MEINS": "NOS",
+                "VLPLA": "BIN_01",
+            }
+        ],
+    })
+    english_payload = SAPTransferOrderPayload.model_validate({
+        "external_reference_no": "4000001234",
+        "transfer_type": "plant_to_plant",
+        "source_warehouse_code": "P01-WH01",
+        "destination_plant_code": "ENP-P02",
+        "source_storage_location_code": "ENP-SL01",
+        "auto_release": True,
+        "remarks": "Urgent plant replenishment",
+        "items": [
+            {
+                "material_code": "EP1011",
+                "quantity": 10,
+                "uom": "NOS",
+                "source_bin_code": "BIN_01",
+            }
+        ],
+    })
+
+    assert sap_payload.TANUM == english_payload.TANUM == "4000001234"
+    assert sap_payload.LGNUM == english_payload.LGNUM == "P01-WH01"
+    assert sap_payload.UMWRK == english_payload.UMWRK == "ENP-P02"
+    assert _normalize_sap_transfer_type(sap_payload.TRANSFER_TYPE) == "PLANT"
+    assert _normalize_sap_transfer_type(english_payload.TRANSFER_TYPE) == "PLANT"
+    assert sap_payload.ITEMS[0].MATNR == english_payload.ITEMS[0].MATNR == "EP1011"
+    assert sap_payload.ITEMS[0].VLPLA == english_payload.ITEMS[0].VLPLA == "BIN_01"
+
+
+def test_sap_transfer_order_endpoint_auth_and_creation(monkeypatch):
+    import os
+    import uuid
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from fastapi.testclient import TestClient
+
+    os.environ.setdefault("JWT_SECRET_KEY", "test-sap-transfer-secret")
+    from app.main import app
+    from modules.warehouse.routers import sap_router
+    from modules.warehouse.routers.common import get_warehouse_ops_service
+
+    client_info = authenticate_client("sap_client_s4h", "sap_secret_998877")
+    assert client_info is not None
+    assert "warehouse.transfers.create" in client_info["scopes"]
+
+    captured: list[tuple[dict, str]] = []
+    now = datetime.now(timezone.utc)
+
+    def _fake_create(svc, order_create, actor_id, existing=None, *, initial_status="DRAFT"):
+        captured.append((order_create.model_dump(mode="json"), initial_status))
+        return {
+            "id": str(uuid.uuid4()),
+            "order_no": "TRO-SAPTEST0001",
+            "transfer_type": order_create.transfer_type,
+            "status": initial_status,
+            "source_warehouse_code": order_create.source_warehouse_code,
+            "destination_warehouse_code": order_create.destination_warehouse_code,
+            "destination_plant_code": order_create.destination_plant_code,
+            "source_storage_location_code": order_create.source_storage_location_code,
+            "destination_storage_location_code": order_create.destination_storage_location_code,
+            "external_reference_no": order_create.external_reference_no,
+            "remarks": order_create.remarks,
+            "items": [
+                {
+                    "id": str(uuid.uuid4()),
+                    "material_code": item.material_code,
+                    "quantity": str(item.quantity),
+                    "uom": item.uom,
+                    "source_bin_code": item.source_bin_code,
+                    "executed_quantity": "0",
+                    "scanned_quantity": "0",
+                    "received_quantity": "0",
+                    "remaining_quantity": str(item.quantity),
+                    "cancelled_quantity": "0",
+                }
+                for item in order_create.items
+            ],
+            "scans": [],
+            "created_at": now,
+            "updated_at": now,
+        }
+
+    class _FakeIntegrationService:
+        def __init__(self, _db):
+            pass
+
+        def log_inbound(self, **_kwargs):
+            return SimpleNamespace(transaction_code="INB-20261208-0001")
+
+        def dispatch_outbound(self, **_kwargs):
+            return None
+
+    monkeypatch.setattr(sap_router.transfer_orders, "create", _fake_create)
+    monkeypatch.setattr(sap_router, "_resolve_sap_actor_id", lambda _db: 1)
+    monkeypatch.setattr(sap_router, "IntegrationService", _FakeIntegrationService)
+    app.dependency_overrides[get_warehouse_ops_service] = lambda: SimpleNamespace(_db=None)
+
+    try:
+        client = TestClient(app)
+        body = {
+            "TANUM": "4000001234",
+            "TRANSFER_TYPE": "PLANT",
+            "LGNUM": "P01-WH01",
+            "UMWRK": "ENP-P02",
+            "LGORT": "ENP-SL01",
+            "ITEMS": [
+                {
+                    "MATNR": "EP1011",
+                    "MENGE": 5,
+                    "MEINS": "NOS",
+                    "VLPLA": "BIN_01",
+                }
+            ],
+        }
+
+        unauth_res = client.post("/warehouse/integration/sap/transfer-order", json=body)
+        assert unauth_res.status_code == 401
+
+        wrong_scope_token, _ = create_m2m_token("sap_client_s4h", ["warehouse.stock.read"])
+        forbidden_res = client.post(
+            "/warehouse/integration/sap/transfer-order",
+            headers={"Authorization": f"Bearer {wrong_scope_token}"},
+            json=body,
+        )
+        assert forbidden_res.status_code == 403
+
+        valid_token, _ = create_m2m_token("sap_client_s4h", ["warehouse.transfers.create"])
+        ok_res = client.post(
+            "/warehouse/integration/sap/transfer-order",
+            headers={"Authorization": f"Bearer {valid_token}"},
+            json=body,
+        )
+        assert ok_res.status_code == 201
+        data = ok_res.json()
+        assert data["order_no"] == "TRO-SAPTEST0001"
+        assert data["status"] == "RELEASED"
+        assert data["transfer_type"] == "PLANT"
+        assert data["destination_plant_code"] == "ENP-P02"
+        assert data["destination_warehouse_code"] is None
+        assert data["external_reference_no"] == "4000001234"
+        assert data["transaction_code"] == "INB-20261208-0001"
+        assert len(captured) == 1
+        assert captured[0][1] == "RELEASED"
+    finally:
+        app.dependency_overrides.clear()

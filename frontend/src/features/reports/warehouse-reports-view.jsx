@@ -381,7 +381,7 @@ export function WarehouseReportsView({
     setLoadingReportKey(reportKey);
     try {
       const config = REPORT_TYPES[reportKey];
-      const params = { warehouse_code: warehouseCode };
+      const params = { warehouse_code: warehouseCode, limit: "5000" };
       if (reportKey === "pi") {
         if (piNo) {
           params.pi_no = piNo;

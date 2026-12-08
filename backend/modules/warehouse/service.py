@@ -437,6 +437,7 @@ class WarehouseOpsService:
         self,
         material_code: str,
         *,
+        offset: int = 0,
         limit: int = 200,
     ) -> list[MaterialGoodsReceiptHistoryPublic]:
         material = self._get_material_by_code(material_code)
@@ -459,6 +460,7 @@ class WarehouseOpsService:
                 WarehouseDocument.document_no.desc(),
                 WarehouseDocumentItem.line_no.asc(),
             )
+            .offset(offset)
             .limit(limit)
         )
         items = self._db.scalars(stmt).all()
@@ -471,26 +473,29 @@ class WarehouseOpsService:
         self,
         material_code: str,
         *,
+        offset: int = 0,
         limit: int = 200,
     ) -> MaterialMovementHistoryPublic:
         from modules.warehouse.services.material_history import list_material_movement_history
 
-        return list_material_movement_history(self, material_code, limit=limit)
+        return list_material_movement_history(self, material_code, offset=offset, limit=limit)
 
     def list_bin_movements(
         self,
         bin_code: str,
         *,
+        offset: int = 0,
         limit: int = 200,
     ):
         from modules.warehouse.services.material_history import list_bin_movements
 
-        return list_bin_movements(self, bin_code, limit=limit)
+        return list_bin_movements(self, bin_code, offset=offset, limit=limit)
 
     def list_materials(
         self,
         *,
         search: str | None = None,
+        offset: int = 0,
         limit: int = 200,
     ) -> list[MaterialPublic]:
         stmt = select(Material).where(Material.is_active.is_(True))
@@ -504,7 +509,7 @@ class WarehouseOpsService:
                 )
             )
         materials = self._db.scalars(
-            stmt.order_by(Material.material_code.asc()).limit(limit)
+            stmt.order_by(Material.material_code.asc()).offset(offset).limit(limit)
         ).all()
         return [self._serialize_material(material) for material in materials]
 
@@ -1064,6 +1069,7 @@ class WarehouseOpsService:
         storage_unit_id: uuid.UUID | None,
         quant_id: uuid.UUID | None = None,
         requested_qty: Decimal | None = None,
+        include_empty: bool = False,
     ) -> InventoryQuant:
         stmt = (
             select(InventoryQuant)
@@ -1075,7 +1081,7 @@ class WarehouseOpsService:
                 InventoryQuant.bin_id == source_bin_id,
                 InventoryQuant.warehouse_id == warehouse_id,
                 InventoryQuant.material_id == material_id,
-                InventoryQuant.available_qty > 0,
+                InventoryQuant.available_qty >= 0 if include_empty else InventoryQuant.available_qty > 0,
             )
         )
         if quant_id is not None:
@@ -1085,7 +1091,7 @@ class WarehouseOpsService:
         if storage_unit_id is not None:
             stmt = stmt.where(InventoryQuant.storage_unit_id == storage_unit_id)
 
-        stmt = stmt.order_by(InventoryQuant.updated_at.desc())
+        stmt = stmt.order_by(InventoryQuant.updated_at.desc()).with_for_update(of=InventoryQuant)
 
         candidates = self._db.scalars(stmt).all()
         if not candidates:
@@ -1828,14 +1834,19 @@ class WarehouseOpsService:
             updated_at=supplier.updated_at,
         )
 
-    def list_suppliers(self, search: str | None = None, limit: int = 200) -> list[SupplierPublic]:
+    def list_suppliers(
+        self,
+        search: str | None = None,
+        offset: int = 0,
+        limit: int = 200,
+    ) -> list[SupplierPublic]:
         stmt = select(Supplier).order_by(Supplier.supplier_code.asc())
         if search and search.strip():
             term = f"%{search.strip()}%"
             stmt = stmt.where(
                 (Supplier.supplier_code.ilike(term)) | (Supplier.supplier_name.ilike(term))
             )
-        stmt = stmt.limit(limit)
+        stmt = stmt.offset(offset).limit(limit)
         suppliers = list(self._db.scalars(stmt))
         return [self._serialize_supplier(s) for s in suppliers]
 
@@ -2219,6 +2230,7 @@ class WarehouseOpsService:
         su_no: str | None = None,
         supplier_code: str | None = None,
         only_positive: bool = True,
+        offset: int = 0,
         limit: int = 200,
         permitted_warehouse_ids: set[uuid.UUID] | None = None,
     ) -> list[InventoryQuantPublic]:
@@ -2235,6 +2247,7 @@ class WarehouseOpsService:
                 joinedload(InventoryQuant.supplier),
             )
             .order_by(InventoryQuant.updated_at.desc())
+            .offset(offset)
             .limit(limit)
         )
 
@@ -2277,6 +2290,7 @@ class WarehouseOpsService:
         warehouse_code: str | None = None,
         storage_location_id: uuid.UUID | None = None,
         storage_location_code: str | None = None,
+        offset: int = 0,
         limit: int = 500,
         permitted_warehouse_ids: set[uuid.UUID] | None = None,
     ) -> list[EmptyBinPublic]:
@@ -2297,6 +2311,7 @@ class WarehouseOpsService:
             .outerjoin(Rack, Rack.id == Bin.rack_id)
             .where(~Bin.id.in_(occupied_bin_ids))
             .order_by(Warehouse.warehouse_code.asc(), StorageLocation.storage_location_code.asc(), Bin.bin_code.asc())
+            .offset(offset)
             .limit(limit)
         )
         if warehouse_id is not None:
@@ -2344,6 +2359,7 @@ class WarehouseOpsService:
         su_no: str | None = None,
         search: str | None = None,
         warehouse_code: str | None = None,
+        offset: int = 0,
         limit: int = 200,
     ) -> list[WarehouseLabelPublic]:
         stmt = (
@@ -2390,12 +2406,11 @@ class WarehouseOpsService:
                 )
             )
 
-        # Pull a wider window then trim — warehouse/material filters already narrow.
-        fetch_limit = min(max(limit * 3, limit), 2000) if (search or warehouse_code or material_code) else limit
-        stmt = stmt.limit(fetch_limit)
-        rows = [self._serialize_label(label) for label in self._db.scalars(stmt).unique().all()]
-
         if search is not None and search.strip():
+            # Pull a wider window then trim after multi-field search filtering.
+            fetch_limit = min(max((offset + limit) * 3, offset + limit), 2000)
+            stmt = stmt.limit(fetch_limit)
+            rows = [self._serialize_label(label) for label in self._db.scalars(stmt).unique().all()]
             needle = search.strip().lower()
             rows = [
                 row
@@ -2406,8 +2421,10 @@ class WarehouseOpsService:
                 or needle in (row.document_no or "").lower()
                 or needle in (row.material_name or "").lower()
             ]
+            return rows[offset : offset + limit]
 
-        return rows[:limit]
+        stmt = stmt.offset(offset).limit(limit)
+        return [self._serialize_label(label) for label in self._db.scalars(stmt).unique().all()]
 
     def list_documents(
         self,
@@ -2419,6 +2436,7 @@ class WarehouseOpsService:
         document_no: str | None = None,
         external_reference_no: str | None = None,
         material_code: str | None = None,
+        offset: int = 0,
         limit: int = 200,
         permitted_warehouse_ids: set[uuid.UUID] | None = None,
     ) -> list[WarehouseDocumentPublic]:
@@ -2439,6 +2457,7 @@ class WarehouseOpsService:
             )
             .where(WarehouseDocument.document_type.in_(document_types))
             .order_by(WarehouseDocument.created_at.desc())
+            .offset(offset)
             .limit(limit)
         )
         if status_filter is not None:
@@ -2743,6 +2762,7 @@ class WarehouseOpsService:
         warehouse_code: str | None = None,
         document_no: str | None = None,
         material_code: str | None = None,
+        offset: int = 0,
         limit: int = 200,
     ) -> list[QualityInspectionRecordPublic]:
         return quality_inspections.list_quality_inspections(
@@ -2753,6 +2773,7 @@ class WarehouseOpsService:
             warehouse_code=warehouse_code,
             document_no=document_no,
             material_code=material_code,
+            offset=offset,
             limit=limit,
         )
 
@@ -2793,6 +2814,7 @@ class WarehouseOpsService:
         *,
         warehouse_id: uuid.UUID | None = None,
         material_code: str | None = None,
+        offset: int = 0,
         limit: int = 200,
         permitted_warehouse_ids: set[uuid.UUID] | None = None,
     ) -> list[WarehouseDocumentItemPublic]:
@@ -2821,6 +2843,7 @@ class WarehouseOpsService:
                 WarehouseDocumentItem.status.in_(("OPEN", "IN_PROGRESS")),
             )
             .order_by(WarehouseDocument.created_at.desc(), WarehouseDocumentItem.line_no.asc())
+            .offset(offset)
             .limit(limit)
         )
         if permitted_warehouse_ids is not None:
@@ -2838,6 +2861,7 @@ class WarehouseOpsService:
         self,
         document_id: uuid.UUID,
         *,
+        offset: int = 0,
         limit: int = 500,
     ) -> list[WarehouseStockCandidatePublic]:
         """Return pick stock for an issue document in FIFO order (oldest first)."""
@@ -2888,9 +2912,9 @@ class WarehouseOpsService:
                         is_fifo_suggested=fifo_rank == 1,
                     )
                 )
-                if len(candidates) >= limit:
-                    return candidates
-        return candidates
+                if len(candidates) >= offset + limit:
+                    return candidates[offset : offset + limit]
+        return candidates[offset : offset + limit]
 
     def create_issue_tasks(
         self,
@@ -2914,6 +2938,7 @@ class WarehouseOpsService:
         status_filter: str | None = None,
         plant_id: int | None = None,
         warehouse_id: uuid.UUID | None = None,
+        offset: int = 0,
         limit: int = 200,
     ) -> list[PhysicalInventoryDocumentPublic]:
         stmt = (
@@ -2924,6 +2949,7 @@ class WarehouseOpsService:
                 selectinload(PhysicalInventoryDocument.items),
             )
             .order_by(PhysicalInventoryDocument.created_at.desc())
+            .offset(offset)
             .limit(limit)
         )
         if status_filter is not None:
@@ -3109,7 +3135,12 @@ class WarehouseOpsService:
     def get_storage_unit_public(self, su_no: str) -> StorageUnitPublic:
         return self._serialize_storage_unit(self._get_storage_unit_by_no(su_no.strip().upper()))
 
-    def list_pending_print_items(self, *, limit: int = 200) -> list[PendingLabelItemPublic]:
+    def list_pending_print_items(
+        self,
+        *,
+        offset: int = 0,
+        limit: int = 200,
+    ) -> list[PendingLabelItemPublic]:
         printed_item_ids = (
             select(WarehouseLabel.document_item_id)
             .where(
@@ -3159,6 +3190,7 @@ class WarehouseOpsService:
                 WarehouseDocumentItem.id.not_in(unready_qi_item_ids),
             )
             .order_by(WarehouseDocument.created_at.desc(), WarehouseDocumentItem.line_no.asc())
+            .offset(offset)
             .limit(limit)
         )
         rows = self._db.execute(stmt).all()
@@ -3227,9 +3259,15 @@ class WarehouseOpsService:
         self,
         *,
         label_no: str | None = None,
+        offset: int = 0,
         limit: int = 200,
     ) -> list[WarehouseLabelEventPublic]:
-        stmt = select(WarehouseLabelEvent).order_by(WarehouseLabelEvent.created_at.desc()).limit(limit)
+        stmt = (
+            select(WarehouseLabelEvent)
+            .order_by(WarehouseLabelEvent.created_at.desc())
+            .offset(offset)
+            .limit(limit)
+        )
         if label_no is not None and label_no.strip():
             stmt = stmt.where(WarehouseLabelEvent.label_no == label_no.strip().upper())
         return [self._serialize_label_event(row) for row in self._db.scalars(stmt).all()]
@@ -3273,6 +3311,7 @@ class WarehouseOpsService:
         task_type: str | None = None,
         assigned_to_user_id: int | None = None,
         warehouse_id: uuid.UUID | None = None,
+        offset: int = 0,
         limit: int = 200,
         permitted_warehouse_ids: set[uuid.UUID] | None = None,
     ) -> list[WarehouseTaskPublic]:
@@ -3298,6 +3337,7 @@ class WarehouseOpsService:
                 selectinload(WarehouseTask.scans),
             )
             .order_by(WarehouseTask.created_at.desc())
+            .offset(offset)
             .limit(limit)
         )
         if permitted_warehouse_ids is not None:
@@ -3352,9 +3392,15 @@ class WarehouseOpsService:
         self,
         *,
         process_type: str | None = None,
+        offset: int = 0,
         limit: int = 200,
     ) -> list[WarehouseCodeScanHistoryPublic]:
-        stmt = select(WarehouseCodeScanHistory).order_by(WarehouseCodeScanHistory.scanned_at.desc()).limit(limit)
+        stmt = (
+            select(WarehouseCodeScanHistory)
+            .order_by(WarehouseCodeScanHistory.scanned_at.desc())
+            .offset(offset)
+            .limit(limit)
+        )
         if process_type is not None and process_type.strip():
             stmt = stmt.where(WarehouseCodeScanHistory.process_type == process_type.strip().upper())
         return [self._serialize_code_scan_history(row) for row in self._db.scalars(stmt).all()]
@@ -3587,6 +3633,7 @@ class WarehouseOpsService:
         *,
         actor_user_id: int,
         transaction_type: str | None = None,
+        offset: int = 0,
         limit: int = 100,
     ) -> list[WarehouseDraftPublic]:
         stmt = (
@@ -3596,6 +3643,7 @@ class WarehouseOpsService:
                 WarehouseDraft.status != "COMPLETED",
             )
             .order_by(WarehouseDraft.updated_at.desc())
+            .offset(offset)
             .limit(limit)
         )
         if transaction_type:
@@ -3676,6 +3724,7 @@ class WarehouseOpsService:
         search: str | None = None,
         material_code: str | None = None,
         bin_code: str | None = None,
+        offset: int = 0,
         limit: int = 200,
     ) -> list[MaterialSerialPublic]:
         stmt = (
@@ -3688,6 +3737,7 @@ class WarehouseOpsService:
                 joinedload(MaterialSerial.bin),
             )
             .order_by(MaterialSerial.created_at.desc())
+            .offset(offset)
             .limit(limit)
         )
         if search and search.strip():

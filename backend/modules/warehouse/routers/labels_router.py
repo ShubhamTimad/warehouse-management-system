@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response, status
 
 from core.auth import CurrentUser, get_current_user
+from core.pagination import resolve_pagination, set_pagination_headers
 from core.permissions import require_any_permission, require_permission, require_permission_for_image
 from modules.errors import NotFoundError
 from modules.warehouse.routers.common import get_actor_user_id, get_warehouse_ops_service, translate_warehouse_error
@@ -27,6 +28,7 @@ router = APIRouter(tags=["labels"])
 
 @router.get("/serials", response_model=list[MaterialSerialPublic])
 def list_material_serials(
+    response: Response,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     _: Annotated[
         None,
@@ -43,14 +45,22 @@ def list_material_serials(
     search: str | None = Query(default=None),
     material_code: str | None = Query(default=None),
     bin_code: str | None = Query(default=None),
-    limit: int = Query(default=200, ge=1, le=500),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=20, ge=1, le=500),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=500),
 ) -> list[MaterialSerialPublic]:
-    return svc.list_material_serials(
+    paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=500)
+    rows = svc.list_material_serials(
         search=search,
         material_code=material_code,
         bin_code=bin_code,
-        limit=limit,
+        offset=paging.offset,
+        limit=paging.limit,
     )
+    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+    return rows
 
 
 def _svg_response(label_no: str, svg: str) -> Response:
@@ -63,15 +73,24 @@ def _svg_response(label_no: str, svg: str) -> Response:
 
 @router.get("/labels/pending-print", response_model=list[PendingLabelItemPublic])
 def list_pending_print_items(
+    response: Response,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
-    limit: int = Query(default=200, ge=1, le=500),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=20, ge=1, le=500),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=500),
 ) -> list[PendingLabelItemPublic]:
-    return svc.list_pending_print_items(limit=limit)
+    paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=500)
+    rows = svc.list_pending_print_items(offset=paging.offset, limit=paging.limit)
+    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+    return rows
 
 
 @router.get("/labels", response_model=list[WarehouseLabelPublic])
 def list_labels(
+    response: Response,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
     label_no: str | None = Query(default=None),
@@ -80,17 +99,25 @@ def list_labels(
     su_no: str | None = Query(default=None),
     search: str | None = Query(default=None),
     warehouse_code: str | None = Query(default=None),
-    limit: int = Query(default=200, ge=1, le=2000),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=20, ge=1, le=2000),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=2000),
 ) -> list[WarehouseLabelPublic]:
-    return svc.list_labels(
+    paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=2000)
+    rows = svc.list_labels(
         label_no=label_no,
         document_no=document_no,
         material_code=material_code,
         su_no=su_no,
         search=search,
         warehouse_code=warehouse_code,
-        limit=limit,
+        offset=paging.offset,
+        limit=paging.limit,
     )
+    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+    return rows
 
 
 @router.get("/labels/{label_no}", response_model=WarehouseLabelPublic)
@@ -140,11 +167,19 @@ def get_label_qrcode_svg(
 @router.get("/labels/{label_no}/events", response_model=list[WarehouseLabelEventPublic])
 def list_label_events(
     label_no: str,
+    response: Response,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
-    limit: int = Query(default=200, ge=1, le=500),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=20, ge=1, le=500),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=500),
 ) -> list[WarehouseLabelEventPublic]:
-    return svc.list_label_events(label_no=label_no, limit=limit)
+    paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=500)
+    rows = svc.list_label_events(label_no=label_no, offset=paging.offset, limit=paging.limit)
+    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+    return rows
 
 
 @router.post("/labels/print", response_model=LabelBatchResponse, status_code=status.HTTP_201_CREATED)

@@ -60,7 +60,7 @@ def create_permission(
 def list_permissions(
     svc: Annotated[PermissionService, Depends(get_permission_service)],
     skip: int = Query(0, ge=0),
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(default=20, ge=1, le=200),
     feature_id: int | None = Query(default=None),
 ) -> list[Permission]:
     return svc.list_permissions(offset=skip, limit=limit, feature_id=feature_id)

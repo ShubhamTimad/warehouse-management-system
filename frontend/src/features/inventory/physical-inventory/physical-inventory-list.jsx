@@ -68,7 +68,7 @@ export function PhysicalInventoryList({
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
     setPage(1);
@@ -347,6 +347,7 @@ export function PhysicalInventoryList({
               total={filteredDocs.length}
               pageSize={pageSize}
               onPageChange={setPage}
+              onPageSizeChange={setPageSize}
             />
           </div>
         )}

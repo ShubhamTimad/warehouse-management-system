@@ -5,10 +5,11 @@ import tempfile
 from io import BytesIO, StringIO
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, status
 from fastapi.responses import StreamingResponse
 
 from core.auth import CurrentUser, get_current_user
+from core.pagination import resolve_pagination, set_pagination_headers
 from core.permissions import require_any_permission, require_permission
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.imports.excel_reader import read_excel
@@ -32,20 +33,28 @@ router = APIRouter(tags=["materials"])
 
 @router.get("/materials", response_model=list[MaterialPublic])
 def list_materials(
+    response: Response,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.materials.view"))],
     search: str | None = Query(default=None),
-    limit: int = Query(default=200, ge=1, le=500),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=20, ge=1, le=500),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=500),
 ) -> list[MaterialPublic]:
     from core import redis_cache
 
-    key = redis_cache.cache_key("materials", search=search, limit=limit)
+    paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=500)
+    key = redis_cache.cache_key("materials", search=search, offset=paging.offset, limit=paging.limit)
     cached = redis_cache.get_json(key)
     if cached is not None:
+        set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
         return cached
 
-    rows = svc.list_materials(search=search, limit=limit)
+    rows = svc.list_materials(search=search, offset=paging.offset, limit=paging.limit)
     redis_cache.set_json(key, redis_cache.dump_models(rows), ttl_seconds=300)
+    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
     return rows
 
 
@@ -174,12 +183,20 @@ def create_material_list(
 )
 def list_material_goods_receipt_history(
     material_code: str,
+    response: Response,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.materials.view"))],
-    limit: int = Query(default=200, ge=1, le=500),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=20, ge=1, le=500),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=500),
 ) -> list[MaterialGoodsReceiptHistoryPublic]:
     try:
-        return svc.list_material_goods_receipt_history(material_code, limit=limit)
+        paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=500)
+        rows = svc.list_material_goods_receipt_history(material_code, offset=paging.offset, limit=paging.limit)
+        set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+        return rows
     except NotFoundError as exc:
         raise translate_warehouse_error(exc) from exc
 
@@ -190,12 +207,20 @@ def list_material_goods_receipt_history(
 )
 def list_material_movement_history(
     material_code: str,
+    response: Response,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.materials.view"))],
-    limit: int = Query(default=200, ge=1, le=500),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=20, ge=1, le=500),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=500),
 ) -> MaterialMovementHistoryPublic:
     try:
-        return svc.list_material_movement_history(material_code, limit=limit)
+        paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=500)
+        result = svc.list_material_movement_history(material_code, offset=paging.offset, limit=paging.limit)
+        set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+        return result
     except NotFoundError as exc:
         raise translate_warehouse_error(exc) from exc
 

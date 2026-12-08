@@ -23,8 +23,8 @@ export const issueReturnService = {
   getIssueById: async (documentId) => {
     return api.get(`/warehouse/issues/${documentId}`, { auth: true });
   },
-  listIssueCandidates: async (documentId) => {
-    const res = await api.get(`/warehouse/issues/${documentId}/candidates`, { auth: true });
+  listIssueCandidates: async (documentId, limit = 500) => {
+    const res = await api.get(`/warehouse/issues/${documentId}/candidates?limit=${limit}`, { auth: true });
     return Array.isArray(res) ? res : res?.items ?? [];
   },
   createIssueTasks: async (documentId, payload) => {

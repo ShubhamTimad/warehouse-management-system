@@ -67,7 +67,7 @@ def list_users(
     svc: Annotated[UserService, Depends(get_user_service)],
     _: Annotated[None, Depends(require_permission("users.view"))],
     skip: int = Query(0, ge=0),
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(default=20, ge=1, le=200),
 ) -> list[User]:
     return svc.list_users(offset=skip, limit=limit)
 

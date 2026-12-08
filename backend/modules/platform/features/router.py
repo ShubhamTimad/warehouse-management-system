@@ -33,7 +33,7 @@ def create_feature(
 def list_features(
     svc: Annotated[FeatureService, Depends(get_feature_service)],
     skip: int = Query(0, ge=0),
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(default=20, ge=1, le=200),
 ) -> list[Feature]:
     return svc.list_features(offset=skip, limit=limit)
 

@@ -175,7 +175,7 @@ export function SearchableSelect({
   };
 
   return (
-    <div className={cn("relative w-full", className)} onKeyDown={handleKeyDown}>
+    <div className={cn("relative w-full min-w-0", className)} onKeyDown={handleKeyDown}>
       <button
         ref={triggerRef}
         type="button"

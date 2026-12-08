@@ -156,7 +156,7 @@ export function WarehouseOrderSection({
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
   const [view, setView] = useState("list");
   const [returnBinCode, setReturnBinCode] = useState("WMSD-RET-01");
   const [reservationModalOpen, setReservationModalOpen] = useState(false);
@@ -1059,6 +1059,7 @@ export function WarehouseOrderSection({
         total={filteredOrders.length}
         pageSize={pageSize}
         onPageChange={setPage}
+        onPageSizeChange={setPageSize}
       />
     </AdminDataTable>
   );

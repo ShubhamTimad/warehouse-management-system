@@ -109,7 +109,7 @@ export function ReturnAgainstMasterSection({
 
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
   const [view, setView] = useState("list");
   const [tabFilter, setTabFilter] = useState(initialTab || "all");
   const [fromDate, setFromDate] = useState(initialFromDate || "");
@@ -995,6 +995,7 @@ export function ReturnAgainstMasterSection({
         total={currentList.length}
         pageSize={pageSize}
         onPageChange={setPage}
+        onPageSizeChange={setPageSize}
       />
     </AdminDataTable>
   );

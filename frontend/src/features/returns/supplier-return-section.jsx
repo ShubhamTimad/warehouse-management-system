@@ -61,7 +61,7 @@ export function SupplierReturnSection({
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
   const [view, setView] = useState("list");
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfPreview, setPdfPreview] = useState({ open: false, title: "", docNo: "", blob: null });
@@ -409,6 +409,7 @@ export function SupplierReturnSection({
         total={filteredDocuments.length}
         pageSize={pageSize}
         onPageChange={setPage}
+        onPageSizeChange={setPageSize}
       />
     </AdminDataTable>
   );

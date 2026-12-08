@@ -102,6 +102,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Total-Count", "X-Page", "X-Page-Size"],
 )
 
 
@@ -120,6 +121,7 @@ from modules.warehouse.routers.sap_router import (
     issue_oauth_token,
     receive_sap_goods_receipt,
     receive_sap_material_order,
+    receive_sap_transfer_order,
 )
 
 
@@ -139,7 +141,11 @@ def _register_integration_routes_and_handlers(target_app: FastAPI) -> None:
             event_type = (
                 "GOODS_RECEIPT"
                 if ("goods-receipt" in path or "lpn" in path)
-                else ("MATERIAL_ORDER" if "order" in path else "INTEGRATION_REQUEST")
+                else (
+                    "TRANSFER_ORDER"
+                    if "transfer-order" in path
+                    else ("MATERIAL_ORDER" if "order" in path else "INTEGRATION_REQUEST")
+                )
             )
             biz_ref = None
             if isinstance(body_json, dict):
@@ -209,6 +215,10 @@ def _register_integration_routes_and_handlers(target_app: FastAPI) -> None:
     target_app.post("/warehouse/integration/sap/order", tags=["sap-integration"], status_code=201, include_in_schema=False)(receive_sap_material_order)
     target_app.post("/integration/sap/material-order", tags=["sap-integration"], status_code=201, include_in_schema=False)(receive_sap_material_order)
     target_app.post("/warehouse/integration/sap/material-order", tags=["sap-integration"], status_code=201, include_in_schema=False)(receive_sap_material_order)
+    target_app.post("/integration/sap/transfer-order", tags=["sap-integration"], status_code=201, include_in_schema=False)(receive_sap_transfer_order)
+    target_app.post("/warehouse/integration/sap/transfer-order", tags=["sap-integration"], status_code=201, include_in_schema=False)(receive_sap_transfer_order)
+    target_app.post("/integration/sap/transfer-orders", tags=["sap-integration"], status_code=201, include_in_schema=False)(receive_sap_transfer_order)
+    target_app.post("/warehouse/integration/sap/transfer-orders", tags=["sap-integration"], status_code=201, include_in_schema=False)(receive_sap_transfer_order)
 
     target_app.get("/oauth/stock-movements", tags=["oauth"], include_in_schema=False)(get_stock_movements_delta)
     target_app.get("/warehouse/oauth/stock-movements", tags=["oauth"], include_in_schema=False)(get_stock_movements_delta)

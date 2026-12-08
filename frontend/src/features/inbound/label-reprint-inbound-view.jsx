@@ -82,7 +82,7 @@ export function LabelReprintInboundView({
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
     setPage(1);
@@ -371,6 +371,7 @@ export function LabelReprintInboundView({
           total={filteredLabels.length}
           pageSize={pageSize}
           onPageChange={setPage}
+          onPageSizeChange={setPageSize}
         />
       </AdminDataTable>
     </div>

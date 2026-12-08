@@ -254,6 +254,7 @@ def list_quality_inspections(
     warehouse_code: str | None = None,
     document_no: str | None = None,
     material_code: str | None = None,
+    offset: int = 0,
     limit: int = 200,
 ) -> list[QualityInspectionRecordPublic]:
     _sync_missing_quality_inspections(service)
@@ -287,6 +288,7 @@ def list_quality_inspections(
             QualityInspection.document_item_id.not_in(printed_item_ids),
         )
         .order_by(QualityInspection.created_at.desc(), QualityInspection.inspection_no.desc())
+        .offset(offset)
         .limit(limit)
     )
 

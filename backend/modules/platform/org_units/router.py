@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
+from core.pagination import resolve_pagination, set_pagination_headers
 from core.permissions import require_any_permission, require_permission, require_superuser
 from db.session import get_db
 from modules.errors import RbacSafetyError
@@ -48,8 +49,24 @@ def list_org_units(
         ),
     ],
     org_type: str | None = Query(None, alias="type"),
+    response: Response = None,
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=20, ge=1, le=500),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=500),
 ) -> list[OrgUnit]:
-    return svc.list_org_units(org_type=org_type)
+    paging = resolve_pagination(
+        skip=skip,
+        offset=offset,
+        limit=limit,
+        page=page,
+        page_size=page_size,
+        max_limit=500,
+    )
+    rows = svc.list_org_units(org_type=org_type, offset=paging.offset, limit=paging.limit)
+    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+    return rows
 
 
 @router.get("/{org_unit_id}", response_model=OrgUnitPublic)

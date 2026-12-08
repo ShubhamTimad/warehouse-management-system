@@ -1639,6 +1639,7 @@ def confirm_plant_transfer_document(
         validate_user_warehouse_access(service._db, actor_user_id, destination_context.warehouse.id)
 
         source_quant = service._resolve_bin_transfer_source_quant(
+            include_empty=True,
             source_bin_id=item.from_bin_id,
             warehouse_id=source_context.warehouse.id,
             material_id=item.material_id,

@@ -48,3 +48,6 @@ router.include_router(inventory_count_router)
 router.include_router(physical_scan_router)
 router.include_router(ops_reports_router)
 router.include_router(utils_router)
+
+from modules.warehouse.routers.transfer_orders_router import router as transfer_orders_router
+router.include_router(transfer_orders_router)

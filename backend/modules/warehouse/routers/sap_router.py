@@ -52,6 +52,8 @@ from modules.warehouse.schema import (
 )
 from modules.warehouse.service import InvalidWarehouseOperationError, WarehouseOpsService
 from modules.warehouse.integration.service import IntegrationService
+from modules.warehouse.services import transfer_orders
+from modules.warehouse.transfer_order_schema import OrderCreate, OrderLine, OrderPublic
 
 router = APIRouter(tags=["sap-integration"])
 
@@ -451,6 +453,169 @@ class SAPWarehouseOrderPayload(BaseModel):
         min_length=1,
         description="List of Order Items",
     )
+
+
+# ==========================================
+# SAP Payload Schemas - Transfer Order
+# ==========================================
+
+class SAPTransferOrderItem(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="ignore")
+
+    MATNR: str = Field(
+        validation_alias=AliasChoices("MATNR", "material_code", "material_sku", "sku"),
+        min_length=1,
+        max_length=64,
+        description="Material Code / SKU (SAP: MATNR)",
+        json_schema_extra={"example": "EP1011"},
+    )
+    MENGE: Decimal = Field(
+        validation_alias=AliasChoices("MENGE", "VERME", "VEMNG", "quantity", "qty"),
+        gt=0,
+        description="Planned Quantity (SAP: MENGE / VERME)",
+        json_schema_extra={"example": 10.0},
+    )
+    MEINS: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("MEINS", "ALTME", "uom", "unit", "base_uom"),
+        min_length=1,
+        max_length=32,
+        description="Unit of Measure (SAP: MEINS / ALTME). Defaults to material base UOM if omitted.",
+        json_schema_extra={"example": "UNIT"},
+    )
+    VLPLA: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("VLPLA", "LGPLA", "source_bin_code", "from_bin_code", "bin_code", "source_bin"),
+        max_length=64,
+        description="Source Storage Bin (SAP: VLPLA / LGPLA)",
+        json_schema_extra={"example": "BIN_01"},
+    )
+
+
+class SAPTransferOrderPayload(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="ignore")
+
+    TANUM: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("TANUM", "external_reference_no", "sap_order_no", "order_no", "EBELN", "reference_no"),
+        max_length=64,
+        description="External SAP Transfer Order / Reference Number (SAP: TANUM)",
+        json_schema_extra={"example": "4000001234"},
+    )
+    TRANSFER_TYPE: str = Field(
+        default="BIN",
+        validation_alias=AliasChoices("TRANSFER_TYPE", "transfer_type", "BWART", "movement_type"),
+        min_length=1,
+        max_length=32,
+        description="Transfer Type: BIN, STORAGE_LOCATION, WAREHOUSE, or PLANT (also accepts SAP BWART 311/313/301)",
+        json_schema_extra={"example": "BIN"},
+    )
+    LGNUM: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("LGNUM", "source_warehouse_code", "from_warehouse", "warehouse_code", "warehouse"),
+        max_length=64,
+        description="Source Warehouse Code (SAP: LGNUM)",
+        json_schema_extra={"example": "P01-WH01"},
+    )
+    DEST_LGNUM: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("DEST_LGNUM", "NLGNUM", "destination_warehouse_code", "to_warehouse_code", "destination_warehouse"),
+        max_length=64,
+        description="Destination Warehouse Code (not needed for PLANT transfers when UMWRK is set)",
+        json_schema_extra={"example": "P01-WH02"},
+    )
+    WERKS: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("WERKS", "source_plant_code", "plant_code", "plant"),
+        max_length=64,
+        description="Source Plant Code (SAP: WERKS). Used to resolve source warehouse if LGNUM is omitted.",
+        json_schema_extra={"example": "ENP-P01"},
+    )
+    UMWRK: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("UMWRK", "RESWK", "destination_plant_code", "to_plant_code", "destination_plant"),
+        max_length=64,
+        description="Destination Plant Code (SAP: UMWRK / RESWK) for PLANT transfers",
+        json_schema_extra={"example": "ENP-P02"},
+    )
+    LGORT: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("LGORT", "VLORT", "source_storage_location_code", "from_sloc", "source_sloc", "storage_location_code"),
+        max_length=64,
+        description="Source Storage Location Code (SAP: LGORT / VLORT)",
+        json_schema_extra={"example": "ENP-SL01"},
+    )
+    UMLGO: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("UMLGO", "NLORT", "destination_storage_location_code", "to_sloc", "destination_sloc"),
+        max_length=64,
+        description="Destination Storage Location Code (SAP: UMLGO / NLORT)",
+        json_schema_extra={"example": "ENP-SL02"},
+    )
+    AUTO_RELEASE: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("AUTO_RELEASE", "auto_release", "release"),
+        description="Immediately release created transfer order for mobile execution (default: true)",
+    )
+    BKTXT: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("BKTXT", "KTEXT", "remarks", "header_text", "note"),
+        max_length=2000,
+        description="Order Remarks / Header Text (SAP: BKTXT / KTEXT)",
+        json_schema_extra={"example": "Transfer Order created via SAP Integration"},
+    )
+    ITEMS: list[SAPTransferOrderItem] = Field(
+        validation_alias=AliasChoices("ITEMS", "items", "line_items"),
+        min_length=1,
+        max_length=200,
+        description="List of Transfer Order Line Items",
+    )
+
+
+def _normalize_sap_transfer_type(raw: str | None) -> Literal["BIN", "STORAGE_LOCATION", "WAREHOUSE", "PLANT"]:
+    val = str(raw or "BIN").strip().upper().replace("-", "_").replace(" ", "_")
+    mapping: dict[str, Literal["BIN", "STORAGE_LOCATION", "WAREHOUSE", "PLANT"]] = {
+        "BIN": "BIN",
+        "BIN_TO_BIN": "BIN",
+        "999": "BIN",
+        "321": "BIN",
+        "STORAGE_LOCATION": "STORAGE_LOCATION",
+        "SLOC": "STORAGE_LOCATION",
+        "SLOC_TO_SLOC": "STORAGE_LOCATION",
+        "SL_TO_SL": "STORAGE_LOCATION",
+        "311": "STORAGE_LOCATION",
+        "WAREHOUSE": "WAREHOUSE",
+        "WH": "WAREHOUSE",
+        "WH_TO_WH": "WAREHOUSE",
+        "WAREHOUSE_TO_WAREHOUSE": "WAREHOUSE",
+        "313": "WAREHOUSE",
+        "PLANT": "PLANT",
+        "PLANT_TO_PLANT": "PLANT",
+        "PL_TO_PL": "PLANT",
+        "301": "PLANT",
+        "303": "PLANT",
+        "351": "PLANT",
+    }
+    resolved = mapping.get(val)
+    if resolved is None:
+        raise ValueError(
+            f"Unsupported transfer_type '{raw}'. Expected BIN, STORAGE_LOCATION, WAREHOUSE, or PLANT."
+        )
+    return resolved
+
+
+def _resolve_sap_actor_id(db: Session) -> int:
+    from modules.platform.users.model import User
+
+    superuser_id = db.scalar(
+        select(User.id)
+        .where(User.is_superuser.is_(True), User.is_active.is_(True))
+        .order_by(User.id.asc())
+    )
+    if superuser_id is not None:
+        return superuser_id
+    user_id = db.scalar(select(User.id).order_by(User.id.asc()))
+    return user_id if user_id is not None else 1
 
 
 # ==========================================
@@ -867,6 +1032,184 @@ def receive_sap_material_order(
 
 
 # ==========================================
+# Protected SAP Transfer Order Endpoint
+# ==========================================
+
+@router.post(
+    "/integration/sap/transfer-order",
+    response_model=OrderPublic,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create Transfer Order from SAP Integration",
+    description="Creates a WMS Transfer Order (BIN, STORAGE_LOCATION, WAREHOUSE, or PLANT) from SAP. Requires OAuth 2.0 Bearer token with 'warehouse.transfers.create' or 'warehouse.orders.create' scope.",
+)
+@router.post(
+    "/integration/sap/transfer-orders",
+    response_model=OrderPublic,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create Transfer Order from SAP Integration",
+    include_in_schema=False,
+)
+def receive_sap_transfer_order(
+    payload: SAPTransferOrderPayload,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    token_payload: Annotated[
+        OAuthTokenPayload,
+        Depends(require_oauth_any_scope("warehouse.transfers.create", "warehouse.orders.create")),
+    ],
+) -> OrderPublic:
+    """
+    Receives SAP Transfer Order / Stock Transport Order payload and creates a WMS Transfer Order.
+    Supports SAP field aliases (TANUM, LGNUM, DEST_LGNUM, WERKS, UMWRK, LGORT, UMLGO, ITEMS)
+    as well as clean English field names.
+    """
+    t0 = time.time()
+    db = getattr(svc, "db", getattr(svc, "_db", None))
+    try:
+        transfer_type = _normalize_sap_transfer_type(payload.TRANSFER_TYPE)
+
+        source_wh_code = transfer_orders.code(payload.LGNUM)
+        if not source_wh_code and payload.WERKS:
+            plant_code = transfer_orders.code(payload.WERKS)
+            plant = db.scalar(
+                select(OrgUnit).where(OrgUnit.code == plant_code, OrgUnit.type == "PLANT")
+            )
+            if plant is None:
+                raise NotFoundError("Plant", plant_code)
+            wh = db.scalar(
+                select(Warehouse)
+                .where(Warehouse.plant_id == plant.id, Warehouse.is_active.is_(True))
+                .order_by(Warehouse.warehouse_code)
+            )
+            if wh is None:
+                raise ConflictError(f"No active warehouse found for source plant {plant_code}")
+            source_wh_code = wh.warehouse_code
+        if not source_wh_code:
+            raise ValueError("Source warehouse (LGNUM / source_warehouse_code) or source plant (WERKS) is required")
+
+        dest_wh_code = transfer_orders.code(payload.DEST_LGNUM) or None
+        dest_plant_code = transfer_orders.code(payload.UMWRK) or None
+        source_sloc = transfer_orders.code(payload.LGORT) or None
+        dest_sloc = transfer_orders.code(payload.UMLGO) or None
+
+        if transfer_type == "BIN":
+            dest_wh_code = dest_wh_code or source_wh_code
+            dest_sloc = dest_sloc or source_sloc
+        elif transfer_type == "STORAGE_LOCATION":
+            dest_wh_code = dest_wh_code or source_wh_code
+
+        order_lines: list[OrderLine] = []
+        for item in payload.ITEMS:
+            uom_value = transfer_orders.code(item.MEINS)
+            if not uom_value:
+                material = svc._get_material_by_code(transfer_orders.code(item.MATNR))
+                uom_value = material.base_uom
+            order_lines.append(
+                OrderLine(
+                    source_bin_code=transfer_orders.code(item.VLPLA) or None,
+                    material_code=item.MATNR,
+                    quantity=item.MENGE,
+                    uom=uom_value,
+                )
+            )
+
+        remarks_text = payload.BKTXT
+        if payload.TANUM and not remarks_text:
+            remarks_text = f"SAP Ref: {payload.TANUM}"
+
+        order_create = OrderCreate(
+            transfer_type=transfer_type,
+            source_warehouse_code=source_wh_code,
+            destination_warehouse_code=None if (transfer_type == "PLANT" and dest_plant_code and not dest_wh_code) else dest_wh_code,
+            destination_plant_code=dest_plant_code,
+            source_storage_location_code=source_sloc,
+            destination_storage_location_code=dest_sloc,
+            external_reference_no=payload.TANUM,
+            remarks=remarks_text,
+            items=order_lines,
+        )
+
+        actor_id = _resolve_sap_actor_id(db)
+        initial_status = "RELEASED" if payload.AUTO_RELEASE else "DRAFT"
+        created = transfer_orders.create(svc, order_create, actor_id, initial_status=initial_status)
+        duration_ms = int((time.time() - t0) * 1000)
+
+        try:
+            log_entry = IntegrationService(db).log_inbound(
+                source_system="SAP S/4HANA",
+                event_type="TRANSFER_ORDER",
+                business_reference=payload.TANUM or created.get("order_no"),
+                status="PROCESSED",
+                http_status_code=201,
+                duration_ms=duration_ms,
+                request_payload=payload.model_dump(mode="json"),
+                response_payload={
+                    "order_no": created.get("order_no", ""),
+                    "status": created.get("status", ""),
+                    "transfer_type": created.get("transfer_type", ""),
+                },
+            )
+            created["transaction_id"] = log_entry.transaction_code
+            created["transaction_code"] = log_entry.transaction_code
+        except Exception as log_err:
+            print(f"WARN: Failed to log inbound transfer order: {log_err}")
+
+        try:
+            IntegrationService(db).dispatch_outbound(
+                event_type="TRANSFER_ORDER_CREATED",
+                wms_document_no=created.get("order_no"),
+                payload={
+                    "order_no": created.get("order_no"),
+                    "sap_tanum": payload.TANUM,
+                    "transfer_type": created.get("transfer_type"),
+                    "source_warehouse": created.get("source_warehouse_code"),
+                    "destination_plant": created.get("destination_plant_code"),
+                    "destination_warehouse": created.get("destination_warehouse_code"),
+                    "status": created.get("status"),
+                    "items_count": len(created.get("items", [])),
+                },
+            )
+        except Exception as out_err:
+            print(f"WARN: Failed to dispatch outbound transfer order event: {out_err}")
+
+        return OrderPublic.model_validate(created)
+    except Exception as exc:
+        duration_ms = int((time.time() - t0) * 1000)
+        tx_code = None
+        http_code = (
+            400
+            if isinstance(exc, (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError))
+            else 500
+        )
+        try:
+            log_entry = IntegrationService(db).log_inbound(
+                source_system="SAP S/4HANA",
+                event_type="TRANSFER_ORDER",
+                business_reference=payload.TANUM or payload.LGNUM or payload.WERKS,
+                status="FAILED",
+                http_status_code=http_code,
+                duration_ms=duration_ms,
+                error_message=str(exc),
+                request_payload=payload.model_dump(mode="json"),
+                response_payload={"detail": str(exc), "status": "FAILED"},
+            )
+            tx_code = log_entry.transaction_code
+        except Exception as log_err:
+            print(f"WARN: Failed to log inbound transfer order failure: {log_err}")
+
+        return JSONResponse(
+            status_code=http_code,
+            content={
+                "detail": str(exc),
+                "error": str(exc),
+                "transaction_id": tx_code,
+                "transaction_code": tx_code,
+                "status": "FAILED",
+            },
+            headers={"X-Transaction-ID": tx_code} if tx_code else {},
+        )
+
+
+# ==========================================
 # Stock Movement Delta & Bin Stock Schemas
 # ==========================================
 
@@ -998,7 +1341,7 @@ def get_stock_movements_delta(
     material_code: str | None = Query(default=None, description="Optional material code filter."),
     bin_code: str | None = Query(default=None, description="Optional bin code filter."),
     batch_code: str | None = Query(default=None, description="Optional batch code filter."),
-    limit: int = Query(default=100, ge=1, le=1000, description="Max records to return."),
+    limit: int = Query(default=20, ge=1, le=1000, description="Max records to return."),
     offset: int = Query(default=0, ge=0, description="Record offset for pagination."),
 ) -> StockMovementsSyncResponse:
     """
@@ -1176,7 +1519,7 @@ def get_bin_stock_snapshot(
     material_code: str | None = Query(default=None, description="Optional material code filter."),
     batch_code: str | None = Query(default=None, description="Optional batch code filter."),
     only_positive: bool = Query(default=True, description="Only return quants with available quantity > 0."),
-    limit: int = Query(default=200, ge=1, le=2000, description="Max records to return."),
+    limit: int = Query(default=20, ge=1, le=2000, description="Max records to return."),
     offset: int = Query(default=0, ge=0, description="Record offset for pagination."),
 ) -> BinStockSyncResponse:
     """

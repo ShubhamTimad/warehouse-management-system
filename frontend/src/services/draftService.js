@@ -4,10 +4,10 @@ export const draftService = {
   saveDraft: async (payload) => {
     return api.post("/warehouse/drafts", payload, { auth: true });
   },
-  getDrafts: async (transactionType = null) => {
+  getDrafts: async (transactionType = null, limit = 200) => {
     const url = transactionType
-      ? `/warehouse/drafts?transaction_type=${transactionType}`
-      : "/warehouse/drafts";
+      ? `/warehouse/drafts?transaction_type=${transactionType}&limit=${limit}`
+      : `/warehouse/drafts?limit=${limit}`;
     return api.get(url, { auth: true });
   },
   deleteDraft: async (draftId) => {

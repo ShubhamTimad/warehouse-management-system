@@ -94,7 +94,7 @@ def create_warehouse(
 def list_warehouses(
     svc: Annotated[WarehouseService, Depends(get_warehouse_service)],
     skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=50, ge=1, le=200),
+    limit: int = Query(default=20, ge=1, le=200),
     plant_id: int | None = Query(default=None, ge=1),
     is_active: bool | None = Query(default=None),
 ) -> WarehouseListResponse:

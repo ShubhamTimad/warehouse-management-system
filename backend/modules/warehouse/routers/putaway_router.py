@@ -3,9 +3,10 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
 from core.auth import CurrentUser, get_current_user
+from core.pagination import resolve_pagination, set_pagination_headers
 from core.permissions import (
     get_user_permitted_warehouse_ids,
     require_permission,
@@ -21,20 +22,29 @@ router = APIRouter(tags=["putaway"])
 
 @router.get("/putaway/pending", response_model=list[WarehouseDocumentItemPublic])
 def list_pending_putaway(
+    response: Response,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     current: Annotated[CurrentUser, Depends(get_current_user)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
     warehouse_id: uuid.UUID | None = Query(default=None),
     material_code: str | None = Query(default=None),
-    limit: int = Query(default=200, ge=1, le=500),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=20, ge=1, le=500),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=500),
 ) -> list[WarehouseDocumentItemPublic]:
+    paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=500)
     permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
-    return svc.list_pending_putaway(
+    rows = svc.list_pending_putaway(
         warehouse_id=warehouse_id,
         material_code=material_code,
-        limit=limit,
+        offset=paging.offset,
+        limit=paging.limit,
         permitted_warehouse_ids=permitted,
     )
+    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+    return rows
 
 
 @router.post("/putaway/tasks/sync", response_model=list[WarehouseTaskPublic])

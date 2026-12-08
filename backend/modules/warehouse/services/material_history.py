@@ -107,6 +107,7 @@ def list_bin_movements(
     service: WarehouseOpsService,
     bin_code: str,
     *,
+    offset: int = 0,
     limit: int = 200,
 ) -> list[BinMovementPublic]:
     normalized = str(bin_code or "").strip().upper()
@@ -134,6 +135,7 @@ def list_bin_movements(
             )
         )
         .order_by(InventoryTransaction.posting_date.desc(), InventoryTransaction.transaction_no.desc())
+        .offset(offset)
         .limit(limit)
     )
     transactions = service._db.scalars(stmt).unique().all()
@@ -179,6 +181,7 @@ def list_material_movement_history(
     service: WarehouseOpsService,
     material_code: str,
     *,
+    offset: int = 0,
     limit: int = 200,
 ) -> MaterialMovementHistoryPublic:
     material = service._get_material_by_code(material_code)
@@ -197,6 +200,7 @@ def list_material_movement_history(
         )
         .where(InventoryTransaction.material_id == material.id)
         .order_by(InventoryTransaction.posting_date.desc(), InventoryTransaction.transaction_no.desc())
+        .offset(offset)
         .limit(limit)
     )
     transactions = service._db.scalars(stmt).unique().all()

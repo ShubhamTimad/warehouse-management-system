@@ -118,7 +118,7 @@ export function IssueAgainstMasterSection({
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
   const [view, setView] = useState("list");
   const [statusTab, setStatusTab] = useState("open");
   const [fromDate, setFromDate] = useState(initialFromDate || "");
@@ -792,6 +792,7 @@ export function IssueAgainstMasterSection({
         total={currentList.length}
         pageSize={pageSize}
         onPageChange={setPage}
+        onPageSizeChange={setPageSize}
       />
     </AdminDataTable>
   );

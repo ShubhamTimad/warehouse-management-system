@@ -36,10 +36,10 @@ export async function loadAdminPortalData() {
     warehouseCodeSettings,
     suppliers,
   ] = await Promise.all([
-    safeGet("/admin/users", []),
-    safeGet("/admin/roles", []),
+    safeGet("/admin/users?limit=200", []),
+    safeGet("/admin/roles?limit=200", []),
     safeGet("/admin/permissions/catalog", { modules: [] }),
-    safeGet("/admin/org-units?type=PLANT", []),
+    safeGet("/admin/org-units?type=PLANT&limit=500", []),
     safeGet("/admin/warehouses?limit=200", { items: [] }),
     safeGet("/admin/storage-locations?limit=200", { items: [] }),
     safeGet("/admin/racks?limit=200", { items: [] }),
@@ -49,7 +49,7 @@ export async function loadAdminPortalData() {
     safeGet("/admin/settings/session-idle", { idle_timeout_minutes: 30 }),
     safeGet("/admin/settings/financial-year", { current_financial_year: "2025-2026" }),
     safeGet("/admin/settings/warehouse-codes", { auto_generate: true }),
-    safeGet("/warehouse/suppliers", []),
+    safeGet("/warehouse/suppliers?limit=500", []),
   ]);
 
   return {
@@ -79,7 +79,7 @@ export async function loadAdminMasterData() {
     bins,
     suppliers,
   ] = await Promise.all([
-    safeGet("/admin/org-units?type=PLANT", []),
+    safeGet("/admin/org-units?type=PLANT&limit=500", []),
     safeGet("/admin/warehouses?limit=200", { items: [] }),
     safeGet("/admin/storage-locations?limit=200", { items: [] }),
     safeGet("/admin/racks?limit=200", { items: [] }),
@@ -162,11 +162,11 @@ export function loadMaterialSerials({ search, material_code, bin_code, limit = 2
 }
 
 export function loadAdminUsers() {
-  return api.get("/admin/users", { auth: true });
+  return api.get("/admin/users?limit=200", { auth: true });
 }
 
 export function loadAdminRoles() {
-  return api.get("/admin/roles", { auth: true });
+  return api.get("/admin/roles?limit=200", { auth: true });
 }
 
 export function loadRoleDetail(roleId) {

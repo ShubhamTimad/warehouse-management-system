@@ -185,12 +185,14 @@ def list_sessions(
     status_filter: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    offset: int = 0,
     limit: int = 200,
 ) -> list[PhysicalScanSessionPublic]:
     stmt = (
         select(PhysicalScanSession)
         .options(selectinload(PhysicalScanSession.lines))
         .order_by(PhysicalScanSession.started_at.desc())
+        .offset(offset)
         .limit(limit)
     )
     if warehouse_code:

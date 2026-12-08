@@ -37,6 +37,8 @@ CLIENT_STORE: dict[str, dict[str, Any]] = {
             "warehouse.stock.sync",
             "warehouse.orders.create",
             "warehouse.orders.read",
+            "warehouse.transfers.create",
+            "warehouse.transfers.read",
         ],
     },
     "sap_cpi_middleware": {
@@ -49,6 +51,8 @@ CLIENT_STORE: dict[str, dict[str, Any]] = {
             "warehouse.stock.sync",
             "warehouse.orders.create",
             "warehouse.orders.read",
+            "warehouse.transfers.create",
+            "warehouse.transfers.read",
         ],
     },
 }
