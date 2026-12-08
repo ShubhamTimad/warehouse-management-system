@@ -32,6 +32,7 @@ import {
   TransferOrderErrorBanner,
   TransferOrderLineRow,
   blankTransferOrderLine,
+  createNextTransferOrderLine,
   formatPlantLabel,
   formatTransferOrderDateTime,
   useTransferOrderSourceStock,
@@ -530,6 +531,7 @@ export function PlantTransferOrdersView({
                     key={index}
                     index={index}
                     line={line}
+                    allLines={form.items}
                     stockState={activeStock}
                     warehouseSelected={Boolean(form.source_warehouse_code)}
                     routeReady={isRouteReady}
@@ -560,7 +562,10 @@ export function PlantTransferOrdersView({
                 variant="outline"
                 disabled={busy || !isRouteReady}
                 onClick={() =>
-                  change("items", [...form.items, blankTransferOrderLine()])
+                  change("items", [
+                    ...form.items,
+                    createNextTransferOrderLine(form.items, activeStock.rows),
+                  ])
                 }
                 className="gap-1.5"
               >

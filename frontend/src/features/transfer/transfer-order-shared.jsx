@@ -54,6 +54,26 @@ export const blankTransferOrderLine = () => ({
   destination_bin_code: "",
 });
 
+export function createNextTransferOrderLine(items = [], stockRows = []) {
+  const lastWithBin = [...items].reverse().find((item) => item?.source_bin_code);
+  if (!lastWithBin) return blankTransferOrderLine();
+  const binCode = lastWithBin.source_bin_code;
+  const binMaterials = stockRows.filter((row) => row.bin_code === binCode);
+  const usedMaterials = new Set(
+    items
+      .filter((item) => item?.source_bin_code === binCode && item?.material_code)
+      .map((item) => item.material_code),
+  );
+  const hasRemainingMaterialInBin = binMaterials.some(
+    (row) => !usedMaterials.has(row.material_code),
+  );
+  if (!hasRemainingMaterialInBin) return blankTransferOrderLine();
+  return {
+    ...blankTransferOrderLine(),
+    source_bin_code: binCode,
+  };
+}
+
 export function formatTransferOrderDateTime(value) {
   return formatDateTime(value);
 }
@@ -151,6 +171,7 @@ export function TransferOrderErrorBanner({ error, onDismiss }) {
 export function TransferOrderLineRow({
   index,
   line,
+  allLines = [],
   stockState,
   warehouseSelected,
   routeReady = warehouseSelected,
@@ -173,25 +194,63 @@ export function TransferOrderLineRow({
       ),
     [destBinOptions, line.source_bin_code],
   );
-  const materials = useMemo(
-    () => stockState.rows.filter((row) => row.bin_code === line.source_bin_code),
-    [stockState.rows, line.source_bin_code],
+  const usedInSameBin = useMemo(
+    () =>
+      new Set(
+        (allLines || [])
+          .filter(
+            (other, n) =>
+              n !== index &&
+              other?.source_bin_code === line.source_bin_code &&
+              other?.material_code,
+          )
+          .map((other) => other.material_code),
+      ),
+    [allLines, index, line.source_bin_code],
   );
+  const materials = useMemo(() => {
+    const rows = stockState.rows.filter(
+      (row) => row.bin_code === line.source_bin_code,
+    );
+    return [...rows].sort((a, b) => {
+      const aUsed = usedInSameBin.has(a.material_code) ? 1 : 0;
+      const bUsed = usedInSameBin.has(b.material_code) ? 1 : 0;
+      return aUsed - bUsed;
+    });
+  }, [stockState.rows, line.source_bin_code, usedInSameBin]);
   const selectedMaterial = useMemo(
     () => materials.find((row) => row.material_code === line.material_code),
     [materials, line.material_code],
+  );
+  const otherAllocated = useMemo(
+    () =>
+      (allLines || []).reduce((sum, other, n) => {
+        if (
+          n !== index &&
+          other?.source_bin_code === line.source_bin_code &&
+          other?.material_code === line.material_code
+        ) {
+          return sum + (Number(other.quantity) || 0);
+        }
+        return sum;
+      }, 0),
+    [allLines, index, line.source_bin_code, line.material_code],
   );
 
   const qtyNum = Number(line.quantity);
   const availNum = selectedMaterial
     ? Number(selectedMaterial.available_quantity)
     : null;
+  const remainingAvail =
+    availNum !== null && Number.isFinite(availNum)
+      ? Math.max(0, availNum - otherAllocated)
+      : null;
   const exceedsStock =
     selectedMaterial &&
     line.quantity !== "" &&
     Number.isFinite(qtyNum) &&
-    Number.isFinite(availNum) &&
-    qtyNum > availNum;
+    remainingAvail !== null &&
+    qtyNum > remainingAvail;
 
   return (
     <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
@@ -329,9 +388,7 @@ export function TransferOrderLineRow({
             step="0.001"
             disabled={!routeReady || !line.material_code || busy}
             max={
-              selectedMaterial
-                ? selectedMaterial.available_quantity
-                : undefined
+              remainingAvail !== null ? remainingAvail : undefined
             }
             placeholder="0.000"
             value={line.quantity}
@@ -343,8 +400,7 @@ export function TransferOrderLineRow({
           />
           {exceedsStock ? (
             <p className="text-xs text-rose-600">
-              Exceeds {selectedMaterial.available_quantity}{" "}
-              {selectedMaterial.uom}
+              Exceeds {remainingAvail} {selectedMaterial.uom}
             </p>
           ) : null}
         </MasterField>

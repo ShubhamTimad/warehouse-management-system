@@ -34,6 +34,7 @@ import {
   TransferOrderErrorBanner,
   TransferOrderLineRow,
   blankTransferOrderLine,
+  createNextTransferOrderLine,
   formatPlantLabel,
   formatTransferOrderDateTime,
   useTransferOrderSourceStock,
@@ -216,8 +217,8 @@ export function TransferOrdersView({
     if (formType === "STORAGE_LOCATION") {
       return Boolean(
         form.source_warehouse_code &&
-          form.source_storage_location_code &&
-          form.destination_storage_location_code,
+        form.source_storage_location_code &&
+        form.destination_storage_location_code,
       );
     }
     if (formType === "WAREHOUSE") {
@@ -228,8 +229,8 @@ export function TransferOrdersView({
     if (formType === "PLANT") {
       return Boolean(
         form.source_plant_id &&
-          form.source_warehouse_code &&
-          form.destination_plant_id,
+        form.source_warehouse_code &&
+        form.destination_plant_id,
       );
     }
     return Boolean(form.source_warehouse_code);
@@ -954,6 +955,7 @@ export function TransferOrdersView({
                     key={index}
                     index={index}
                     line={line}
+                    allLines={form.items}
                     stockState={activeStock}
                     warehouseSelected={Boolean(form.source_warehouse_code)}
                     routeReady={isRouteReady}
@@ -987,7 +989,10 @@ export function TransferOrdersView({
                 variant="outline"
                 disabled={busy || !isRouteReady}
                 onClick={() =>
-                  change("items", [...form.items, blankTransferOrderLine()])
+                  change("items", [
+                    ...form.items,
+                    createNextTransferOrderLine(form.items, activeStock.rows),
+                  ])
                 }
                 className="gap-1.5"
               >
