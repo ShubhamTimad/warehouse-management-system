@@ -130,9 +130,9 @@ export function TransferOrdersView({
     Promise.all([
       api.get(
         TRANSFER_ORDERS_BASE_PATH +
-          (selectedType
-            ? `?transfer_type=${selectedType}&limit=500`
-            : "?limit=500"),
+        (selectedType
+          ? `?transfer_type=${selectedType}&limit=500`
+          : "?limit=500"),
         { auth: true },
       ),
       api.get(`${TRANSFER_ORDERS_BASE_PATH}/options`, { auth: true }),
@@ -206,8 +206,37 @@ export function TransferOrdersView({
     return plantsById.get(String(wh.plant_id)) || null;
   }
 
+  const isRouteReady = useMemo(() => {
+    if (!form) return false;
+    if (formType === "BIN") {
+      return Boolean(
+        form.source_warehouse_code && form.source_storage_location_code,
+      );
+    }
+    if (formType === "STORAGE_LOCATION") {
+      return Boolean(
+        form.source_warehouse_code &&
+          form.source_storage_location_code &&
+          form.destination_storage_location_code,
+      );
+    }
+    if (formType === "WAREHOUSE") {
+      return Boolean(
+        form.source_warehouse_code && form.destination_warehouse_code,
+      );
+    }
+    if (formType === "PLANT") {
+      return Boolean(
+        form.source_plant_id &&
+          form.source_warehouse_code &&
+          form.destination_plant_id,
+      );
+    }
+    return Boolean(form.source_warehouse_code);
+  }, [form, formType]);
+
   const activeStock = useTransferOrderSourceStock(
-    Boolean(form),
+    Boolean(form && isRouteReady),
     form?.source_warehouse_code || "",
     form?.source_storage_location_code || "",
   );
@@ -334,8 +363,8 @@ export function TransferOrdersView({
     };
     const saved = form.id
       ? await api.patch(`${TRANSFER_ORDERS_BASE_PATH}/${form.id}`, payload, {
-          auth: true,
-        })
+        auth: true,
+      })
       : await api.post(TRANSFER_ORDERS_BASE_PATH, payload, { auth: true });
     setForm(null);
     setDetail(saved);
@@ -741,10 +770,10 @@ export function TransferOrdersView({
                   source_storage_location_code: "",
                   ...(sameDestPlant
                     ? {
-                        destination_plant_id: "",
-                        destination_warehouse_code: "",
-                        destination_storage_location_code: "",
-                      }
+                      destination_plant_id: "",
+                      destination_warehouse_code: "",
+                      destination_storage_location_code: "",
+                    }
                     : {}),
                   items: f.items.map((i) => ({
                     ...i,
@@ -908,14 +937,18 @@ export function TransferOrdersView({
                     {form.items.length === 1 ? "Line" : "Lines"}
                   </AdminPillBadge>
                 </div>
-                {activeStock.error ? (
+                {!isRouteReady ? (
+                  <p className="text-xs font-medium text-muted-foreground">
+                    Fill mandatory Transfer Route &amp; Details fields above to unlock
+                  </p>
+                ) : activeStock.error ? (
                   <p role="alert" className="text-xs font-medium text-rose-600">
                     {activeStock.error}
                   </p>
                 ) : null}
               </div>
 
-              <div className="space-y-3">
+              <div className={`space-y-3${!isRouteReady ? " opacity-60" : ""}`}>
                 {form.items.map((line, index) => (
                   <TransferOrderLineRow
                     key={index}
@@ -923,6 +956,7 @@ export function TransferOrdersView({
                     line={line}
                     stockState={activeStock}
                     warehouseSelected={Boolean(form.source_warehouse_code)}
+                    routeReady={isRouteReady}
                     showDestinationBin={showDestinationBinOnLine}
                     destLocationSelected={destBinLocationSelected}
                     destBinOptions={destBinOptions}
@@ -951,7 +985,7 @@ export function TransferOrdersView({
               <Button
                 type="button"
                 variant="outline"
-                disabled={busy}
+                disabled={busy || !isRouteReady}
                 onClick={() =>
                   change("items", [...form.items, blankTransferOrderLine()])
                 }
@@ -1072,7 +1106,7 @@ export function TransferOrdersView({
                       {statusKey === "ALL"
                         ? "All"
                         : TRANSFER_ORDER_STATUS_META[statusKey]?.label ||
-                          statusKey}
+                        statusKey}
                     </span>
                     <span className="text-[11px] font-bold">({count})</span>
                   </button>

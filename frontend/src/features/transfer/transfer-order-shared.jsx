@@ -153,6 +153,7 @@ export function TransferOrderLineRow({
   line,
   stockState,
   warehouseSelected,
+  routeReady = warehouseSelected,
   showDestinationBin = false,
   destLocationSelected = false,
   destBinOptions = [],
@@ -224,11 +225,11 @@ export function TransferOrderLineRow({
         <MasterField label="Source Bin" required className="md:col-span-3">
           <SearchableSelect
             value={line.source_bin_code}
-            disabled={!warehouseSelected || stockState.loading}
+            disabled={!routeReady || stockState.loading}
             triggerClassName="text-black dark:text-white"
             placeholder={
-              !warehouseSelected
-                ? "Select source warehouse"
+              !routeReady
+                ? "Complete Step 1 details first"
                 : stockState.loading
                   ? "Loading bins…"
                   : "Select source bin"
@@ -246,9 +247,9 @@ export function TransferOrderLineRow({
               })
             }
           />
-          {!stockState.loading &&
+          {routeReady &&
+            !stockState.loading &&
             !stockState.error &&
-            warehouseSelected &&
             bins.length === 0 ? (
             <p className="text-xs text-amber-700">
               No stocked bins in this source location.
@@ -263,12 +264,14 @@ export function TransferOrderLineRow({
         >
           <SearchableSelect
             value={line.material_code}
-            disabled={!line.source_bin_code || stockState.loading}
+            disabled={!routeReady || !line.source_bin_code || stockState.loading}
             triggerClassName="text-black dark:text-white"
             placeholder={
-              line.source_bin_code
-                ? "Select material in bin"
-                : "Select source bin first"
+              !routeReady
+                ? "Complete Step 1 details first"
+                : line.source_bin_code
+                  ? "Select material in bin"
+                  : "Select source bin first"
             }
             options={materials.map((row) => ({
               value: row.material_code,
@@ -290,12 +293,14 @@ export function TransferOrderLineRow({
           <MasterField label="Destination Bin" required className="md:col-span-3">
             <SearchableSelect
               value={line.destination_bin_code || ""}
-              disabled={!destLocationSelected}
+              disabled={!routeReady || !destLocationSelected}
               triggerClassName="text-black dark:text-white"
               placeholder={
-                destLocationSelected
-                  ? "Select destination bin"
-                  : "Select storage location first"
+                !routeReady
+                  ? "Complete Step 1 details first"
+                  : destLocationSelected
+                    ? "Select destination bin"
+                    : "Select storage location first"
               }
               options={filteredDestBins.map((b) => ({
                 value: b.bin_code,
@@ -304,7 +309,7 @@ export function TransferOrderLineRow({
               }))}
               onChange={(value) => onChange({ destination_bin_code: value })}
             />
-            {destLocationSelected && filteredDestBins.length === 0 ? (
+            {routeReady && destLocationSelected && filteredDestBins.length === 0 ? (
               <p className="text-xs text-amber-700">
                 No active destination bins in this location.
               </p>
@@ -322,6 +327,7 @@ export function TransferOrderLineRow({
             type="number"
             min="0.001"
             step="0.001"
+            disabled={!routeReady || !line.material_code || busy}
             max={
               selectedMaterial
                 ? selectedMaterial.available_quantity
@@ -330,7 +336,7 @@ export function TransferOrderLineRow({
             placeholder="0.000"
             value={line.quantity}
             className={cn(
-              "h-9 text-sm font-medium text-black dark:text-white",
+              "h-9 text-sm font-medium text-black dark:text-white disabled:cursor-not-allowed disabled:bg-muted/40 disabled:opacity-60",
               exceedsStock && "border-rose-400 focus-visible:ring-rose-200",
             )}
             onChange={(e) => onChange({ quantity: e.target.value })}

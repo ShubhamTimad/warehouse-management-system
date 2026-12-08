@@ -150,8 +150,14 @@ export function PlantTransferOrdersView({
     return plantsById.get(String(wh.plant_id)) || null;
   }
 
+  const isRouteReady = Boolean(
+    form?.source_plant_id &&
+      form?.source_warehouse_code &&
+      form?.destination_plant_id,
+  );
+
   const activeStock = useTransferOrderSourceStock(
-    Boolean(form),
+    Boolean(form && isRouteReady),
     form?.source_warehouse_code || "",
     form?.source_storage_location_code || "",
   );
@@ -507,14 +513,18 @@ export function PlantTransferOrdersView({
                     {form.items.length === 1 ? "Line" : "Lines"}
                   </AdminPillBadge>
                 </div>
-                {activeStock.error ? (
+                {!isRouteReady ? (
+                  <p className="text-xs font-medium text-muted-foreground">
+                    Fill mandatory Transfer Route &amp; Details fields above to unlock
+                  </p>
+                ) : activeStock.error ? (
                   <p role="alert" className="text-xs font-medium text-rose-600">
                     {activeStock.error}
                   </p>
                 ) : null}
               </div>
 
-              <div className="space-y-3">
+              <div className={`space-y-3${!isRouteReady ? " opacity-60" : ""}`}>
                 {form.items.map((line, index) => (
                   <TransferOrderLineRow
                     key={index}
@@ -522,6 +532,7 @@ export function PlantTransferOrdersView({
                     line={line}
                     stockState={activeStock}
                     warehouseSelected={Boolean(form.source_warehouse_code)}
+                    routeReady={isRouteReady}
                     canRemove={form.items.length > 1}
                     busy={busy}
                     onChange={(patch) =>
@@ -547,7 +558,7 @@ export function PlantTransferOrdersView({
               <Button
                 type="button"
                 variant="outline"
-                disabled={busy}
+                disabled={busy || !isRouteReady}
                 onClick={() =>
                   change("items", [...form.items, blankTransferOrderLine()])
                 }
