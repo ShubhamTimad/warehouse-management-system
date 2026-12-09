@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MaterialMasterCreateView } from "@/features/materials/material-master-create-view";
 import { MaterialMasterDetailView } from "@/features/materials/material-master-detail-view";
+import { PageLoader } from "@/components/ui/page-loader";
 import {
   downloadMaterialImportTemplate,
   importMaterials,
@@ -708,34 +709,9 @@ export function MaterialMasterSection({
         </TableHeader>
         <TableBody>
           {listLoading ? (
-            Array.from({ length: 5 }).map((_, rowIdx) => (
-              <AdminTableBodyRow key={`loading-${rowIdx}`} interactive={false}>
-                <AdminTableCell className={cn(compactCellClass, "w-14")}>
-                  <div className="h-3.5 w-6 animate-pulse rounded bg-muted" />
-                </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, materialColClass)}>
-                  <div className="flex items-center gap-2.5">
-                    <div className="size-7 shrink-0 animate-pulse rounded-md bg-muted" />
-                    <div className="h-3.5 w-20 animate-pulse rounded bg-muted" />
-                  </div>
-                </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, descriptionColClass)}>
-                  <div className="h-3.5 w-44 animate-pulse rounded bg-muted" />
-                </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, availableQtyColClass)}>
-                  <div className="h-3.5 w-16 animate-pulse rounded bg-muted" />
-                </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, reorderColClass)}>
-                  <div className="h-3.5 w-16 animate-pulse rounded bg-muted" />
-                </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, statusColClass)}>
-                  <div className="h-5 w-24 animate-pulse rounded-full bg-muted" />
-                </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass, openColClass)}>
-                  <div className="ml-auto h-7 w-14 animate-pulse rounded-md bg-muted" />
-                </AdminTableCell>
-              </AdminTableBodyRow>
-            ))
+            <AdminTableEmptyRow colSpan={7}>
+              <PageLoader className="min-h-32" />
+            </AdminTableEmptyRow>
           ) : filteredMaterials.length ? (
             paginatedMaterials.map((material, idx) => {
               const { qty: inventoryQty, status } = getMaterialStockInfo(
