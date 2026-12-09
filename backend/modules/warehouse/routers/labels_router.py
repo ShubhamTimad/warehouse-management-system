@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response, status
@@ -76,6 +77,13 @@ def list_pending_print_items(
     response: Response,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
+    search: str | None = Query(default=None),
+    material_code: str | None = Query(default=None),
+    supplier_code: str | None = Query(default=None),
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    sort_by: str | None = Query(default=None),
+    sort_order: str | None = Query(default=None),
     skip: int = Query(default=0, ge=0),
     offset: int | None = Query(default=None, ge=0),
     limit: int = Query(default=20, ge=1, le=500),
@@ -83,7 +91,17 @@ def list_pending_print_items(
     page_size: int | None = Query(default=None, ge=1, le=500),
 ) -> list[PendingLabelItemPublic]:
     paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=500)
-    rows = svc.list_pending_print_items(offset=paging.offset, limit=paging.limit)
+    rows = svc.list_pending_print_items(
+        search=search,
+        material_code=material_code,
+        supplier_code=supplier_code,
+        date_from=date_from,
+        date_to=date_to,
+        sort_by=sort_by,
+        sort_order=sort_order,
+        offset=paging.offset,
+        limit=paging.limit,
+    )
     set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
     return rows
 
@@ -96,9 +114,14 @@ def list_labels(
     label_no: str | None = Query(default=None),
     document_no: str | None = Query(default=None),
     material_code: str | None = Query(default=None),
+    supplier_code: str | None = Query(default=None),
     su_no: str | None = Query(default=None),
     search: str | None = Query(default=None),
     warehouse_code: str | None = Query(default=None),
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    sort_by: str | None = Query(default=None),
+    sort_order: str | None = Query(default=None),
     skip: int = Query(default=0, ge=0),
     offset: int | None = Query(default=None, ge=0),
     limit: int = Query(default=20, ge=1, le=2000),
@@ -110,9 +133,14 @@ def list_labels(
         label_no=label_no,
         document_no=document_no,
         material_code=material_code,
+        supplier_code=supplier_code,
         su_no=su_no,
         search=search,
         warehouse_code=warehouse_code,
+        date_from=date_from,
+        date_to=date_to,
+        sort_by=sort_by,
+        sort_order=sort_order,
         offset=paging.offset,
         limit=paging.limit,
     )

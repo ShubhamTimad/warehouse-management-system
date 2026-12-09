@@ -17,6 +17,9 @@ type ListPanelProps<T> = {
   keyExtractor: (item: T, index: number) => string;
   emptyText: string;
   refreshControl?: React.ReactElement;
+  onEndReached?: () => void;
+  onEndReachedThreshold?: number;
+  ListFooterComponent?: React.ReactElement | null;
 };
 
 function ListSeparator() {
@@ -29,6 +32,9 @@ export function ListPanel<T>({
   keyExtractor,
   emptyText,
   refreshControl,
+  onEndReached,
+  onEndReachedThreshold = 0.4,
+  ListFooterComponent,
 }: ListPanelProps<T>) {
   return (
     <View style={styles.panel}>
@@ -43,6 +49,9 @@ export function ListPanel<T>({
           data.length === 0 ? styles.emptyContent : styles.listContent
         }
         refreshControl={refreshControl}
+        onEndReached={onEndReached}
+        onEndReachedThreshold={onEndReachedThreshold}
+        ListFooterComponent={ListFooterComponent}
         ListEmptyComponent={<Text style={styles.emptyText}>{emptyText}</Text>}
       />
     </View>

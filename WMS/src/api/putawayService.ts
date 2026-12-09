@@ -2,12 +2,12 @@ import {api} from './config';
 import {ENDPOINTS} from './endpoints';
 
 class PutawayService {
-  async syncTasks(limit: number = 500) {
+  async syncTasks(limit: number = 50, offset: number = 0) {
     const response = await api.post(
       ENDPOINTS.PUTAWAY.SYNC_TASKS,
       null,
       {
-        params: {limit, printed_only: true},
+        params: {limit, offset, printed_only: true},
       },
     );
 

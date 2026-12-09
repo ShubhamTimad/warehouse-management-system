@@ -1242,6 +1242,7 @@ class WarehouseOpsService:
         self,
         *,
         assigned_to_user_id: int | None = None,
+        offset: int = 0,
         limit: int = 500,
         permitted_warehouse_ids: set[uuid.UUID] | None = None,
         printed_only: bool = False,
@@ -1249,6 +1250,7 @@ class WarehouseOpsService:
         return tasks.sync_putaway_tasks(
             self,
             assigned_to_user_id=assigned_to_user_id,
+            offset=offset,
             limit=limit,
             permitted_warehouse_ids=permitted_warehouse_ids,
             printed_only=printed_only,
@@ -2368,9 +2370,14 @@ class WarehouseOpsService:
         label_no: str | None = None,
         document_no: str | None = None,
         material_code: str | None = None,
+        supplier_code: str | None = None,
         su_no: str | None = None,
         search: str | None = None,
         warehouse_code: str | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        sort_by: str | None = None,
+        sort_order: str | None = None,
         offset: int = 0,
         limit: int = 200,
     ) -> list[WarehouseLabelPublic]:
@@ -2384,9 +2391,10 @@ class WarehouseOpsService:
                 joinedload(WarehouseLabel.material),
                 joinedload(WarehouseLabel.batch),
             )
-            .order_by(WarehouseLabel.created_at.desc())
         )
         joined_document = False
+        joined_material = False
+        joined_supplier = False
 
         if label_no is not None:
             stmt = stmt.where(WarehouseLabel.label_no.ilike(f"%{label_no.strip()}%"))
@@ -2396,9 +2404,17 @@ class WarehouseOpsService:
             stmt = stmt.where(
                 WarehouseDocument.document_no.ilike(f"%{document_no.strip()}%")
             )
-        if material_code is not None:
+        if material_code is not None and material_code.strip():
             stmt = stmt.join(WarehouseLabel.material)
+            joined_material = True
             stmt = stmt.where(Material.material_code == material_code.strip().upper())
+        if supplier_code is not None and supplier_code.strip():
+            if not joined_document:
+                stmt = stmt.outerjoin(WarehouseLabel.document)
+                joined_document = True
+            stmt = stmt.outerjoin(WarehouseDocument.supplier)
+            joined_supplier = True
+            stmt = stmt.where(Supplier.supplier_code == supplier_code.strip().upper())
         if su_no is not None:
             stmt = stmt.join(WarehouseLabel.storage_unit)
             stmt = stmt.where(StorageUnit.su_no == su_no.strip().upper())
@@ -2408,32 +2424,53 @@ class WarehouseOpsService:
                 stmt = stmt.join(WarehouseLabel.document)
                 joined_document = True
             stmt = stmt.join(WarehouseDocument.warehouse).where(Warehouse.warehouse_code == wh)
+        label_date_expr = func.date(
+            func.coalesce(WarehouseLabel.last_printed_at, WarehouseLabel.created_at)
+        )
+        if date_from is not None:
+            stmt = stmt.where(label_date_expr >= date_from)
+        if date_to is not None:
+            stmt = stmt.where(label_date_expr <= date_to)
         if search is not None and search.strip():
             term = f"%{search.strip()}%"
+            if not joined_document:
+                stmt = stmt.outerjoin(WarehouseLabel.document)
+                joined_document = True
+            if not joined_material:
+                stmt = stmt.outerjoin(WarehouseLabel.material)
+                joined_material = True
+            if not joined_supplier:
+                stmt = stmt.outerjoin(WarehouseDocument.supplier)
+                joined_supplier = True
             serial_expr = WarehouseLabel.qr_payload["serial_no"].as_string()
             stmt = stmt.where(
                 or_(
                     WarehouseLabel.label_no.ilike(term),
                     serial_expr.ilike(term),
+                    WarehouseDocument.document_no.ilike(term),
+                    Material.material_code.ilike(term),
+                    Material.material_name.ilike(term),
+                    Supplier.supplier_code.ilike(term),
+                    Supplier.supplier_name.ilike(term),
                 )
             )
 
-        if search is not None and search.strip():
-            # Pull a wider window then trim after multi-field search filtering.
-            fetch_limit = min(max((offset + limit) * 3, offset + limit), 2000)
-            stmt = stmt.limit(fetch_limit)
-            rows = [self._serialize_label(label) for label in self._db.scalars(stmt).unique().all()]
-            needle = search.strip().lower()
-            rows = [
-                row
-                for row in rows
-                if needle in (row.label_no or "").lower()
-                or needle in (row.serial_number or "").lower()
-                or needle in (row.material_code or "").lower()
-                or needle in (row.document_no or "").lower()
-                or needle in (row.material_name or "").lower()
-            ]
-            return rows[offset : offset + limit]
+        is_desc = (sort_order or "").strip().lower() == "desc"
+        sort_key = (sort_by or "").strip().lower()
+        if sort_key == "material":
+            if not joined_material:
+                stmt = stmt.outerjoin(WarehouseLabel.material)
+            order_col = Material.material_code.desc() if is_desc else Material.material_code.asc()
+            stmt = stmt.order_by(order_col, WarehouseLabel.created_at.desc())
+        elif sort_key == "supplier":
+            if not joined_document:
+                stmt = stmt.outerjoin(WarehouseLabel.document)
+            if not joined_supplier:
+                stmt = stmt.outerjoin(WarehouseDocument.supplier)
+            order_col = Supplier.supplier_code.desc() if is_desc else Supplier.supplier_code.asc()
+            stmt = stmt.order_by(order_col, WarehouseLabel.created_at.desc())
+        else:
+            stmt = stmt.order_by(WarehouseLabel.created_at.desc())
 
         stmt = stmt.offset(offset).limit(limit)
         return [self._serialize_label(label) for label in self._db.scalars(stmt).unique().all()]
@@ -3150,6 +3187,13 @@ class WarehouseOpsService:
     def list_pending_print_items(
         self,
         *,
+        search: str | None = None,
+        material_code: str | None = None,
+        supplier_code: str | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        sort_by: str | None = None,
+        sort_order: str | None = None,
         offset: int = 0,
         limit: int = 200,
     ) -> list[PendingLabelItemPublic]:
@@ -3201,10 +3245,44 @@ class WarehouseOpsService:
                 WarehouseDocumentItem.id.not_in(printed_item_ids),
                 WarehouseDocumentItem.id.not_in(unready_qi_item_ids),
             )
-            .order_by(WarehouseDocument.created_at.desc(), WarehouseDocumentItem.line_no.asc())
-            .offset(offset)
-            .limit(limit)
         )
+        if material_code is not None and material_code.strip():
+            stmt = stmt.where(Material.material_code == material_code.strip().upper())
+        if supplier_code is not None and supplier_code.strip():
+            stmt = stmt.where(Supplier.supplier_code == supplier_code.strip().upper())
+        doc_date_expr = func.coalesce(
+            WarehouseDocument.posting_date,
+            WarehouseDocument.document_date,
+            func.date(WarehouseDocument.created_at),
+        )
+        if date_from is not None:
+            stmt = stmt.where(doc_date_expr >= date_from)
+        if date_to is not None:
+            stmt = stmt.where(doc_date_expr <= date_to)
+        if search is not None and search.strip():
+            term = f"%{search.strip()}%"
+            stmt = stmt.where(
+                or_(
+                    WarehouseDocument.document_no.ilike(term),
+                    Material.material_code.ilike(term),
+                    Material.material_name.ilike(term),
+                    Supplier.supplier_code.ilike(term),
+                    Supplier.supplier_name.ilike(term),
+                )
+            )
+
+        is_desc = (sort_order or "").strip().lower() == "desc"
+        sort_key = (sort_by or "").strip().lower()
+        if sort_key == "material":
+            order_col = Material.material_code.desc() if is_desc else Material.material_code.asc()
+            stmt = stmt.order_by(order_col, WarehouseDocument.created_at.desc(), WarehouseDocumentItem.line_no.asc())
+        elif sort_key == "supplier":
+            order_col = Supplier.supplier_code.desc() if is_desc else Supplier.supplier_code.asc()
+            stmt = stmt.order_by(order_col, WarehouseDocument.created_at.desc(), WarehouseDocumentItem.line_no.asc())
+        else:
+            stmt = stmt.order_by(WarehouseDocument.created_at.desc(), WarehouseDocumentItem.line_no.asc())
+
+        stmt = stmt.offset(offset).limit(limit)
         rows = self._db.execute(stmt).all()
         doc_ids = {document.id for _, document, *_ in rows}
         total_by_doc: dict[uuid.UUID, int] = {}
