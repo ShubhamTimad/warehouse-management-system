@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation
 from io import BytesIO
 
 from sqlalchemy import Select, and_, case, func, nulls_last, or_, select
-from sqlalchemy.orm import Session, joinedload, selectinload
+from sqlalchemy.orm import Session, defer, joinedload, selectinload
 
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.imports.error_report import build_import_result
@@ -564,6 +564,7 @@ class WarehouseOpsService:
         search: str | None = None,
         stock_status: str | None = None,
         warehouse_ids: list[uuid.UUID] | set[uuid.UUID] | None = None,
+        include_attachments: bool = True,
         offset: int = 0,
         limit: int = 200,
     ) -> list[MaterialPublic]:
@@ -572,6 +573,8 @@ class WarehouseOpsService:
             stock_status=stock_status,
             warehouse_ids=warehouse_ids,
         )
+        if not include_attachments:
+            stmt = stmt.options(defer(Material.attachment_url))
         rows = self._db.execute(
             stmt.order_by(Material.material_code.asc()).offset(offset).limit(limit)
         ).all()
@@ -580,9 +583,25 @@ class WarehouseOpsService:
                 material,
                 available_qty=available_qty,
                 stock_status=computed_status,
+                include_attachments=include_attachments,
             )
             for material, available_qty, computed_status in rows
         ]
+
+    def get_material(
+        self,
+        material_code: str,
+        *,
+        warehouse_ids: list[uuid.UUID] | set[uuid.UUID] | None = None,
+    ) -> MaterialPublic:
+        material = self._get_material_by_code(material_code)
+        qty_stmt = select(func.coalesce(func.sum(InventoryQuant.available_qty), Decimal("0"))).where(
+            InventoryQuant.material_id == material.id
+        )
+        if warehouse_ids is not None:
+            qty_stmt = qty_stmt.where(InventoryQuant.warehouse_id.in_(list(warehouse_ids)))
+        qty = self._db.scalar(qty_stmt) or Decimal("0")
+        return self._serialize_material(material, available_qty=qty)
 
     def get_material_stock_summary(
         self,
@@ -2144,6 +2163,7 @@ class WarehouseOpsService:
         *,
         available_qty: Decimal | int | float = Decimal("0"),
         stock_status: str | None = None,
+        include_attachments: bool = True,
     ) -> MaterialPublic:
         qty_decimal = Decimal(str(available_qty or 0))
         reorder_level = getattr(material, "reorder_level", None)
@@ -2167,7 +2187,7 @@ class WarehouseOpsService:
             shelf_life_days=getattr(material, "shelf_life_days", None),
             reorder_level=reorder_level,
             image_url=getattr(material, "image_url", None),
-            attachment_url=getattr(material, "attachment_url", None),
+            attachment_url=getattr(material, "attachment_url", None) if include_attachments else None,
             attachment_name=getattr(material, "attachment_name", None),
             available_qty=qty_decimal,
             stock_status=computed_status,

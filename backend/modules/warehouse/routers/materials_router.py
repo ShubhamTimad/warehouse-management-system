@@ -65,6 +65,7 @@ def list_materials(
     search: str | None = Query(default=None),
     stock_status: str | None = Query(default=None),
     warehouse_code: str | None = Query(default=None),
+    include_attachments: bool = Query(default=True),
     skip: int = Query(default=0, ge=0),
     offset: int | None = Query(default=None, ge=0),
     limit: int = Query(default=20, ge=1, le=500),
@@ -80,6 +81,7 @@ def list_materials(
         scope=scope_key,
         stock_status=stock_status or "ALL",
         search=search,
+        include_attachments=include_attachments,
         offset=paging.offset,
         limit=paging.limit,
     )
@@ -92,6 +94,7 @@ def list_materials(
         search=search,
         stock_status=stock_status,
         warehouse_ids=warehouse_ids,
+        include_attachments=include_attachments,
         offset=paging.offset,
         limit=paging.limit,
     )
@@ -237,6 +240,21 @@ def create_material_list(
         redis_cache.invalidate_master_caches()
         return res
     except (ConflictError, ValueError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/materials/{material_code}", response_model=MaterialPublic)
+def get_material_detail(
+    material_code: str,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.materials.view"))],
+    warehouse_code: str | None = Query(default=None),
+) -> MaterialPublic:
+    try:
+        warehouse_ids, _ = _resolve_material_warehouse_scope(svc, current, warehouse_code)
+        return svc.get_material(material_code, warehouse_ids=warehouse_ids)
+    except NotFoundError as exc:
         raise translate_warehouse_error(exc) from exc
 
 

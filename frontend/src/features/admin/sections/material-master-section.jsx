@@ -287,6 +287,7 @@ export function MaterialMasterSection({
   initialTab = "ALL",
   initialStatusFilter,
   navResetKey,
+  listLoading = false,
   stockSummary = null,
   onFilterChange = null,
   setMaterialForm,
@@ -706,7 +707,36 @@ export function MaterialMasterSection({
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
-          {filteredMaterials.length ? (
+          {listLoading ? (
+            Array.from({ length: 5 }).map((_, rowIdx) => (
+              <AdminTableBodyRow key={`loading-${rowIdx}`} interactive={false}>
+                <AdminTableCell className={cn(compactCellClass, "w-14")}>
+                  <div className="h-3.5 w-6 animate-pulse rounded bg-muted" />
+                </AdminTableCell>
+                <AdminTableCell className={cn(compactCellClass, materialColClass)}>
+                  <div className="flex items-center gap-2.5">
+                    <div className="size-7 shrink-0 animate-pulse rounded-md bg-muted" />
+                    <div className="h-3.5 w-20 animate-pulse rounded bg-muted" />
+                  </div>
+                </AdminTableCell>
+                <AdminTableCell className={cn(compactCellClass, descriptionColClass)}>
+                  <div className="h-3.5 w-44 animate-pulse rounded bg-muted" />
+                </AdminTableCell>
+                <AdminTableCell className={cn(compactCellClass, availableQtyColClass)}>
+                  <div className="h-3.5 w-16 animate-pulse rounded bg-muted" />
+                </AdminTableCell>
+                <AdminTableCell className={cn(compactCellClass, reorderColClass)}>
+                  <div className="h-3.5 w-16 animate-pulse rounded bg-muted" />
+                </AdminTableCell>
+                <AdminTableCell className={cn(compactCellClass, statusColClass)}>
+                  <div className="h-5 w-24 animate-pulse rounded-full bg-muted" />
+                </AdminTableCell>
+                <AdminTableCell className={cn(compactCellClass, openColClass)}>
+                  <div className="ml-auto h-7 w-14 animate-pulse rounded-md bg-muted" />
+                </AdminTableCell>
+              </AdminTableBodyRow>
+            ))
+          ) : filteredMaterials.length ? (
             paginatedMaterials.map((material, idx) => {
               const { qty: inventoryQty, status } = getMaterialStockInfo(
                 material,

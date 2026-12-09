@@ -83,7 +83,19 @@ export async function loadMaterials(search, options = {}) {
   if (opts.warehouseCode && String(opts.warehouseCode).trim()) {
     params.set("warehouse_code", String(opts.warehouseCode).trim().toUpperCase());
   }
+  if (opts.includeAttachments === false) {
+    params.set("include_attachments", "false");
+  }
   return api.get(`/warehouse/materials?${params.toString()}`, { auth: true });
+}
+
+export async function loadMaterialDetail(materialCode, options = {}) {
+  const params = new URLSearchParams();
+  if (options.warehouseCode && String(options.warehouseCode).trim()) {
+    params.set("warehouse_code", String(options.warehouseCode).trim().toUpperCase());
+  }
+  const qs = params.toString();
+  return api.get(`/warehouse/materials/${encodeURIComponent(materialCode)}${qs ? `?${qs}` : ""}`, { auth: true });
 }
 
 export async function loadMaterialStockSummary(options = {}) {

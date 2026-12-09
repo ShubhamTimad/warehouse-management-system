@@ -38,6 +38,8 @@ def test_materials_endpoint_filters_stock_status_and_warehouse_scope(env, monkey
         material_name="Out of Stock Material",
         base_uom="EA",
         reorder_level=Decimal("10"),
+        attachment_url="data:application/pdf;base64,ZmFrZQ==",
+        attachment_name="spec.pdf",
         is_active=True,
     )
     db.add_all([low_mat, out_mat])
@@ -85,9 +87,14 @@ def test_materials_endpoint_filters_stock_status_and_warehouse_scope(env, monkey
             assert by_code["M-OUT"]["stock_status"] == "Out of Stock"
             assert Decimal(str(by_code["M-OUT"]["available_qty"])) == Decimal("0")
 
-            out_res = await client.get("/warehouse/materials?warehouse_code=W0&stock_status=OUT&limit=50")
+            out_res = await client.get("/warehouse/materials?warehouse_code=W0&stock_status=OUT&include_attachments=false&limit=50")
             assert out_res.status_code == 200, out_res.text
             assert [row["material_code"] for row in out_res.json()] == ["M-OUT"]
+            assert out_res.json()[0]["attachment_url"] is None
+
+            detail_res = await client.get("/warehouse/materials/M-OUT?warehouse_code=W0")
+            assert detail_res.status_code == 200, detail_res.text
+            assert detail_res.json()["attachment_url"] == "data:application/pdf;base64,ZmFrZQ=="
 
             low_res = await client.get("/warehouse/materials?warehouse_code=W0&stock_status=LOW&limit=50")
             assert low_res.status_code == 200, low_res.text
