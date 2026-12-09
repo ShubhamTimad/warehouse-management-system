@@ -1,10 +1,11 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,10 +16,17 @@ import { ListFilterBar } from '../../components/common/ListFilterBar';
 import {
   buildPutawaySummaries,
   getPutawayRemainingQuantity,
-  matchesPutawaySearch,
-  type PutawayDocumentSummary,
 } from '../../utils/putaway-shared';
 import { Colors } from '../../constants';
+
+type PutawaySummaryRow = {
+  document_id: string;
+  document_no: string;
+  status: string;
+  supplier_code?: string | null;
+  supplier_name?: string | null;
+  line_count: number;
+};
 
 function formatPutawayStatus(status?: string | null) {
   const raw = String(status || '').trim().toUpperCase();
@@ -34,70 +42,88 @@ function formatPutawayStatus(status?: string | null) {
   return status || 'Open';
 }
 
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 30;
 
 export default function PutawayScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
   const [searchText, setSearchText] = useState('');
-  const [tasks, setTasks] = useState<any[]>([]);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [rows, setRows] = useState<PutawaySummaryRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [openingId, setOpeningId] = useState<string | null>(null);
 
+  const requestIdRef = useRef(0);
   const offsetRef = useRef(0);
   const hasMoreRef = useRef(true);
   const fetchingRef = useRef(false);
   const hasLoadedOnceRef = useRef(false);
 
-  const loadPutawayData = useCallback(async (reset = false) => {
-    if (!reset && (fetchingRef.current || !hasMoreRef.current)) {
-      return;
-    }
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchText.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchText]);
 
-    fetchingRef.current = true;
-    if (reset) {
-      offsetRef.current = 0;
-      hasMoreRef.current = true;
-      if (!hasLoadedOnceRef.current) {
-        setLoading(true);
+  const loadPutawayData = useCallback(
+    async (reset = false) => {
+      if (!reset && (fetchingRef.current || !hasMoreRef.current)) {
+        return;
       }
-    } else {
-      setLoadingMore(true);
-    }
 
-    const nextOffset = reset ? 0 : offsetRef.current;
-
-    try {
-      const tasksResponse = await PutawayService.syncTasks(PAGE_SIZE, nextOffset);
-      const list = Array.isArray(tasksResponse) ? tasksResponse : [];
-
-      hasLoadedOnceRef.current = true;
-      hasMoreRef.current = list.length === PAGE_SIZE;
-      offsetRef.current = nextOffset + list.length;
-
-      setTasks(current => {
-        const merged = reset ? list : [...current, ...list];
-        const seen = new Set<string>();
-        return merged.filter(task => {
-          const key = String(task.id || task.task_no);
-          if (seen.has(key)) {
-            return false;
-          }
-          seen.add(key);
-          return true;
-        });
-      });
-    } catch (error) {
-      console.log('Putaway load error:', error);
+      fetchingRef.current = true;
       if (reset) {
-        setTasks([]);
+        offsetRef.current = 0;
+        hasMoreRef.current = true;
+        if (!hasLoadedOnceRef.current) {
+          setLoading(true);
+        }
+      } else {
+        setLoadingMore(true);
       }
-      hasMoreRef.current = false;
-    } finally {
-      fetchingRef.current = false;
-      setLoading(false);
-      setLoadingMore(false);
-    }
-  }, []);
+
+      const nextOffset = reset ? 0 : offsetRef.current;
+      const reqId = ++requestIdRef.current;
+
+      try {
+        const list = await PutawayService.getSummary(PAGE_SIZE, nextOffset, {
+          search: debouncedSearch || undefined,
+        });
+        if (reqId !== requestIdRef.current) {
+          return;
+        }
+
+        hasLoadedOnceRef.current = true;
+        hasMoreRef.current = list.length === PAGE_SIZE;
+        offsetRef.current = nextOffset + list.length;
+
+        setRows(current => {
+          const merged = reset ? list : [...current, ...list];
+          const seen = new Set<string>();
+          return merged.filter((row: PutawaySummaryRow) => {
+            const key = String(row.document_id || row.document_no);
+            if (seen.has(key)) {
+              return false;
+            }
+            seen.add(key);
+            return true;
+          });
+        });
+      } catch (error) {
+        console.log('Putaway load error:', error);
+        if (reset) {
+          setRows([]);
+        }
+        hasMoreRef.current = false;
+      } finally {
+        if (reqId === requestIdRef.current) {
+          fetchingRef.current = false;
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [debouncedSearch],
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -105,58 +131,80 @@ export default function PutawayScreen({ navigation }: any) {
     }, [loadPutawayData]),
   );
 
-  const summaries = useMemo(() => buildPutawaySummaries(tasks), [tasks]);
+  const openSummary = useCallback(
+    async (row: PutawaySummaryRow) => {
+      if (openingId) {
+        return;
+      }
+      try {
+        setOpeningId(row.document_id);
+        const docTasks = await PutawayService.getTasksByDocument(row.document_id);
+        const built = buildPutawaySummaries(docTasks);
+        const summary = built[0];
+        const nextTask =
+          summary?.tasks.find(task => getPutawayRemainingQuantity(task) > 0) ??
+          docTasks[0];
 
-  const filteredSummaries = useMemo(
-    () => summaries.filter(summary => matchesPutawaySearch(summary, searchText)),
-    [summaries, searchText],
+        if (!nextTask) {
+          Alert.alert('Putaway', 'No open putaway tasks found for this GR.');
+          return;
+        }
+
+        navigation.navigate('PutawayDetail', {
+          item: nextTask,
+          summary,
+          tasks: summary?.tasks ?? docTasks,
+        });
+      } catch (error) {
+        console.log('Putaway detail load error:', error);
+        Alert.alert('Error', 'Unable to load putaway tasks for this GR.');
+      } finally {
+        setOpeningId(null);
+      }
+    },
+    [navigation, openingId],
   );
 
-  const openSummary = (summary: PutawayDocumentSummary) => {
-    const nextTask =
-      summary.tasks.find(task => getPutawayRemainingQuantity(task) > 0) ??
-      summary.tasks[0];
+  const renderItem = useCallback(
+    ({ item }: { item: PutawaySummaryRow }) => {
+      const vendor = [item.supplier_code, item.supplier_name]
+        .map(value => String(value || '').trim())
+        .filter(Boolean)
+        .join(' - ');
+      const isOpening = openingId === item.document_id;
 
-    if (!nextTask) {
-      return;
-    }
-
-    navigation.navigate('PutawayDetail', {
-      item: nextTask,
-      summary,
-      tasks: summary.tasks,
-    });
-  };
-
-  const renderItem = ({ item }: { item: PutawayDocumentSummary }) => {
-    const vendor = [item.supplierCode, item.supplierName]
-      .map(value => String(value || '').trim())
-      .filter(Boolean)
-      .join(' - ');
-
-    return (
-      <TouchableOpacity
-        style={styles.row}
-        activeOpacity={0.7}
-        onPress={() => openSummary(item)}>
-        <View style={styles.rowTop}>
-          <Text style={styles.grNo}>
-            <Text style={styles.fieldTitle}>GR No: </Text>
-            {item.documentNo || '—'}
+      return (
+        <TouchableOpacity
+          style={styles.row}
+          activeOpacity={0.7}
+          disabled={Boolean(openingId)}
+          onPress={() => openSummary(item)}>
+          <View style={styles.rowTop}>
+            <Text style={styles.grNo}>
+              <Text style={styles.fieldTitle}>GR No: </Text>
+              {item.document_no || '—'}
+            </Text>
+            {isOpening ? (
+              <ActivityIndicator size="small" color={Colors.primary} />
+            ) : (
+              <Text style={styles.statusText}>
+                {formatPutawayStatus(item.status)}
+              </Text>
+            )}
+          </View>
+          <Text style={styles.line}>
+            <Text style={styles.fieldTitle}>Supplier: </Text>
+            {vendor || '—'}
           </Text>
-          <Text style={styles.statusText}>{formatPutawayStatus(item.status)}</Text>
-        </View>
-        <Text style={styles.line}>
-          <Text style={styles.fieldTitle}>Supplier: </Text>
-          {vendor || '—'}
-        </Text>
-        <Text style={styles.line}>
-          <Text style={styles.fieldTitle}>Line Item: </Text>
-          {item.totalLines}
-        </Text>
-      </TouchableOpacity>
-    );
-  };
+          <Text style={styles.line}>
+            <Text style={styles.fieldTitle}>Line Item: </Text>
+            {item.line_count ?? 0}
+          </Text>
+        </TouchableOpacity>
+      );
+    },
+    [openSummary, openingId],
+  );
 
   if (loading) {
     return (
@@ -171,9 +219,9 @@ export default function PutawayScreen({ navigation }: any) {
       <ListFilterBar value={searchText} onChangeText={setSearchText} />
 
       <ListPanel
-        data={filteredSummaries}
+        data={rows}
         renderItem={renderItem}
-        keyExtractor={item => item.key}
+        keyExtractor={item => String(item.document_id || item.document_no)}
         onEndReached={() => loadPutawayData(false)}
         ListFooterComponent={
           loadingMore ? (
@@ -185,7 +233,7 @@ export default function PutawayScreen({ navigation }: any) {
           ) : null
         }
         emptyText={
-          summaries.length
+          searchText.trim()
             ? 'No matching GR documents.'
             : 'No printed GR documents are waiting for putaway.'
         }

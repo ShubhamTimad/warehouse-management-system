@@ -15,7 +15,12 @@ from core.permissions import (
 )
 from modules.errors import ConflictError, NotFoundError
 from modules.warehouse.routers.common import get_actor_user_id, get_warehouse_ops_service, translate_warehouse_error
-from modules.warehouse.schema import PutawayTaskConfirmRequest, WarehouseDocumentItemPublic, WarehouseTaskPublic
+from modules.warehouse.schema import (
+    PutawayDocumentSummaryPublic,
+    PutawayTaskConfirmRequest,
+    WarehouseDocumentItemPublic,
+    WarehouseTaskPublic,
+)
 from modules.warehouse.service import InvalidWarehouseOperationError, WarehouseOpsService
 
 router = APIRouter(tags=["putaway"])
@@ -46,6 +51,65 @@ def list_pending_putaway(
     )
     set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
     return rows
+
+
+@router.get("/putaway/summary", response_model=list[PutawayDocumentSummaryPublic])
+def list_putaway_summary(
+    response: Response,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
+    search: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    material_code: str | None = Query(default=None),
+    supplier_code: str | None = Query(default=None),
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    sort_by: str | None = Query(default=None),
+    sort_order: str | None = Query(default=None),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=30, ge=1, le=200),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=200),
+) -> list[PutawayDocumentSummaryPublic]:
+    from modules.warehouse.services import tasks as task_services
+
+    paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=200)
+    permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
+    rows = task_services.list_putaway_summary(
+        svc,
+        search=search,
+        status_filter=status,
+        material_code=material_code,
+        supplier_code=supplier_code,
+        date_from=date_from,
+        date_to=date_to,
+        sort_by=sort_by,
+        sort_order=sort_order,
+        offset=paging.offset,
+        limit=paging.limit,
+        permitted_warehouse_ids=permitted,
+    )
+    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+    return rows
+
+
+@router.get("/putaway/tasks/by-document/{document_id}", response_model=list[WarehouseTaskPublic])
+def list_putaway_tasks_by_document(
+    document_id: uuid.UUID,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
+) -> list[WarehouseTaskPublic]:
+    from modules.warehouse.services import tasks as task_services
+
+    permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
+    return task_services.list_putaway_tasks_by_document(
+        svc,
+        document_id=document_id,
+        permitted_warehouse_ids=permitted,
+    )
 
 
 @router.post("/putaway/tasks/sync", response_model=list[WarehouseTaskPublic])

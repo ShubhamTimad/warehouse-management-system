@@ -1450,6 +1450,16 @@ class WarehouseTaskCreateRequest(BaseModel):
         return _required_text(value, "priority").upper()
 
 
+class PutawayDocumentSummaryPublic(BaseModel):
+    document_id: uuid.UUID
+    document_no: str
+    status: str
+    supplier_code: str | None = None
+    supplier_name: str | None = None
+    line_count: int
+    created_at: datetime | None = None
+
+
 class WarehouseTaskPublic(BaseModel):
     id: uuid.UUID
     task_no: str
