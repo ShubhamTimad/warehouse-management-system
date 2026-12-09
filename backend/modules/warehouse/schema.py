@@ -300,6 +300,16 @@ class StorageUnitPublic(BaseModel):
     updated_at: datetime
 
 
+class FilterOptionPublic(BaseModel):
+    code: str
+    name: str
+
+
+class WarehouseFiltersPublic(BaseModel):
+    materials: list[FilterOptionPublic] = Field(default_factory=list)
+    suppliers: list[FilterOptionPublic] = Field(default_factory=list)
+
+
 class WarehouseLabelSummaryPublic(BaseModel):
     document_id: uuid.UUID
     document_no: str

@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  FlatList,
   Modal,
   Pressable,
   ScrollView,
@@ -16,6 +17,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import LabelService from '../../api/labelService';
+import FilterService, { type FilterKind } from '../../api/filterService';
 import { ListFilterBar } from '../../components/common/ListFilterBar';
 import { ListPanel } from '../../components/common/ListPanel';
 import { Colors } from '../../constants';
@@ -294,37 +296,43 @@ export default function ReprintScreen({ navigation }: any) {
     [buildFilterParams],
   );
 
+  useEffect(() => {
+    FilterService.prefetchFilters();
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
       loadLabels(true);
     }, [loadLabels]),
   );
 
-  const materialOptions = useMemo(() => {
-    const labels = new Set<string>();
-    data.forEach(item => {
-      const label = materialLabel(item);
-      if (label) {
-        labels.add(label);
-      }
-    });
-    return Array.from(labels).sort((left, right) =>
-      left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' }),
-    );
-  }, [data]);
+  const fetchMaterialOptions = useCallback(
+    async (query: string, offset: number, limit: number) => {
+      const rows = await LabelService.getMaterials({
+        search: query || undefined,
+        offset,
+        limit,
+      });
+      return rows
+        .map((row: any) => materialLabel(row))
+        .filter(Boolean);
+    },
+    [],
+  );
 
-  const supplierOptions = useMemo(() => {
-    const vendors = new Set<string>();
-    data.forEach(item => {
-      const label = formatSupplier(item);
-      if (label !== '—') {
-        vendors.add(label);
-      }
-    });
-    return Array.from(vendors).sort((left, right) =>
-      left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' }),
-    );
-  }, [data]);
+  const fetchSupplierOptions = useCallback(
+    async (query: string, offset: number, limit: number) => {
+      const rows = await LabelService.getSuppliers({
+        search: query || undefined,
+        offset,
+        limit,
+      });
+      return rows
+        .map((row: any) => formatSupplier(row))
+        .filter((label: string) => label !== '—');
+    },
+    [],
+  );
 
   const groups = useMemo(() => groupLabels(data), [data]);
 
@@ -516,10 +524,7 @@ export default function ReprintScreen({ navigation }: any) {
               </TouchableOpacity>
             </View>
 
-            <ScrollView
-              style={styles.settingsBody}
-              contentContainerStyle={styles.settingsBodyContent}
-              keyboardShouldPersistTaps="handled">
+            <View style={styles.settingsBody}>
               {settingsTab === 'sort' ? (
                 <>
                   <Text style={styles.sectionLabel}>Sort Order</Text>
@@ -562,7 +567,7 @@ export default function ReprintScreen({ navigation }: any) {
                   </TouchableOpacity>
                   {filterField === 'material' ? (
                     <ValueList
-                      options={materialOptions}
+                      kind="materials"
                       selected={settings.material}
                       placeholder="Search material..."
                       onSelect={value =>
@@ -582,7 +587,7 @@ export default function ReprintScreen({ navigation }: any) {
                   </TouchableOpacity>
                   {filterField === 'supplier' ? (
                     <ValueList
-                      options={supplierOptions}
+                      kind="suppliers"
                       selected={settings.supplier}
                       placeholder="Search supplier..."
                       onSelect={value =>
@@ -737,7 +742,7 @@ export default function ReprintScreen({ navigation }: any) {
                   </View>
                 </View>
               ) : null}
-            </ScrollView>
+            </View>
           </Pressable>
         </Pressable>
       </Modal>
@@ -767,25 +772,101 @@ function SettingsRadio({
   );
 }
 
+const FILTER_PAGE_SIZE = 20;
+
 function ValueList({
-  options,
+  kind,
   selected,
   placeholder,
   onSelect,
 }: {
-  options: string[];
+  kind: FilterKind;
   selected: string | null;
   placeholder: string;
   onSelect: (value: string | null) => void;
 }) {
+  const cachedInitial = FilterService.getCached(kind);
   const [query, setQuery] = useState('');
-  const filtered = useMemo(() => {
-    const trimmed = query.trim().toLowerCase();
-    if (!trimmed) {
-      return options;
-    }
-    return options.filter(option => option.toLowerCase().includes(trimmed));
-  }, [options, query]);
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [options, setOptions] = useState<string[]>(cachedInitial);
+  const [loading, setLoading] = useState(cachedInitial.length === 0);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  const offsetRef = useRef(cachedInitial.length);
+  const hasMoreRef = useRef(FilterService.hasMoreCached(kind));
+  const fetchingRef = useRef(false);
+  const reqIdRef = useRef(0);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  const loadPage = useCallback(
+    async (reset = false) => {
+      if (!reset && (fetchingRef.current || !hasMoreRef.current)) {
+        return;
+      }
+
+      if (reset && !debouncedQuery) {
+        const cached = FilterService.getCached(kind);
+        if (cached.length > 0) {
+          setOptions(cached);
+          offsetRef.current = cached.length;
+          hasMoreRef.current = FilterService.hasMoreCached(kind);
+          setLoading(false);
+          return;
+        }
+      }
+
+      fetchingRef.current = true;
+      if (reset) {
+        offsetRef.current = 0;
+        hasMoreRef.current = true;
+        setLoading(options.length === 0);
+      } else {
+        setLoadingMore(true);
+      }
+
+      const nextOffset = reset ? 0 : offsetRef.current;
+      const reqId = ++reqIdRef.current;
+
+      try {
+        const list = await FilterService.fetchPage(
+          kind,
+          debouncedQuery,
+          nextOffset,
+          FILTER_PAGE_SIZE,
+        );
+        if (reqId !== reqIdRef.current) {
+          return;
+        }
+        hasMoreRef.current = list.length === FILTER_PAGE_SIZE;
+        offsetRef.current = nextOffset + list.length;
+        setOptions(current => {
+          const merged = reset ? list : [...current, ...list];
+          return Array.from(new Set(merged));
+        });
+      } catch (error) {
+        console.log('Filter options error:', error);
+        if (reset) {
+          setOptions([]);
+        }
+        hasMoreRef.current = false;
+      } finally {
+        if (reqId === reqIdRef.current) {
+          fetchingRef.current = false;
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [debouncedQuery, kind],
+  );
+
+  useEffect(() => {
+    loadPage(true);
+  }, [loadPage]);
 
   return (
     <View style={styles.valueListContainer}>
@@ -806,26 +887,47 @@ function ValueList({
           </TouchableOpacity>
         ) : null}
       </View>
-      <ScrollView
-        style={styles.valueList}
-        nestedScrollEnabled
-        keyboardShouldPersistTaps="handled">
-        {!query.trim() ? (
-          <SettingsRadio label="All" selected={!selected} onPress={() => onSelect(null)} />
-        ) : null}
-        {filtered.length ? (
-          filtered.map(option => (
+      {loading ? (
+        <ActivityIndicator
+          size="small"
+          color={Colors.primary}
+          style={{ paddingVertical: 14 }}
+        />
+      ) : (
+        <FlatList
+          data={options}
+          keyExtractor={item => item}
+          style={styles.valueList}
+          nestedScrollEnabled
+          keyboardShouldPersistTaps="handled"
+          onEndReached={() => loadPage(false)}
+          onEndReachedThreshold={0.4}
+          ListHeaderComponent={
+            !debouncedQuery ? (
+              <SettingsRadio label="All" selected={!selected} onPress={() => onSelect(null)} />
+            ) : null
+          }
+          renderItem={({ item: option }) => (
             <SettingsRadio
-              key={option}
               label={option}
               selected={selected === option}
               onPress={() => onSelect(option)}
             />
-          ))
-        ) : (
-          <Text style={styles.valueEmptyText}>No matches found</Text>
-        )}
-      </ScrollView>
+          )}
+          ListEmptyComponent={
+            <Text style={styles.valueEmptyText}>No matches found</Text>
+          }
+          ListFooterComponent={
+            loadingMore ? (
+              <ActivityIndicator
+                size="small"
+                color={Colors.primary}
+                style={{ paddingVertical: 10 }}
+              />
+            ) : null
+          }
+        />
+      )}
     </View>
   );
 }
