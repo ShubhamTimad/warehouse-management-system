@@ -186,7 +186,44 @@ function DashboardOverviewSkeleton() {
           </div>
         </div>
 
-        {/* 2. Goods Receipt Trend Bar Chart Skeleton */}
+        {/* 2. Stock Status Overview Donut Chart Skeleton */}
+        <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
+          <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
+            <div className="flex items-center gap-2">
+              <div className="size-6 rounded-lg border border-slate-200 bg-slate-100 xl:size-7" />
+              <div className="h-4 w-40 rounded bg-slate-200" />
+            </div>
+            {/* Real component has no right button */}
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-1 lg:flex-row lg:gap-4 xl:gap-6">
+            {/* Donut ring */}
+            <div className="relative flex size-28 shrink-0 items-center justify-center rounded-full border-[18px] border-slate-100 bg-white xl:size-32 2xl:size-40">
+              <div className="flex flex-col items-center gap-0.5">
+                <div className="h-5 w-10 rounded bg-slate-200" />
+                <div className="h-2.5 w-14 rounded bg-slate-100" />
+              </div>
+            </div>
+            {/* Exactly 2 Breakdown Cards: Low Stock & Out of Stock */}
+            <div className="flex w-full max-w-md flex-col gap-1.5">
+              <div className="flex h-9 items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 xl:h-10">
+                <div className="flex items-center gap-2">
+                  <div className="size-3 rounded-full bg-slate-300" />
+                  <div className="h-3 w-20 rounded bg-slate-200" />
+                </div>
+                <div className="h-3 w-8 rounded bg-slate-200" />
+              </div>
+              <div className="flex h-9 items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 xl:h-10">
+                <div className="flex items-center gap-2">
+                  <div className="size-3 rounded-full bg-slate-300" />
+                  <div className="h-3 w-24 rounded bg-slate-200" />
+                </div>
+                <div className="h-3 w-8 rounded bg-slate-200" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 3. Goods Receipt Trend Bar Chart Skeleton */}
         <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
           <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
             <div className="flex items-center gap-2">
@@ -222,43 +259,6 @@ function DashboardOverviewSkeleton() {
               {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((label, idx) => (
                 <div key={idx} className="h-2.5 w-6 rounded bg-slate-100" />
               ))}
-            </div>
-          </div>
-        </div>
-
-        {/* 3. Stock Status Overview Donut Chart Skeleton */}
-        <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
-          <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
-            <div className="flex items-center gap-2">
-              <div className="size-6 rounded-lg border border-slate-200 bg-slate-100 xl:size-7" />
-              <div className="h-4 w-40 rounded bg-slate-200" />
-            </div>
-            {/* Real component has no right button */}
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-1 lg:flex-row lg:gap-4 xl:gap-6">
-            {/* Donut ring */}
-            <div className="relative flex size-28 shrink-0 items-center justify-center rounded-full border-[18px] border-slate-100 bg-white xl:size-32 2xl:size-40">
-              <div className="flex flex-col items-center gap-0.5">
-                <div className="h-5 w-10 rounded bg-slate-200" />
-                <div className="h-2.5 w-14 rounded bg-slate-100" />
-              </div>
-            </div>
-            {/* Exactly 2 Breakdown Cards: Low Stock & Out of Stock */}
-            <div className="flex w-full max-w-md flex-col gap-1.5">
-              <div className="flex h-9 items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 xl:h-10">
-                <div className="flex items-center gap-2">
-                  <div className="size-3 rounded-full bg-slate-300" />
-                  <div className="h-3 w-20 rounded bg-slate-200" />
-                </div>
-                <div className="h-3 w-8 rounded bg-slate-200" />
-              </div>
-              <div className="flex h-9 items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 xl:h-10">
-                <div className="flex items-center gap-2">
-                  <div className="size-3 rounded-full bg-slate-300" />
-                  <div className="h-3 w-24 rounded bg-slate-200" />
-                </div>
-                <div className="h-3 w-8 rounded bg-slate-200" />
-              </div>
             </div>
           </div>
         </div>
@@ -522,16 +522,16 @@ export function WorkspaceOverviewSection({
           returnReservationCount={returnAgainstReservationCount}
           onNavigateToPage={onNavigateToPage}
         />
-        <GoodsReceiptTrendChart
-          goodsReceipts={dashboardSummary?.receipt_daily ?? goodsReceipts}
-          onNavigateToPage={onNavigateToPage}
-        />
         <StockStatusOverviewChart
           serverCounts={dashboardSummary?.stock_status}
           occupiedBinSummaries={occupiedBinSummaries}
           inventoryQuants={inventoryQuants}
           materials={materials}
           activeWarehouseCode={activeWarehouseCode}
+          onNavigateToPage={onNavigateToPage}
+        />
+        <GoodsReceiptTrendChart
+          goodsReceipts={dashboardSummary?.receipt_daily ?? goodsReceipts}
           onNavigateToPage={onNavigateToPage}
         />
         <MovementCountChart
