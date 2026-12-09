@@ -169,6 +169,7 @@ def list_putaway_tasks_by_document(
         return []
 
     active_item_ids = select(WarehouseLabel.document_item_id).where(
+        WarehouseLabel.document_id == document_id,
         WarehouseLabel.document_item_id.is_not(None),
         WarehouseLabel.status == "ACTIVE",
     )
