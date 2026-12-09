@@ -708,7 +708,7 @@ export function WarehouseWorkspacePage() {
     activePage = "admin-masters";
   }
 
-  if (isWarehouseUser && isWorkspaceAdminEmbedPage(activePage)) {
+  if (!isAdminUser && isWorkspaceAdminEmbedPage(activePage)) {
     activePage = "overview";
   }
 
@@ -1852,8 +1852,8 @@ export function WarehouseWorkspacePage() {
 
   // Navigation shell controller
   const adminSidebarNavItems = useMemo(
-    () => (isWarehouseUser ? [] : getVisibleAdminNavItems(auth.permissions, isSuperAdmin, auth.user)),
-    [auth.permissions, isSuperAdmin, isWarehouseUser, auth.user],
+    () => (!isAdminUser ? [] : getVisibleAdminNavItems(auth.permissions, isSuperAdmin, auth.user)),
+    [auth.permissions, isSuperAdmin, isAdminUser, auth.user],
   );
 
   const sidebarOperationItems = useMemo(() => {
