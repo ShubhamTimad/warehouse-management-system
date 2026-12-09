@@ -22,6 +22,9 @@ export const ENDPOINTS = {
 
   PUTAWAY: {
     PENDING: "/api/warehouse/putaway/pending",
+    SUMMARY: "/api/warehouse/putaway/summary",
+    TASKS_BY_DOCUMENT: (documentId: string) =>
+      `/api/warehouse/putaway/tasks/by-document/${documentId}`,
     SYNC_TASKS: "/api/warehouse/putaway/tasks/sync",
     TASKS: "/api/warehouse/putaway/tasks",
 
