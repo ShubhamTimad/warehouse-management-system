@@ -106,22 +106,6 @@ function groupPendingPrint(items: any[]) {
   });
 }
 
-function formatTotalItems(lines: any[]) {
-  const total = lines.reduce((sum, line) => {
-    const value = Number(line.open_quantity ?? line.quantity);
-    return sum + (Number.isFinite(value) ? value : 0);
-  }, 0);
-  const text = Number.isInteger(total)
-    ? String(total)
-    : String(Number(total.toFixed(3)));
-  const uoms = [
-    ...new Set(
-      lines.map(line => String(line.uom || '').trim()).filter(Boolean),
-    ),
-  ];
-  return uoms.length === 1 ? `${text} ${uoms[0]}` : text;
-}
-
 function materialLabel(item: any) {
   return [item?.material_code, item?.material_name]
     .map(value => String(value || '').trim())
@@ -151,6 +135,7 @@ type ViewSettings = {
   material: string | null;
   supplier: string | null;
   dateFrom: string;
+  dateTo: string;
 };
 
 const DEFAULT_SETTINGS: ViewSettings = {
@@ -159,6 +144,7 @@ const DEFAULT_SETTINGS: ViewSettings = {
   material: null,
   supplier: null,
   dateFrom: '',
+  dateTo: '',
 };
 
 function formatSupplier(item: any) {
@@ -176,7 +162,6 @@ export default function PrintScreen({ navigation }: any) {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [settings, setSettings] = useState<ViewSettings>(DEFAULT_SETTINGS);
-  const [draft, setDraft] = useState<ViewSettings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<'sort' | 'filter' | 'date'>('sort');
   const [filterField, setFilterField] = useState<'material' | 'supplier' | null>(null);
@@ -240,6 +225,7 @@ export default function PrintScreen({ navigation }: any) {
   const filteredData = useMemo(() => {
     const query = search.trim().toLowerCase();
     const fromDay = dateSortValue(settings.dateFrom);
+    const toDay = dateSortValue(settings.dateTo);
 
     const matched = groups.filter(group => {
       const vendor = formatSupplier(group.lines[0]);
@@ -253,6 +239,9 @@ export default function PrintScreen({ navigation }: any) {
         return false;
       }
       if (fromDay != null && (groupDay == null || groupDay < fromDay)) {
+        return false;
+      }
+      if (toDay != null && (groupDay == null || groupDay > toDay)) {
         return false;
       }
       if (!query) {
@@ -300,21 +289,40 @@ export default function PrintScreen({ navigation }: any) {
   const filterActive =
     settings.sortOrder !== DEFAULT_SETTINGS.sortOrder ||
     settings.sortBy !== DEFAULT_SETTINGS.sortBy ||
-    Boolean(settings.material || settings.supplier || settings.dateFrom.trim());
+    Boolean(
+      settings.material ||
+        settings.supplier ||
+        settings.dateFrom.trim() ||
+        settings.dateTo.trim(),
+    );
 
   const openSettings = () => {
-    setDraft(settings);
     setSettingsTab('sort');
     setFilterField(null);
     setCalendarOpen(false);
     setSettingsOpen(true);
   };
 
+  const clearAllSettings = () => {
+    setSettings(DEFAULT_SETTINGS);
+    setFilterField(null);
+    setCalendarOpen(false);
+  };
+
   const chooseDate = (time: number) => {
     const date = new Date(time);
     const text = `${String(date.getDate()).padStart(2, '0')}.${String(date.getMonth() + 1).padStart(2, '0')}.${date.getFullYear()}`;
-    setDraft(current => ({ ...current, dateFrom: text }));
-    setCalendarOpen(false);
+    const pickedDay = dateSortValue(text);
+    setSettings(current => {
+      const fromDay = dateSortValue(current.dateFrom);
+      if (!current.dateFrom || current.dateTo || fromDay == null || pickedDay == null) {
+        return { ...current, dateFrom: text, dateTo: '' };
+      }
+      if (pickedDay < fromDay) {
+        return { ...current, dateFrom: text, dateTo: current.dateFrom };
+      }
+      return { ...current, dateTo: text };
+    });
   };
 
   const calendarCells = useMemo(() => {
@@ -325,15 +333,26 @@ export default function PrintScreen({ navigation }: any) {
     return Array.from({ length: leading + days }, (_, index) => {
       const day = index - leading + 1;
       if (day < 1) {
-        return { key: `pad-${index}`, day: null as number | null, time: null as number | null };
+        return {
+          key: `pad-${index}`,
+          day: null as number | null,
+          time: null as number | null,
+          sortDay: null as number | null,
+        };
       }
       return {
         key: `day-${day}`,
         day,
         time: new Date(year, month, day).getTime(),
+        sortDay: year * 10000 + (month + 1) * 100 + day,
       };
     });
   }, [visibleMonth]);
+  const selectedFromDay = dateSortValue(settings.dateFrom);
+  const selectedToDay = dateSortValue(settings.dateTo);
+  const dateRangeText = settings.dateTo
+    ? `${settings.dateFrom} - ${settings.dateTo}`
+    : settings.dateFrom;
   const monthLabel = visibleMonth.toLocaleDateString(undefined, {
     month: 'long',
     year: 'numeric',
@@ -373,7 +392,7 @@ export default function PrintScreen({ navigation }: any) {
         </Text>
         <Text style={styles.line}>
           <Text style={styles.fieldTitle}>Total Items: </Text>
-          {formatTotalItems(group.lines)}
+          {item.total_items ?? group.lines.length}
         </Text>
       </TouchableOpacity>
     );
@@ -414,15 +433,11 @@ export default function PrintScreen({ navigation }: any) {
           <Pressable style={styles.settingsCard} onPress={() => {}}>
             <View style={styles.settingsHeader}>
               <Text style={styles.settingsTitle}>View Settings</Text>
-              {settingsTab === 'filter' ? (
-                <TouchableOpacity
-                  style={styles.resetButton}
-                  onPress={() =>
-                    setDraft(current => ({ ...current, material: null, supplier: null }))
-                  }>
-                  <Text style={styles.resetText}>Reset</Text>
-                </TouchableOpacity>
-              ) : null}
+              <TouchableOpacity
+                style={styles.resetButton}
+                onPress={clearAllSettings}>
+                <Text style={styles.resetText}>Clear All</Text>
+              </TouchableOpacity>
             </View>
 
             <View style={styles.tabRow}>
@@ -452,24 +467,24 @@ export default function PrintScreen({ navigation }: any) {
                   <Text style={styles.sectionLabel}>Sort Order</Text>
                   <SettingsRadio
                     label="Ascending"
-                    selected={draft.sortOrder === 'asc'}
-                    onPress={() => setDraft(current => ({ ...current, sortOrder: 'asc' }))}
+                    selected={settings.sortOrder === 'asc'}
+                    onPress={() => setSettings(current => ({ ...current, sortOrder: 'asc' }))}
                   />
                   <SettingsRadio
                     label="Descending"
-                    selected={draft.sortOrder === 'desc'}
-                    onPress={() => setDraft(current => ({ ...current, sortOrder: 'desc' }))}
+                    selected={settings.sortOrder === 'desc'}
+                    onPress={() => setSettings(current => ({ ...current, sortOrder: 'desc' }))}
                   />
                   <Text style={styles.sectionLabel}>Sort By</Text>
                   <SettingsRadio
                     label="Material-Material Description"
-                    selected={draft.sortBy === 'material'}
-                    onPress={() => setDraft(current => ({ ...current, sortBy: 'material' }))}
+                    selected={settings.sortBy === 'material'}
+                    onPress={() => setSettings(current => ({ ...current, sortBy: 'material' }))}
                   />
                   <SettingsRadio
                     label="Supplier-Supplier Name"
-                    selected={draft.sortBy === 'supplier'}
-                    onPress={() => setDraft(current => ({ ...current, sortBy: 'supplier' }))}
+                    selected={settings.sortBy === 'supplier'}
+                    onPress={() => setSettings(current => ({ ...current, sortBy: 'supplier' }))}
                   />
                 </>
               ) : null}
@@ -483,16 +498,16 @@ export default function PrintScreen({ navigation }: any) {
                       setFilterField(current => (current === 'material' ? null : 'material'))
                     }>
                     <Text style={styles.filterRowText}>Material - Material Description</Text>
-                    {draft.material ? (
-                      <Text style={styles.filterRowValue}>{draft.material}</Text>
+                    {settings.material ? (
+                      <Text style={styles.filterRowValue}>{settings.material}</Text>
                     ) : null}
                   </TouchableOpacity>
                   {filterField === 'material' ? (
                     <ValueList
                       options={materialOptions}
-                      selected={draft.material}
+                      selected={settings.material}
                       onSelect={value =>
-                        setDraft(current => ({ ...current, material: value }))
+                        setSettings(current => ({ ...current, material: value }))
                       }
                     />
                   ) : null}
@@ -502,16 +517,16 @@ export default function PrintScreen({ navigation }: any) {
                       setFilterField(current => (current === 'supplier' ? null : 'supplier'))
                     }>
                     <Text style={styles.filterRowText}>Supplier-Supplier Name</Text>
-                    {draft.supplier ? (
-                      <Text style={styles.filterRowValue}>{draft.supplier}</Text>
+                    {settings.supplier ? (
+                      <Text style={styles.filterRowValue}>{settings.supplier}</Text>
                     ) : null}
                   </TouchableOpacity>
                   {filterField === 'supplier' ? (
                     <ValueList
                       options={supplierOptions}
-                      selected={draft.supplier}
+                      selected={settings.supplier}
                       onSelect={value =>
-                        setDraft(current => ({ ...current, supplier: value }))
+                        setSettings(current => ({ ...current, supplier: value }))
                       }
                     />
                   ) : null}
@@ -522,14 +537,18 @@ export default function PrintScreen({ navigation }: any) {
                 <>
                   <View style={styles.dateSearch}>
                     <TextInput
-                      value={draft.dateFrom}
-                      onChangeText={text =>
-                        setDraft(current => ({
+                      value={dateRangeText}
+                      onChangeText={text => {
+                        const cleaned = text.replace(/[^\d.\s-]/g, '').slice(0, 23);
+                        const [fromPart = '', toPart = ''] = cleaned.split('-');
+                        setSettings(current => ({
                           ...current,
-                          dateFrom: text.replace(/[^\d.]/g, '').slice(0, 10),
-                        }))
-                      }
-                      placeholder="Search date from..."
+                          dateFrom: fromPart.trim().slice(0, 10),
+                          dateTo: toPart.trim().slice(0, 10),
+                        }));
+                      }}
+                      onFocus={() => setCalendarOpen(true)}
+                      placeholder="Search date from - to..."
                       placeholderTextColor="#9AA3B2"
                       keyboardType="number-pad"
                       style={styles.dateInput}
@@ -569,37 +588,40 @@ export default function PrintScreen({ navigation }: any) {
                         ))}
                       </View>
                       <View style={styles.dayGrid}>
-                        {calendarCells.map(cell => (
-                          <TouchableOpacity
-                            key={cell.key}
-                            style={styles.dayCell}
-                            disabled={cell.day == null}
-                            onPress={() => cell.time != null && chooseDate(cell.time)}>
-                            <Text style={styles.dayText}>{cell.day ?? ''}</Text>
-                          </TouchableOpacity>
-                        ))}
+                        {calendarCells.map(cell => {
+                          const isEdge =
+                            cell.sortDay != null &&
+                            (cell.sortDay === selectedFromDay ||
+                              cell.sortDay === selectedToDay);
+                          const isBetween =
+                            cell.sortDay != null &&
+                            selectedFromDay != null &&
+                            selectedToDay != null &&
+                            cell.sortDay > selectedFromDay &&
+                            cell.sortDay < selectedToDay;
+                          return (
+                            <TouchableOpacity
+                              key={cell.key}
+                              style={[
+                                styles.dayCell,
+                                isBetween && styles.dayCellInRange,
+                              ]}
+                              disabled={cell.day == null}
+                              onPress={() => cell.time != null && chooseDate(cell.time)}>
+                              <View style={isEdge ? styles.daySelected : undefined}>
+                                <Text style={isEdge ? styles.dayTextSelected : styles.dayText}>
+                                  {cell.day ?? ''}
+                                </Text>
+                              </View>
+                            </TouchableOpacity>
+                          );
+                        })}
                       </View>
                     </View>
                   ) : null}
                 </>
               ) : null}
             </ScrollView>
-
-            <View style={styles.settingsFooter}>
-              <TouchableOpacity
-                style={styles.okButton}
-                onPress={() => {
-                  setSettings(draft);
-                  setSettingsOpen(false);
-                }}>
-                <Text style={styles.okText}>OK</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.cancelButton}
-                onPress={() => setSettingsOpen(false)}>
-                <Text style={styles.cancelText}>Cancel</Text>
-              </TouchableOpacity>
-            </View>
           </Pressable>
         </Pressable>
       </Modal>
@@ -757,8 +779,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   resetText: {
-    color: '#4B5563',
-    fontSize: 15,
+    color: '#2B6CB0',
+    fontSize: 14,
+    fontWeight: '600',
   },
   tabRow: {
     flexDirection: 'row',
@@ -903,41 +926,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dayText: {
-    fontSize: 13,
-    color: '#1F2937',
+  dayCellInRange: {
+    backgroundColor: '#E8F1FA',
   },
-  settingsFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: '#2C333A',
-  },
-  okButton: {
-    minWidth: 76,
-    height: 36,
-    paddingHorizontal: 16,
+  daySelected: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: '#2B6CB0',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  okText: {
-    color: Colors.white,
-    fontSize: 15,
+  dayText: {
+    fontSize: 13,
+    color: '#1F2937',
+  },
+  dayTextSelected: {
+    fontSize: 13,
     fontWeight: '700',
-  },
-  cancelButton: {
-    minWidth: 76,
-    height: 36,
-    paddingHorizontal: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cancelText: {
     color: Colors.white,
-    fontSize: 15,
   },
 });

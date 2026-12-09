@@ -57,12 +57,12 @@ export default function PrintDetailScreen({
   route,
 }: any) {
   const initialItem = route.params?.item;
-  const lines = useMemo(() => {
+  const [lines, setLines] = useState<any[]>(() => {
     const supplied = Array.isArray(route.params?.lines) ? route.params.lines : [];
     return supplied.length ? supplied : initialItem ? [initialItem] : [];
-  }, [initialItem, route.params?.lines]);
+  });
 
-  const [item, setItem] = useState(lines[0] ?? initialItem);
+  const [item, setItem] = useState(() => lines[0] ?? initialItem);
   const [labelSize, setLabelSize] = useState<LabelSizeKey>('large');
   const [labelCount, setLabelCount] = useState('1');
   const [printerName, setPrinterName] = useState('');
@@ -112,9 +112,7 @@ export default function PrintDetailScreen({
     setMaterialPickerOpen(false);
   };
 
-  const handlePrinted = async (copies: number) => {
-    const nextPrintedCount = (item.printed_labels ?? 0) + copies;
-
+  const handlePrinted = async () => {
     if (printerName.trim()) {
       await AsyncStorage.setItem(
         PRINTER_NAME_STORAGE_KEY,
@@ -122,15 +120,27 @@ export default function PrintDetailScreen({
       );
     }
 
-    setItem((current: typeof item) => ({
-      ...current,
-      printed_labels: nextPrintedCount,
-      status: 'PRINTED',
-    }));
+    const remaining = lines.filter(line => line.item_id !== item?.item_id);
+    setLines(remaining);
+
+    if (remaining.length > 0) {
+      const next = remaining[0];
+      setItem(next);
+      setPoText(String(next?.item_text || next?.po_text || '').trim());
+      setLabelCount('1');
+
+      Alert.alert(
+        'Success',
+        `Label printed successfully. ${remaining.length} ${
+          remaining.length === 1 ? 'material' : 'materials'
+        } remaining in this GR.`,
+      );
+      return;
+    }
 
     Alert.alert(
       'Success',
-      'Label printed successfully. The line has moved out of the print queue.',
+      'Label printed successfully. All materials in this GR are printed.',
       [
         {
           text: 'OK',
@@ -154,7 +164,7 @@ export default function PrintDetailScreen({
         printer_name: printerName.trim() || null,
         label_technology: 'SCANNER_CODE',
       });
-      await handlePrinted(copyCount);
+      await handlePrinted();
     } catch (error: any) {
       const message =
         typeof error?.response?.data?.detail === 'string'
