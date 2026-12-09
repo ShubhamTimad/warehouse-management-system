@@ -1152,16 +1152,8 @@ export function StockStatusOverviewChart({
         ? "Out of Stock"
         : "Need Attention";
 
-  const handleSelectFilter = (filterType) => {
-    onSelectStatusFilter?.(filterType);
-    if (filterType === "Low Stock" || filterType === "Out of Stock") {
-      setTimeout(() => {
-        const tableElem = document.getElementById("materials-attention-table");
-        if (tableElem) {
-          tableElem.scrollIntoView({ behavior: "smooth", block: "start" });
-        }
-      }, 50);
-    }
+  const navigateToMaterialStatus = (tab) => {
+    onNavigateToPage?.("material-master", { tab });
   };
 
   return (
@@ -1211,7 +1203,7 @@ export function StockStatusOverviewChart({
                 className="cursor-pointer transition-all duration-300 hover:opacity-80"
                 onMouseEnter={() => setHoveredSegment("low")}
                 onMouseLeave={() => setHoveredSegment(null)}
-                onClick={() => handleSelectFilter(selectedStatusFilter === "Low Stock" ? "all" : "Low Stock")}
+                onClick={() => navigateToMaterialStatus("LOW")}
               />
             )}
             {/* Out of Stock Arc (Red) */}
@@ -1228,16 +1220,13 @@ export function StockStatusOverviewChart({
                 className="cursor-pointer transition-all duration-300 hover:opacity-80"
                 onMouseEnter={() => setHoveredSegment("out")}
                 onMouseLeave={() => setHoveredSegment(null)}
-                onClick={() => handleSelectFilter(selectedStatusFilter === "Out of Stock" ? "all" : "Out of Stock")}
+                onClick={() => navigateToMaterialStatus("OUT")}
               />
             )}
           </svg>
 
           {/* Donut Center Counter */}
-          <div
-            className="pointer-events-none absolute flex flex-col items-center justify-center text-center cursor-pointer"
-            onClick={() => handleSelectFilter("all")}
-          >
+          <div className="pointer-events-none absolute flex flex-col items-center justify-center text-center">
             <span className="text-base font-extrabold leading-none tracking-tight text-slate-900 xl:text-lg">
               {centerCount.toLocaleString()}
             </span>
@@ -1253,11 +1242,11 @@ export function StockStatusOverviewChart({
           <div
             role="button"
             tabIndex={0}
-            onClick={() => handleSelectFilter(selectedStatusFilter === "Low Stock" ? "all" : "Low Stock")}
+            onClick={() => navigateToMaterialStatus("LOW")}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
-                handleSelectFilter(selectedStatusFilter === "Low Stock" ? "all" : "Low Stock");
+                navigateToMaterialStatus("LOW");
               }
             }}
             className={cn(
@@ -1270,7 +1259,7 @@ export function StockStatusOverviewChart({
             )}
             onMouseEnter={() => setHoveredSegment("low")}
             onMouseLeave={() => setHoveredSegment(null)}
-            title="Click to filter list below by Low Stock"
+            title="Click to view Low Stock materials in Material Master"
           >
             <div className="flex items-center gap-2">
               <span className="size-3 rounded-full bg-orange-500 shadow-2xs shrink-0" />
@@ -1289,11 +1278,11 @@ export function StockStatusOverviewChart({
           <div
             role="button"
             tabIndex={0}
-            onClick={() => handleSelectFilter(selectedStatusFilter === "Out of Stock" ? "all" : "Out of Stock")}
+            onClick={() => navigateToMaterialStatus("OUT")}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
-                handleSelectFilter(selectedStatusFilter === "Out of Stock" ? "all" : "Out of Stock");
+                navigateToMaterialStatus("OUT");
               }
             }}
             className={cn(
@@ -1306,7 +1295,7 @@ export function StockStatusOverviewChart({
             )}
             onMouseEnter={() => setHoveredSegment("out")}
             onMouseLeave={() => setHoveredSegment(null)}
-            title="Click to filter list below by Out of Stock"
+            title="Click to view Out of Stock materials in Material Master"
           >
             <div className="flex items-center gap-2">
               <span className="size-3 rounded-full bg-rose-500 shadow-2xs shrink-0" />

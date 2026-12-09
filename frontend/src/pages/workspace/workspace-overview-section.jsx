@@ -42,7 +42,6 @@ import {
   StockStatusOverviewChart,
   TopMaterialsStockChart,
   MovementCountChart,
-  MaterialsRequiringAttentionTable,
 } from "@/components/dashboard/dashboard-charts";
 
 
@@ -308,65 +307,6 @@ function DashboardOverviewSkeleton() {
           </div>
         </div>
       </div>
-
-      {/* 5. Materials Requiring Attention Table Skeleton */}
-      <div className="flex flex-col rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs xl:p-6">
-        {/* Table Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2 xl:pb-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="h-4 w-52 rounded bg-slate-200" />
-            <div className="flex items-center gap-1.5">
-              <div className="h-6 w-16 rounded-md bg-slate-200" />
-              <div className="h-6 w-24 rounded-md bg-slate-100" />
-              <div className="h-6 w-28 rounded-md bg-slate-100" />
-            </div>
-          </div>
-          <div className="h-4 w-36 rounded bg-slate-100" />
-        </div>
-
-        {/* Real Table Structure */}
-        <div className="my-2 overflow-x-auto rounded-lg border border-slate-200/80">
-          <table className="w-full text-left text-sm text-slate-800">
-            <thead>
-              <tr className="border-b border-slate-200/80 bg-slate-50/90">
-                <th className="px-5 py-3.5"><div className="h-3 w-20 rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-32 rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-16 rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-18 rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-10 rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-16 rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-20 rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-14 rounded bg-slate-200" /></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {Array.from({ length: 5 }).map((_, idx) => (
-                <tr key={idx}>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-16 rounded bg-slate-200" /></td>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-40 rounded bg-slate-200" /></td>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-20 rounded bg-slate-100" /></td>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-12 rounded bg-slate-200" /></td>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-8 rounded bg-slate-100" /></td>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-12 rounded bg-slate-100" /></td>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-12 rounded bg-slate-100" /></td>
-                  <td className="px-5 py-3.5">
-                    <div className="h-5 w-20 rounded-md bg-slate-100" />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Table Pagination Skeleton */}
-        <div className="flex items-center justify-between pt-2">
-          <div className="h-3 w-36 rounded bg-slate-100" />
-          <div className="flex gap-1.5">
-            <div className="h-6 w-14 rounded-md border border-slate-200 bg-slate-50" />
-            <div className="h-6 w-14 rounded-md border border-slate-200 bg-slate-50" />
-          </div>
-        </div>
-      </div>
     </div>
   );
 }
@@ -405,7 +345,6 @@ export function WorkspaceOverviewSection({
 }) {
   const [emptyBinSearch, setEmptyBinSearch] = useState("");
   const [occupiedBinSearch, setOccupiedBinSearch] = useState("");
-  const [stockStatusFilter, setStockStatusFilter] = useState("all"); // "all" | "Low Stock" | "Out of Stock"
 
   const issueAgainstReservationCount = useMemo(() => {
     return (Array.isArray(warehouseReservations) ? warehouseReservations : []).filter(
@@ -594,8 +533,6 @@ export function WorkspaceOverviewSection({
           materials={materials}
           activeWarehouseCode={activeWarehouseCode}
           onNavigateToPage={onNavigateToPage}
-          selectedStatusFilter={stockStatusFilter}
-          onSelectStatusFilter={setStockStatusFilter}
         />
         <MovementCountChart
           dailyRows={dashboardSummary?.movement_daily}
@@ -608,20 +545,6 @@ export function WorkspaceOverviewSection({
           onNavigateToPage={onNavigateToPage}
         />
       </div>
-
-      {/* Materials Requiring Attention — paginated list, no inner scroller */}
-      <MaterialsRequiringAttentionTable
-        serverEnabled={Boolean(dashboardSummary?.material_attention_allowed && canViewInventory)}
-        inventoryQuants={inventoryQuants}
-        occupiedBinSummaries={occupiedBinSummaries}
-        materials={materials}
-        activeWarehouseCode={activeWarehouseCode}
-        onNavigateToPage={onNavigateToPage}
-        statusFilter={stockStatusFilter}
-        onStatusFilterChange={setStockStatusFilter}
-      />
-
-
 
       {/* 
       ========================================================================
