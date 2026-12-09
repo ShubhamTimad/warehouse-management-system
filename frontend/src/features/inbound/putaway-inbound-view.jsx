@@ -119,6 +119,7 @@ function buildPutawaySummaries(putawayTasks, goodsReceipts) {
           task.uom,
         ),
         status: task.status,
+        serverStatus: receipt?.putaway_status,
         tasks: [task],
       });
       return;
@@ -168,7 +169,8 @@ function buildPutawaySummaries(putawayTasks, goodsReceipts) {
   return Array.from(grouped.values())
     .map((summary) => ({
       ...summary,
-      status: summarizePutawayDocumentStatus(summary.tasks),
+      status: summarizePutawayDocumentStatus(summary.tasks) === "OPEN" && summary.serverStatus === "IN_PROGRESS"
+        ? "IN_PROGRESS" : summarizePutawayDocumentStatus(summary.tasks),
       tasks: [...summary.tasks].sort(
         (left, right) => (left.line_no ?? 0) - (right.line_no ?? 0),
       ),
@@ -199,6 +201,11 @@ function matchesPutawaySearch(summary, query) {
 }
 
 export function PutawayInboundView({
+  queueLoading = false,
+  sourceWarehouseCode = "",
+  serverQueue = null,
+  onQueueQueryChange,
+  onBinOptionsLoaded,
   goodsReceipts,
   putawayTasks,
   emptyBins = [],
@@ -372,7 +379,7 @@ export function PutawayInboundView({
 
   useEffect(() => {
     setPage(1);
-  }, [search, tabFilter, fromDate, toDate]);
+  }, [search, tabFilter, fromDate, toDate, sourceWarehouseCode, pageSize]);
 
   useEffect(() => {
     if (initialFromDate !== undefined) setFromDate(initialFromDate || "");
@@ -382,31 +389,31 @@ export function PutawayInboundView({
   const [internalQuants, setInternalQuants] = useState([]);
   const [internalEmptyBins, setInternalEmptyBins] = useState([]);
 
+  const queueQueryCallback = useRef(onQueueQueryChange);
+  queueQueryCallback.current = onQueueQueryChange;
+  const binOptionsCallback = useRef(onBinOptionsLoaded);
+  binOptionsCallback.current = onBinOptionsLoaded;
+  const [binOptionsError, setBinOptionsError] = useState("");
+  const [binOptionsLoading, setBinOptionsLoading] = useState(false);
   useEffect(() => {
-    api
-      .get("/warehouse/inventory/quants?only_positive=true&limit=2000", { auth: true })
-      .then((res) => {
-        const list = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
-        if (list.length > 0) setInternalQuants(list);
-      })
-      .catch(() => { });
+    if (!queueQueryCallback.current) return;
+    const timer = setTimeout(() => queueQueryCallback.current({ page, page_size: pageSize, status: tabFilter, search, from_date: fromDate, to_date: toDate }), 200);
+    return () => clearTimeout(timer);
+  }, [page, pageSize, tabFilter, search, fromDate, toDate]);
 
-    api
-      .get("/warehouse/inventory/empty-bins?limit=2000", { auth: true })
-      .then((res) => {
-        const list = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
-        if (list.length > 0) setInternalEmptyBins(list);
-      })
-      .catch(() => { });
-  }, []);
+  useEffect(() => {
+    if (stage !== "detail" || !activePutawayTask?.id) return;
+    let alive = true;
+    setInternalQuants([]); setInternalEmptyBins([]); setBinOptionsError(""); setBinOptionsLoading(true);
+    api.get(`/warehouse/putaway/tasks/${activePutawayTask.id}/bin-options`, { auth: true })
+      .then(options => { if (alive) { setInternalQuants(options.quants); setInternalEmptyBins(options.empty_bins); binOptionsCallback.current?.(options); } })
+      .catch(e => { if (alive) setBinOptionsError(e.message); })
+      .finally(() => { if (alive) setBinOptionsLoading(false); });
+    return () => { alive = false; };
+  }, [stage, activePutawayTask?.id, activePutawayTask?.confirmed_qty]);
 
-  const allQuants = useMemo(() => {
-    return inventoryQuants && inventoryQuants.length > 0 ? inventoryQuants : internalQuants;
-  }, [inventoryQuants, internalQuants]);
-
-  const allEmptyBins = useMemo(() => {
-    return emptyBins && emptyBins.length > 0 ? emptyBins : internalEmptyBins;
-  }, [emptyBins, internalEmptyBins]);
+  const allQuants = internalQuants;
+  const allEmptyBins = internalEmptyBins;
 
   const targetMatCode = String(activePutawayTask?.material_code || "").trim().toUpperCase();
   const targetWh = String(activePutawayTask?.warehouse_code || "").trim().toUpperCase();
@@ -507,6 +514,7 @@ export function PutawayInboundView({
   }, [dateFilteredSummaries, tabFilter]);
 
   const counts = useMemo(() => {
+    if (serverQueue) return serverQueue.counts;
     const c = { all: dateFilteredSummaries.length, open: 0, in_progress: 0, closed: 0 };
     dateFilteredSummaries.forEach((s) => {
       if (s.status === "OPEN") c.open += 1;
@@ -514,17 +522,18 @@ export function PutawayInboundView({
       else if (s.status === "CLOSED") c.closed += 1;
     });
     return c;
-  }, [dateFilteredSummaries]);
+  }, [serverQueue, dateFilteredSummaries]);
 
   const filteredSummaries = useMemo(
     () => statusFilteredSummaries.filter((summary) => matchesPutawaySearch(summary, search)),
     [statusFilteredSummaries, search],
   );
 
-  const totalPages = Math.max(1, Math.ceil(filteredSummaries.length / pageSize));
+  const rowTotal = serverQueue ? serverQueue.total : filteredSummaries.length;
+  const totalPages = Math.max(1, Math.ceil(rowTotal / pageSize));
   const paginatedSummaries = useMemo(() => {
-    return filteredSummaries.slice((page - 1) * pageSize, page * pageSize);
-  }, [filteredSummaries, page, pageSize]);
+    return serverQueue ? summaries.filter(summary => !serverQueue.document_ids || serverQueue.document_ids.includes(String(summary.documentId))) : filteredSummaries.slice((page - 1) * pageSize, page * pageSize);
+  }, [serverQueue, summaries, filteredSummaries, page, pageSize]);
 
   const selectedDocument = useMemo(
     () =>
@@ -574,22 +583,26 @@ export function PutawayInboundView({
     }
   }
 
-  function exportList() {
-    downloadXlsx(
-      "putaway-gr-list.xlsx",
-      ["GR No.", "Posting Date", "Supplier", "Warehouse", "Plant", "Lines", "Pending qty", "Status"],
-      filteredSummaries.map((summary) => [
-        summary.documentNo,
-        formatDate(summary.postingDate),
-        summary.supplierName || summary.supplierCode || "",
-        summary.warehouseCode || "",
-        summary.plantCode || "",
-        summary.totalLines,
-        summary.pendingQuantityDisplay,
-        summary.status,
-      ]),
-      "Putaway Receipts",
-    );
+  async function exportList() {
+    let exportRows = filteredSummaries;
+    if (serverQueue) {
+      try {
+        const collected = [];
+        for (let exportPage = 1; ; exportPage += 1) {
+          const query = new URLSearchParams({ warehouse_code: activePutawayTask?.warehouse_code || "", page: String(exportPage), page_size: "100", search, status: tabFilter });
+          // The parent supplies the selected warehouse even when no task is open.
+          if (sourceWarehouseCode) query.set("warehouse_code", sourceWarehouseCode);
+          if (fromDate) query.set("from_date", fromDate);
+          if (toDate) query.set("to_date", toDate);
+          const result = await api.get(`/warehouse/putaway/queue?${query}`, { auth: true });
+          collected.push(...buildPutawaySummaries(result.tasks, result.goods_receipts));
+          if (exportPage * 100 >= result.total) break;
+        }
+        exportRows = collected;
+      } catch (e) { setBinOptionsError(e.message); return; }
+    }
+    downloadXlsx("putaway-gr-list.xlsx", ["GR No.", "Posting Date", "Supplier", "Warehouse", "Plant", "Lines", "Pending qty", "Status"],
+      exportRows.map(summary => [summary.documentNo, formatDate(summary.postingDate), summary.supplierName || summary.supplierCode || "", summary.warehouseCode || "", summary.plantCode || "", summary.totalLines, summary.pendingQuantityDisplay, summary.status]), "Putaway Receipts");
   }
 
   const auth = useAuth();
@@ -805,6 +818,8 @@ export function PutawayInboundView({
           )}
         </div>
 
+        {binOptionsError ? <p role="alert" className="text-sm text-red-600">{binOptionsError}</p> : null}
+        {binOptionsLoading ? <p role="status" className="text-xs text-muted-foreground">Loading destination bins…</p> : null}
         {/* 3. Putaway Scanning & Confirmation Card */}
         <div className="rounded-xl border border-border/70 bg-card p-5 shadow-2xs space-y-4">
           {/* Material Line Selector */}
@@ -1227,7 +1242,9 @@ export function PutawayInboundView({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-3" aria-busy={queueLoading}>
+      {queueLoading ? <p role="status" className="text-xs text-muted-foreground">Loading putaway queue…</p> : null}
+      {binOptionsError ? <p role="alert" className="text-sm text-red-600">{binOptionsError}</p> : null}
       <AdminDataTable
         className="min-h-[20rem] flex-1"
         contentClassName="flex min-h-0 flex-1 flex-col"
@@ -1262,8 +1279,8 @@ export function PutawayInboundView({
         <InboundListToolbar
           search={search}
           onSearchChange={setSearch}
-          filteredCount={filteredSummaries.length}
-          totalCount={statusFilteredSummaries.length}
+          filteredCount={rowTotal}
+          totalCount={serverQueue ? rowTotal : statusFilteredSummaries.length}
           placeholder="Search by GR No., Supplier, Warehouse, Line Item..."
           onExport={exportList}
           fromDate={fromDate}
@@ -1315,7 +1332,7 @@ export function PutawayInboundView({
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
-            {filteredSummaries.length ? (
+            {paginatedSummaries.length ? (
               paginatedSummaries.map((summary, idx) => (
                 <AdminTableBodyRow
                   key={summary.key}
@@ -1374,7 +1391,7 @@ export function PutawayInboundView({
         <AdminTablePagination
           page={page}
           totalPages={totalPages}
-          total={filteredSummaries.length}
+          total={rowTotal}
           pageSize={pageSize}
           onPageChange={setPage}
           onPageSizeChange={setPageSize}

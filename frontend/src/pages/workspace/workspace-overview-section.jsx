@@ -375,6 +375,7 @@ export function WorkspaceOverviewSection({
   loading = false,
   canViewInventory = true,
   dashboardSummary,
+  error = "",
   emptyBins = [],
   goodsReceipts = [],
   occupiedBinCount = 0,
@@ -422,10 +423,10 @@ export function WorkspaceOverviewSection({
     ).length;
   }, [activeWarehouseCode, warehouseReservations]);
 
-  const emptyBinTotal = Array.isArray(emptyBins) ? emptyBins.length : 0;
-  const occupiedBinTotal = occupiedBinCount;
-  const pendingPrintTotal = Number(pendingPrintItemsCount) || 0;
-  const pendingPutawayTotal = putawayTasksCount;
+  const emptyBinTotal = dashboardSummary?.empty_bin_count ?? (Array.isArray(emptyBins) ? emptyBins.length : 0);
+  const occupiedBinTotal = dashboardSummary?.occupied_bin_count ?? occupiedBinCount;
+  const pendingPrintTotal = dashboardSummary?.pending_print_count ?? (Number(pendingPrintItemsCount) || 0);
+  const pendingPutawayTotal = dashboardSummary?.pending_putaway_count ?? putawayTasksCount;
 
   const recentGoodsReceiptRows = useMemo(
     () => sortRecentGoodsReceipts(goodsReceipts),
@@ -465,6 +466,7 @@ export function WorkspaceOverviewSection({
   const availabilityPercentage = 100 - occupancyPercentage;
 
   if (loading) return <DashboardOverviewSkeleton />;
+  if (error) return <p role="alert" className="rounded-lg border p-4 text-red-600">{error}</p>;
 
   return (
     <div className="flex flex-col gap-2 pb-2">
@@ -574,6 +576,7 @@ export function WorkspaceOverviewSection({
       {/* Charts — large cards, contained so they don’t overlap the list */}
       <div className="grid grid-cols-1 items-stretch gap-2 lg:grid-cols-2 [&>*]:h-[18rem] [&>*]:overflow-hidden xl:[&>*]:h-[20rem] 2xl:[&>*]:h-[24rem]">
         <IssuedAndReservationChart
+          dailyRows={dashboardSummary?.reservation_daily}
           warehouseReservations={warehouseReservations}
           activeWarehouseCode={activeWarehouseCode}
           issueReservationCount={issueAgainstReservationCount}
@@ -581,10 +584,11 @@ export function WorkspaceOverviewSection({
           onNavigateToPage={onNavigateToPage}
         />
         <GoodsReceiptTrendChart
-          goodsReceipts={goodsReceipts}
+          goodsReceipts={dashboardSummary?.receipt_daily ?? goodsReceipts}
           onNavigateToPage={onNavigateToPage}
         />
         <StockStatusOverviewChart
+          serverCounts={dashboardSummary?.stock_status}
           occupiedBinSummaries={occupiedBinSummaries}
           inventoryQuants={inventoryQuants}
           materials={materials}
@@ -594,6 +598,7 @@ export function WorkspaceOverviewSection({
           onSelectStatusFilter={setStockStatusFilter}
         />
         <MovementCountChart
+          dailyRows={dashboardSummary?.movement_daily}
           putawayTasks={putawayTasks}
           goodsReceipts={goodsReceipts}
           binTransfers={binTransfers}
@@ -606,6 +611,7 @@ export function WorkspaceOverviewSection({
 
       {/* Materials Requiring Attention — paginated list, no inner scroller */}
       <MaterialsRequiringAttentionTable
+        serverEnabled={Boolean(dashboardSummary?.material_attention_allowed && canViewInventory)}
         inventoryQuants={inventoryQuants}
         occupiedBinSummaries={occupiedBinSummaries}
         materials={materials}

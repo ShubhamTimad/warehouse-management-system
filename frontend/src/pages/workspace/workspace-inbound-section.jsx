@@ -1,3 +1,4 @@
+import { mergePutawayQueuePage } from "@/features/inbound/putaway-queue-state";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/auth-context";
@@ -40,6 +41,7 @@ export function WorkspaceInboundSection({
   onCloseDocument,
   draftId,
   onDraftsChange,
+  onOperationsChanged,
   navResetKey,
   onNavigateToBinStock: _onNavigateToBinStock,
   onNavigateToPage,
@@ -489,44 +491,26 @@ export function WorkspaceInboundSection({
     }
   }
 
-  /** Putaway queue: sync open/printed lines; also load completed for Closed tab. */
-  async function loadPutawayData() {
+  const [queueQuery, setQueueQuery] = useState({ page: 1, page_size: 10, status: "all", search: "", from_date: initialFromDate || "", to_date: initialToDate || "" });
+  const [queueInfo, setQueueInfo] = useState({ total: 0, counts: { all: 0, open: 0, in_progress: 0, closed: 0 } });
+  const queueLoadSeq = useRef(0);
+  async function loadPutawayData(query = queueQuery) {
     if (!canViewTasks) return;
+    const seq = ++queueLoadSeq.current;
     try {
-      const warehouseCode =
-        String(activeWarehouseCode || "").trim().toUpperCase() || undefined;
-      const [syncedTasks, completedTasks, draftRes, empty, receiptRows] =
-        await Promise.all([
-          api.post("/warehouse/putaway/tasks/sync?limit=200", {}, { auth: true }),
-          api
-            .get("/warehouse/tasks?task_type=PUTAWAY&status=COMPLETED&limit=100", {
-              auth: true,
-            })
-            .catch(() => []),
-          draftService.getDrafts("PUTAWAY").catch(() => []),
-          inventoryService
-            .getEmptyBins({ limit: 100, warehouse_code: warehouseCode })
-            .catch(() => []),
-          goodsReceiptService.getGoodsReceipts({ limit: 150 }).catch(() => []),
-        ]);
-      const openRows = Array.isArray(syncedTasks)
-        ? syncedTasks
-        : syncedTasks?.items ?? [];
-      const closedRows = Array.isArray(completedTasks)
-        ? completedTasks
-        : completedTasks?.items ?? [];
-      const byId = new Map();
-      [...openRows, ...closedRows].forEach((task) => {
-        if (task?.id) byId.set(String(task.id), task);
+      const params = new URLSearchParams();
+      Object.entries({ ...query, warehouse_code: activeWarehouseCode, draft_id: /^[0-9a-f-]{36}$/i.test(draftId || "") ? draftId : undefined }).forEach(([key, value]) => {
+        if (value !== "" && value != null) params.set(key, String(value));
       });
-      const rows = Array.from(byId.values());
-      setTasks(rows);
-      setBackendDrafts(draftRes || []);
-      setEmptyBins(Array.isArray(empty) ? empty : []);
-      setGoodsReceipts(Array.isArray(receiptRows) ? receiptRows : []);
-      return rows;
+      const result = await api.get(`/warehouse/putaway/queue?${params}`, { auth: true });
+      if (seq !== queueLoadSeq.current) return;
+      const merged = mergePutawayQueuePage(tasks, goodsReceipts, selectedTask?.document_id, result);
+      setTasks(merged.tasks);
+      setGoodsReceipts(merged.goodsReceipts);
+      setQueueInfo({ total: result.total, counts: result.counts, document_ids: merged.pageDocumentIds });
+      return merged.tasks;
     } catch (err) {
-      toast.error(renderError(err, "Failed to load putaway queue"));
+      if (seq === queueLoadSeq.current) toast.error(renderError(err, "Failed to load putaway queue"));
       return [];
     }
   }
@@ -626,24 +610,6 @@ export function WorkspaceInboundSection({
   }
 
   useEffect(() => {
-    void hydrateActivePage(activePage);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Reload scoped data when active warehouse changes.
-  useEffect(() => {
-    if (activePage === "label-print" || activePage === "reprint") {
-      void loadLabelData({
-        includePending: activePage === "label-print",
-        includeReceipts: activePage === "label-print",
-      });
-    } else if (activePage === "putaway") {
-      void loadPutawayData();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeWarehouseCode]);
-
-  useEffect(() => {
     setSelectedGoodsReceipt(null);
     setSelectedGoodsReceiptItem(null);
     setSelectedTask(null);
@@ -656,15 +622,20 @@ export function WorkspaceInboundSection({
     setPutawayConfirmQty("");
     setPutawayTaskFormState({});
     onViewChange?.("list", null);
-
-    if (activePage === "quality-inspection") {
-      void hydrateActivePage("quality-inspection");
-    } else if (activePage === "label-print" || activePage === "reprint") {
-      void hydrateActivePage(activePage);
-    } else if (activePage === "putaway") {
-      void hydrateActivePage("putaway");
+    if (activePage !== "putaway") void hydrateActivePage(activePage);
+    else {
+      draftService.getDrafts("PUTAWAY").then(setBackendDrafts).catch(() => {});
     }
-  }, [activePage, navResetKey]);
+    return () => { queueLoadSeq.current += 1; };
+  }, [activePage, activeWarehouseCode, navResetKey]);
+
+  useEffect(() => {
+    if (activePage !== "putaway") return;
+    let alive = true;
+    setLoading(true);
+    void loadPutawayData().finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; queueLoadSeq.current += 1; };
+  }, [activePage, activeWarehouseCode, navResetKey, queueQuery]);
 
   useEffect(() => {
     if (activePage !== "putaway" || !draftId || !tasks.length) return;
@@ -1394,9 +1365,9 @@ export function WorkspaceInboundSection({
         { auth: true },
       );
 
+      onOperationsChanged?.();
       await clearPutawayDraft(activePutawayTask);
       const reloadedTasks = await loadPutawayData();
-      await loadInventoryData();
 
       const confirmedTask = response?.id ? response : null;
       const updatedTasks = Array.isArray(reloadedTasks) ? [...reloadedTasks] : [];
@@ -1507,7 +1478,7 @@ export function WorkspaceInboundSection({
     };
   }, [activePage, activePutawayTask, putawayConfirmQty, putawayDestinationBinCode, putawayDestinationBinId]);
 
-  if (loading) {
+  if (loading && activePage !== "putaway") {
     return <PageLoader />;
   }
 
@@ -1612,6 +1583,11 @@ export function WorkspaceInboundSection({
           canConfirmTasks={canConfirmTasks}
           canScanTasks={canScanTasks}
           working={working}
+          queueLoading={loading}
+          sourceWarehouseCode={activeWarehouseCode}
+          serverQueue={queueInfo}
+          onQueueQueryChange={query => setQueueQuery(current => JSON.stringify(current) === JSON.stringify(query) ? current : query)}
+          onBinOptionsLoaded={options => setEmptyBins(options.empty_bins)}
           onSelectTask={setSelectedTask}
           onPutawayBinInputChange={handlePutawayBinInputChange}
           onPutawayConfirmQtyChange={handlePutawayConfirmQtyChange}

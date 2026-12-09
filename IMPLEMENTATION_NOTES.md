@@ -189,3 +189,7 @@ docker-compose up -d --build
 - The older origin-bin-first descriptions above describe the retained direct execution components. The new web order forms plan materials and quantities; physical scanning and bin selection happen through the execution APIs.
 
 Transfer order source-bin selection: web material lines now select a stocked source bin and show available quantity. `/warehouse/transfer-orders/source-bins` filters by material, warehouse and optional SLoc with warehouse authorization. Selected `items[].source_bin_code` persists in order JSON; plan creation/release checks bin availability and mobile scans must match. Existing orders without a planned bin remain compatible.
+
+## Dashboard and putaway loading — 9 December 2026
+
+The 20-request dashboard prefetch is replaced by `/dashboard/overview` grouped counts/chart buckets and `/dashboard/material-attention` server paging. Header choices use `/dashboard/catalog`. Putaway uses a read-only, document-paginated `/warehouse/putaway/queue` and loads per-task destination suggestions on opening a task. Receipt/printing task creation, legacy APIs, scan/confirmation rules, exports and draft resume remain supported. Overview caching lasts at most 15 seconds with operational-write invalidation. See [Loading implementation and verification](docs/DASHBOARD_PUTAWAY_LOADING.md).

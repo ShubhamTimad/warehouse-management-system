@@ -407,3 +407,60 @@ def get_dashboard_summary(
         warehouse_code=warehouse_code,
     )
     return build_workspace_dashboard_summary(db, warehouse_ids=warehouse_ids)
+
+
+def _overview_context(db, current, warehouse_code):
+    from core.permissions import _get_cached_permission_snapshot, _has_permissions, get_user_permitted_warehouse_ids
+    user_id = int(current.subject)
+    permitted = get_user_permitted_warehouse_ids(db, user_id)
+    if warehouse_code:
+        wid = db.scalar(select(Warehouse.id).where(Warehouse.warehouse_code == warehouse_code.strip().upper()))
+        ids = [wid] if wid is not None and (permitted is None or wid in permitted) else []
+    else:
+        ids = sorted(permitted, key=str) if permitted is not None else None
+    snapshot = _get_cached_permission_snapshot(db, user_id)
+    return ids, snapshot, lambda permission: _has_permissions(snapshot, (permission,))
+
+
+@router.get("/overview")
+def get_overview(current: Annotated[CurrentUser, Depends(get_current_user)],
+                 db: Annotated[Session, Depends(get_db)], warehouse_code: str | None = None):
+    from core import redis_cache
+    from .overview import overview
+    ids, snapshot, allowed = _overview_context(db, current, warehouse_code)
+    key = redis_cache.cache_key('dashboard', warehouses=ids, superuser=snapshot.is_superuser,
+                                permissions=sorted(snapshot.permission_codes))
+    cached = redis_cache.get_json(key)
+    if cached is not None:
+        return cached
+    result = overview(db, ids, allowed)
+    redis_cache.set_json(key, result, ttl_seconds=15)
+    return result
+
+
+@router.get("/material-attention")
+def get_material_attention(current: Annotated[CurrentUser, Depends(get_current_user)],
+                           db: Annotated[Session, Depends(get_db)], warehouse_code: str | None = None,
+                           status: str = 'all', show_all: bool = False,
+                           page: int = Query(1, ge=1), page_size: int = Query(5, ge=1, le=100)):
+    from fastapi import HTTPException
+    from .overview import attention
+    ids, _, allowed = _overview_context(db, current, warehouse_code)
+    if not (allowed('warehouse_ops.inventory.view') and (allowed('warehouse_ops.materials.view') or allowed('warehouse_ops.labels.view'))):
+        raise HTTPException(status_code=403, detail='Permission denied')
+    return attention(db, ids, warehouse_code or '', status, show_all, page, page_size)
+
+
+@router.get("/catalog")
+def get_dashboard_catalog(current: Annotated[CurrentUser, Depends(get_current_user)], db: Annotated[Session, Depends(get_db)]):
+    from core.permissions import get_user_permitted_warehouse_ids
+    from modules.platform.org_units.model import OrgUnit
+    ids = get_user_permitted_warehouse_ids(db, int(current.subject))
+    stmt = select(Warehouse).options(selectinload(Warehouse.plant)).order_by(Warehouse.warehouse_code)
+    if ids is not None:
+        stmt = stmt.where(Warehouse.id.in_(ids))
+    rows = db.scalars(stmt).all()
+    return dict(warehouses=[dict(id=str(w.id), warehouse_code=w.warehouse_code, warehouse_name=w.warehouse_name,
+        plant_id=w.plant_id, plant_code=w.plant.code if w.plant else None, is_active=w.is_active, is_quality_inspection_enabled=w.is_quality_inspection_enabled,
+        is_rfid_enabled=w.is_rfid_enabled) for w in rows],
+        plants=[dict(id=p.id, code=p.code, name=p.name) for p in {w.plant_id:w.plant for w in rows if w.plant}.values()])

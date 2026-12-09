@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -82,4 +83,38 @@ def confirm_putaway_task(
             actor_user_id=get_actor_user_id(current),
         )
     except (ConflictError, NotFoundError, InvalidWarehouseOperationError) as exc:
+        raise translate_warehouse_error(exc) from exc
+
+
+@router.get("/putaway/queue")
+def get_putaway_queue(svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+                      current: Annotated[CurrentUser, Depends(get_current_user)],
+                      _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
+                      warehouse_code: str | None = None, search: str = '', status: str = 'all',
+                      from_date: date | None = None, to_date: date | None = None,
+                      document_id: uuid.UUID | None = None, draft_id: uuid.UUID | None = None,
+                      page: int = Query(1, ge=1), page_size: int = Query(10, ge=1, le=100)):
+    from sqlalchemy import select
+    from modules.platform.warehouse.model import Warehouse
+    from modules.warehouse.services.putaway_queue import queue
+    permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
+    ids = sorted(permitted, key=str) if permitted is not None else None
+    if warehouse_code:
+        wh = svc._db.scalar(select(Warehouse.id).where(Warehouse.warehouse_code == warehouse_code.strip().upper()))
+        ids = [wh] if wh is not None and (permitted is None or wh in permitted) else []
+    return queue(svc, ids, search, status, from_date, to_date, page, page_size, document_id, get_actor_user_id(current), draft_id)
+
+
+@router.get("/putaway/tasks/{task_id}/bin-options")
+def get_putaway_bin_options(task_id: uuid.UUID, svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+                            current: Annotated[CurrentUser, Depends(get_current_user)],
+                            _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))]):
+    from modules.warehouse.services.putaway_queue import bin_options
+    try:
+        task = svc._get_task(task_id)
+        validate_user_warehouse_access(svc._db, get_actor_user_id(current), task.warehouse_id)
+        if task.task_type != 'PUTAWAY':
+            raise InvalidWarehouseOperationError('Task is not a putaway task')
+        return bin_options(svc, task)
+    except (NotFoundError, InvalidWarehouseOperationError) as exc:
         raise translate_warehouse_error(exc) from exc

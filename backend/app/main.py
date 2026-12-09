@@ -112,7 +112,16 @@ async def apply_forwarded_prefix(request: Request, call_next):
     if prefix:
         request.scope["root_path"] = prefix
         request.scope["app_root_path"] = prefix
-    return await call_next(request)
+    response = await call_next(request)
+    # Refresh compact overview projections after successful operational writes.
+    operational_path = request.url.path.removeprefix("/api")
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"} and 200 <= response.status_code < 300 and (
+        operational_path.startswith(("/warehouse/", "/integration/", "/lpn/", "/admin/"))
+    ):
+        from core.redis_cache import CACHE_PREFIX, delete_prefix
+        from starlette.concurrency import run_in_threadpool
+        await run_in_threadpool(delete_prefix, f"{CACHE_PREFIX}:dashboard:")
+    return response
 
 
 from modules.warehouse.routers.sap_router import (

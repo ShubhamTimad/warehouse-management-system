@@ -588,104 +588,33 @@ export function WarehouseWorkspacePage() {
     return [];
   }
 
+  const [overviewSummary, setOverviewSummary] = useState(null);
+  const [overviewError, setOverviewError] = useState("");
   async function prefetchOverview(warehouseCode) {
     const seq = ++overviewLoadSeq.current;
-    // Don't blank out the screen if data is already loaded in state (stale-while-revalidate, prevents screen blinking)
-    setOverviewReady((prev) => prev);
     const wh = String(warehouseCode || "").trim().toUpperCase();
+    setOverviewError("");
     try {
-      // PHASE 1: CORE DASHBOARD DATA (Fast, parallel, only what's visible on the overview)
-      const coreResults = await Promise.allSettled([
-        inventoryService.getEmptyBins({
-          limit: 1000,
-          ...(wh ? { warehouse_code: wh } : {}),
-        }),
-        inventoryService.getInventoryQuants({
-          limit: 1000,
-          only_positive: false,
-          ...(wh ? { warehouse_code: wh } : {}),
-        }),
-        api.get("/warehouse/labels/pending-print?limit=50", { auth: true }),
-        api.get("/warehouse/tasks?limit=50", { auth: true }),
-        api.get("/warehouse/goods-receipts?limit=50", { auth: true }),
-        api.get("/warehouse/reservations?limit=200", { auth: true }),
-        api.get("/warehouse/materials?limit=500", { auth: true }),
-        transferService.getBinTransfers(100).catch(() => []),
-        transferService.getStorageLocationTransfers(100).catch(() => []),
-        transferService.getPlantTransfers(50).catch(() => []),
-        api.get("/warehouse/tasks?task_type=PUTAWAY&limit=100", { auth: true }),
-      ]);
+      const query = new URLSearchParams();
+      if (wh) query.set("warehouse_code", wh);
+      const summary = await api.get(`/dashboard/overview?${query}`, { auth: true });
       if (seq !== overviewLoadSeq.current) return;
-
-      const getCore = (idx) => (coreResults[idx].status === "fulfilled" ? coreResults[idx].value : null);
-
-      const emptyBinsRes = getCore(0);
-      const quantsRes = getCore(1);
-      const pendingPrintRes = getCore(2);
-      const tasksRes = getCore(3);
-      const grRes = getCore(4);
-      const reservationsRes = getCore(5);
-      const materialsRes = getCore(6);
-      const transferRows = getCore(7);
-      const slRows = getCore(8);
-      const plantRows = getCore(9);
-      const putawayTasksRes = getCore(10);
-
-      if (emptyBinsRes) setEmptyBins(Array.isArray(emptyBinsRes) ? emptyBinsRes : asList(emptyBinsRes));
-      if (quantsRes) setInventoryQuants(asList(quantsRes));
-      if (pendingPrintRes) setPendingPrintItems(pendingPrintRes);
-      if (tasksRes) setTasks(tasksRes);
-      if (grRes) setGoodsReceipts(grRes);
-      if (reservationsRes) setWarehouseReservations(asList(reservationsRes));
-      if (materialsRes) setMaterials(asList(materialsRes));
-      if (transferRows) setBinTransferDocuments(Array.isArray(transferRows) ? transferRows : asList(transferRows));
-      if (slRows) setSlTransferDocuments(Array.isArray(slRows) ? slRows : asList(slRows));
-      if (plantRows) {
-        const whRows = Array.isArray(plantRows) ? plantRows : asList(plantRows);
-        setWhTransferDocuments(whRows.filter((doc) => isWarehouseTransferDocument(doc)));
-        setPlantTransferDocuments(whRows.filter((doc) => !isWarehouseTransferDocument(doc)));
-      }
-      if (putawayTasksRes) {
-        const rows = asList(putawayTasksRes);
-        const byId = new Map();
-        rows.forEach((task) => {
-          if (task?.id) byId.set(String(task.id), task);
-        });
-        setPutawayDashboardTasks(Array.from(byId.values()));
-      }
-
-      // MARK DASHBOARD READY IMMEDIATELY! All 4 KPIs and 4 charts have their data.
-      setOverviewReady(true);
-
-      // PHASE 2: BACKGROUND / SECONDARY PREFETCH (NON-BLOCKING)
-      Promise.allSettled([
-        api.get("/warehouse/orders?limit=50", { auth: true }),
-        api.get("/warehouse/issues/orders?limit=50", { auth: true }),
-        api.get("/warehouse/issues/reservations?limit=50", { auth: true }),
-        api.get("/warehouse/returns/orders?limit=50", { auth: true }),
-        api.get("/warehouse/returns/reservations?limit=50", { auth: true }),
-        api.get("/warehouse/supplier-returns?limit=50", { auth: true }),
-        api.get("/warehouse/labels?limit=100", { auth: true }),
-        api.get("/warehouse/goods-receipts/form-options", { auth: true }),
-        api.post("/warehouse/putaway/tasks/sync?limit=100", {}, { auth: true }).catch(() => []),
-      ]).then((bgResults) => {
-        if (seq !== overviewLoadSeq.current) return;
-        const getBg = (idx) => (bgResults[idx].status === "fulfilled" ? bgResults[idx].value : null);
-        if (getBg(0)) setWarehouseOrders(asList(getBg(0)));
-        if (getBg(1)) setIssueOrders(getBg(1));
-        if (getBg(2)) setIssueReservations(getBg(2));
-        if (getBg(3)) setReturnOrders(getBg(3));
-        if (getBg(4)) setReturnReservations(getBg(4));
-        if (getBg(5)) setSupplierReturns(getBg(5));
-        if (getBg(6)) setLabels(getBg(6));
-        if (getBg(7)) setGoodsReceiptFormOptions(getBg(7));
-      });
+      setOverviewSummary(summary);
     } catch (e) {
-      console.error("Dashboard prefetch error", e);
+      if (seq === overviewLoadSeq.current) setOverviewError(renderError(e, "Unable to load dashboard"));
     } finally {
       if (seq === overviewLoadSeq.current) setOverviewReady(true);
     }
   }
+
+  // Shared header needs only warehouse/plant choices, not all receipt form masters.
+  useEffect(() => {
+    let alive = true;
+    api.get("/dashboard/catalog", { auth: true }).then(catalog => {
+      if (alive) setGoodsReceiptFormOptions(current => ({ ...current, ...catalog }));
+    }).catch(e => console.error("Unable to load warehouse choices", e));
+    return () => { alive = false; };
+  }, []);
 
   async function loadWarehouseDashboardInventory(warehouseCode) {
     const wh = String(warehouseCode || "").trim().toUpperCase();
@@ -777,12 +706,28 @@ export function WarehouseWorkspacePage() {
   );
 
   async function loadInitialData() {
-    await prefetchOverview(activeWarehouseCode);
+    if (activePage === "overview") return prefetchOverview(activeWarehouseCode);
+    if (activePage === "goods-receipts") {
+      setGoodsReceipts(asList(await api.get("/warehouse/goods-receipts?limit=50", { auth: true })));
+    } else if (["warehouse-orders", "warehouse-order"].includes(activePage)) {
+      setWarehouseOrders(asList(await api.get("/warehouse/orders?limit=50", { auth: true })));
+    } else if (["warehouse-reservations", "warehouse-reservation"].includes(activePage)) {
+      setWarehouseReservations(asList(await api.get("/warehouse/reservations?limit=200", { auth: true })));
+    }
   }
 
   useEffect(() => {
-    void prefetchOverview(activeWarehouseCode);
+    // Obsolete responses are ignored after navigation/warehouse switches.
+    setOverviewSummary(null);
+    setOverviewReady(false);
+    if (!isAdminOnly && activePage !== "overview") void prefetchOverview(activeWarehouseCode);
+    return () => { overviewLoadSeq.current += 1; };
   }, [activeWarehouseCode]);
+
+  useEffect(() => {
+    if (activePage !== "overview") void loadInitialData().catch(e => console.error("Page data load failed", e));
+    else void prefetchOverview(activeWarehouseCode);
+  }, [activePage, activeWarehouseCode]);
 
   const dashboardWarehouseScope = useMemo(
     () =>
@@ -1634,10 +1579,12 @@ export function WarehouseWorkspacePage() {
 
   function startWarehouseOrderCreate() {
     setWarehouseOrderForm(createEmptyWarehouseOrderForm());
+    void loadWarehouseDashboardInventory(activeWarehouseCode);
     void loadWarehouseOrderFormOptions();
   }
 
   async function openWarehouseOrderDetail(order) {
+    void loadWarehouseDashboardInventory(activeWarehouseCode);
     setWarehouseOrderDetailLoading(true);
     try {
       const detail = await api.get(`/warehouse/orders/${order.id}`, { auth: true });
@@ -1752,10 +1699,12 @@ export function WarehouseWorkspacePage() {
       plant_code: plantCode,
       warehouse_code: warehouseCode,
     });
+    void loadWarehouseDashboardInventory(activeWarehouseCode);
     void loadWarehouseReservationFormOptions();
   }
 
   async function openWarehouseReservationDetail(res) {
+    void loadWarehouseDashboardInventory(activeWarehouseCode);
     setWarehouseReservationDetailLoading(true);
     try {
       const detail = await api.get(`/warehouse/reservations/${res.id}`, { auth: true });
@@ -1839,7 +1788,7 @@ export function WarehouseWorkspacePage() {
         hint: "Goods received documents",
         pageKey: "goods-receipts",
         visible: canViewLabels,
-        badge: Array.isArray(scopedGoodsReceipts) ? scopedGoodsReceipts.length : 0,
+        badge: overviewSummary?.goods_receipts_count ?? scopedGoodsReceipts.length,
       },
       {
         key: "material-master",
@@ -1847,7 +1796,7 @@ export function WarehouseWorkspacePage() {
         hint: "Material details & inventory",
         pageKey: "material-master",
         visible: canViewMaterials,
-        badge: Array.isArray(materials) ? materials.length : 0,
+        badge: overviewSummary?.materials_count ?? materials.length,
       },
       // {
       //   key: "warehouse-map",
@@ -1864,7 +1813,7 @@ export function WarehouseWorkspacePage() {
         visible: canViewReports,
       },
     ].filter(i => i.visible);
-  }, [isAdminOnly, canViewLabels, canViewMaterials, canViewReports, Array.isArray(scopedGoodsReceipts) ? scopedGoodsReceipts.length : 0, Array.isArray(materials) ? materials.length : 0]);
+  }, [overviewSummary, isAdminOnly, canViewLabels, canViewMaterials, canViewReports, Array.isArray(scopedGoodsReceipts) ? scopedGoodsReceipts.length : 0, Array.isArray(materials) ? materials.length : 0]);
 
   const sidebarSections = useMemo(() => {
     if (isAdminOnly) return [];
@@ -1879,9 +1828,9 @@ export function WarehouseWorkspacePage() {
             pageKey: "quality-inspection",
             visible: Boolean(canViewTasks && (isSuperAdmin || isQiEnabledForActiveWarehouse)),
           },
-          { key: "label-print", label: "Label Print", pageKey: "label-print", visible: canViewLabels, badge: scopedPendingPrintCount },
+          { key: "label-print", label: "Label Print", pageKey: "label-print", visible: canViewLabels, badge: overviewSummary?.pending_print_count ?? scopedPendingPrintCount },
           { key: "reprint", label: "Label Reprint", pageKey: "reprint", visible: canViewLabels },
-          { key: "putaway", label: "Putaway", pageKey: "putaway", visible: canViewTasks, badge: openPutawayTasksCount },
+          { key: "putaway", label: "Putaway", pageKey: "putaway", visible: canViewTasks, badge: overviewSummary?.pending_putaway_count ?? openPutawayTasksCount },
         ].filter(i => i.visible),
       },
       {
@@ -1890,7 +1839,7 @@ export function WarehouseWorkspacePage() {
         items: [
           // { key: "warehouse-map", label: "Warehouse Map", pageKey: "warehouse-map", visible: canViewInventory || canViewTasks },
           { key: "stock-view", label: "Bin Stock", pageKey: "stock-view", visible: canViewInventory },
-          { key: "empty-bins", label: "Empty Bin", pageKey: "empty-bins", visible: canViewInventory, badge: Array.isArray(scopedEmptyBins) ? scopedEmptyBins.length : 0 },
+          { key: "empty-bins", label: "Empty Bin", pageKey: "empty-bins", visible: canViewInventory, badge: overviewSummary?.empty_bin_count ?? scopedEmptyBins.length },
           { key: "physical-inventory", label: "Physical Inventory", pageKey: "physical-inventory", visible: canViewPhysicalInventory },
         ].filter(i => i.visible),
       },
@@ -1915,7 +1864,7 @@ export function WarehouseWorkspacePage() {
         label: "Issue & Return",
         items: [
           { key: "warehouse-order", label: "Material Order", pageKey: "warehouse-orders", visible: false, badge: Array.isArray(warehouseOrders) ? warehouseOrders.length : 0 },
-          { key: "warehouse-reservation", label: "Material Reservation", pageKey: "warehouse-reservations", visible: canViewTasks, badge: Array.isArray(warehouseReservations) ? warehouseReservations.length : 0 },
+          { key: "warehouse-reservation", label: "Material Reservation", pageKey: "warehouse-reservations", visible: canViewTasks, badge: overviewSummary?.reservations_count ?? warehouseReservations.length },
           { key: "issue-order", label: "Issue Against Order", pageKey: "issue-order", visible: false },
           { key: "issue-reservation", label: "Issue Against Reservation", pageKey: "issue-reservation", visible: canViewTasks },
           { key: "return-order", label: "Return Against Order", pageKey: "return-order", visible: false },
@@ -1924,6 +1873,7 @@ export function WarehouseWorkspacePage() {
       },
     ].filter(s => Array.isArray(s?.items) && s.items.length > 0);
   }, [
+    overviewSummary,
     isAdminOnly,
     canViewLabels,
     canViewTasks,
@@ -2057,6 +2007,8 @@ export function WarehouseWorkspacePage() {
         {activePage === "overview" ? (
           <WorkspaceOverviewSection
             loading={!overviewReady}
+            dashboardSummary={overviewSummary}
+            error={overviewError}
             canViewInventory={canViewInventory}
             emptyBins={scopedEmptyBins}
             goodsReceipts={scopedGoodsReceipts}
@@ -2150,6 +2102,7 @@ export function WarehouseWorkspacePage() {
             }}
             onCloseDocument={handleCloseGoodsReceipt}
             draftId={searchParams.get("draft")}
+            onOperationsChanged={() => void prefetchOverview(activeWarehouseCode)}
             onDraftsChange={() => void refreshWorkspaceDrafts()}
             onNavigateToBinStock={handleNavigateToBinStock}
             onNavigateToPage={openWorkspacePage}
@@ -2334,7 +2287,7 @@ export function WarehouseWorkspacePage() {
             onCreateMaterial={handleCreateMaterial}
             onUpdateMaterial={handleUpdateMaterial}
             onExportMaterials={handleExportMaterials}
-            onReloadMaterials={() => void loadInitialData()}
+            onReloadMaterials={() => void loadMaterialData()}
             onViewChange={setMaterialMasterView}
           />
         ) : null}

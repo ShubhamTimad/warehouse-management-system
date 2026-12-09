@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { api } from "@/lib/api";
 import {
   Activity,
   AlertCircle,
@@ -181,6 +182,7 @@ function isReservationInTimeframe(reservation, timeframe) {
  * 1. Issued and Reservation Against Order Donut Chart Component
  */
 export function IssuedAndReservationChart({
+  dailyRows,
   warehouseReservations = [],
   activeWarehouseCode = "",
   issueReservationCount = 0,
@@ -192,6 +194,13 @@ export function IssuedAndReservationChart({
   const [timeframe, setTimeframe] = useState("day"); // "day" | "week" | "month" | "all"
 
   const { issueCount, returnCount } = useMemo(() => {
+    if (dailyRows) {
+      return dailyRows.filter(row => isReservationInTimeframe(row, timeframe)).reduce((totals, row) => ({
+        issueCount: totals.issueCount + Number(row.issue_count || 0),
+        returnCount: totals.returnCount + Number(row.return_count || 0),
+      }), { issueCount: 0, returnCount: 0 });
+    }
+
     const reservations = Array.isArray(warehouseReservations) ? warehouseReservations : [];
     if (reservations.length === 0) {
       if (timeframe === "all") {
@@ -220,6 +229,7 @@ export function IssuedAndReservationChart({
       returnCount: returns,
     };
   }, [
+    dailyRows,
     warehouseReservations,
     activeWarehouseCode,
     timeframe,
@@ -564,7 +574,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
         });
         return {
           ...bucket,
-          value: matching.length,
+          value: matching.reduce((sum, row) => sum + Number(row.count ?? 1), 0),
           receipts: matching,
         };
       });
@@ -589,7 +599,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
         });
         return {
           label,
-          value: matching.length,
+          value: matching.reduce((sum, row) => sum + Number(row.count ?? 1), 0),
           subtitle: `${label} ${nowYear}`,
           receipts: matching,
           fromDate,
@@ -620,7 +630,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
         });
         return {
           label: yearStr,
-          value: matching.length,
+          value: matching.reduce((sum, row) => sum + Number(row.count ?? 1), 0),
           subtitle: `Year: ${yearStr}`,
           receipts: matching,
           fromDate,
@@ -651,7 +661,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
       });
       return {
         label,
-        value: matching.length,
+        value: matching.reduce((sum, row) => sum + Number(row.count ?? 1), 0),
         subtitle: `${label} (${dateStr})`,
         receipts: matching,
         fromDate: dayIso,
@@ -1058,6 +1068,7 @@ function classifyWarehouseMaterials(materials, inventoryQuants, occupiedBinSumma
  * Counts only the selected user warehouse, including materials reduced to zero.
  */
 export function StockStatusOverviewChart({
+  serverCounts,
   materials = [],
   inventoryQuants = [],
   occupiedBinSummaries = [],
@@ -1069,6 +1080,12 @@ export function StockStatusOverviewChart({
 }) {
   const [hoveredSegment, setHoveredSegment] = useState(null);
   const stats = useMemo(() => {
+    if (serverCounts) {
+      const total = serverCounts.total || 0;
+      const segment = count => ({ count, pct: total ? Number((count / total * 100).toFixed(1)) : 0 });
+      return { total, normal: segment(serverCounts.normal), low: segment(serverCounts.low), outOfStock: segment(serverCounts.out) };
+    }
+
     const classified = classifyWarehouseMaterials(
       materials,
       inventoryQuants,
@@ -1106,7 +1123,7 @@ export function StockStatusOverviewChart({
       low: { count: lowCount, pct: lowPct },
       outOfStock: { count: outOfStockCount, pct: outOfStockPct },
     };
-  }, [inventoryQuants, occupiedBinSummaries, activeWarehouseCode, materials]);
+  }, [serverCounts, inventoryQuants, occupiedBinSummaries, activeWarehouseCode, materials]);
 
   // Donut SVG parameters
   const totalThreshold = stats.low.count + stats.outOfStock.count;
@@ -1316,6 +1333,7 @@ export const TopMaterialsStockChart = StockStatusOverviewChart;
  * 3B. Materials Requiring Attention Table Component (Matching Screenshot)
  */
 export function MaterialsRequiringAttentionTable({
+  serverEnabled = false,
   materials = [],
   inventoryQuants = [],
   occupiedBinSummaries = [],
@@ -1329,16 +1347,30 @@ export function MaterialsRequiringAttentionTable({
   const [showAll, setShowAll] = useState(false);
   const [pageSize, setPageSize] = useState(5);
 
+  const [remote, setRemote] = useState({ items: [], total: 0, counts: null, loading: false, error: "" });
+  useEffect(() => {
+    if (!serverEnabled) return;
+    let alive = true;
+    setRemote(r => ({ ...r, loading: true, error: "" }));
+    const query = new URLSearchParams({ warehouse_code: activeWarehouseCode, status: statusFilter, show_all: String(showAll), page: String(currentPage), page_size: String(pageSize) });
+    api.get(`/dashboard/material-attention?${query}`, { auth: true })
+      .then(result => { if (alive) setRemote({ ...result, items: result.items.map(row => ({ ...row, qty: Number(row.qty), reorderLevel: Number(row.reorderLevel) })), loading: false, error: "" }); })
+      .catch(e => { if (alive) setRemote(r => ({ ...r, items: [], loading: false, error: e.message })); });
+    return () => { alive = false; };
+  }, [serverEnabled, activeWarehouseCode, statusFilter, showAll, currentPage, pageSize]);
+
   const classified = useMemo(() => {
+    if (serverEnabled) return [];
     return classifyWarehouseMaterials(
       materials,
       inventoryQuants,
       occupiedBinSummaries,
       activeWarehouseCode,
     );
-  }, [materials, inventoryQuants, occupiedBinSummaries, activeWarehouseCode]);
+  }, [serverEnabled, materials, inventoryQuants, occupiedBinSummaries, activeWarehouseCode]);
 
   const counts = useMemo(() => {
+    if (serverEnabled && remote.counts) return remote.counts;
     let low = 0;
     let out = 0;
     classified.forEach((item) => {
@@ -1351,7 +1383,7 @@ export function MaterialsRequiringAttentionTable({
       out,
       total: classified.length,
     };
-  }, [classified]);
+  }, [classified, serverEnabled, remote.counts]);
 
   const rows = useMemo(() => {
     if (classified.length === 0) return [];
@@ -1371,15 +1403,17 @@ export function MaterialsRequiringAttentionTable({
     return filtered.sort((a, b) => a.qty - b.qty);
   }, [classified, statusFilter, showAll]);
 
-  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const rowTotal = serverEnabled ? remote.total : rows.length;
+  const totalPages = Math.max(1, Math.ceil(rowTotal / pageSize));
   const paginatedRows = useMemo(() => {
+    if (serverEnabled) return remote.items;
     const start = (currentPage - 1) * pageSize;
     return rows.slice(start, start + pageSize);
-  }, [rows, currentPage]);
+  }, [rows, currentPage, pageSize, serverEnabled, remote.items]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [statusFilter, showAll]);
+  }, [statusFilter, showAll, activeWarehouseCode, pageSize]);
 
   return (
     <div
@@ -1561,11 +1595,13 @@ export function MaterialsRequiringAttentionTable({
         </table>
       </div>
 
+      {serverEnabled && remote.error ? <p role="alert" className="text-sm text-red-600">{remote.error}</p> : null}
+      {serverEnabled && remote.loading ? <p role="status" className="text-sm text-muted-foreground">Loading materials…</p> : null}
       {/* Pagination Footer */}
       <AdminTablePagination
         page={currentPage}
         totalPages={totalPages}
-        total={rows.length}
+        total={rowTotal}
         pageSize={pageSize}
         onPageChange={setCurrentPage}
         onPageSizeChange={setPageSize}
@@ -1652,6 +1688,7 @@ function buildAxisTicks(maxValue) {
  * Date-filtered vertical bar graph for putaway and transfer documents.
  */
 export function MovementCountChart({
+  dailyRows,
   putawayTasks = [],
   goodsReceipts = [],
   binTransfers = [],
@@ -1666,13 +1703,19 @@ export function MovementCountChart({
   const [hoveredKey, setHoveredKey] = useState(null);
 
   const rows = useMemo(() => {
-    const counts = {
+    let counts = {
       putaway: countPutawayInDateRange(putawayTasks, goodsReceipts, fromDate, toDate),
       bin: countInDateRange(binTransfers, fromDate, toDate),
       sl: countInDateRange(slTransfers, fromDate, toDate),
       wh: countInDateRange(whTransfers, fromDate, toDate),
       plant: countInDateRange(plantTransfers, fromDate, toDate),
     };
+    if (dailyRows) {
+      counts = { putaway: 0, bin: 0, sl: 0, wh: 0, plant: 0 };
+      dailyRows.forEach(row => {
+        if ((!fromDate || row.day >= fromDate) && (!toDate || row.day <= toDate)) counts[row.key] += Number(row.count || 0);
+      });
+    }
     const maxCount = Math.max(0, ...Object.values(counts));
     const ticks = buildAxisTicks(maxCount);
     const axisMax = ticks[0] || 1;
@@ -1685,7 +1728,7 @@ export function MovementCountChart({
         pct: (counts[series.key] / axisMax) * 100,
       })),
     };
-  }, [binTransfers, fromDate, goodsReceipts, plantTransfers, putawayTasks, slTransfers, toDate, whTransfers]);
+  }, [dailyRows, binTransfers, fromDate, goodsReceipts, plantTransfers, putawayTasks, slTransfers, toDate, whTransfers]);
 
   return (
     <div
