@@ -1,7 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Modal,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -37,13 +39,25 @@ import { Colors, Radius } from '../../constants';
 type ScannerTarget = 'bin' | 'material' | 'serial_continuous' | null;
 
 export default function PutawayDetailScreen({ route, navigation }: any) {
-  const initialTask: PutawayTaskItem = route.params?.item;
+  const initialTask: PutawayTaskItem | undefined = route.params?.item;
+  const documentId: string | undefined =
+    route.params?.document_id || initialTask?.document_id || undefined;
+  const routeDocumentNo: string | undefined =
+    route.params?.document_no || initialTask?.document_no || undefined;
   const summary: PutawayDocumentSummary | undefined = route.params?.summary;
   const taskList: PutawayTaskItem[] =
     route.params?.tasks || (initialTask ? [initialTask] : []);
 
   const [tasks, setTasks] = useState<PutawayTaskItem[]>(taskList);
   const [activeTaskId, setActiveTaskId] = useState<string>(initialTask?.id || '');
+  const [linePickerOpen, setLinePickerOpen] = useState(false);
+  const [lineSearch, setLineSearch] = useState('');
+  const [loadingDetail, setLoadingDetail] = useState(
+    () => taskList.length === 0 && Boolean(documentId),
+  );
+  const skipNextFocusRefreshRef = useRef(
+    taskList.length === 0 && Boolean(documentId),
+  );
 
   const activeTask = useMemo(() => {
     return tasks.find(t => t.id === activeTaskId) || tasks[0] || initialTask;
@@ -141,8 +155,51 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
     }
   }, [activeTaskId]);
 
+  useEffect(() => {
+    if (tasks.length > 0 || !documentId) {
+      return;
+    }
+    let active = true;
+    setLoadingDetail(true);
+    PutawayService.getTasksByDocument(documentId)
+      .then((fetched: PutawayTaskItem[]) => {
+        if (!active) {
+          return;
+        }
+        const sorted = [...fetched].sort(
+          (left, right) => Number(left.line_no || 0) - Number(right.line_no || 0),
+        );
+        setTasks(sorted);
+        const nextTask =
+          sorted.find(task => getPutawayRemainingQuantity(task) > 0) ?? sorted[0];
+        if (nextTask?.id) {
+          skipNextFocusRefreshRef.current = true;
+          setActiveTaskId(nextTask.id);
+        }
+      })
+      .catch(error => {
+        console.log('Putaway detail load error:', error);
+        if (active) {
+          Alert.alert('Error', 'Unable to load putaway tasks for this GR.');
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoadingDetail(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [documentId, tasks.length]);
+
   useFocusEffect(
     useCallback(() => {
+      if (skipNextFocusRefreshRef.current) {
+        skipNextFocusRefreshRef.current = false;
+        return;
+      }
       refreshCurrentTask();
     }, [refreshCurrentTask]),
   );
@@ -264,11 +321,6 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
   // STEP 2: MATERIAL / BATCH / SERIAL VALIDATION
   // -------------------------------------------------------------
   const handleValidateMaterialOrBatch = async (overrideValue?: string) => {
-    if (!isBinValidated) {
-      Alert.alert('Destination bin', 'Please validate the destination bin first.');
-      return;
-    }
-
     const rawVal = overrideValue ?? materialScanInput;
     const cleanVal = parseScannedBatchOrMaterial(rawVal);
 
@@ -332,11 +384,6 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
     rawSerial: string,
     isContinuous: boolean = false,
   ) => {
-    if (!isBinValidated) {
-      Alert.alert('Destination bin', 'Please validate the destination bin first.');
-      return;
-    }
-
     const cleanSerial = parseScannedSerial(rawSerial);
     if (!cleanSerial) {
       if (!isContinuous) {
@@ -528,6 +575,69 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
         ? 'Batch Scan'
         : 'Material Scan';
 
+  const formatMaterialLineLabel = useCallback(
+    (task: PutawayTaskItem, fallbackIndex: number) => {
+      const lineNo = task.line_no ?? fallbackIndex + 1;
+      const code = String(task.material_code || '').trim();
+      const desc = String(task.material_name || '').trim();
+      const qty = formatLabelQuantity(
+        getPutawayRemainingQuantity(task),
+        task.uom || '',
+      );
+      return [
+        `${lineNo}`,
+        code || '—',
+        desc || '—',
+        qty,
+      ].join('. ');
+    },
+    [],
+  );
+
+  const activeTaskIndex = useMemo(() => {
+    const idx = tasks.findIndex(t => t.id === activeTask?.id);
+    return idx >= 0 ? idx : 0;
+  }, [tasks, activeTask]);
+
+  const filteredLineTasks = useMemo(() => {
+    const q = lineSearch.trim().toLowerCase();
+    if (!q) {
+      return tasks.map((task, index) => ({ task, index }));
+    }
+    return tasks
+      .map((task, index) => ({ task, index }))
+      .filter(({ task, index }) => {
+        const label = formatMaterialLineLabel(task, index).toLowerCase();
+        return label.includes(q);
+      });
+  }, [tasks, lineSearch, formatMaterialLineLabel]);
+
+  if (loadingDetail) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <ScreenHeader title="Putaway" onBack={() => navigation.goBack()} />
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!activeTask) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <ScreenHeader title="Putaway" onBack={() => navigation.goBack()} />
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+          <Text style={{ color: Colors.textSecondary, fontSize: 14 }}>
+            {routeDocumentNo
+              ? `No open putaway tasks found for ${routeDocumentNo}.`
+              : 'No open putaway tasks found.'}
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       <ScreenHeader title="Putaway" onBack={() => navigation.goBack()} />
@@ -538,82 +648,39 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
         <DetailSheet>
-          <Text style={styles.grTitle}>{grTitle}</Text>
-
-          {tasks.length > 1 && (
-            <View style={styles.field}>
-              <View style={styles.fieldHeader}>
-                <Text style={styles.fieldLabel}>GR lines</Text>
-              </View>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.lineTabsContent}>
-                {tasks.map((t, idx) => {
-                  const isSelected = t.id === activeTaskId;
-                  const tRemaining = getPutawayRemainingQuantity(t);
-                  return (
-                    <TouchableOpacity
-                      key={t.id}
-                      style={[styles.lineTab, isSelected && styles.activeLineTab]}
-                      onPress={() => setActiveTaskId(t.id)}>
-                      <Text
-                        style={[
-                          styles.lineTabText,
-                          isSelected && styles.activeLineTabText,
-                        ]}
-                        numberOfLines={1}>
-                        Line {t.line_no ?? idx + 1} · {t.material_code} ·{' '}
-                        {formatLabelQuantity(tRemaining, t.uom || '')}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
-          )}
-
-          <DetailFieldRow label="Material">
-            <DetailValue>{materialLabel || '—'}</DetailValue>
+          <DetailFieldRow label="GR NO">
+            <DetailValue>{documentNo || routeDocumentNo || '—'}</DetailValue>
           </DetailFieldRow>
 
-          <DetailFieldRow label="Bin Scan">
-            <RfidTextField
-              style={styles.noMarginField}
-              showLabel={false}
-              neutral
-              compact
-              value={binInput}
-              placeholder="Search"
-              validated={isBinValidated}
-              onChangeText={onBinInputChange}
-              onScan={handleValidateBin}
-              right={
-                binLoading ? (
-                  <View style={styles.inputSpinnerContainer}>
-                    <ActivityIndicator size="small" color={Colors.primary} />
-                  </View>
-                ) : null
-              }
-            />
-            <CameraScanButton
-              onPress={() => setScannerTarget('bin')}
-              disabled={binLoading}
-              label=""
-              compact
-            />
+          <DetailFieldRow label={`Material Line (${tasks.length})`}>
+            <TouchableOpacity
+              style={styles.dropdownTrigger}
+              activeOpacity={0.75}
+              onPress={() => {
+                setLineSearch('');
+                setLinePickerOpen(true);
+              }}>
+              <Text style={styles.dropdownTriggerText} numberOfLines={1}>
+                {formatMaterialLineLabel(activeTask, activeTaskIndex)}
+              </Text>
+              <Text style={styles.dropdownChevron}>▾</Text>
+            </TouchableOpacity>
           </DetailFieldRow>
 
-          <DetailFieldRow label={scanStepLabel}>
+          <DetailFieldRow label="Material Scan">
             <TextInput
               style={[
                 styles.textInput,
-                !isBinValidated ? styles.textInputDisabled : styles.textInputActive,
-                trackingType !== 'SERIAL' && isMaterialValidated && styles.textInputVerified,
+                styles.textInputActive,
+                trackingType !== 'SERIAL' &&
+                  isMaterialValidated &&
+                  styles.textInputVerified,
               ]}
               value={materialScanInput}
               onChangeText={
-                trackingType === 'SERIAL' ? onSerialInputChange : onMaterialInputChange
+                trackingType === 'SERIAL'
+                  ? onSerialInputChange
+                  : onMaterialInputChange
               }
               onSubmitEditing={() => {
                 if (!materialScanInput.trim()) {
@@ -625,9 +692,15 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
                   handleValidateMaterialOrBatch(materialScanInput.trim());
                 }
               }}
-              placeholder="Search"
-              placeholderTextColor={isBinValidated ? Colors.placeholder : '#9CA3AF'}
-              editable={isBinValidated && !materialLoading}
+              placeholder={
+                trackingType === 'SERIAL'
+                  ? 'Scan Serial'
+                  : trackingType === 'BATCH'
+                    ? 'Scan Batch'
+                    : 'Batch / Serial / Material'
+              }
+              placeholderTextColor={Colors.placeholder}
+              editable={!materialLoading}
               autoCapitalize="characters"
               autoCorrect={false}
               returnKeyType="done"
@@ -641,29 +714,11 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
                     trackingType === 'SERIAL' ? 'serial_continuous' : 'material',
                   )
                 }
-                disabled={!isBinValidated}
+                disabled={materialLoading}
                 label=""
-              compact
-            />
+                compact
+              />
             )}
-          </DetailFieldRow>
-
-          <DetailFieldRow label="Received Quantity">
-            <TextInput
-              style={[
-                styles.qtyInput,
-                trackingType === 'SERIAL' || !isMaterialValidated
-                  ? styles.qtyInputReadOnly
-                  : styles.textInputActive,
-              ]}
-              editable={trackingType !== 'SERIAL' && isMaterialValidated}
-              keyboardType="numeric"
-              value={confirmQty}
-              onChangeText={setConfirmQty}
-              placeholder="0"
-              placeholderTextColor={Colors.placeholder}
-            />
-            <Text style={styles.uomText}>{activeTask?.uom || 'EA'}</Text>
           </DetailFieldRow>
 
           {trackingType === 'SERIAL' && scannedSerials.length > 0 ? (
@@ -705,6 +760,51 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
             </View>
           ) : null}
 
+          <DetailFieldRow label="Quantity">
+            <TextInput
+              style={[
+                styles.qtyInput,
+                trackingType === 'SERIAL' || !isMaterialValidated
+                  ? styles.qtyInputReadOnly
+                  : styles.textInputActive,
+              ]}
+              editable={trackingType !== 'SERIAL' && isMaterialValidated}
+              keyboardType="numeric"
+              value={confirmQty}
+              onChangeText={setConfirmQty}
+              placeholder="0"
+              placeholderTextColor={Colors.placeholder}
+            />
+            <Text style={styles.uomText}>{activeTask?.uom || 'EA'}</Text>
+          </DetailFieldRow>
+
+          <DetailFieldRow label="Bin Scan">
+            <RfidTextField
+              style={styles.noMarginField}
+              showLabel={false}
+              neutral
+              compact
+              value={binInput}
+              placeholder="Scan Bin"
+              validated={isBinValidated}
+              onChangeText={onBinInputChange}
+              onScan={handleValidateBin}
+              right={
+                binLoading ? (
+                  <View style={styles.inputSpinnerContainer}>
+                    <ActivityIndicator size="small" color={Colors.primary} />
+                  </View>
+                ) : null
+              }
+            />
+            <CameraScanButton
+              onPress={() => setScannerTarget('bin')}
+              disabled={binLoading}
+              label=""
+              compact
+            />
+          </DetailFieldRow>
+
           <ConfirmActionButton
             title="Confirm Putaway"
             onPress={handleConfirmPutaway}
@@ -713,6 +813,73 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
           />
         </DetailSheet>
       </ScrollView>
+
+      {/* MATERIAL LINE PICKER MODAL */}
+      <Modal
+        visible={linePickerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLinePickerOpen(false)}>
+        <Pressable
+          style={styles.pickerOverlay}
+          onPress={() => setLinePickerOpen(false)}>
+          <Pressable
+            style={styles.pickerSheet}
+            onPress={e => e.stopPropagation()}>
+            <View style={styles.pickerHeader}>
+              <Text style={styles.pickerTitle}>
+                Select Material Line ({tasks.length})
+              </Text>
+              <TouchableOpacity onPress={() => setLinePickerOpen(false)}>
+                <Text style={styles.pickerCloseText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+
+            <TextInput
+              style={styles.pickerSearchInput}
+              value={lineSearch}
+              onChangeText={setLineSearch}
+              placeholder="Search line, material code or description..."
+              placeholderTextColor={Colors.placeholder}
+              autoCorrect={false}
+            />
+
+            <ScrollView
+              style={styles.pickerList}
+              keyboardShouldPersistTaps="handled">
+              {filteredLineTasks.length === 0 ? (
+                <Text style={styles.pickerEmptyText}>No matching lines</Text>
+              ) : (
+                filteredLineTasks.map(({ task, index }) => {
+                  const isSelected = task.id === activeTask?.id;
+                  return (
+                    <TouchableOpacity
+                      key={task.id}
+                      style={[
+                        styles.pickerOption,
+                        isSelected && styles.pickerOptionSelected,
+                      ]}
+                      activeOpacity={0.75}
+                      onPress={() => {
+                        setActiveTaskId(task.id);
+                        setLinePickerOpen(false);
+                      }}>
+                      <Text
+                        style={[
+                          styles.pickerOptionText,
+                          isSelected && styles.pickerOptionTextSelected,
+                        ]}
+                        numberOfLines={2}>
+                        {formatMaterialLineLabel(task, index)}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       {/* SCANNER MODAL */}
       <BarcodeScannerModal
@@ -1149,6 +1316,96 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: Colors.textSecondary,
+  },
+  dropdownTrigger: {
+    flex: 1,
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.surface,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 8,
+  },
+  dropdownTriggerText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  dropdownChevron: {
+    fontSize: 14,
+    color: Colors.textSecondary,
+  },
+  pickerOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  pickerSheet: {
+    backgroundColor: Colors.surface,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 20,
+    gap: 10,
+  },
+  pickerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  pickerTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  pickerCloseText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.primary,
+  },
+  pickerSearchInput: {
+    height: 40,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 12,
+    fontSize: 13,
+    color: Colors.text,
+    backgroundColor: '#F8FAFC',
+  },
+  pickerList: {
+    maxHeight: 210,
+  },
+  pickerEmptyText: {
+    textAlign: 'center',
+    color: Colors.textSecondary,
+    fontSize: 13,
+    paddingVertical: 16,
+  },
+  pickerOption: {
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: Radius.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  pickerOptionSelected: {
+    backgroundColor: '#EFF6FF',
+  },
+  pickerOptionText: {
+    fontSize: 13,
+    color: Colors.text,
+  },
+  pickerOptionTextSelected: {
+    fontWeight: '700',
+    color: Colors.primary,
   },
 });
 
