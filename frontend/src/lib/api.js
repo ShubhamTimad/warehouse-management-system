@@ -1,4 +1,7 @@
 import { clearSession, getTokens, setTokens } from "./auth";
+import { createPendingReads } from "./pending-reads";
+
+const pendingReads = createPendingReads();
 
 export class ApiError extends Error {
   status;
@@ -202,6 +205,7 @@ async function request(path, options = {}) {
       );
     }
 
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(options.method)) pendingReads.clear();
     return payload;
   } catch (err) {
     if (err instanceof ApiError) {
@@ -226,7 +230,12 @@ async function request(path, options = {}) {
 
 export const api = {
   get(path, options) {
-    return request(path, { ...options, method: "GET" });
+    const { dedupe = false, ...rest } = options ?? {};
+    const load = () => request(path, { ...rest, method: "GET" });
+    // Opt-in only. Custom headers and cancellation retain their own request.
+    if (!dedupe || rest.headers || rest.signal || rest.body) return load();
+    const session = rest.auth === false ? "public" : getTokens()?.access_token ?? "anonymous";
+    return pendingReads.read(`${session}:${path}`, load);
   },
   async download(path, options) {
     try {

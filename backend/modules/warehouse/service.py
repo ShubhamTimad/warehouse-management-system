@@ -840,7 +840,7 @@ class WarehouseOpsService:
             return None
         return max(1, int(quantity))
 
-    def _get_task_scan_summary(self, task: WarehouseTask) -> tuple[set[str], set[str], list[str]]:
+    def _get_task_scan_summary(self, task: WarehouseTask, *, scans=None) -> tuple[set[str], set[str], list[str]]:
         valid_material_scans: set[str] = set()
         valid_serial_scans: set[str] = set()
         valid_bin_scans: list[str] = []
@@ -850,12 +850,14 @@ class WarehouseOpsService:
         _, material, _, _ = self._get_task_material_context(task)
         is_serial = bool(material.is_serial_managed) if material is not None else False
 
-        # Query database directly to avoid stale relationship cache on task.scans
-        stmt = select(WarehouseTaskScan).where(
-            WarehouseTaskScan.task_id == task.id,
-            WarehouseTaskScan.is_valid == True,
-        ).order_by(WarehouseTaskScan.scanned_at.asc())
-        scans = list(self._db.scalars(stmt))
+        # Mutation callers must query fresh data, rather than trusting task.scans.
+        # Read-only queue callers can supply a fresh, ordered batch for the page.
+        if scans is None:
+            stmt = select(WarehouseTaskScan).where(
+                WarehouseTaskScan.task_id == task.id,
+                WarehouseTaskScan.is_valid == True,
+            ).order_by(WarehouseTaskScan.scanned_at.asc())
+            scans = list(self._db.scalars(stmt))
 
         for scan in scans:
             normalized_type = scan.scan_type.strip().upper()
@@ -1506,13 +1508,13 @@ class WarehouseOpsService:
         self._db.add(history)
         return history
 
-    def _serialize_task(self, task: WarehouseTask) -> WarehouseTaskPublic:
+    def _serialize_task(self, task: WarehouseTask, *, scans=None) -> WarehouseTaskPublic:
         item, material, batch, storage_unit = self._get_task_material_context(task)
         is_batch_managed = bool(material.is_batch_managed) if material is not None else False
         is_serial_managed = bool(material.is_serial_managed) if material is not None else False
         material_qr_payload = self._build_putaway_material_qr_payload(task)
         required_scan_count = self._get_putaway_required_scan_count(task)
-        valid_material_scans, valid_serial_scans, valid_bin_scans = self._get_task_scan_summary(task)
+        valid_material_scans, valid_serial_scans, valid_bin_scans = self._get_task_scan_summary(task, scans=scans)
         return WarehouseTaskPublic(
             id=task.id,
             task_no=task.task_no,

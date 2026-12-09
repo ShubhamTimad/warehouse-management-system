@@ -405,7 +405,7 @@ export function PutawayInboundView({
     if (stage !== "detail" || !activePutawayTask?.id) return;
     let alive = true;
     setInternalQuants([]); setInternalEmptyBins([]); setBinOptionsError(""); setBinOptionsLoading(true);
-    api.get(`/warehouse/putaway/tasks/${activePutawayTask.id}/bin-options`, { auth: true })
+    api.get(`/warehouse/putaway/tasks/${activePutawayTask.id}/bin-options`, { auth: true, dedupe: true })
       .then(options => { if (alive) { setInternalQuants(options.quants); setInternalEmptyBins(options.empty_bins); binOptionsCallback.current?.(options); } })
       .catch(e => { if (alive) setBinOptionsError(e.message); })
       .finally(() => { if (alive) setBinOptionsLoading(false); });

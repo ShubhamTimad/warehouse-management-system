@@ -46,6 +46,7 @@ export function WorkspaceInboundSection({
   onNavigateToBinStock: _onNavigateToBinStock,
   onNavigateToPage,
   activeWarehouseCode = "",
+  warehouseReady = true,
   isQiEnabled = false,
   initialFromDate = "",
   initialToDate = "",
@@ -502,7 +503,7 @@ export function WorkspaceInboundSection({
       Object.entries({ ...query, warehouse_code: activeWarehouseCode, draft_id: /^[0-9a-f-]{36}$/i.test(draftId || "") ? draftId : undefined }).forEach(([key, value]) => {
         if (value !== "" && value != null) params.set(key, String(value));
       });
-      const result = await api.get(`/warehouse/putaway/queue?${params}`, { auth: true });
+      const result = await api.get(`/warehouse/putaway/queue?${params}`, { auth: true, dedupe: true });
       if (seq !== queueLoadSeq.current) return;
       const merged = mergePutawayQueuePage(tasks, goodsReceipts, selectedTask?.document_id, result);
       setTasks(merged.tasks);
@@ -610,6 +611,7 @@ export function WorkspaceInboundSection({
   }
 
   useEffect(() => {
+    if (!warehouseReady) return;
     setSelectedGoodsReceipt(null);
     setSelectedGoodsReceiptItem(null);
     setSelectedTask(null);
@@ -627,15 +629,15 @@ export function WorkspaceInboundSection({
       draftService.getDrafts("PUTAWAY").then(setBackendDrafts).catch(() => {});
     }
     return () => { queueLoadSeq.current += 1; };
-  }, [activePage, activeWarehouseCode, navResetKey]);
+  }, [activePage, activeWarehouseCode, navResetKey, warehouseReady]);
 
   useEffect(() => {
-    if (activePage !== "putaway") return;
+    if (activePage !== "putaway" || !warehouseReady) return;
     let alive = true;
     setLoading(true);
     void loadPutawayData().finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; queueLoadSeq.current += 1; };
-  }, [activePage, activeWarehouseCode, navResetKey, queueQuery]);
+  }, [activePage, activeWarehouseCode, navResetKey, queueQuery, warehouseReady]);
 
   useEffect(() => {
     if (activePage !== "putaway" || !draftId || !tasks.length) return;

@@ -163,4 +163,6 @@ Transfer order source-bin selection: web material lines now select a stocked sou
 
 ## Dashboard and putaway loading — 9 December 2026
 
+The follow-up implementation batches queue scan reads, combines dashboard aggregate queries, uses count-only summaries outside Dashboard, and shares concurrent identical loading HTTP requests within the same login session. On the local snapshot the full dashboard requires 8 projection queries, count-only badges 6, material alerts 2, and a 24-line putaway page 6. Existing projection business data matched the previous implementation in a read-only comparison. See the loading document for validation, scope and reproduction commands.
+
 The 20-request dashboard prefetch is replaced by `/dashboard/overview` grouped counts/chart buckets and `/dashboard/material-attention` server paging. Header choices use `/dashboard/catalog`. Putaway uses a read-only, document-paginated `/warehouse/putaway/queue` and loads per-task destination suggestions on opening a task. Receipt/printing task creation, legacy APIs, scan/confirmation rules, exports and draft resume remain supported. Overview caching lasts at most 15 seconds with operational-write invalidation. See [Loading implementation and verification](docs/DASHBOARD_PUTAWAY_LOADING.md).

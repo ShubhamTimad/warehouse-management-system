@@ -40,22 +40,24 @@ def attention(db, ids, warehouse_code='', status='all', show_all=False, page=1, 
         stmt = stmt.where(rows.c.status == status)
     elif not show_all:
         stmt = stmt.where(rows.c.status.in_(('Low Stock', 'Out of Stock')))
-    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    counts = stock_counts(db, ids)
+    count_key = {'Low Stock': 'low', 'Out of Stock': 'out'}.get(status, 'total' if show_all else 'all')
+    total = counts[count_key]
     data = db.execute(stmt.order_by(rows.c.qty, rows.c.code).offset((page - 1) * page_size).limit(page_size)).mappings()
-    return dict(total=total, counts=stock_counts(db, ids), items=[dict(code=r['code'], name=r['name'], uom=r['uom'],
+    return dict(total=total, counts=counts, items=[dict(code=r['code'], name=r['name'], uom=r['uom'],
         warehouse=warehouse_code or '—', qty=str(r['qty']), reorderLevel=str(r['reorder'] or 0),
         minStock=max(1, int(Decimal(r['reorder']) * Decimal('.4') + Decimal('.5'))) if r['reorder'] is not None else 0,
         status=r['status']) for r in data])
 
 
-def putaway_documents(ids, actor_id=None):
+def putaway_documents(ids, actor_id=None, *, include_progress=True):
     # Match the existing document-level OPEN / IN_PROGRESS / CLOSED tab semantics.
     from modules.warehouse.model import WarehouseTaskScan
     valid_scan = select(WarehouseTaskScan.id).where(WarehouseTaskScan.task_id == WarehouseTask.id,
         WarehouseTaskScan.is_valid.is_(True)).exists()
     done = or_(WarehouseTask.status.in_(('CONFIRMED', 'COMPLETED', 'CLOSED')), WarehouseTask.confirmed_qty >= WarehouseTask.planned_qty)
-    progress = or_(WarehouseTask.status == 'IN_PROGRESS', WarehouseTask.confirmed_qty > 0, valid_scan)
-    if actor_id is not None:
+    progress = or_(WarehouseTask.status == 'IN_PROGRESS', WarehouseTask.confirmed_qty > 0, valid_scan) if include_progress else False
+    if actor_id is not None and include_progress:
         from modules.warehouse.model import WarehouseDraft
         saved = (select(WarehouseDraft.id).join(WarehouseDocument, WarehouseDocument.document_no == WarehouseDraft.gr_number)
                  .where(WarehouseDocument.id == WarehouseTask.document_id, WarehouseDraft.transaction_type == 'PUTAWAY',
@@ -69,12 +71,12 @@ def putaway_documents(ids, actor_id=None):
     return scoped(stmt, WarehouseTask.warehouse_id, ids).subquery()
 
 
-def overview(db, ids, allowed):
+def overview(db, ids, allowed, *, include_charts=True):
     count = lambda stmt: int(db.scalar(stmt) or 0)
     zero = dict(empty_bin_count=0, occupied_bin_count=0, pending_print_count=0, pending_putaway_count=0,
                 goods_receipts_count=0, materials_count=0, reservations_count=0,
                 receipt_daily=[], reservation_daily=[], movement_daily=[], stock_status=dict(total=0, all=0, low=0, out=0, normal=0))
-    result = dict(zero, generated_at=datetime.now(timezone.utc).isoformat())
+    result = dict(zero, generated_at=datetime.now(timezone.utc).isoformat(), includes_charts=include_charts)
     result['material_attention_allowed'] = allowed('warehouse_ops.inventory.view') and (allowed('warehouse_ops.materials.view') or allowed('warehouse_ops.labels.view'))
     if allowed('warehouse_ops.inventory.view'):
         occupied = scoped(select(InventoryQuant.bin_id).where(InventoryQuant.bin_id.is_not(None),
@@ -82,18 +84,23 @@ def overview(db, ids, allowed):
                     .distinct(), InventoryQuant.warehouse_id, ids)
         bins = select(func.count()).select_from(Bin).join(StorageLocation)
         bins = scoped(bins, StorageLocation.warehouse_id, ids)
-        result['occupied_bin_count'] = count(select(func.count()).select_from(occupied.subquery()))
-        result['empty_bin_count'] = count(bins.where(Bin.id.not_in(occupied)))
-        if result['material_attention_allowed']:
+        bin_counts = db.execute(select(bins.where(Bin.id.not_in(occupied)).scalar_subquery(),
+            select(func.count()).select_from(occupied.subquery()).scalar_subquery())).one()
+        result['occupied_bin_count'] = int(bin_counts[1])
+        result['empty_bin_count'] = int(bin_counts[0])
+        if include_charts and result['material_attention_allowed']:
             result['stock_status'] = stock_counts(db, ids)
     if allowed('warehouse_ops.materials.view'):
         result['materials_count'] = count(select(func.count()).select_from(Material))
     docs = scoped(select(WarehouseDocument), WarehouseDocument.warehouse_id, ids).subquery()
     if allowed('warehouse_ops.labels.view'):
-        day = func.date(func.coalesce(docs.c.posting_date, docs.c.document_date, docs.c.created_at))
-        receipts = select(day.label('day'), func.count().label('count')).where(docs.c.document_type == 'GOODS_RECEIPT').group_by(day)
-        result['receipt_daily'] = [dict(posting_date=str(r.day), count=r.count) for r in db.execute(receipts)]
-        result['goods_receipts_count'] = sum(r['count'] for r in result['receipt_daily'])
+        if include_charts:
+            day = func.date(func.coalesce(docs.c.posting_date, docs.c.document_date, docs.c.created_at))
+            receipts = select(day.label('day'), func.count().label('count')).where(docs.c.document_type == 'GOODS_RECEIPT').group_by(day)
+            result['receipt_daily'] = [dict(posting_date=str(r.day), count=r.count) for r in db.execute(receipts)]
+            result['goods_receipts_count'] = sum(r['count'] for r in result['receipt_daily'])
+        else:
+            result['goods_receipts_count'] = count(select(func.count()).select_from(docs).where(docs.c.document_type == 'GOODS_RECEIPT'))
         printed = select(WarehouseLabel.document_item_id).where(WarehouseLabel.document_item_id.is_not(None), WarehouseLabel.status == 'ACTIVE')
         unready = (select(WarehouseDocumentItem.id).join(WarehouseDocument).join(Warehouse, Warehouse.id == WarehouseDocument.warehouse_id)
             .outerjoin(QualityInspection, QualityInspection.document_item_id == WarehouseDocumentItem.id)
@@ -104,21 +111,28 @@ def overview(db, ids, allowed):
             WarehouseDocumentItem.id.not_in(unready))
         result['pending_print_count'] = count(scoped(pending, WarehouseDocument.warehouse_id, ids))
     if allowed('warehouse_ops.tasks.view'):
-        putaways = putaway_documents(ids)
-        result['pending_putaway_count'] = count(select(func.count()).select_from(putaways).where(putaways.c.status != 'CLOSED'))
+        putaways = putaway_documents(ids, include_progress=False)
+        if not include_charts:
+            result['pending_putaway_count'] = count(select(func.count()).select_from(putaways).where(putaways.c.status != 'CLOSED'))
+            result['reservations_count'] = count(scoped(select(func.count()).select_from(WarehouseReservation), WarehouseReservation.warehouse_id, ids))
+            return result
         pday = func.date(func.coalesce(WarehouseDocument.posting_date, WarehouseDocument.document_date, WarehouseDocument.created_at))
-        prows = db.execute(select(pday.label('day'), func.count().label('count')).join(putaways, putaways.c.document_id == WarehouseDocument.id).group_by(pday))
+        prows = db.execute(select(pday.label('day'), func.count().label('count'),
+            func.sum(case((putaways.c.status != 'CLOSED', 1), else_=0)).label('pending'))
+            .join(putaways, putaways.c.document_id == WarehouseDocument.id).group_by(pday)).all()
+        result['pending_putaway_count'] = sum(r.pending for r in prows)
         movements = [dict(day=str(r.day), key='putaway', count=r.count) for r in prows]
         day = func.date(func.coalesce(docs.c.posting_date, docs.c.document_date, docs.c.created_at))
         # Legacy transfer documents remain the source used by the existing movement chart.
-        for kind, key in [('BIN_TRANSFER', 'bin'), ('STORAGE_LOCATION_TRANSFER', 'sl'), ('PLANT_TRANSFER', 'plant')]:
-            # JSON GROUP BY is unsupported on PostgreSQL JSON: extract only transfer classification.
-            op = docs.c.meta_json['operation'].as_string()
-            typ = docs.c.meta_json['transfer_type'].as_string()
-            stmt = select(day.label('day'), op.label('operation'), typ.label('type'), func.count().label('count')).where(docs.c.document_type == kind).group_by(day, op, typ)
-            for r in db.execute(stmt):
-                series = 'wh' if kind == 'PLANT_TRANSFER' and (r.operation == 'warehouse_transfer' or r.type == 'WAREHOUSE') else key
-                movements.append(dict(day=str(r.day), key=series, count=r.count))
+        # JSON GROUP BY is unsupported on PostgreSQL JSON: extract only transfer classification.
+        op = docs.c.meta_json['operation'].as_string()
+        typ = docs.c.meta_json['transfer_type'].as_string()
+        kinds = {'BIN_TRANSFER': 'bin', 'STORAGE_LOCATION_TRANSFER': 'sl', 'PLANT_TRANSFER': 'plant'}
+        stmt = select(day.label('day'), docs.c.document_type.label('kind'), op.label('operation'), typ.label('type'),
+                      func.count().label('count')).where(docs.c.document_type.in_(kinds)).group_by(day, docs.c.document_type, op, typ)
+        for r in db.execute(stmt):
+            series = 'wh' if r.kind == 'PLANT_TRANSFER' and (r.operation == 'warehouse_transfer' or r.type == 'WAREHOUSE') else kinds[r.kind]
+            movements.append(dict(day=str(r.day), key=series, count=r.count))
         result['movement_daily'] = movements
         has_return = select(WarehouseReservationItem.id).where(WarehouseReservationItem.warehouse_reservation_id == WarehouseReservation.id,
                                                              WarehouseReservationItem.returned_quantity > 0).exists()
@@ -128,6 +142,7 @@ def overview(db, ids, allowed):
         stmt = select(day.label('day'), func.sum(case((issue, 1), else_=0)).label('issues'),
                       func.sum(case((returned, 1), else_=0)).label('returns'), func.count().label('total')).group_by(day)
         stmt = scoped(stmt, WarehouseReservation.warehouse_id, ids)
-        result['reservation_daily'] = [dict(reservation_date=str(r.day), issue_count=r.issues or 0, return_count=r.returns or 0) for r in db.execute(stmt)]
-        result['reservations_count'] = count(scoped(select(func.count()).select_from(WarehouseReservation), WarehouseReservation.warehouse_id, ids))
+        reservations = db.execute(stmt).all()
+        result['reservation_daily'] = [dict(reservation_date=str(r.day), issue_count=r.issues or 0, return_count=r.returns or 0) for r in reservations]
+        result['reservations_count'] = sum(r.total for r in reservations)
     return result

@@ -1353,7 +1353,7 @@ export function MaterialsRequiringAttentionTable({
     let alive = true;
     setRemote(r => ({ ...r, loading: true, error: "" }));
     const query = new URLSearchParams({ warehouse_code: activeWarehouseCode, status: statusFilter, show_all: String(showAll), page: String(currentPage), page_size: String(pageSize) });
-    api.get(`/dashboard/material-attention?${query}`, { auth: true })
+    api.get(`/dashboard/material-attention?${query}`, { auth: true, dedupe: true })
       .then(result => { if (alive) setRemote({ ...result, items: result.items.map(row => ({ ...row, qty: Number(row.qty), reorderLevel: Number(row.reorderLevel) })), loading: false, error: "" }); })
       .catch(e => { if (alive) setRemote(r => ({ ...r, items: [], loading: false, error: e.message })); });
     return () => { alive = false; };

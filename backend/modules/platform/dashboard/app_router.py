@@ -424,16 +424,16 @@ def _overview_context(db, current, warehouse_code):
 
 @router.get("/overview")
 def get_overview(current: Annotated[CurrentUser, Depends(get_current_user)],
-                 db: Annotated[Session, Depends(get_db)], warehouse_code: str | None = None):
+                 db: Annotated[Session, Depends(get_db)], warehouse_code: str | None = None, include_charts: bool = True):
     from core import redis_cache
     from .overview import overview
     ids, snapshot, allowed = _overview_context(db, current, warehouse_code)
     key = redis_cache.cache_key('dashboard', warehouses=ids, superuser=snapshot.is_superuser,
-                                permissions=sorted(snapshot.permission_codes))
+                                permissions=sorted(snapshot.permission_codes), include_charts=include_charts)
     cached = redis_cache.get_json(key)
     if cached is not None:
         return cached
-    result = overview(db, ids, allowed)
+    result = overview(db, ids, allowed, include_charts=include_charts)
     redis_cache.set_json(key, result, ttl_seconds=15)
     return result
 

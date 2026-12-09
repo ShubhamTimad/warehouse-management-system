@@ -3,7 +3,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 import uuid
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from core.permissions import invalidate_permission_cache
 from modules.platform.dashboard.overview import overview, attention
 from modules.warehouse.services.putaway_queue import queue, bin_options
@@ -212,3 +212,92 @@ def test_queue_and_bin_options_reject_unprivileged_user(env):
     client = TestClient(app)
     assert client.get('/warehouse/putaway/queue').status_code == 403
     assert client.get(f'/warehouse/putaway/tasks/{tasks[0].id}/bin-options').status_code == 403
+
+
+def test_queue_query_count_is_bounded_and_scan_results_stay_fresh(env):
+    db, svc, user, quant, material, bins = env
+    material.is_serial_managed = True
+    doc, tasks = receipt(env, 'GR-MANY', ('OPEN',) * 30)
+    task_id, warehouse_id = tasks[0].id, quant.warehouse_id
+    for kind, value, valid, second in [
+        ('MATERIAL_QR', 'M1', True, 1), ('SERIAL_QR', 'SN-1', True, 2),
+        ('SERIAL_QR', 'SN-1', True, 3), ('SERIAL_QR', 'SN-INVALID', False, 4),
+        ('BIN', 'BIN|B0', True, 5), ('BIN', 'BIN|B1', True, 6),
+    ]:
+        db.add(WarehouseTaskScan(task_id=task_id, scan_type=kind, scan_value=value,
+            is_valid=valid, scanned_at=datetime(2026, 12, 9, 0, 0, second, tzinfo=timezone.utc)))
+    db.commit()
+    db.expunge_all()  # measure a cold identity map, as in a new HTTP request
+    statements = []
+    def record(conn, cursor, stmt, params, context, many):
+        statements.append(stmt)
+    event.listen(db.bind, 'before_cursor_execute', record)
+    try:
+        result = queue(svc, [warehouse_id])
+    finally:
+        event.remove(db.bind, 'before_cursor_execute', record)
+    assert len(result['tasks']) == 30
+    assert len(statements) <= 6  # page reads, not a query per task line
+    serialized = next(t for t in result['tasks'] if t.id == task_id)
+    assert serialized.valid_serial_scan_count == 1
+    assert serialized.scanned_serials == ['SN-1']
+    assert serialized.valid_material_scan_count == 1
+    assert serialized.valid_bin_scan_count == 2
+    assert serialized.last_valid_bin_code == 'B1'
+    task = db.get(WarehouseTask, task_id)
+    assert serialized.model_dump() == svc._serialize_task(task).model_dump()
+    # Mutation/scan handlers still read fresh data, even with an old task object.
+    db.add(WarehouseTaskScan(task_id=task_id, scan_type='SERIAL_QR', scan_value='SN-2', is_valid=True))
+    db.commit()
+    assert svc._serialize_task(task).valid_serial_scan_count == 2
+    assert next(t for t in queue(svc, [warehouse_id])['tasks'] if t.id == task_id).valid_serial_scan_count == 2
+
+
+def test_dashboard_badges_match_full_overview_with_less_database_work(env):
+    db, svc, user, quant, material, bins = env
+    receipt(env, 'GR-COUNTS', ('OPEN', 'COMPLETED'))
+    receipt(env, 'GR-DONE', ('COMPLETED',))
+    statements = []
+    def record(conn, cursor, stmt, params, context, many):
+        statements.append(stmt)
+    event.listen(db.bind, 'before_cursor_execute', record)
+    try:
+        full = overview(db, [quant.warehouse_id], lambda _: True)
+        assert len(statements) <= 8
+        statements.clear()
+        badges = overview(db, [quant.warehouse_id], lambda _: True, include_charts=False)
+        assert len(statements) <= 6
+        statements.clear()
+        attention(db, [quant.warehouse_id])
+        assert len(statements) <= 2
+    finally:
+        event.remove(db.bind, 'before_cursor_execute', record)
+    for key in ('empty_bin_count', 'occupied_bin_count', 'pending_print_count', 'pending_putaway_count',
+                'goods_receipts_count', 'materials_count', 'reservations_count', 'material_attention_allowed'):
+        assert badges[key] == full[key], key
+    assert full['includes_charts'] is True and badges['includes_charts'] is False
+    assert badges['receipt_daily'] == badges['movement_daily'] == badges['reservation_daily'] == []
+    assert badges['stock_status']['total'] == 0
+
+
+def test_dashboard_cache_separates_badges_and_charts(env, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from core.auth import CurrentUser, get_current_user
+    from core import redis_cache
+    from db.session import get_db
+    from modules.platform.dashboard.app_router import router
+    db, svc, user, quant, material, bins = env
+    receipt(env, 'GR-CACHE')
+    cache = {}
+    monkeypatch.setattr(redis_cache, 'get_json', cache.get)
+    monkeypatch.setattr(redis_cache, 'set_json', lambda key, result, **_: cache.__setitem__(key, result))
+    app = FastAPI(); app.include_router(router)
+    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[get_current_user] = lambda: CurrentUser(subject=str(user.id), permissions=frozenset(), claims={})
+    client = TestClient(app)
+    badges = client.get('/dashboard/overview?warehouse_code=W0&include_charts=false').json()
+    full = client.get('/dashboard/overview?warehouse_code=W0').json()
+    assert badges['includes_charts'] is False and badges['receipt_daily'] == []
+    assert full['includes_charts'] is True and len(full['receipt_daily']) == 1
+    assert len(cache) == 2

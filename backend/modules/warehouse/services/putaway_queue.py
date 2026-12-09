@@ -1,9 +1,9 @@
 """Document-paginated, read-only putaway queue. Existing mutation APIs are unchanged."""
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.orm import joinedload
 from modules.platform.org_units.model import OrgUnit
 from modules.platform.warehouse.model import Warehouse
-from modules.warehouse.model import Material, WarehouseDocument, WarehouseDocumentItem, WarehouseTask
+from modules.warehouse.model import Material, WarehouseDocument, WarehouseDocumentItem, WarehouseTask, WarehouseTaskScan
 from modules.platform.dashboard.overview import putaway_documents
 
 
@@ -46,14 +46,22 @@ def queue(svc, ids, search='', status='all', from_date=None, to_date=None, page=
         .options(joinedload(WarehouseTask.document), joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.material),
                  joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.batch), joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.storage_unit),
                  joinedload(WarehouseTask.material), joinedload(WarehouseTask.batch), joinedload(WarehouseTask.storage_unit),
-                 joinedload(WarehouseTask.warehouse), joinedload(WarehouseTask.from_bin), joinedload(WarehouseTask.to_bin), selectinload(WarehouseTask.scans))).all()
+                 joinedload(WarehouseTask.warehouse), joinedload(WarehouseTask.from_bin), joinedload(WarehouseTask.to_bin))).all()
+    scans_by_task = {t.id: [] for t in tasks}
+    # Select only fresh valid scans for this page. Do not hydrate all history and
+    # then query it once again for every line during serialization.
+    scans = svc._db.scalars(select(WarehouseTaskScan).where(
+        WarehouseTaskScan.task_id.in_(scans_by_task), WarehouseTaskScan.is_valid.is_(True)
+    ).order_by(WarehouseTaskScan.scanned_at.asc()))
+    for scan in scans:
+        scans_by_task[scan.task_id].append(scan)
     docs = svc._db.scalars(select(WarehouseDocument).where(WarehouseDocument.id.in_(doc_ids))
                           .options(joinedload(WarehouseDocument.warehouse), joinedload(WarehouseDocument.plant), joinedload(WarehouseDocument.supplier))).all()
     receipts = [dict(id=str(d.id), document_no=d.document_no, putaway_status=statuses[d.id], posting_date=d.posting_date, document_date=d.document_date,
         created_at=d.created_at, plant_code=d.plant.code if d.plant else '', warehouse_code=d.warehouse.warehouse_code if d.warehouse else '',
         supplier_code=d.supplier.supplier_code if d.supplier else '', supplier_name=d.supplier.supplier_name if d.supplier else '',
         external_reference_no=d.external_reference_no, **{k:v for k,v in (d.meta_json or {}).items() if k in ('po_number','delivery_note','bill_of_lading')}) for d in docs]
-    return dict(tasks=[svc._serialize_task(t) for t in tasks], goods_receipts=receipts, total=total, counts=counts)
+    return dict(tasks=[svc._serialize_task(t, scans=scans_by_task[t.id]) for t in tasks], goods_receipts=receipts, total=total, counts=counts)
 
 
 def bin_options(svc, task):

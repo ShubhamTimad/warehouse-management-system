@@ -8,7 +8,7 @@ export const draftService = {
     const url = transactionType
       ? `/warehouse/drafts?transaction_type=${transactionType}&limit=${limit}`
       : `/warehouse/drafts?limit=${limit}`;
-    return api.get(url, { auth: true });
+    return api.get(url, { auth: true, dedupe: true });
   },
   deleteDraft: async (draftId) => {
     return api.delete(`/warehouse/drafts/${draftId}`, { auth: true });

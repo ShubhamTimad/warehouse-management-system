@@ -111,7 +111,7 @@ def get_putaway_bin_options(task_id: uuid.UUID, svc: Annotated[WarehouseOpsServi
                             _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))]):
     from modules.warehouse.services.putaway_queue import bin_options
     try:
-        task = svc._get_task(task_id)
+        task = svc._get_task(task_id, load_scans=False)
         validate_user_warehouse_access(svc._db, get_actor_user_id(current), task.warehouse_id)
         if task.task_type != 'PUTAWAY':
             raise InvalidWarehouseOperationError('Task is not a putaway task')

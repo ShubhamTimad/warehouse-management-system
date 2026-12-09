@@ -435,6 +435,8 @@ export function WarehouseWorkspacePage() {
   const [loading, setLoading] = useState(false);
   const [overviewReady, setOverviewReady] = useState(false);
   const overviewLoadSeq = useRef(0);
+  const overviewScope = useRef(null);
+  const overviewContext = useRef({ page: "", warehouseCode: "" });
   const [working, setWorking] = useState(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileShell, setIsMobileShell] = useState(false);
@@ -590,14 +592,20 @@ export function WarehouseWorkspacePage() {
 
   const [overviewSummary, setOverviewSummary] = useState(null);
   const [overviewError, setOverviewError] = useState("");
+  const [warehouseCatalogReady, setWarehouseCatalogReady] = useState(false);
   async function prefetchOverview(warehouseCode) {
-    const seq = ++overviewLoadSeq.current;
     const wh = String(warehouseCode || "").trim().toUpperCase();
+    // An action finishing after navigation must use the current page and must
+    // not replace a new warehouse's counts with its old warehouse's response.
+    if (wh !== overviewContext.current.warehouseCode) return;
+    const includeCharts = overviewContext.current.page === "overview";
+    const seq = ++overviewLoadSeq.current;
     setOverviewError("");
     try {
       const query = new URLSearchParams();
       if (wh) query.set("warehouse_code", wh);
-      const summary = await api.get(`/dashboard/overview?${query}`, { auth: true });
+      query.set("include_charts", String(includeCharts));
+      const summary = await api.get(`/dashboard/overview?${query}`, { auth: true, dedupe: true });
       if (seq !== overviewLoadSeq.current) return;
       setOverviewSummary(summary);
     } catch (e) {
@@ -610,9 +618,10 @@ export function WarehouseWorkspacePage() {
   // Shared header needs only warehouse/plant choices, not all receipt form masters.
   useEffect(() => {
     let alive = true;
-    api.get("/dashboard/catalog", { auth: true }).then(catalog => {
+    api.get("/dashboard/catalog", { auth: true, dedupe: true }).then(catalog => {
       if (alive) setGoodsReceiptFormOptions(current => ({ ...current, ...catalog }));
-    }).catch(e => console.error("Unable to load warehouse choices", e));
+    }).catch(e => console.error("Unable to load warehouse choices", e))
+      .finally(() => { if (alive) setWarehouseCatalogReady(true); });
     return () => { alive = false; };
   }, []);
 
@@ -702,8 +711,9 @@ export function WarehouseWorkspacePage() {
   const workspacePlantName = titleCaseWords(workspaceOrgUnit);
 
   const [activeWarehouseCode, setActiveWarehouseCode] = useState(
-    () => localStorage.getItem("wms_active_warehouse") || auth.user?.warehouse_code || ""
+    () => localStorage.getItem("wms_active_warehouse") || auth.user?.warehouse_code || auth.user?.warehouses?.[0]?.warehouse_code || ""
   );
+  overviewContext.current = { page: activePage, warehouseCode: String(activeWarehouseCode || "").trim().toUpperCase() };
 
   async function loadInitialData() {
     if (activePage === "overview") return prefetchOverview(activeWarehouseCode);
@@ -716,17 +726,10 @@ export function WarehouseWorkspacePage() {
     }
   }
 
-  useEffect(() => {
-    // Obsolete responses are ignored after navigation/warehouse switches.
-    setOverviewSummary(null);
-    setOverviewReady(false);
-    if (!isAdminOnly && activePage !== "overview") void prefetchOverview(activeWarehouseCode);
-    return () => { overviewLoadSeq.current += 1; };
-  }, [activeWarehouseCode]);
+  useEffect(() => () => { overviewLoadSeq.current += 1; }, []);
 
   useEffect(() => {
     if (activePage !== "overview") void loadInitialData().catch(e => console.error("Page data load failed", e));
-    else void prefetchOverview(activeWarehouseCode);
   }, [activePage, activeWarehouseCode]);
 
   const dashboardWarehouseScope = useMemo(
@@ -990,6 +993,25 @@ export function WarehouseWorkspacePage() {
 
     return list;
   }, [auth.user, goodsReceiptFormOptions?.warehouses]);
+
+  // With no saved selection, let the existing catalog effect choose a warehouse
+  // before requesting an all-warehouse summary/queue that would be discarded.
+  const warehouseScopeReady = Boolean(activeWarehouseCode) ||
+    (warehouseCatalogReady && !assignedWarehouses.length);
+
+  useEffect(() => {
+    if (!warehouseScopeReady) return;
+    const scopeChanged = overviewScope.current !== activeWarehouseCode;
+    overviewScope.current = activeWarehouseCode;
+    if (scopeChanged) {
+      overviewLoadSeq.current += 1;
+      setOverviewSummary(null);
+      setOverviewReady(false);
+    }
+    if (!isAdminOnly && (scopeChanged || activePage === "overview" || !overviewSummary)) {
+      void prefetchOverview(activeWarehouseCode);
+    }
+  }, [activePage, activeWarehouseCode, isAdminOnly, warehouseScopeReady]);
 
   const isQiEnabledForActiveWarehouse = useMemo(() => {
     const active = String(
@@ -2006,7 +2028,7 @@ export function WarehouseWorkspacePage() {
 
         {activePage === "overview" ? (
           <WorkspaceOverviewSection
-            loading={!overviewReady}
+            loading={!overviewReady || (!overviewError && overviewSummary?.includes_charts === false)}
             dashboardSummary={overviewSummary}
             error={overviewError}
             canViewInventory={canViewInventory}
@@ -2092,6 +2114,7 @@ export function WarehouseWorkspacePage() {
           <WorkspaceInboundSection
             activePage={activePage}
             activeWarehouseCode={activeWarehouseCode}
+            warehouseReady={warehouseScopeReady}
             isQiEnabled={isQiEnabledForActiveWarehouse}
             navResetKey={navResetKey}
             initialFromDate={searchParams.get("from") || ""}
