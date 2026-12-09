@@ -408,9 +408,9 @@ export function WorkspaceOverviewSection({
   if (error) return <p role="alert" className="rounded-lg border p-4 text-red-600">{error}</p>;
 
   return (
-    <div className="flex flex-col gap-2 pb-2">
+    <div className="flex flex-col gap-2 pb-2 lg:h-[calc(100svh-5.25rem)] lg:min-h-[34rem] lg:pb-0">
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid shrink-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {/* KPI 1: Empty Bins */}
         <div
           role="button"
@@ -512,8 +512,8 @@ export function WorkspaceOverviewSection({
         </div>
       </div>
 
-      {/* Charts — large cards, contained so they don’t overlap the list */}
-      <div className="grid grid-cols-1 items-stretch gap-2 lg:grid-cols-2 [&>*]:h-[18rem] [&>*]:overflow-hidden xl:[&>*]:h-[20rem] 2xl:[&>*]:h-[24rem]">
+      {/* Charts — fit desktop viewport 2x2 without clipping bottom row */}
+      <div className="grid grid-cols-1 items-stretch gap-2 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:grid-rows-2 [&>*]:h-[17rem] lg:[&>*]:h-full [&>*]:overflow-hidden">
         <IssuedAndReservationChart
           dailyRows={dashboardSummary?.reservation_daily}
           warehouseReservations={warehouseReservations}

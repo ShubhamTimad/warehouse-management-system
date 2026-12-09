@@ -352,7 +352,7 @@ export function IssuedAndReservationChart({
 
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-1 lg:flex-row lg:gap-4 xl:gap-6">
         {/* Donut SVG Ring */}
-        <div className="relative flex size-28 shrink-0 items-center justify-center xl:size-32 2xl:size-40">
+        <div className="relative flex size-28 shrink-0 items-center justify-center xl:size-32 [@media(min-height:860px)]:2xl:size-40">
           <svg className="size-full -rotate-90" viewBox="0 0 160 160">
             <circle
               cx="80"
@@ -1178,7 +1178,7 @@ export function StockStatusOverviewChart({
       {/* Main Content: Donut + Legend List */}
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-1 lg:flex-row lg:gap-4 xl:gap-6">
         {/* Left: Donut Chart with Center Total */}
-        <div className="relative flex size-28 shrink-0 items-center justify-center xl:size-32 2xl:size-40">
+        <div className="relative flex size-28 shrink-0 items-center justify-center xl:size-32 [@media(min-height:860px)]:2xl:size-40">
           <svg className="size-full -rotate-90" viewBox="0 0 160 160">
             {/* Background Track */}
             <circle
