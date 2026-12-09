@@ -66,6 +66,7 @@ from modules.warehouse.schema import (
     MaterialUpdateRequest,
     MatchedEntityPublic,
     PendingLabelItemPublic,
+    PendingLabelSummaryPublic,
     WarehouseDraftCreateRequest,
     WarehouseDraftPublic,
     PlantTransferConfirmRequest,
@@ -3184,9 +3185,141 @@ class WarehouseOpsService:
     def get_storage_unit_public(self, su_no: str) -> StorageUnitPublic:
         return self._serialize_storage_unit(self._get_storage_unit_by_no(su_no.strip().upper()))
 
+    def list_pending_print_summary(
+        self,
+        *,
+        search: str | None = None,
+        material_code: str | None = None,
+        supplier_code: str | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        sort_by: str | None = None,
+        sort_order: str | None = None,
+        offset: int = 0,
+        limit: int = 30,
+    ) -> list[PendingLabelSummaryPublic]:
+        printed_item_ids = (
+            select(WarehouseLabel.document_item_id)
+            .where(
+                WarehouseLabel.document_item_id.is_not(None),
+                WarehouseLabel.status == "ACTIVE",
+            )
+            .distinct()
+        )
+        unready_qi_item_ids = (
+            select(WarehouseDocumentItem.id)
+            .join(WarehouseDocument, WarehouseDocument.id == WarehouseDocumentItem.document_id)
+            .join(Warehouse, Warehouse.id == WarehouseDocument.warehouse_id)
+            .outerjoin(QualityInspection, QualityInspection.document_item_id == WarehouseDocumentItem.id)
+            .where(
+                WarehouseDocument.document_type == "GOODS_RECEIPT",
+                Warehouse.is_quality_inspection_enabled.is_(True),
+                (
+                    QualityInspection.id.is_(None)
+                    | QualityInspection.status.in_(("PENDING", "REJECTED"))
+                    | (QualityInspection.accepted_qty <= 0)
+                ),
+            )
+        )
+        stmt = (
+            select(
+                WarehouseDocument.id.label("document_id"),
+                WarehouseDocument.document_no.label("document_no"),
+                WarehouseDocument.posting_date.label("posting_date"),
+                WarehouseDocument.document_date.label("document_date"),
+                WarehouseDocument.created_at.label("created_at"),
+                Supplier.supplier_code.label("supplier_code"),
+                Supplier.supplier_name.label("supplier_name"),
+                func.count(WarehouseDocumentItem.id).label("pending_items"),
+            )
+            .join(WarehouseDocument, WarehouseDocument.id == WarehouseDocumentItem.document_id)
+            .join(Material, Material.id == WarehouseDocumentItem.material_id)
+            .outerjoin(Supplier, Supplier.id == WarehouseDocument.supplier_id)
+            .where(
+                WarehouseDocument.document_type.in_(("GOODS_RECEIPT", "PUTAWAY")),
+                WarehouseDocumentItem.id.not_in(printed_item_ids),
+                WarehouseDocumentItem.id.not_in(unready_qi_item_ids),
+            )
+        )
+        if material_code is not None and material_code.strip():
+            stmt = stmt.where(Material.material_code == material_code.strip().upper())
+        if supplier_code is not None and supplier_code.strip():
+            stmt = stmt.where(Supplier.supplier_code == supplier_code.strip().upper())
+        doc_date_expr = func.coalesce(
+            WarehouseDocument.posting_date,
+            WarehouseDocument.document_date,
+            func.date(WarehouseDocument.created_at),
+        )
+        if date_from is not None:
+            stmt = stmt.where(doc_date_expr >= date_from)
+        if date_to is not None:
+            stmt = stmt.where(doc_date_expr <= date_to)
+        if search is not None and search.strip():
+            term = f"%{search.strip()}%"
+            stmt = stmt.where(
+                or_(
+                    WarehouseDocument.document_no.ilike(term),
+                    Material.material_code.ilike(term),
+                    Material.material_name.ilike(term),
+                    Supplier.supplier_code.ilike(term),
+                    Supplier.supplier_name.ilike(term),
+                )
+            )
+
+        stmt = stmt.group_by(
+            WarehouseDocument.id,
+            WarehouseDocument.document_no,
+            WarehouseDocument.posting_date,
+            WarehouseDocument.document_date,
+            WarehouseDocument.created_at,
+            Supplier.supplier_code,
+            Supplier.supplier_name,
+        )
+
+        is_desc = (sort_order or "").strip().lower() == "desc"
+        sort_key = (sort_by or "").strip().lower()
+        if sort_key == "material":
+            order_col = func.min(Material.material_code).desc() if is_desc else func.min(Material.material_code).asc()
+            stmt = stmt.order_by(order_col, WarehouseDocument.created_at.desc())
+        elif sort_key == "supplier":
+            order_col = Supplier.supplier_code.desc() if is_desc else Supplier.supplier_code.asc()
+            stmt = stmt.order_by(order_col, WarehouseDocument.created_at.desc())
+        else:
+            stmt = stmt.order_by(WarehouseDocument.created_at.desc())
+
+        rows = self._db.execute(stmt.offset(offset).limit(limit)).all()
+        doc_ids = {row.document_id for row in rows}
+        total_by_doc: dict[uuid.UUID, int] = {}
+        if doc_ids:
+            count_rows = self._db.execute(
+                select(
+                    WarehouseDocumentItem.document_id,
+                    func.count(WarehouseDocumentItem.id),
+                )
+                .where(WarehouseDocumentItem.document_id.in_(doc_ids))
+                .group_by(WarehouseDocumentItem.document_id)
+            ).all()
+            total_by_doc = {doc_id: int(count) for doc_id, count in count_rows}
+
+        return [
+            PendingLabelSummaryPublic(
+                document_id=row.document_id,
+                document_no=row.document_no,
+                posting_date=row.posting_date,
+                document_date=row.document_date,
+                created_at=row.created_at,
+                supplier_code=row.supplier_code,
+                supplier_name=row.supplier_name,
+                pending_items=int(row.pending_items),
+                total_items=total_by_doc.get(row.document_id, int(row.pending_items)),
+            )
+            for row in rows
+        ]
+
     def list_pending_print_items(
         self,
         *,
+        document_id: uuid.UUID | None = None,
         search: str | None = None,
         material_code: str | None = None,
         supplier_code: str | None = None,
@@ -3246,6 +3379,8 @@ class WarehouseOpsService:
                 WarehouseDocumentItem.id.not_in(unready_qi_item_ids),
             )
         )
+        if document_id is not None:
+            stmt = stmt.where(WarehouseDocument.id == document_id)
         if material_code is not None and material_code.strip():
             stmt = stmt.where(Material.material_code == material_code.strip().upper())
         if supplier_code is not None and supplier_code.strip():

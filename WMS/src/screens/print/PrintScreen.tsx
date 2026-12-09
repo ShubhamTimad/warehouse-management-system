@@ -187,7 +187,7 @@ function formatSupplier(item: any) {
   return code || name || '—';
 }
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 30;
 
 export default function PrintScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
@@ -195,8 +195,6 @@ export default function PrintScreen({ navigation }: any) {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
-  const [offset, setOffset] = useState(0);
   const [settings, setSettings] = useState<ViewSettings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<'sort' | 'filter' | 'date'>('sort');
@@ -204,42 +202,55 @@ export default function PrintScreen({ navigation }: any) {
   const [visibleMonth, setVisibleMonth] = useState(() => new Date());
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
   const [debouncedSearch, setDebouncedSearch] = useState('');
+
   const requestIdRef = useRef(0);
+  const offsetRef = useRef(0);
+  const hasMoreRef = useRef(true);
+  const fetchingRef = useRef(false);
+  const hasLoadedOnceRef = useRef(false);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => clearTimeout(timer);
   }, [search]);
 
-  const buildFilterParams = useCallback(
-    () => ({
+  const buildFilterParams = useCallback(() => {
+    const isCustomSort =
+      settings.sortOrder !== DEFAULT_SETTINGS.sortOrder ||
+      settings.sortBy !== DEFAULT_SETTINGS.sortBy;
+    return {
       search: debouncedSearch || undefined,
       material_code: extractCode(settings.material),
       supplier_code: extractCode(settings.supplier),
       date_from: toIsoDate(settings.dateFrom),
       date_to: toIsoDate(settings.dateTo),
-      sort_by: settings.sortBy,
-      sort_order: settings.sortOrder,
-    }),
-    [debouncedSearch, settings],
-  );
+      sort_by: isCustomSort ? settings.sortBy : undefined,
+      sort_order: isCustomSort ? settings.sortOrder : undefined,
+    };
+  }, [debouncedSearch, settings]);
 
   const loadPendingPrint = useCallback(
     async (reset = false) => {
+      if (!reset && (fetchingRef.current || !hasMoreRef.current)) {
+        return;
+      }
+
+      fetchingRef.current = true;
       if (reset) {
-        setLoading(data.length === 0);
-      } else {
-        if (loading || loadingMore || !hasMore) {
-          return;
+        offsetRef.current = 0;
+        hasMoreRef.current = true;
+        if (!hasLoadedOnceRef.current) {
+          setLoading(true);
         }
+      } else {
         setLoadingMore(true);
       }
 
-      const nextOffset = reset ? 0 : offset;
+      const nextOffset = reset ? 0 : offsetRef.current;
       const reqId = ++requestIdRef.current;
 
       try {
-        const response = await LabelService.getPendingPrint(
+        const response = await LabelService.getPendingPrintSummary(
           PAGE_SIZE,
           nextOffset,
           buildFilterParams(),
@@ -249,13 +260,15 @@ export default function PrintScreen({ navigation }: any) {
         }
         const list = Array.isArray(response) ? response : [];
 
-        setHasMore(list.length === PAGE_SIZE);
-        setOffset(nextOffset + list.length);
+        hasLoadedOnceRef.current = true;
+        hasMoreRef.current = list.length === PAGE_SIZE;
+        offsetRef.current = nextOffset + list.length;
+
         setData(current => {
           const merged = reset ? list : [...current, ...list];
           const seen = new Set<string>();
           return merged.filter(item => {
-            const key = String(item.item_id || `${item.document_id}-${item.line_no}`);
+            const key = String(item.document_id || item.document_no);
             if (seen.has(key)) {
               return false;
             }
@@ -268,21 +281,22 @@ export default function PrintScreen({ navigation }: any) {
         if (reset) {
           setData([]);
         }
-        setHasMore(false);
+        hasMoreRef.current = false;
       } finally {
         if (reqId === requestIdRef.current) {
+          fetchingRef.current = false;
           setLoading(false);
           setLoadingMore(false);
         }
       }
     },
-    [buildFilterParams, data.length, hasMore, loading, loadingMore, offset],
+    [buildFilterParams],
   );
 
   useFocusEffect(
     useCallback(() => {
       loadPendingPrint(true);
-    }, [buildFilterParams]),
+    }, [loadPendingPrint]),
   );
 
   const materialOptions = useMemo(() => {
@@ -312,70 +326,6 @@ export default function PrintScreen({ navigation }: any) {
   }, [data]);
 
   const groups = useMemo(() => groupPendingPrint(data), [data]);
-
-  const filteredData = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    const fromDay = dateSortValue(settings.dateFrom);
-    const toDay = dateSortValue(settings.dateTo);
-
-    const matched = groups.filter(group => {
-      const vendor = formatSupplier(group.lines[0]);
-      const materials = group.lines.map((line: any) => materialLabel(line));
-      const groupDay = dateSortValue(groupDateLabel(group));
-
-      if (settings.material && !materials.includes(settings.material)) {
-        return false;
-      }
-      if (settings.supplier && vendor !== settings.supplier) {
-        return false;
-      }
-      if (fromDay != null && (groupDay == null || groupDay < fromDay)) {
-        return false;
-      }
-      if (toDay != null && (groupDay == null || groupDay > toDay)) {
-        return false;
-      }
-      if (!query) {
-        return true;
-      }
-
-      return group.lines.some((item: any) => {
-        const haystack = [
-          item.document_no,
-          item.line_no,
-          item.material_code,
-          item.material_name,
-          item.supplier_code,
-          item.supplier_name,
-          item.movement_code,
-          displayMovementCode(item.movement_code),
-          vendor,
-        ]
-          .filter(value => value != null && value !== '')
-          .join(' ')
-          .toLowerCase();
-        return haystack.includes(query);
-      });
-    });
-
-    const sortKey = (group: { lines: any[] }) =>
-      settings.sortBy === 'material'
-        ? group.lines
-            .map((line: any) => materialLabel(line))
-            .filter(Boolean)
-            .sort((left: string, right: string) =>
-              left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' }),
-            )[0] || ''
-        : formatSupplier(group.lines[0]);
-
-    return [...matched].sort((left, right) => {
-      const compared = sortKey(left).localeCompare(sortKey(right), undefined, {
-        numeric: true,
-        sensitivity: 'base',
-      });
-      return settings.sortOrder === 'asc' ? compared : -compared;
-    });
-  }, [groups, search, settings]);
 
   const activeFilterCount =
     (settings.sortOrder !== DEFAULT_SETTINGS.sortOrder ||
@@ -455,45 +405,47 @@ export default function PrintScreen({ navigation }: any) {
     year: 'numeric',
   });
 
-  const renderItem = ({ item: group }: any) => {
-    const item = group.lines[0];
-    const dateLabel = formatListDate(
-      item.posting_date || item.document_date || item.created_at,
-    );
-    const supplier = formatSupplier(item);
+  const renderItem = useCallback(
+    ({ item }: any) => {
+      const dateLabel = formatListDate(
+        item.posting_date || item.document_date || item.created_at,
+      );
+      const supplier = formatSupplier(item);
 
-    return (
-      <TouchableOpacity
-        style={styles.row}
-        activeOpacity={0.7}
-        onPress={() =>
-          navigation.navigate('PrintDetail', {
-            item,
-            lines: group.lines,
-          })
-        }>
-        <View style={styles.rowTop}>
-          <Text style={styles.grNo}>
-            <Text style={styles.fieldTitle}>GR NO: </Text>
-            {item.document_no || '—'}
+      return (
+        <TouchableOpacity
+          style={styles.row}
+          activeOpacity={0.7}
+          onPress={() =>
+            navigation.navigate('PrintDetail', {
+              document_id: item.document_id,
+              document_no: item.document_no,
+            })
+          }>
+          <View style={styles.rowTop}>
+            <Text style={styles.grNo}>
+              <Text style={styles.fieldTitle}>GR NO: </Text>
+              {item.document_no || '—'}
+            </Text>
+            {dateLabel ? <Text style={styles.date}>{dateLabel}</Text> : null}
+          </View>
+          <Text style={styles.line}>
+            <Text style={styles.fieldTitle}>Supplier: </Text>
+            {supplier}
           </Text>
-          {dateLabel ? <Text style={styles.date}>{dateLabel}</Text> : null}
-        </View>
-        <Text style={styles.line}>
-          <Text style={styles.fieldTitle}>Supplier: </Text>
-          {supplier}
-        </Text>
-        <Text style={styles.line}>
-          <Text style={styles.fieldTitle}>Pending Items: </Text>
-          {group.lines.length}
-        </Text>
-        <Text style={styles.line}>
-          <Text style={styles.fieldTitle}>Total Items: </Text>
-          {item.total_items ?? group.lines.length}
-        </Text>
-      </TouchableOpacity>
-    );
-  };
+          <Text style={styles.line}>
+            <Text style={styles.fieldTitle}>Pending Items: </Text>
+            {item.pending_items ?? 0}
+          </Text>
+          <Text style={styles.line}>
+            <Text style={styles.fieldTitle}>Total Items: </Text>
+            {item.total_items ?? item.pending_items ?? 0}
+          </Text>
+        </TouchableOpacity>
+      );
+    },
+    [navigation],
+  );
 
   if (loading) {
     return (
@@ -514,9 +466,9 @@ export default function PrintScreen({ navigation }: any) {
       />
 
       <ListPanel
-        data={filteredData}
+        data={data}
         renderItem={renderItem}
-        keyExtractor={item => item.key}
+        keyExtractor={item => String(item.document_id || item.document_no)}
         onEndReached={() => loadPendingPrint(false)}
         ListFooterComponent={
           loadingMore ? (
@@ -528,7 +480,9 @@ export default function PrintScreen({ navigation }: any) {
           ) : null
         }
         emptyText={
-          data.length ? 'No matching goods receipts.' : 'No pending labels found.'
+          search.trim() || filterActive
+            ? 'No matching goods receipts.'
+            : 'No pending labels found.'
         }
       />
 
