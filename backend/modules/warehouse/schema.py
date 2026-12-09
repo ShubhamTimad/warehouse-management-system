@@ -291,6 +291,15 @@ class StorageUnitPublic(BaseModel):
     updated_at: datetime
 
 
+class WarehouseLabelSummaryPublic(BaseModel):
+    document_id: uuid.UUID
+    document_no: str
+    last_printed_at: datetime | None = None
+    supplier_code: str | None = None
+    supplier_name: str | None = None
+    printed_items: int
+
+
 class PendingLabelSummaryPublic(BaseModel):
     document_id: uuid.UUID
     document_no: str

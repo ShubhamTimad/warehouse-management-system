@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Modal,
   Pressable,
@@ -67,13 +68,20 @@ function formatPlainQty(value: unknown, uom?: string) {
 }
 
 export default function ReprintDetailScreen({ navigation, route }: any) {
-  const initialLabel = route.params.label as WarehouseLabelItem;
+  const initialLabel = route.params?.label as WarehouseLabelItem | undefined;
+  const documentId = route.params?.document_id || (initialLabel as any)?.document_id;
+  const documentNo = route.params?.document_no || initialLabel?.document_no;
   const [lines, setLines] = useState<WarehouseLabelItem[]>(() => {
     const supplied = Array.isArray(route.params?.lines) ? route.params.lines : [];
     return supplied.length ? supplied : initialLabel ? [initialLabel] : [];
   });
 
-  const [label, setLabel] = useState<WarehouseLabelItem>(() => lines[0] ?? initialLabel);
+  const [label, setLabel] = useState<WarehouseLabelItem | null>(
+    () => lines[0] ?? initialLabel ?? null,
+  );
+  const [loadingDetail, setLoadingDetail] = useState(
+    () => lines.length === 0 && Boolean(documentId),
+  );
   const [reprintReason, setReprintReason] = useState('');
   const [otherReason, setOtherReason] = useState('');
   const [reasonPickerOpen, setReasonPickerOpen] = useState(false);
@@ -93,6 +101,44 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
   useLayoutEffect(() => {
     navigation.setOptions({ headerShown: false });
   }, [navigation]);
+
+  useEffect(() => {
+    if (lines.length > 0 || !documentId) {
+      return;
+    }
+    let active = true;
+    setLoadingDetail(true);
+    LabelService.getLabelsByDocument(String(documentId))
+      .then((fetched: WarehouseLabelItem[]) => {
+        if (!active) {
+          return;
+        }
+        const sorted = [...fetched].sort(
+          (left, right) => Number(left.line_no || 0) - Number(right.line_no || 0),
+        );
+        setLines(sorted);
+        const first = sorted[0] ?? null;
+        setLabel(first);
+        if (first) {
+          setCodeFormat(resolveCodeFormat(first));
+        }
+      })
+      .catch(error => {
+        console.log('Reprint detail load error:', error);
+        if (active) {
+          Alert.alert('Error', 'Unable to load printed labels for this GR.');
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoadingDetail(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [documentId, lines.length]);
 
   useEffect(() => {
     Promise.all([
@@ -117,10 +163,10 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
   };
 
   const qrPayload = useMemo(
-    () => buildLabelQrPayloadFromLabel(label),
+    () => (label ? buildLabelQrPayloadFromLabel(label) : ''),
     [label],
   );
-  const quantityLabel = formatPlainQty(label.quantity, label.uom);
+  const quantityLabel = label ? formatPlainQty(label.quantity, label.uom) : '—';
   const copyCount = Math.max(1, Number(reprintCopies) || 1);
   const effectiveReason =
     reprintReason === 'Other' ? otherReason.trim() : reprintReason.trim();
@@ -128,7 +174,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
   const materialLabel = materialLabelFor(label);
   const selectedLineIndex = Math.max(
     0,
-    lines.findIndex(line => line.id === label.id),
+    lines.findIndex(line => line.id === label?.id),
   );
   const selectedLineLabel = `${selectedLineIndex + 1}. ${materialLabel || 'Material'}`;
   const codeFormatLabel =
@@ -181,13 +227,17 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
       );
     }
 
-    setLabel(current => ({
-      ...current,
-      print_count: current.print_count + copies,
-    }));
+    setLabel(current =>
+      current
+        ? {
+            ...current,
+            print_count: current.print_count + copies,
+          }
+        : current,
+    );
     setLines(current =>
       current.map(line =>
-        line.id === label.id
+        line.id === label?.id
           ? { ...line, print_count: line.print_count + copies }
           : line,
       ),
@@ -211,7 +261,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
   };
 
   const handleReprint = async () => {
-    if (reprinting || !validateReason()) {
+    if (!label || reprinting || !validateReason()) {
       return;
     }
 
@@ -233,6 +283,32 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
       setReprinting(false);
     }
   };
+
+  if (loadingDetail) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <ScreenHeader title="Reprint Label" onBack={() => navigation.goBack()} />
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!label) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <ScreenHeader title="Reprint Label" onBack={() => navigation.goBack()} />
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+          <Text style={{ color: Colors.textSecondary, fontSize: 14 }}>
+            {documentNo
+              ? `No printed labels found for ${documentNo}.`
+              : 'No printed labels found.'}
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>

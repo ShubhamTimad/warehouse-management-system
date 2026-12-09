@@ -101,6 +101,7 @@ from modules.warehouse.schema import (
     WarehouseDocumentItemPublic,
     WarehouseDocumentPublic,
     WarehouseLabelPublic,
+    WarehouseLabelSummaryPublic,
     WarehouseLabelEventPublic,
     WarehouseStockCandidatePublic,
     WarehouseTaskPublic,
@@ -2365,9 +2366,95 @@ class WarehouseOpsService:
             )
         return results
 
+    def list_label_summary(
+        self,
+        *,
+        search: str | None = None,
+        material_code: str | None = None,
+        supplier_code: str | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        sort_by: str | None = None,
+        sort_order: str | None = None,
+        offset: int = 0,
+        limit: int = 30,
+    ) -> list[WarehouseLabelSummaryPublic]:
+        stmt = (
+            select(
+                WarehouseDocument.id.label("document_id"),
+                WarehouseDocument.document_no.label("document_no"),
+                func.max(func.coalesce(WarehouseLabel.last_printed_at, WarehouseLabel.created_at)).label("last_printed_at"),
+                Supplier.supplier_code.label("supplier_code"),
+                Supplier.supplier_name.label("supplier_name"),
+                func.count(WarehouseLabel.id).label("printed_items"),
+            )
+            .join(WarehouseDocument, WarehouseDocument.id == WarehouseLabel.document_id)
+            .outerjoin(Material, Material.id == WarehouseLabel.material_id)
+            .outerjoin(Supplier, Supplier.id == WarehouseDocument.supplier_id)
+            .where(WarehouseLabel.document_id.is_not(None))
+        )
+        if material_code is not None and material_code.strip():
+            stmt = stmt.where(Material.material_code == material_code.strip().upper())
+        if supplier_code is not None and supplier_code.strip():
+            stmt = stmt.where(Supplier.supplier_code == supplier_code.strip().upper())
+        label_date_expr = func.date(
+            func.coalesce(WarehouseLabel.last_printed_at, WarehouseLabel.created_at)
+        )
+        if date_from is not None:
+            stmt = stmt.where(label_date_expr >= date_from)
+        if date_to is not None:
+            stmt = stmt.where(label_date_expr <= date_to)
+        if search is not None and search.strip():
+            term = f"%{search.strip()}%"
+            serial_expr = WarehouseLabel.qr_payload["serial_no"].as_string()
+            stmt = stmt.where(
+                or_(
+                    WarehouseLabel.label_no.ilike(term),
+                    serial_expr.ilike(term),
+                    WarehouseDocument.document_no.ilike(term),
+                    Material.material_code.ilike(term),
+                    Material.material_name.ilike(term),
+                    Supplier.supplier_code.ilike(term),
+                    Supplier.supplier_name.ilike(term),
+                )
+            )
+
+        stmt = stmt.group_by(
+            WarehouseDocument.id,
+            WarehouseDocument.document_no,
+            Supplier.supplier_code,
+            Supplier.supplier_name,
+        )
+
+        last_printed_col = func.max(func.coalesce(WarehouseLabel.last_printed_at, WarehouseLabel.created_at))
+        is_desc = (sort_order or "").strip().lower() == "desc"
+        sort_key = (sort_by or "").strip().lower()
+        if sort_key == "material":
+            order_col = func.min(Material.material_code).desc() if is_desc else func.min(Material.material_code).asc()
+            stmt = stmt.order_by(order_col, last_printed_col.desc())
+        elif sort_key == "supplier":
+            order_col = Supplier.supplier_code.desc() if is_desc else Supplier.supplier_code.asc()
+            stmt = stmt.order_by(order_col, last_printed_col.desc())
+        else:
+            stmt = stmt.order_by(last_printed_col.desc())
+
+        rows = self._db.execute(stmt.offset(offset).limit(limit)).all()
+        return [
+            WarehouseLabelSummaryPublic(
+                document_id=row.document_id,
+                document_no=row.document_no,
+                last_printed_at=row.last_printed_at,
+                supplier_code=row.supplier_code,
+                supplier_name=row.supplier_name,
+                printed_items=int(row.printed_items),
+            )
+            for row in rows
+        ]
+
     def list_labels(
         self,
         *,
+        document_id: uuid.UUID | None = None,
         label_no: str | None = None,
         document_no: str | None = None,
         material_code: str | None = None,
@@ -2397,6 +2484,8 @@ class WarehouseOpsService:
         joined_material = False
         joined_supplier = False
 
+        if document_id is not None:
+            stmt = stmt.where(WarehouseLabel.document_id == document_id)
         if label_no is not None:
             stmt = stmt.where(WarehouseLabel.label_no.ilike(f"%{label_no.strip()}%"))
         if document_no is not None:

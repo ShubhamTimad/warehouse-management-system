@@ -188,12 +188,12 @@ function formatSupplier(item: any) {
   return code || name || '—';
 }
 
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 30;
 
 export default function ReprintScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
   const [search, setSearch] = useState('');
-  const [data, setData] = useState<WarehouseLabelItem[]>([]);
+  const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [settings, setSettings] = useState<ViewSettings>(DEFAULT_SETTINGS);
@@ -251,11 +251,11 @@ export default function ReprintScreen({ navigation }: any) {
       const reqId = ++requestIdRef.current;
 
       try {
-        const response = await LabelService.getLabels({
-          limit: PAGE_SIZE,
-          offset: nextOffset,
-          ...buildFilterParams(),
-        });
+        const response = await LabelService.getLabelSummary(
+          PAGE_SIZE,
+          nextOffset,
+          buildFilterParams(),
+        );
         if (reqId !== requestIdRef.current) {
           return;
         }
@@ -269,7 +269,7 @@ export default function ReprintScreen({ navigation }: any) {
           const merged = reset ? labels : [...current, ...labels];
           const seen = new Set<string>();
           return merged.filter(item => {
-            const key = String(item.id || item.label_no);
+            const key = String(item.document_id || item.document_no);
             if (seen.has(key)) {
               return false;
             }
@@ -408,9 +408,8 @@ export default function ReprintScreen({ navigation }: any) {
   });
 
   const renderItem = useCallback(
-    ({ item: group }: { item: { key: string; lines: WarehouseLabelItem[] } }) => {
-      const item = group.lines[0];
-      const dateLabel = groupDateLabel(group);
+    ({ item }: { item: any }) => {
+      const dateLabel = formatListDate(item.last_printed_at);
       const supplier = formatSupplier(item);
 
       return (
@@ -419,14 +418,14 @@ export default function ReprintScreen({ navigation }: any) {
           activeOpacity={0.7}
           onPress={() =>
             navigation.navigate('ReprintDetail', {
-              label: item,
-              lines: group.lines,
+              document_id: item.document_id,
+              document_no: item.document_no,
             })
           }>
           <View style={styles.rowTop}>
             <Text style={styles.grNo}>
               <Text style={styles.fieldTitle}>GR NO: </Text>
-              {item.document_no || item.label_no || '—'}
+              {item.document_no || '—'}
             </Text>
             {dateLabel ? <Text style={styles.date}>{dateLabel}</Text> : null}
           </View>
@@ -436,7 +435,7 @@ export default function ReprintScreen({ navigation }: any) {
           </Text>
           <Text style={styles.line}>
             <Text style={styles.fieldTitle}>Printed Items: </Text>
-            {group.lines.length}
+            {item.printed_items ?? 0}
           </Text>
         </TouchableOpacity>
       );
@@ -463,9 +462,9 @@ export default function ReprintScreen({ navigation }: any) {
       />
 
       <ListPanel
-        data={groups}
+        data={data}
         renderItem={renderItem}
-        keyExtractor={item => item.key}
+        keyExtractor={item => String(item.document_id || item.document_no)}
         onEndReached={() => loadLabels(false)}
         ListFooterComponent={
           loadingMore ? (

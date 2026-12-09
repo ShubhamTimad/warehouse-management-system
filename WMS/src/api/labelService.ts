@@ -74,6 +74,47 @@ class LabelService {
   }
 
   // ==========================
+  // Printed Labels Summary (GR-level list)
+  // ==========================
+  async getLabelSummary(
+    limit: number = 30,
+    offset: number = 0,
+    filters?: {
+      search?: string;
+      material_code?: string;
+      supplier_code?: string;
+      date_from?: string;
+      date_to?: string;
+      sort_by?: string;
+      sort_order?: string;
+    },
+  ) {
+    const response = await api.get(
+      ENDPOINTS.LABEL.LIST_SUMMARY,
+      {
+        params: {
+          limit,
+          offset,
+          ...filters,
+        },
+      },
+    );
+
+    return Array.isArray(response.data) ? response.data : [];
+  }
+
+  // ==========================
+  // Printed Labels Detail (labels for 1 GR)
+  // ==========================
+  async getLabelsByDocument(documentId: string) {
+    const response = await api.get(
+      ENDPOINTS.LABEL.BY_DOCUMENT(documentId),
+    );
+
+    return Array.isArray(response.data) ? response.data : [];
+  }
+
+  // ==========================
   // Printed Labels List
   // ==========================
   async getLabels(params?: {
