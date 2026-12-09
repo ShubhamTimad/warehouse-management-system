@@ -147,6 +147,21 @@ const DEFAULT_SETTINGS: ViewSettings = {
   dateTo: '',
 };
 
+const MONTH_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
 function formatSupplier(item: any) {
   const code = String(item.supplier_code || '').trim();
   const name = String(item.supplier_name || '').trim();
@@ -165,8 +180,8 @@ export default function PrintScreen({ navigation }: any) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<'sort' | 'filter' | 'date'>('sort');
   const [filterField, setFilterField] = useState<'material' | 'supplier' | null>(null);
-  const [calendarOpen, setCalendarOpen] = useState(false);
   const [visibleMonth, setVisibleMonth] = useState(() => new Date());
+  const [monthPickerOpen, setMonthPickerOpen] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -286,27 +301,27 @@ export default function PrintScreen({ navigation }: any) {
     });
   }, [groups, search, settings]);
 
-  const filterActive =
-    settings.sortOrder !== DEFAULT_SETTINGS.sortOrder ||
-    settings.sortBy !== DEFAULT_SETTINGS.sortBy ||
-    Boolean(
-      settings.material ||
-        settings.supplier ||
-        settings.dateFrom.trim() ||
-        settings.dateTo.trim(),
-    );
+  const activeFilterCount =
+    (settings.sortOrder !== DEFAULT_SETTINGS.sortOrder ||
+    settings.sortBy !== DEFAULT_SETTINGS.sortBy
+      ? 1
+      : 0) +
+    (settings.material ? 1 : 0) +
+    (settings.supplier ? 1 : 0) +
+    (settings.dateFrom.trim() || settings.dateTo.trim() ? 1 : 0);
+
+  const filterActive = activeFilterCount > 0;
 
   const openSettings = () => {
     setSettingsTab('sort');
     setFilterField(null);
-    setCalendarOpen(false);
+    setMonthPickerOpen(false);
     setSettingsOpen(true);
   };
 
   const clearAllSettings = () => {
     setSettings(DEFAULT_SETTINGS);
     setFilterField(null);
-    setCalendarOpen(false);
   };
 
   const chooseDate = (time: number) => {
@@ -325,14 +340,14 @@ export default function PrintScreen({ navigation }: any) {
     });
   };
 
-  const calendarCells = useMemo(() => {
+  const calendarWeeks = useMemo(() => {
     const year = visibleMonth.getFullYear();
     const month = visibleMonth.getMonth();
     const leading = (new Date(year, month, 1).getDay() + 6) % 7;
     const days = new Date(year, month + 1, 0).getDate();
-    return Array.from({ length: leading + days }, (_, index) => {
+    const cells = Array.from({ length: 42 }, (_, index) => {
       const day = index - leading + 1;
-      if (day < 1) {
+      if (day < 1 || day > days) {
         return {
           key: `pad-${index}`,
           day: null as number | null,
@@ -341,12 +356,18 @@ export default function PrintScreen({ navigation }: any) {
         };
       }
       return {
-        key: `day-${day}`,
+        key: `day-${year}-${month}-${day}`,
         day,
         time: new Date(year, month, day).getTime(),
         sortDay: year * 10000 + (month + 1) * 100 + day,
       };
     });
+
+    const weeks: (typeof cells)[] = [];
+    for (let i = 0; i < 42; i += 7) {
+      weeks.push(cells.slice(i, i + 7));
+    }
+    return weeks;
   }, [visibleMonth]);
   const selectedFromDay = dateSortValue(settings.dateFrom);
   const selectedToDay = dateSortValue(settings.dateTo);
@@ -412,6 +433,7 @@ export default function PrintScreen({ navigation }: any) {
         value={search}
         onChangeText={setSearch}
         filterActive={filterActive}
+        filterCount={activeFilterCount}
         onFilterPress={openSettings}
       />
 
@@ -506,6 +528,7 @@ export default function PrintScreen({ navigation }: any) {
                     <ValueList
                       options={materialOptions}
                       selected={settings.material}
+                      placeholder="Search material..."
                       onSelect={value =>
                         setSettings(current => ({ ...current, material: value }))
                       }
@@ -525,6 +548,7 @@ export default function PrintScreen({ navigation }: any) {
                     <ValueList
                       options={supplierOptions}
                       selected={settings.supplier}
+                      placeholder="Search supplier..."
                       onSelect={value =>
                         setSettings(current => ({ ...current, supplier: value }))
                       }
@@ -534,92 +558,148 @@ export default function PrintScreen({ navigation }: any) {
               ) : null}
 
               {settingsTab === 'date' ? (
-                <>
+                <View style={styles.dateTabContainer}>
                   <View style={styles.dateSearch}>
-                    <TextInput
-                      value={dateRangeText}
-                      onChangeText={text => {
-                        const cleaned = text.replace(/[^\d.\s-]/g, '').slice(0, 23);
-                        const [fromPart = '', toPart = ''] = cleaned.split('-');
-                        setSettings(current => ({
-                          ...current,
-                          dateFrom: fromPart.trim().slice(0, 10),
-                          dateTo: toPart.trim().slice(0, 10),
-                        }));
-                      }}
-                      onFocus={() => setCalendarOpen(true)}
-                      placeholder="Search date from - to..."
-                      placeholderTextColor="#9AA3B2"
-                      keyboardType="number-pad"
-                      style={styles.dateInput}
-                    />
-                    <TouchableOpacity
-                      onPress={() => setCalendarOpen(current => !current)}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                      <DateTabIcon color="#2B6CB0" />
-                    </TouchableOpacity>
+                    <DateTabIcon color="#2B6CB0" />
+                    <Text
+                      style={[
+                        styles.dateSummaryText,
+                        !dateRangeText && styles.datePlaceholderText,
+                      ]}
+                      numberOfLines={1}>
+                      {dateRangeText || 'Select start and end date'}
+                    </Text>
+                    {dateRangeText ? (
+                      <TouchableOpacity
+                        onPress={() =>
+                          setSettings(current => ({
+                            ...current,
+                            dateFrom: '',
+                            dateTo: '',
+                          }))
+                        }
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                        <Text style={styles.clearDateText}>Clear</Text>
+                      </TouchableOpacity>
+                    ) : null}
                   </View>
-                  {calendarOpen ? (
-                    <View style={styles.calendar}>
-                      <View style={styles.calendarHeader}>
-                        <TouchableOpacity
-                          onPress={() =>
-                            setVisibleMonth(
-                              current => new Date(current.getFullYear(), current.getMonth() - 1, 1),
-                            )
-                          }>
-                          <Text style={styles.calendarNav}>‹</Text>
-                        </TouchableOpacity>
-                        <Text style={styles.calendarTitle}>{monthLabel}</Text>
-                        <TouchableOpacity
-                          onPress={() =>
-                            setVisibleMonth(
-                              current => new Date(current.getFullYear(), current.getMonth() + 1, 1),
-                            )
-                          }>
-                          <Text style={styles.calendarNav}>›</Text>
-                        </TouchableOpacity>
-                      </View>
-                      <View style={styles.weekRow}>
-                        {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(label => (
-                          <Text key={label} style={styles.weekDay}>
-                            {label}
-                          </Text>
-                        ))}
-                      </View>
-                      <View style={styles.dayGrid}>
-                        {calendarCells.map(cell => {
-                          const isEdge =
-                            cell.sortDay != null &&
-                            (cell.sortDay === selectedFromDay ||
-                              cell.sortDay === selectedToDay);
-                          const isBetween =
-                            cell.sortDay != null &&
-                            selectedFromDay != null &&
-                            selectedToDay != null &&
-                            cell.sortDay > selectedFromDay &&
-                            cell.sortDay < selectedToDay;
+
+                  <View style={styles.calendar}>
+                    <View style={styles.calendarHeader}>
+                      <TouchableOpacity
+                        style={styles.calendarNavBtn}
+                        activeOpacity={0.6}
+                        onPress={() =>
+                          setVisibleMonth(current =>
+                            monthPickerOpen
+                              ? new Date(current.getFullYear() - 1, current.getMonth(), 1)
+                              : new Date(current.getFullYear(), current.getMonth() - 1, 1),
+                          )
+                        }>
+                        <Text style={styles.calendarNav}>‹</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.calendarTitleBtn}
+                        activeOpacity={0.6}
+                        onPress={() => setMonthPickerOpen(current => !current)}>
+                        <Text style={styles.calendarTitle}>
+                          {monthPickerOpen
+                            ? `${visibleMonth.getFullYear()} ▴`
+                            : `${monthLabel} ▾`}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.calendarNavBtn}
+                        activeOpacity={0.6}
+                        onPress={() =>
+                          setVisibleMonth(current =>
+                            monthPickerOpen
+                              ? new Date(current.getFullYear() + 1, current.getMonth(), 1)
+                              : new Date(current.getFullYear(), current.getMonth() + 1, 1),
+                          )
+                        }>
+                        <Text style={styles.calendarNav}>›</Text>
+                      </TouchableOpacity>
+                    </View>
+                    {monthPickerOpen ? (
+                      <View style={styles.monthGrid}>
+                        {MONTH_NAMES.map((name, idx) => {
+                          const isCurrent = visibleMonth.getMonth() === idx;
                           return (
                             <TouchableOpacity
-                              key={cell.key}
+                              key={name}
+                              activeOpacity={0.7}
                               style={[
-                                styles.dayCell,
-                                isBetween && styles.dayCellInRange,
+                                styles.monthCell,
+                                isCurrent && styles.monthCellSelected,
                               ]}
-                              disabled={cell.day == null}
-                              onPress={() => cell.time != null && chooseDate(cell.time)}>
-                              <View style={isEdge ? styles.daySelected : undefined}>
-                                <Text style={isEdge ? styles.dayTextSelected : styles.dayText}>
-                                  {cell.day ?? ''}
-                                </Text>
-                              </View>
+                              onPress={() => {
+                                setVisibleMonth(
+                                  new Date(visibleMonth.getFullYear(), idx, 1),
+                                );
+                                setMonthPickerOpen(false);
+                              }}>
+                              <Text
+                                style={[
+                                  styles.monthCellText,
+                                  isCurrent && styles.monthCellTextSelected,
+                                ]}>
+                                {name}
+                              </Text>
                             </TouchableOpacity>
                           );
                         })}
                       </View>
-                    </View>
-                  ) : null}
-                </>
+                    ) : (
+                      <>
+                        <View style={styles.weekRow}>
+                          {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(label => (
+                            <Text key={label} style={styles.weekDay}>
+                              {label}
+                            </Text>
+                          ))}
+                        </View>
+                        {calendarWeeks.map((week, weekIdx) => (
+                          <View key={`week-${weekIdx}`} style={styles.weekRow}>
+                            {week.map(cell => {
+                              const isStart =
+                                cell.sortDay != null && cell.sortDay === selectedFromDay;
+                              const isEnd =
+                                cell.sortDay != null && cell.sortDay === selectedToDay;
+                              const isEdge = isStart || isEnd;
+                              const isBetween =
+                                cell.sortDay != null &&
+                                selectedFromDay != null &&
+                                selectedToDay != null &&
+                                cell.sortDay > selectedFromDay &&
+                                cell.sortDay < selectedToDay;
+                              return (
+                                <TouchableOpacity
+                                  key={cell.key}
+                                  activeOpacity={0.7}
+                                  style={[
+                                    styles.dayCell,
+                                    isBetween && styles.dayCellInRange,
+                                  ]}
+                                  disabled={cell.day == null}
+                                  onPress={() => cell.time != null && chooseDate(cell.time)}>
+                                  <View style={[styles.dayCircle, isEdge && styles.daySelected]}>
+                                    <Text
+                                      style={
+                                        isEdge ? styles.dayTextSelected : styles.dayText
+                                      }>
+                                      {cell.day ?? ''}
+                                    </Text>
+                                  </View>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+                        ))}
+                      </>
+                    )}
+                  </View>
+                </View>
               ) : null}
             </ScrollView>
           </Pressable>
@@ -654,24 +734,63 @@ function SettingsRadio({
 function ValueList({
   options,
   selected,
+  placeholder,
   onSelect,
 }: {
   options: string[];
   selected: string | null;
+  placeholder: string;
   onSelect: (value: string | null) => void;
 }) {
+  const [query, setQuery] = useState('');
+  const filtered = useMemo(() => {
+    const trimmed = query.trim().toLowerCase();
+    if (!trimmed) {
+      return options;
+    }
+    return options.filter(option => option.toLowerCase().includes(trimmed));
+  }, [options, query]);
+
   return (
-    <ScrollView style={styles.valueList} nestedScrollEnabled>
-      <SettingsRadio label="All" selected={!selected} onPress={() => onSelect(null)} />
-      {options.map(option => (
-        <SettingsRadio
-          key={option}
-          label={option}
-          selected={selected === option}
-          onPress={() => onSelect(option)}
+    <View style={styles.valueListContainer}>
+      <View style={styles.valueSearchWrap}>
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder={placeholder}
+          placeholderTextColor="#9CA3AF"
+          style={styles.valueSearchInput}
+          autoCorrect={false}
         />
-      ))}
-    </ScrollView>
+        {query ? (
+          <TouchableOpacity
+            onPress={() => setQuery('')}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <Text style={styles.valueSearchClear}>✕</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+      <ScrollView
+        style={styles.valueList}
+        nestedScrollEnabled
+        keyboardShouldPersistTaps="handled">
+        {!query.trim() ? (
+          <SettingsRadio label="All" selected={!selected} onPress={() => onSelect(null)} />
+        ) : null}
+        {filtered.length ? (
+          filtered.map(option => (
+            <SettingsRadio
+              key={option}
+              label={option}
+              selected={selected === option}
+              onPress={() => onSelect(option)}
+            />
+          ))
+        ) : (
+          <Text style={styles.valueEmptyText}>No matches found</Text>
+        )}
+      </ScrollView>
+    </View>
   );
 }
 
@@ -868,74 +987,158 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#6B7280',
   },
+  valueListContainer: {
+    backgroundColor: '#F8FAFC',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#E5E7EB',
+  },
+  valueSearchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 12,
+    marginVertical: 8,
+    paddingHorizontal: 10,
+    height: 36,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#D5DCE3',
+    backgroundColor: Colors.white,
+  },
+  valueSearchInput: {
+    flex: 1,
+    fontSize: 14,
+    color: '#1F2937',
+    paddingVertical: 0,
+  },
+  valueSearchClear: {
+    fontSize: 13,
+    color: '#6B7280',
+    paddingLeft: 6,
+  },
   valueList: {
     maxHeight: 180,
     backgroundColor: '#F8FAFC',
   },
+  valueEmptyText: {
+    paddingVertical: 14,
+    textAlign: 'center',
+    fontSize: 13,
+    color: '#6B7280',
+  },
+  dateTabContainer: {
+    paddingBottom: 6,
+  },
   dateSearch: {
-    minHeight: 48,
+    minHeight: 46,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    gap: 8,
+    paddingHorizontal: 14,
+    gap: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#E5E7EB',
   },
-  dateInput: {
+  dateSummaryText: {
     flex: 1,
-    height: 40,
-    fontSize: 16,
+    fontSize: 14,
+    fontWeight: '600',
     color: '#1F2937',
-    paddingVertical: 0,
+  },
+  datePlaceholderText: {
+    fontWeight: '400',
+    color: '#9AA3B2',
+  },
+  clearDateText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#2B6CB0',
   },
   calendar: {
-    paddingHorizontal: 12,
-    paddingBottom: 8,
+    paddingHorizontal: 10,
+    paddingTop: 6,
+    paddingBottom: 6,
   },
   calendarHeader: {
+    height: 36,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  calendarNavBtn: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   calendarNav: {
     fontSize: 22,
+    lineHeight: 24,
     color: '#374151',
-    paddingHorizontal: 8,
+  },
+  calendarTitleBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
   },
   calendarTitle: {
     fontSize: 14,
     fontWeight: '700',
     color: '#1F2937',
   },
+  monthGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingVertical: 8,
+  },
+  monthCell: {
+    width: '33.33%',
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 6,
+  },
+  monthCellSelected: {
+    backgroundColor: '#2B6CB0',
+  },
+  monthCellText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#1F2937',
+  },
+  monthCellTextSelected: {
+    color: Colors.white,
+    fontWeight: '700',
+  },
   weekRow: {
     flexDirection: 'row',
+    alignItems: 'center',
   },
   weekDay: {
     flex: 1,
     textAlign: 'center',
     fontSize: 11,
+    fontWeight: '600',
     color: '#6B7280',
-  },
-  dayGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    paddingVertical: 4,
   },
   dayCell: {
-    width: '14.28%',
-    height: 32,
+    flex: 1,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
   },
   dayCellInRange: {
     backgroundColor: '#E8F1FA',
   },
-  daySelected: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#2B6CB0',
+  dayCircle: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  daySelected: {
+    backgroundColor: '#2B6CB0',
   },
   dayText: {
     fontSize: 13,
