@@ -41,6 +41,7 @@ def sync_putaway_tasks(
     service: WarehouseOpsService,
     *,
     assigned_to_user_id: int | None = None,
+    offset: int = 0,
     limit: int = 500,
     permitted_warehouse_ids: set[uuid.UUID] | None = None,
     printed_only: bool = False,
@@ -48,41 +49,42 @@ def sync_putaway_tasks(
     if permitted_warehouse_ids is not None and len(permitted_warehouse_ids) == 0:
         return []
 
-    doc_stmt = (
-        select(WarehouseDocument)
-        .options(
-            joinedload(WarehouseDocument.warehouse),
-            selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.material),
-            selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.batch),
-            selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.storage_unit),
-            selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.from_bin),
-        )
-        .where(
-            WarehouseDocument.document_type.in_(PUTAWAY_DOCUMENT_TYPES),
-            WarehouseDocument.status.in_(("OPEN", "IN_PROGRESS")),
-        )
-        .order_by(WarehouseDocument.created_at.desc())
-        .limit(limit)
-    )
-    if permitted_warehouse_ids is not None:
-        doc_stmt = doc_stmt.where(WarehouseDocument.warehouse_id.in_(permitted_warehouse_ids))
-    documents = service._db.scalars(doc_stmt).all()
-
-    changed = False
-    for document in documents:
-        for item in document.items:
-            if item.status not in {"OPEN", "IN_PROGRESS"}:
-                continue
-            task = service._ensure_putaway_task(
-                document=document,
-                item=item,
-                assigned_to_user_id=assigned_to_user_id,
+    if offset == 0:
+        doc_stmt = (
+            select(WarehouseDocument)
+            .options(
+                joinedload(WarehouseDocument.warehouse),
+                selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.material),
+                selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.batch),
+                selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.storage_unit),
+                selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.from_bin),
             )
-            if task is not None:
-                changed = True
+            .where(
+                WarehouseDocument.document_type.in_(PUTAWAY_DOCUMENT_TYPES),
+                WarehouseDocument.status.in_(("OPEN", "IN_PROGRESS")),
+            )
+            .order_by(WarehouseDocument.created_at.desc())
+            .limit(limit)
+        )
+        if permitted_warehouse_ids is not None:
+            doc_stmt = doc_stmt.where(WarehouseDocument.warehouse_id.in_(permitted_warehouse_ids))
+        documents = service._db.scalars(doc_stmt).all()
 
-    if changed:
-        service._db.commit()
+        changed = False
+        for document in documents:
+            for item in document.items:
+                if item.status not in {"OPEN", "IN_PROGRESS"}:
+                    continue
+                task = service._ensure_putaway_task(
+                    document=document,
+                    item=item,
+                    assigned_to_user_id=assigned_to_user_id,
+                )
+                if task is not None:
+                    changed = True
+
+        if changed:
+            service._db.commit()
 
     stmt = (
         select(WarehouseTask)
@@ -101,7 +103,6 @@ def sync_putaway_tasks(
         )
         .where(WarehouseTask.task_type == "PUTAWAY")
         .order_by(WarehouseTask.created_at.desc())
-        .limit(limit)
     )
     if permitted_warehouse_ids is not None:
         stmt = stmt.where(WarehouseTask.warehouse_id.in_(permitted_warehouse_ids))
@@ -115,6 +116,7 @@ def sync_putaway_tasks(
             WarehouseTask.planned_qty > WarehouseTask.confirmed_qty,
             WarehouseTask.document_item_id.in_(active_item_ids),
         )
+    stmt = stmt.offset(offset).limit(limit)
     tasks = service._db.scalars(stmt).all()
     doc_ids = {task.document_id for task in tasks if task.document_id is not None}
     total_items_by_doc: dict[uuid.UUID, int] = {}
@@ -129,6 +131,10 @@ def sync_putaway_tasks(
         service._serialize_task(
             task,
             total_items=total_items_by_doc.get(task.document_id) if task.document_id else None,
+            scans=sorted(
+                (scan for scan in (task.scans or []) if scan.is_valid),
+                key=lambda scan: scan.scanned_at,
+            ),
         )
         for task in tasks
     ]

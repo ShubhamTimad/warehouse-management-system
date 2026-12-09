@@ -5,11 +5,27 @@ class LabelService {
   // ==========================
   // Pending Print List
   // ==========================
-  async getPendingPrint(limit: number = 200) {
+  async getPendingPrint(
+    limit: number = 50,
+    offset: number = 0,
+    filters?: {
+      search?: string;
+      material_code?: string;
+      supplier_code?: string;
+      date_from?: string;
+      date_to?: string;
+      sort_by?: string;
+      sort_order?: string;
+    },
+  ) {
     const response = await api.get(
       ENDPOINTS.LABEL.PENDING_PRINT,
       {
-        params: {limit},
+        params: {
+          limit,
+          offset,
+          ...filters,
+        },
       },
     );
 
@@ -23,14 +39,22 @@ class LabelService {
     label_no?: string;
     document_no?: string;
     material_code?: string;
+    supplier_code?: string;
     su_no?: string;
+    search?: string;
+    date_from?: string;
+    date_to?: string;
+    sort_by?: string;
+    sort_order?: string;
+    offset?: number;
     limit?: number;
   }) {
     const response = await api.get(
       ENDPOINTS.LABEL.LIST,
       {
         params: {
-          limit: 200,
+          offset: 0,
+          limit: 50,
           ...params,
         },
       },

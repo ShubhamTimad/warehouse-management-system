@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -129,6 +129,22 @@ function dateSortValue(value: string) {
   return year * 10000 + month * 100 + day;
 }
 
+function toIsoDate(value: string): string | undefined {
+  const [day, month, year] = value.split('.').map(Number);
+  if (!year || !month || !day) {
+    return undefined;
+  }
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function extractCode(label: string | null): string | undefined {
+  if (!label) {
+    return undefined;
+  }
+  const code = label.split(' - ')[0]?.trim();
+  return code || undefined;
+}
+
 type ViewSettings = {
   sortOrder: 'asc' | 'desc';
   sortBy: 'material' | 'supplier';
@@ -171,43 +187,103 @@ function formatSupplier(item: any) {
   return code || name || '—';
 }
 
+const PAGE_SIZE = 50;
+
 export default function PrintScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
   const [search, setSearch] = useState('');
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
+  const [offset, setOffset] = useState(0);
   const [settings, setSettings] = useState<ViewSettings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<'sort' | 'filter' | 'date'>('sort');
   const [filterField, setFilterField] = useState<'material' | 'supplier' | null>(null);
   const [visibleMonth, setVisibleMonth] = useState(() => new Date());
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const requestIdRef = useRef(0);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const buildFilterParams = useCallback(
+    () => ({
+      search: debouncedSearch || undefined,
+      material_code: extractCode(settings.material),
+      supplier_code: extractCode(settings.supplier),
+      date_from: toIsoDate(settings.dateFrom),
+      date_to: toIsoDate(settings.dateTo),
+      sort_by: settings.sortBy,
+      sort_order: settings.sortOrder,
+    }),
+    [debouncedSearch, settings],
+  );
+
+  const loadPendingPrint = useCallback(
+    async (reset = false) => {
+      if (reset) {
+        setLoading(data.length === 0);
+      } else {
+        if (loading || loadingMore || !hasMore) {
+          return;
+        }
+        setLoadingMore(true);
+      }
+
+      const nextOffset = reset ? 0 : offset;
+      const reqId = ++requestIdRef.current;
+
+      try {
+        const response = await LabelService.getPendingPrint(
+          PAGE_SIZE,
+          nextOffset,
+          buildFilterParams(),
+        );
+        if (reqId !== requestIdRef.current) {
+          return;
+        }
+        const list = Array.isArray(response) ? response : [];
+
+        setHasMore(list.length === PAGE_SIZE);
+        setOffset(nextOffset + list.length);
+        setData(current => {
+          const merged = reset ? list : [...current, ...list];
+          const seen = new Set<string>();
+          return merged.filter(item => {
+            const key = String(item.item_id || `${item.document_id}-${item.line_no}`);
+            if (seen.has(key)) {
+              return false;
+            }
+            seen.add(key);
+            return true;
+          });
+        });
+      } catch (error) {
+        console.log('Pending Print Error:', error);
+        if (reset) {
+          setData([]);
+        }
+        setHasMore(false);
+      } finally {
+        if (reqId === requestIdRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [buildFilterParams, data.length, hasMore, loading, loadingMore, offset],
+  );
 
   useFocusEffect(
     useCallback(() => {
-      loadPendingPrint();
-    }, []),
+      loadPendingPrint(true);
+    }, [buildFilterParams]),
   );
-
-  const loadPendingPrint = async () => {
-    try {
-      setLoading(true);
-
-      const response = await LabelService.getPendingPrint();
-
-      console.log('Pending Print Response:', response);
-
-      const list = Array.isArray(response) ? response : [];
-      const sorted = [...list].sort(compareItemsDescending);
-
-      setData(sorted);
-    } catch (error) {
-      console.log('Pending Print Error:', error);
-      setData([]);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const materialOptions = useMemo(() => {
     const labels = new Set<string>();
@@ -441,6 +517,16 @@ export default function PrintScreen({ navigation }: any) {
         data={filteredData}
         renderItem={renderItem}
         keyExtractor={item => item.key}
+        onEndReached={() => loadPendingPrint(false)}
+        ListFooterComponent={
+          loadingMore ? (
+            <ActivityIndicator
+              size="small"
+              color={Colors.primary}
+              style={{ paddingVertical: 12 }}
+            />
+          ) : null
+        }
         emptyText={
           data.length ? 'No matching goods receipts.' : 'No pending labels found.'
         }

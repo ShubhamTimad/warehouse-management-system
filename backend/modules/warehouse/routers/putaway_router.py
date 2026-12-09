@@ -50,18 +50,27 @@ def list_pending_putaway(
 
 @router.post("/putaway/tasks/sync", response_model=list[WarehouseTaskPublic])
 def sync_putaway_tasks(
+    response: Response,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     current: Annotated[CurrentUser, Depends(get_current_user)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
     limit: int = Query(default=500, ge=1, le=1000),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=1000),
     printed_only: bool = Query(default=False),
 ) -> list[WarehouseTaskPublic]:
+    paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=1000)
     permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
-    return svc.sync_putaway_tasks(
-        limit=limit,
+    rows = svc.sync_putaway_tasks(
+        offset=paging.offset,
+        limit=paging.limit,
         permitted_warehouse_ids=permitted,
         printed_only=printed_only,
     )
+    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+    return rows
 
 
 @router.post("/putaway/tasks/{task_id}/confirm", response_model=WarehouseTaskPublic)
