@@ -318,6 +318,7 @@ class PendingLabelItemPublic(BaseModel):
     supplier_name: str | None = None
     movement_code: str | None = None
     item_text: str | None = None
+    total_items: int | None = None
     printed_labels: int
     status: str
 

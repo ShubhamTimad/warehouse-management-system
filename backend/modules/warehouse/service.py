@@ -3170,6 +3170,18 @@ class WarehouseOpsService:
             .limit(limit)
         )
         rows = self._db.execute(stmt).all()
+        doc_ids = {document.id for _, document, *_ in rows}
+        total_by_doc: dict[uuid.UUID, int] = {}
+        if doc_ids:
+            count_rows = self._db.execute(
+                select(
+                    WarehouseDocumentItem.document_id,
+                    func.count(WarehouseDocumentItem.id),
+                )
+                .where(WarehouseDocumentItem.document_id.in_(doc_ids))
+                .group_by(WarehouseDocumentItem.document_id)
+            ).all()
+            total_by_doc = {doc_id: int(count) for doc_id, count in count_rows}
         return [
             PendingLabelItemPublic(
                 document_id=document.id,
@@ -3202,6 +3214,7 @@ class WarehouseOpsService:
                 supplier_name=supplier.supplier_name if supplier else None,
                 movement_code=movement_type.movement_code if movement_type else None,
                 item_text=item.item_text,
+                total_items=total_by_doc.get(document.id),
                 printed_labels=0,
                 status=item.status,
             )
