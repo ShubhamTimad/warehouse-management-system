@@ -110,69 +110,40 @@ function getReservationIsoDate(reservation) {
   return isoDay(raw);
 }
 
-function getTimeframeDates(timeframe) {
-  if (!timeframe || timeframe === "all") return {};
-  const now = new Date();
-  const nowYear = now.getFullYear();
-  const nowMonth = String(now.getMonth() + 1).padStart(2, "0");
-  const todayIso = `${nowYear}-${nowMonth}-${String(now.getDate()).padStart(2, "0")}`;
-
-  if (timeframe === "day") {
-    return { fromDate: todayIso, toDate: todayIso };
-  }
-
-  if (timeframe === "week") {
-    const currentDay = now.getDay();
-    const distanceToMonday = (currentDay + 6) % 7;
-    const monday = new Date(nowYear, now.getMonth(), now.getDate() - distanceToMonday);
-    const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
-    const mondayIso = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, "0")}-${String(monday.getDate()).padStart(2, "0")}`;
-    const sundayIso = `${sunday.getFullYear()}-${String(sunday.getMonth() + 1).padStart(2, "0")}-${String(sunday.getDate()).padStart(2, "0")}`;
-    return { fromDate: mondayIso, toDate: sundayIso };
-  }
-
-  if (timeframe === "month") {
-    const lastDayOfMonth = new Date(nowYear, now.getMonth() + 1, 0).getDate();
-    const monthStartIso = `${nowYear}-${nowMonth}-01`;
-    const monthEndIso = `${nowYear}-${nowMonth}-${String(lastDayOfMonth).padStart(2, "0")}`;
-    return { fromDate: monthStartIso, toDate: monthEndIso };
-  }
-
-  return {};
-}
-
-function isReservationInTimeframe(reservation, timeframe) {
-  if (!timeframe || timeframe === "all") return true;
+function isReservationInDateRange(reservation, fromDate, toDate) {
+  if (!fromDate && !toDate) return true;
   const dayStr = getReservationIsoDate(reservation);
   if (!dayStr) return false;
-
-  const now = new Date();
-  const nowYear = now.getFullYear();
-  const nowMonth = String(now.getMonth() + 1).padStart(2, "0");
-  const todayIso = `${nowYear}-${nowMonth}-${String(now.getDate()).padStart(2, "0")}`;
-
-  if (timeframe === "day") {
-    return dayStr === todayIso;
-  }
-
-  if (timeframe === "week") {
-    const currentDay = now.getDay();
-    const distanceToMonday = (currentDay + 6) % 7;
-    const monday = new Date(nowYear, now.getMonth(), now.getDate() - distanceToMonday);
-    const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
-    const mondayIso = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, "0")}-${String(monday.getDate()).padStart(2, "0")}`;
-    const sundayIso = `${sunday.getFullYear()}-${String(sunday.getMonth() + 1).padStart(2, "0")}-${String(sunday.getDate()).padStart(2, "0")}`;
-    return dayStr >= mondayIso && dayStr <= sundayIso;
-  }
-
-  if (timeframe === "month") {
-    const lastDayOfMonth = new Date(nowYear, now.getMonth() + 1, 0).getDate();
-    const monthStartIso = `${nowYear}-${nowMonth}-01`;
-    const monthEndIso = `${nowYear}-${nowMonth}-${String(lastDayOfMonth).padStart(2, "0")}`;
-    return dayStr >= monthStartIso && dayStr <= monthEndIso;
-  }
-
+  if (fromDate && dayStr < fromDate) return false;
+  if (toDate && dayStr > toDate) return false;
   return true;
+}
+
+function ChartDateRangeControls({ fromDate, toDate, onFromChange, onToChange }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1 text-[10px] font-bold text-slate-700">
+      <label className="flex items-center gap-1">
+        From
+        <Input
+          type="date"
+          value={fromDate}
+          max={toDate || undefined}
+          onChange={(event) => onFromChange(event.target.value)}
+          className="h-6 w-[100px] rounded-md border border-slate-200 bg-white px-1.5 text-[10px] font-medium text-slate-900 shadow-none xl:h-7 xl:w-[108px] xl:text-[11px]"
+        />
+      </label>
+      <label className="flex items-center gap-1">
+        To
+        <Input
+          type="date"
+          value={toDate}
+          min={fromDate || undefined}
+          onChange={(event) => onToChange(event.target.value)}
+          className="h-6 w-[100px] rounded-md border border-slate-200 bg-white px-1.5 text-[10px] font-medium text-slate-900 shadow-none xl:h-7 xl:w-[108px] xl:text-[11px]"
+        />
+      </label>
+    </div>
+  );
 }
 
 /**
@@ -194,7 +165,7 @@ function SemiCircleGaugeCard({
   onHoverKey,
   className,
 }) {
-  const radius = 84;
+  const radius = 96;
   const halfCircumference = Math.PI * radius;
   const total = segments.reduce((sum, seg) => sum + (Number(seg.value) || 0), 0);
 
@@ -225,7 +196,7 @@ function SemiCircleGaugeCard({
       )}
     >
       {/* Header */}
-      <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-slate-100 pb-1.5">
         <div className="flex items-center gap-2">
           <div className="flex size-6 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-700 xl:size-7">
             <Icon className="size-3.5" />
@@ -270,14 +241,14 @@ function SemiCircleGaugeCard({
 
       {/* Semi-Circle Gauge Arc */}
       <div className="relative flex min-h-0 flex-1 items-center justify-center pt-1">
-        <div className="relative flex h-full max-h-[124px] w-full max-w-[220px] items-center justify-center [@media(min-height:860px)]:2xl:max-h-[152px] [@media(min-height:860px)]:2xl:max-w-[260px]">
-          <svg className="h-full w-full overflow-visible" viewBox="0 0 220 124">
+        <div className="relative flex h-full max-h-[156px] w-full max-w-[290px] items-center justify-center [@media(min-height:860px)]:2xl:max-h-[184px] [@media(min-height:860px)]:2xl:max-w-[340px]">
+          <svg className="h-full w-full overflow-visible" viewBox="0 0 236 128">
             {/* Base Rounded Track */}
             <path
-              d="M 26 108 A 84 84 0 0 1 194 108"
+              d="M 22 112 A 96 96 0 0 1 214 112"
               fill="none"
               stroke="#e2e8f0"
-              strokeWidth="18"
+              strokeWidth="19"
               strokeLinecap="round"
             />
             {renderOrder.map((seg) => {
@@ -285,10 +256,10 @@ function SemiCircleGaugeCard({
               return (
                 <path
                   key={seg.key}
-                  d="M 26 108 A 84 84 0 0 1 194 108"
+                  d="M 22 112 A 96 96 0 0 1 214 112"
                   fill="none"
                   stroke={seg.color}
-                  strokeWidth={isHighlighted ? 21 : 18}
+                  strokeWidth={isHighlighted ? 22 : 19}
                   strokeLinecap="round"
                   strokeDasharray={`${seg.arcLength} ${halfCircumference}`}
                   strokeDashoffset={seg.offset}
@@ -329,29 +300,18 @@ function SemiCircleGaugeCard({
 
       {/* Bottom Centered Dot Legend */}
       <div className="mt-1 flex shrink-0 flex-wrap items-center justify-center gap-x-5 gap-y-1 pt-0.5">
-        {segments.map((seg) => {
-          const isHighlighted = hoveredKey === seg.key || seg.active;
-          return (
-            <button
-              key={`legend-${seg.key}`}
-              type="button"
-              onClick={seg.onClick}
-              onMouseEnter={() => onHoverKey?.(seg.key)}
-              onMouseLeave={() => onHoverKey?.(null)}
-              title={seg.title}
-              className={cn(
-                "group flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 transition-colors hover:text-blue-600",
-                isHighlighted && "text-slate-900 underline",
-              )}
-            >
-              <span
-                className="size-2.5 shrink-0 rounded-full"
-                style={{ backgroundColor: seg.color }}
-              />
-              <span>{seg.label}</span>
-            </button>
-          );
-        })}
+        {segments.map((seg) => (
+          <div
+            key={`legend-${seg.key}`}
+            className="flex select-none items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-slate-700"
+          >
+            <span
+              className="size-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: seg.color }}
+            />
+            <span>{seg.label}</span>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -363,23 +323,34 @@ export function IssuedAndReservationChart({
   activeWarehouseCode = "",
   issueReservationCount = 0,
   returnReservationCount = 0,
+  fromDate: controlledFromDate,
+  toDate: controlledToDate,
   onNavigateToPage,
   className,
 }) {
   const [hoveredSegment, setHoveredSegment] = useState(null);
-  const [timeframe, setTimeframe] = useState("day"); // "day" | "week" | "month" | "all"
+  const [localFromDate, setLocalFromDate] = useState(defaultFromDate);
+  const [localToDate, setLocalToDate] = useState(defaultToDate);
+  const isControlled = controlledFromDate !== undefined || controlledToDate !== undefined;
+  const fromDate = isControlled ? (controlledFromDate ?? "") : localFromDate;
+  const toDate = isControlled ? (controlledToDate ?? "") : localToDate;
 
   const { issueCount, returnCount } = useMemo(() => {
     if (dailyRows) {
-      return dailyRows.filter(row => isReservationInTimeframe(row, timeframe)).reduce((totals, row) => ({
-        issueCount: totals.issueCount + Number(row.issue_count || 0),
-        returnCount: totals.returnCount + Number(row.return_count || 0),
-      }), { issueCount: 0, returnCount: 0 });
+      return dailyRows
+        .filter((row) => isReservationInDateRange(row, fromDate, toDate))
+        .reduce(
+          (totals, row) => ({
+            issueCount: totals.issueCount + Number(row.issue_count || 0),
+            returnCount: totals.returnCount + Number(row.return_count || 0),
+          }),
+          { issueCount: 0, returnCount: 0 },
+        );
     }
 
     const reservations = Array.isArray(warehouseReservations) ? warehouseReservations : [];
     if (reservations.length === 0) {
-      if (timeframe === "all") {
+      if (!fromDate && !toDate) {
         return {
           issueCount: Number(issueReservationCount) || 0,
           returnCount: Number(returnReservationCount) || 0,
@@ -394,7 +365,7 @@ export function IssuedAndReservationChart({
     const filtered = reservations.filter(
       (reservation) =>
         reservationMatchesWarehouse(reservation, activeWarehouseCode) &&
-        isReservationInTimeframe(reservation, timeframe),
+        isReservationInDateRange(reservation, fromDate, toDate),
     );
 
     const issues = filtered.filter(isOpenIssueReservation).length;
@@ -408,67 +379,31 @@ export function IssuedAndReservationChart({
     dailyRows,
     warehouseReservations,
     activeWarehouseCode,
-    timeframe,
+    fromDate,
+    toDate,
     issueReservationCount,
     returnReservationCount,
   ]);
 
   const total = issueCount + returnCount;
+  const dateFilterParams = {
+    ...(fromDate ? { fromDate } : {}),
+    ...(toDate ? { toDate } : {}),
+  };
   const openIssuePage = () => {
-    const dates = getTimeframeDates(timeframe);
-    onNavigateToPage?.("issue-reservation", dates);
+    onNavigateToPage?.("issue-reservation", dateFilterParams);
   };
   const openReturnPage = () => {
-    const dates = getTimeframeDates(timeframe);
-    onNavigateToPage?.("return-reservation", { tab: "return", ...dates });
+    onNavigateToPage?.("return-reservation", { tab: "return", ...dateFilterParams });
   };
 
-  const timeframeLabel =
-    timeframe === "day"
-      ? "Day"
-      : timeframe === "week"
-        ? "Week"
-        : timeframe === "month"
-          ? "Month"
-          : "Overall";
-
-  const timeframeDropdown = (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-7 gap-1.5 rounded-lg border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-slate-50 hover:border-slate-300"
-        >
-          <span>{timeframeLabel}</span>
-          <ChevronDown className="size-3.5 text-slate-500" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-32 p-1">
-        {[
-          { id: "day", label: "Day" },
-          { id: "week", label: "Week" },
-          { id: "month", label: "Month" },
-          { id: "all", label: "Overall" },
-        ].map((item) => (
-          <DropdownMenuItem
-            key={item.id}
-            className={cn(
-              "cursor-pointer text-xs font-medium",
-              timeframe === item.id &&
-                "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
-            )}
-            onClick={() => {
-              setTimeframe(item.id);
-              setHoveredSegment(null);
-            }}
-          >
-            {item.label}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+  const dateRangeHeader = isControlled ? null : (
+    <ChartDateRangeControls
+      fromDate={fromDate}
+      toDate={toDate}
+      onFromChange={setLocalFromDate}
+      onToChange={setLocalToDate}
+    />
   );
 
   const centerValue =
@@ -488,7 +423,7 @@ export function IssuedAndReservationChart({
     <SemiCircleGaugeCard
       icon={ClipboardList}
       title="Material Reservation"
-      headerRight={timeframeDropdown}
+      headerRight={dateRangeHeader}
       kpis={[
         {
           key: "issue",
@@ -541,161 +476,145 @@ export function StorageCapacityDonutChart({
   return null;
 }
 
+function parseLocalIsoDate(value) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const [y, m, d] = value.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function buildReceiptBuckets(receipts, getGrDay, timeframe, fromDate, toDate) {
+  const today = new Date();
+  const hasRange = Boolean(fromDate || toDate);
+  const filteredReceipts = hasRange
+    ? receipts.filter((r) => {
+      const day = getGrDay(r);
+      if (!day) return false;
+      if (fromDate && day < fromDate) return false;
+      if (toDate && day > toDate) return false;
+      return true;
+    })
+    : receipts;
+
+  let start = parseLocalIsoDate(fromDate);
+  let end = parseLocalIsoDate(toDate);
+  if (start && !end) end = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  if (!start && end) start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 6);
+  if (start && end && start > end) [start, end] = [end, start];
+
+  const anchor = end || start || today;
+  const anchorYear = anchor.getFullYear();
+  const anchorMonth = String(anchor.getMonth() + 1).padStart(2, "0");
+
+  const sumMatching = (fromIso, toIso) => {
+    const matching = filteredReceipts.filter((r) => {
+      const day = getGrDay(r);
+      return day && day >= fromIso && day <= toIso;
+    });
+    return {
+      matching,
+      value: matching.reduce((sum, row) => sum + Number(row.count ?? 1), 0),
+    };
+  };
+
+  if (timeframe === "week") {
+    const monthName = anchor.toLocaleString("en-US", { month: "short" });
+    const lastDayOfMonth = new Date(anchorYear, anchor.getMonth() + 1, 0).getDate();
+    const buckets = [
+      { label: "Week 1", subtitle: `Week 1 (${monthName})`, fromDate: `${anchorYear}-${anchorMonth}-01`, toDate: `${anchorYear}-${anchorMonth}-07` },
+      { label: "Week 2", subtitle: `Week 2 (${monthName})`, fromDate: `${anchorYear}-${anchorMonth}-08`, toDate: `${anchorYear}-${anchorMonth}-14` },
+      { label: "Week 3", subtitle: `Week 3 (${monthName})`, fromDate: `${anchorYear}-${anchorMonth}-15`, toDate: `${anchorYear}-${anchorMonth}-21` },
+      { label: "Week 4", subtitle: `Week 4 (${monthName})`, fromDate: `${anchorYear}-${anchorMonth}-22`, toDate: `${anchorYear}-${anchorMonth}-${String(lastDayOfMonth).padStart(2, "0")}` },
+    ];
+    const data = buckets.map((bucket) => {
+      const { matching, value } = sumMatching(bucket.fromDate, bucket.toDate);
+      return { ...bucket, value, receipts: matching };
+    });
+    return {
+      labels: data.map((b) => b.label),
+      data,
+      titleSubtitle: `Good Receipt Trend (${monthName} ${anchorYear})`,
+    };
+  }
+
+  if (timeframe === "month") {
+    const labels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const data = labels.map((label, idx) => {
+      const monthNum = String(idx + 1).padStart(2, "0");
+      const lastDay = new Date(anchorYear, idx + 1, 0).getDate();
+      const bFrom = `${anchorYear}-${monthNum}-01`;
+      const bTo = `${anchorYear}-${monthNum}-${String(lastDay).padStart(2, "0")}`;
+      const { matching, value } = sumMatching(bFrom, bTo);
+      return { label, value, subtitle: `${label} ${anchorYear}`, receipts: matching, fromDate: bFrom, toDate: bTo };
+    });
+    return {
+      labels,
+      data,
+      titleSubtitle: `Good Receipt Trend (${anchorYear})`,
+    };
+  }
+
+  if (timeframe === "year") {
+    const labels = [
+      String(anchorYear - 3),
+      String(anchorYear - 2),
+      String(anchorYear - 1),
+      String(anchorYear),
+    ];
+    const data = labels.map((yearStr) => {
+      const bFrom = `${yearStr}-01-01`;
+      const bTo = `${yearStr}-12-31`;
+      const { matching, value } = sumMatching(bFrom, bTo);
+      return { label: yearStr, value, subtitle: `Year: ${yearStr}`, receipts: matching, fromDate: bFrom, toDate: bTo };
+    });
+    return {
+      labels,
+      data,
+      titleSubtitle: "Good Receipt Trend",
+    };
+  }
+
+  // Day view: rolling 7 days backwards from anchor date (e.g. Wed, Tue, Mon, Sun, Sat, Fri, Thu)
+  const data = Array.from({ length: 7 }, (_, offset) => {
+    const dayDate = new Date(anchorYear, anchor.getMonth(), anchor.getDate() - offset);
+    const label = dayDate.toLocaleDateString("en-US", { weekday: "short" });
+    const dateStr = dayDate.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const dayIso = isoDay(dayDate);
+    const { matching, value } = sumMatching(dayIso, dayIso);
+    return {
+      label,
+      value,
+      subtitle: `${label} (${dateStr})`,
+      receipts: matching,
+      fromDate: dayIso,
+      toDate: dayIso,
+    };
+  });
+
+  return {
+    labels: data.map((d) => d.label),
+    data,
+    titleSubtitle: "Good Receipt Trend (Last 7 Days)",
+  };
+}
+
 /**
  * 2. Inbound Goods Receipt Receiving Velocity Trend Chart (Bar Chart)
  */
-export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, className }) {
+export function GoodsReceiptTrendChart({
+  goodsReceipts = [],
+  fromDate,
+  toDate,
+  onNavigateToPage,
+  className,
+}) {
   const [activePoint, setActivePoint] = useState(null);
   const [timeframe, setTimeframe] = useState("day"); // "day" | "week" | "month" | "year"
 
   const chartConfig = useMemo(() => {
     const safeReceipts = Array.isArray(goodsReceipts) ? goodsReceipts : [];
     const getGrDay = (r) => isoDay(r?.posting_date || r?.document_date || r?.created_at || r?.date);
-
-    const now = new Date();
-    const nowYear = now.getFullYear();
-    const nowMonth = String(now.getMonth() + 1).padStart(2, "0");
-
-    if (timeframe === "week") {
-      const monthName = now.toLocaleString("en-US", { month: "short" });
-      const lastDayOfMonth = new Date(nowYear, now.getMonth() + 1, 0).getDate();
-      const labels = ["Week 1", "Week 2", "Week 3", "Week 4"];
-
-      const buckets = [
-        {
-          label: "Week 1",
-          subtitle: `Week 1 (${monthName})`,
-          fromDate: `${nowYear}-${nowMonth}-01`,
-          toDate: `${nowYear}-${nowMonth}-07`,
-        },
-        {
-          label: "Week 2",
-          subtitle: `Week 2 (${monthName})`,
-          fromDate: `${nowYear}-${nowMonth}-08`,
-          toDate: `${nowYear}-${nowMonth}-14`,
-        },
-        {
-          label: "Week 3",
-          subtitle: `Week 3 (${monthName})`,
-          fromDate: `${nowYear}-${nowMonth}-15`,
-          toDate: `${nowYear}-${nowMonth}-21`,
-        },
-        {
-          label: "Week 4",
-          subtitle: `Week 4 (${monthName})`,
-          fromDate: `${nowYear}-${nowMonth}-22`,
-          toDate: `${nowYear}-${nowMonth}-${String(lastDayOfMonth).padStart(2, "0")}`,
-        },
-      ];
-
-      const data = buckets.map((bucket) => {
-        const matching = safeReceipts.filter((r) => {
-          const day = getGrDay(r);
-          return day && day >= bucket.fromDate && day <= bucket.toDate;
-        });
-        return {
-          ...bucket,
-          value: matching.reduce((sum, row) => sum + Number(row.count ?? 1), 0),
-          receipts: matching,
-        };
-      });
-
-      return {
-        labels,
-        data,
-        titleSubtitle: `Good Receipt Trend (${monthName} ${nowYear})`,
-      };
-    }
-
-    if (timeframe === "month") {
-      const labels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-      const data = labels.map((label, idx) => {
-        const monthNum = String(idx + 1).padStart(2, "0");
-        const lastDay = new Date(nowYear, idx + 1, 0).getDate();
-        const fromDate = `${nowYear}-${monthNum}-01`;
-        const toDate = `${nowYear}-${monthNum}-${String(lastDay).padStart(2, "0")}`;
-        const matching = safeReceipts.filter((r) => {
-          const day = getGrDay(r);
-          return day && day >= fromDate && day <= toDate;
-        });
-        return {
-          label,
-          value: matching.reduce((sum, row) => sum + Number(row.count ?? 1), 0),
-          subtitle: `${label} ${nowYear}`,
-          receipts: matching,
-          fromDate,
-          toDate,
-        };
-      });
-
-      return {
-        labels,
-        data,
-        titleSubtitle: `Good Receipt Trend (${nowYear})`,
-      };
-    }
-
-    if (timeframe === "year") {
-      const labels = [
-        String(nowYear - 3),
-        String(nowYear - 2),
-        String(nowYear - 1),
-        String(nowYear),
-      ];
-      const data = labels.map((yearStr) => {
-        const fromDate = `${yearStr}-01-01`;
-        const toDate = `${yearStr}-12-31`;
-        const matching = safeReceipts.filter((r) => {
-          const day = getGrDay(r);
-          return day && day >= fromDate && day <= toDate;
-        });
-        return {
-          label: yearStr,
-          value: matching.reduce((sum, row) => sum + Number(row.count ?? 1), 0),
-          subtitle: `Year: ${yearStr}`,
-          receipts: matching,
-          fromDate,
-          toDate,
-        };
-      });
-
-      return {
-        labels,
-        data,
-        titleSubtitle: "Good Receipt Trend",
-      };
-    }
-
-    // Default: Day (Current Week: Monday through Sunday)
-    const currentDay = now.getDay();
-    const distanceToMonday = (currentDay + 6) % 7;
-    const monday = new Date(nowYear, now.getMonth(), now.getDate() - distanceToMonday);
-
-    const labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    const data = labels.map((label, idx) => {
-      const dayDate = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + idx);
-      const dateStr = dayDate.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-      const dayIso = isoDay(dayDate);
-      const matching = safeReceipts.filter((r) => {
-        const day = getGrDay(r);
-        return day === dayIso;
-      });
-      return {
-        label,
-        value: matching.reduce((sum, row) => sum + Number(row.count ?? 1), 0),
-        subtitle: `${label} (${dateStr})`,
-        receipts: matching,
-        fromDate: dayIso,
-        toDate: dayIso,
-      };
-    });
-
-    return {
-      labels,
-      data,
-      titleSubtitle: "Good Receipt Trend (This Week)",
-    };
-  }, [timeframe, goodsReceipts]);
+    return buildReceiptBuckets(safeReceipts, getGrDay, timeframe, fromDate, toDate);
+  }, [timeframe, goodsReceipts, fromDate, toDate]);
 
   const { labels, data: trendData, titleSubtitle } = chartConfig;
 
@@ -738,7 +657,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
           </div>
         </div>
 
-        {/* Clean Dropdown with V Down Arrow (Day, Week, Month) */}
+        {/* Clean Dropdown with V Down Arrow (Day, Week, Month, Year) */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -747,47 +666,39 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
               size="sm"
               className="h-7 gap-1.5 rounded-lg border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-slate-50 hover:border-slate-300"
             >
-              <span>{timeframe === "day" ? "Day" : timeframe === "week" ? "Week" : "Month"}</span>
+              <span>
+                {timeframe === "day"
+                  ? "Day"
+                  : timeframe === "week"
+                    ? "Week"
+                    : timeframe === "month"
+                      ? "Month"
+                      : "Year"}
+              </span>
               <ChevronDown className="size-3.5 text-slate-500" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-28 p-1">
-            <DropdownMenuItem
-              className={cn(
-                "cursor-pointer text-xs font-medium",
-                timeframe === "day" && "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
-              )}
-              onClick={() => {
-                setTimeframe("day");
-                setActivePoint(null);
-              }}
-            >
-              Day
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className={cn(
-                "cursor-pointer text-xs font-medium",
-                timeframe === "week" && "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
-              )}
-              onClick={() => {
-                setTimeframe("week");
-                setActivePoint(null);
-              }}
-            >
-              Week
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className={cn(
-                "cursor-pointer text-xs font-medium",
-                timeframe === "month" && "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
-              )}
-              onClick={() => {
-                setTimeframe("month");
-                setActivePoint(null);
-              }}
-            >
-              Month
-            </DropdownMenuItem>
+            {[
+              { id: "day", label: "Day" },
+              { id: "week", label: "Week" },
+              { id: "month", label: "Month" },
+              { id: "year", label: "Year" },
+            ].map((item) => (
+              <DropdownMenuItem
+                key={item.id}
+                className={cn(
+                  "cursor-pointer text-xs font-medium",
+                  timeframe === item.id && "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
+                )}
+                onClick={() => {
+                  setTimeframe(item.id);
+                  setActivePoint(null);
+                }}
+              >
+                {item.label}
+              </DropdownMenuItem>
+            ))}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -947,7 +858,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
           const current = trendData[activePoint];
           const count = Number(current.value) || 0;
           const percentX = (36 / 640) * 100 + ((activePoint + 0.5) / trendData.length) * ((628 - 36) / 640) * 100;
-          
+
           const barTopY = 200 - (count === 0 ? 4 : Math.max((count / yMax) * 175, 10));
           const isHighBar = barTopY < 65;
           const topPercent = Math.max(6, (barTopY / 240) * 100 - 3);
@@ -1559,23 +1470,28 @@ function defaultToDate() {
   return isoDay(new Date());
 }
 
-const MOVEMENT_COUNT_SERIES = [
-  { key: "putaway", label: "Putaway Task", color: "#3b82f6", pageKey: "putaway" },
-  { key: "bin", label: "Bin-to-Bin Transfer", color: "#10b981", pageKey: "bin-transfer" },
-  { key: "sl", label: "SL-to-SL Transfer", color: "#06b6d4", pageKey: "storage-location-transfer" },
-  { key: "wh", label: "WH-to-WH Transfer", color: "#f97316", pageKey: "warehouse-transfer" },
-  { key: "plant", label: "Plant-to-Plant Transfer", color: "#8b5cf6", pageKey: "plant-transfer" },
+const MOVEMENT_TRANSFER_STACK = [
+  { key: "bin", label: "Bin-to-Bin", color: "#10b981", pageKey: "bin-transfer" },
+  { key: "wh", label: "WH-to-WH", color: "#f97316", pageKey: "warehouse-transfer" },
+  { key: "plant", label: "Plant-to-Plant", color: "#8b5cf6", pageKey: "plant-transfer" },
+];
+
+const MOVEMENT_LEGEND_ITEMS = [
+  { key: "putaway", label: "Putaway Task", color: "#3b82f6" },
+  ...MOVEMENT_TRANSFER_STACK,
+  { key: "reservation", label: "Reservation", color: "#f472b6" },
 ];
 
 function buildAxisTicks(maxValue) {
-  const max = Math.max(4, Math.ceil(Number(maxValue) || 0));
-  const step = Math.max(1, Math.ceil(max / 4));
-  const top = step * 4;
-  return Array.from({ length: 5 }, (_, index) => top - step * index);
+  const max = Math.max(0, Math.ceil(Number(maxValue) || 0));
+  if (max <= 5) return [5, 4, 3, 2, 1, 0];
+  const step = Math.max(1, Math.ceil(max / 5));
+  const count = Math.max(Math.ceil(max / step), 4);
+  return Array.from({ length: count + 1 }, (_, index) => (count - index) * step);
 }
 
 /**
- * Date-filtered vertical bar graph for putaway and transfer documents.
+ * Date-filtered vertical bar graph for putaway, stacked transfers, and closed reservations.
  */
 export function MovementCountChart({
   dailyRows,
@@ -1585,40 +1501,128 @@ export function MovementCountChart({
   slTransfers = [],
   whTransfers = [],
   plantTransfers = [],
+  warehouseReservations = [],
+  fromDate: controlledFromDate,
+  toDate: controlledToDate,
   onNavigateToPage,
   className,
 }) {
-  const [fromDate, setFromDate] = useState(defaultFromDate);
-  const [toDate, setToDate] = useState(defaultToDate);
+  const [localFromDate, setLocalFromDate] = useState(defaultFromDate);
+  const [localToDate, setLocalToDate] = useState(defaultToDate);
+  const isControlled = controlledFromDate !== undefined || controlledToDate !== undefined;
+  const fromDate = isControlled ? (controlledFromDate ?? "") : localFromDate;
+  const toDate = isControlled ? (controlledToDate ?? "") : localToDate;
   const [hoveredKey, setHoveredKey] = useState(null);
 
-  const rows = useMemo(() => {
+  const chart = useMemo(() => {
+    const closedReservations = (Array.isArray(warehouseReservations) ? warehouseReservations : []).filter((row) => {
+      const status = String(row?.status || "").trim().toUpperCase();
+      const items = Array.isArray(row?.items) ? row.items : [];
+      const allLinesClosed =
+        items.length > 0 &&
+        (items.some((it) => Number(it?.issued_quantity ?? 0) > 0) ||
+          items.every((it) => Number(it?.open_quantity ?? 0) <= 0));
+      if (status !== "CLOSED" && status !== "COMPLETED" && !allLinesClosed) return false;
+      const day = getReservationIsoDate(row);
+      if (!day) return false;
+      if (fromDate && day < fromDate) return false;
+      if (toDate && day > toDate) return false;
+      return true;
+    });
+
     let counts = {
       putaway: countPutawayInDateRange(putawayTasks, goodsReceipts, fromDate, toDate),
       bin: countInDateRange(binTransfers, fromDate, toDate),
-      sl: countInDateRange(slTransfers, fromDate, toDate),
       wh: countInDateRange(whTransfers, fromDate, toDate),
       plant: countInDateRange(plantTransfers, fromDate, toDate),
+      reservation: closedReservations.length,
     };
     if (dailyRows) {
-      counts = { putaway: 0, bin: 0, sl: 0, wh: 0, plant: 0 };
-      dailyRows.forEach(row => {
-        if ((!fromDate || row.day >= fromDate) && (!toDate || row.day <= toDate)) counts[row.key] += Number(row.count || 0);
+      counts = { putaway: 0, bin: 0, wh: 0, plant: 0, reservation: 0 };
+      dailyRows.forEach((row) => {
+        if ((!fromDate || row.day >= fromDate) && (!toDate || row.day <= toDate) && row.key in counts) {
+          counts[row.key] += Number(row.count || 0);
+        }
       });
     }
-    const maxCount = Math.max(0, ...Object.values(counts));
+
+    const transferSegments = MOVEMENT_TRANSFER_STACK.map((seg) => ({
+      ...seg,
+      count: counts[seg.key],
+    }));
+    const transferTotal = transferSegments.reduce((sum, seg) => sum + seg.count, 0);
+
+    const maxCount = Math.max(0, counts.putaway, transferTotal, counts.reservation);
     const ticks = buildAxisTicks(maxCount);
     const axisMax = ticks[0] || 1;
+
     return {
       ticks,
       axisMax,
-      items: MOVEMENT_COUNT_SERIES.map((series) => ({
-        ...series,
-        count: counts[series.key],
-        pct: (counts[series.key] / axisMax) * 100,
-      })),
+      columns: [
+        {
+          key: "putaway",
+          label: "Putaway Task",
+          total: counts.putaway,
+          pct: (counts.putaway / axisMax) * 100,
+          segments: [
+            {
+              key: "putaway",
+              label: "Putaway Task",
+              color: "#3b82f6",
+              pageKey: "putaway",
+              count: counts.putaway,
+              pct: (counts.putaway / axisMax) * 100,
+            },
+          ],
+          stacked: false,
+        },
+        {
+          key: "transfer",
+          label: "Transfer",
+          total: transferTotal,
+          pct: (transferTotal / axisMax) * 100,
+          segments: transferSegments.map((seg) => ({
+            ...seg,
+            pct: transferTotal > 0 ? (seg.count / transferTotal) * 100 : 0,
+          })),
+          stacked: true,
+        },
+        {
+          key: "reservation",
+          label: "Reservation",
+          total: counts.reservation,
+          pct: (counts.reservation / axisMax) * 100,
+          segments: [
+            {
+              key: "reservation",
+              label: "Reservation (Closed)",
+              color: "#f472b6",
+              pageKey: "warehouse-reservations",
+              count: counts.reservation,
+              pct: (counts.reservation / axisMax) * 100,
+            },
+          ],
+          stacked: false,
+        },
+      ],
     };
-  }, [dailyRows, binTransfers, fromDate, goodsReceipts, plantTransfers, putawayTasks, slTransfers, toDate, whTransfers]);
+  }, [
+    dailyRows,
+    binTransfers,
+    fromDate,
+    goodsReceipts,
+    plantTransfers,
+    putawayTasks,
+    toDate,
+    warehouseReservations,
+    whTransfers,
+  ]);
+
+  const dateParams = {
+    ...(fromDate ? { fromDate } : {}),
+    ...(toDate ? { toDate } : {}),
+  };
 
   return (
     <div
@@ -1634,104 +1638,133 @@ export function MovementCountChart({
           </div>
           <h3 className="text-sm font-bold text-slate-900 xl:text-[15px]">Movement Count</h3>
         </div>
-        <div className="flex flex-wrap items-center gap-1 text-[10px] font-bold text-slate-700">
-          <label className="flex items-center gap-1">
-            From
-            <Input
-              type="date"
-              value={fromDate}
-              max={toDate || undefined}
-              onChange={(event) => setFromDate(event.target.value)}
-              className="h-6 w-[100px] rounded-md border border-slate-200 bg-white px-1.5 text-[10px] font-medium text-slate-900 shadow-none xl:h-7 xl:w-[108px] xl:text-[11px]"
-            />
-          </label>
-          <label className="flex items-center gap-1">
-            To
-            <Input
-              type="date"
-              value={toDate}
-              min={fromDate || undefined}
-              onChange={(event) => setToDate(event.target.value)}
-              className="h-6 w-[100px] rounded-md border border-slate-200 bg-white px-1.5 text-[10px] font-medium text-slate-900 shadow-none xl:h-7 xl:w-[108px] xl:text-[11px]"
-            />
-          </label>
-        </div>
+        {!isControlled ? (
+          <ChartDateRangeControls
+            fromDate={fromDate}
+            toDate={toDate}
+            onFromChange={setLocalFromDate}
+            onToChange={setLocalToDate}
+          />
+        ) : null}
       </div>
 
-      <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-        {rows.items.map((row) => (
-          <button
-            type="button"
-            key={`legend-${row.key}`}
-            onClick={() => onNavigateToPage?.(row.pageKey, { fromDate, toDate })}
-            className="group flex cursor-pointer items-center gap-1 rounded-sm px-1 py-0.5 text-[10px] transition-colors hover:bg-slate-100 xl:text-[11px]"
-            title={`Click to open ${row.label}`}
-          >
-            <span
-              className="size-2 shrink-0 rounded-full transition-transform group-hover:scale-125"
-              style={{ backgroundColor: row.color }}
-            />
-            <span className="font-bold text-slate-900 transition-colors group-hover:text-blue-600 group-hover:underline">
-              {row.label}
+      {/* Plot Area */}
+      <div className="mt-1.5 flex min-h-0 flex-1 gap-2">
+        {/* Y-Axis */}
+        <div className="flex h-full w-4 flex-col justify-between pb-6 pt-5 text-right text-[10px] font-bold text-slate-900 tabular-nums dark:text-slate-100 xl:w-5">
+          {chart.ticks.map((tick) => (
+            <span key={tick} className="leading-none">
+              {tick}
             </span>
-          </button>
-        ))}
-      </div>
-
-      <div className="mt-1.5 flex min-h-0 flex-1 gap-1.5">
-        <div className="flex h-full w-4 flex-col justify-between pb-0.5 pt-4 text-right text-[9px] font-bold text-slate-900 dark:text-slate-100 xl:w-5 xl:text-[10px]">
-          {rows.ticks.map((tick) => (
-            <span key={tick}>{tick}</span>
           ))}
         </div>
 
-        <div className="relative min-h-0 flex-1 border-b border-l border-slate-200">
-          <div className="absolute inset-0 flex flex-col justify-between py-0">
-            {rows.ticks.map((tick) => (
-              <div key={`grid-${tick}`} className="border-t border-slate-100" />
-            ))}
+        {/* Bars + X-Axis Labels */}
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="relative min-h-0 flex-1 border-b border-l border-slate-200">
+            <div className="pointer-events-none absolute inset-0 flex flex-col justify-between">
+              {chart.ticks.map((tick, idx) => (
+                <div
+                  key={`grid-${tick}`}
+                  className={cn(
+                    "border-t",
+                    idx === chart.ticks.length - 1 ? "border-transparent" : "border-dashed border-slate-100",
+                  )}
+                />
+              ))}
+            </div>
+
+            <div className="relative flex h-full items-end justify-around gap-3 px-2 pt-5 xl:px-4">
+              {chart.columns.map((col) => {
+                const activeSegments = col.stacked
+                  ? col.segments.filter((seg) => seg.count > 0)
+                  : col.segments;
+                const barOpacity =
+                  hoveredKey && !col.segments.some((seg) => seg.key === hoveredKey) ? 0.55 : 1;
+
+                return (
+                  <div
+                    key={col.key}
+                    className="relative flex h-full w-16 flex-col items-center justify-end sm:w-20 xl:w-24"
+                  >
+                    <span className="mb-1 text-xs font-bold leading-none text-slate-900 tabular-nums">
+                      {col.total.toLocaleString()}
+                    </span>
+
+                    {col.total > 0 ? (
+                      <div
+                        className="flex w-full flex-col-reverse overflow-hidden rounded-t-[4px] shadow-2xs transition-opacity duration-200"
+                        style={{
+                          height: `${col.pct}%`,
+                          minHeight: "0.75rem",
+                          opacity: barOpacity,
+                        }}
+                      >
+                        {activeSegments.map((seg) => (
+                          <button
+                            key={seg.key}
+                            type="button"
+                            onMouseEnter={() => setHoveredKey(seg.key)}
+                            onMouseLeave={() => setHoveredKey(null)}
+                            onClick={() =>
+                              onNavigateToPage?.(
+                                seg.pageKey,
+                                seg.key === "reservation"
+                                  ? { ...dateParams, status: "CLOSED" }
+                                  : dateParams,
+                              )
+                            }
+                            title={`${seg.label}: ${seg.count.toLocaleString()}`}
+                            className="relative flex w-full cursor-pointer items-center justify-center transition-all hover:brightness-110 focus:outline-none"
+                            style={{
+                              height: col.stacked ? `${seg.pct}%` : "100%",
+                              backgroundColor: seg.color,
+                              minHeight: col.stacked ? "14px" : undefined,
+                            }}
+                          >
+                            {col.stacked ? (
+                              <span className="text-xs font-bold leading-none text-white tabular-nums">
+                                {seg.count.toLocaleString()}
+                              </span>
+                            ) : null}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="relative flex h-full items-end justify-evenly gap-2 px-1 pb-0 pt-4 xl:gap-3 xl:px-2">
-            {rows.items.map((row) => (
-              <div
-                key={row.key}
-                role="button"
-                tabIndex={0}
-                className="group relative flex h-full w-12 cursor-pointer flex-col items-center justify-end focus:outline-hidden sm:w-14 xl:w-16"
-                onMouseEnter={() => setHoveredKey(row.key)}
-                onMouseLeave={() => setHoveredKey(null)}
-                onClick={() => onNavigateToPage?.(row.pageKey, { fromDate, toDate })}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onNavigateToPage?.(row.pageKey, { fromDate, toDate });
-                  }
-                }}
-                title={`Click to open ${row.label}`}
+          {/* X-Axis Labels */}
+          <div className="flex h-6 shrink-0 items-center justify-around gap-3 px-2 xl:px-4">
+            {chart.columns.map((col) => (
+              <span
+                key={`xlabel-${col.key}`}
+                className="w-16 truncate text-center text-[11px] font-bold text-slate-800 sm:w-20 xl:w-24"
               >
-                {hoveredKey === row.key ? (
-                  <div className="absolute -top-1 left-1/2 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-md">
-                    {row.label}: {row.count.toLocaleString()} · Open ↗
-                  </div>
-                ) : null}
-                <span className="mb-0.5 font-mono text-[11px] font-bold tabular-nums text-slate-900 transition-colors group-hover:text-blue-600 xl:text-xs">
-                  {row.count.toLocaleString()}
-                </span>
-                <div
-                  className="w-full rounded-t-[3px] shadow-2xs transition-all duration-300 group-hover:scale-x-105 group-active:scale-95"
-                  style={{
-                    height: `${row.pct}%`,
-                    minHeight: row.count > 0 ? "0.5rem" : 0,
-                    backgroundColor: row.color,
-                    opacity: hoveredKey && hoveredKey !== row.key ? 0.45 : 1,
-                    filter: hoveredKey === row.key ? "brightness(1.1)" : "none",
-                  }}
-                />
-              </div>
+                {col.label}
+              </span>
             ))}
           </div>
         </div>
+      </div>
+
+      {/* Bottom Non-Clickable Legend Pill */}
+      <div className="mt-1.5 flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-lg border border-slate-100 bg-slate-50/80 px-2.5 py-1">
+        {MOVEMENT_LEGEND_ITEMS.map((item) => (
+          <div
+            key={`legend-${item.key}`}
+            className="flex select-none items-center gap-1.5 text-[11px] font-semibold text-slate-700"
+          >
+            <span
+              className="size-2.5 shrink-0 rounded-[3px]"
+              style={{ backgroundColor: item.color }}
+            />
+            <span>{item.label}</span>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -1767,13 +1800,13 @@ export function OperationsTaskBacklogChart({
     // Prefer GR-document putaway stats (same as Putaway list tabs).
     const putawayStats =
       putawayProgress &&
-      typeof putawayProgress.open === "number" &&
-      typeof putawayProgress.done === "number"
+        typeof putawayProgress.open === "number" &&
+        typeof putawayProgress.done === "number"
         ? {
-            open: putawayProgress.open,
-            inProgress: putawayProgress.inProgress || 0,
-            done: putawayProgress.done,
-          }
+          open: putawayProgress.open,
+          inProgress: putawayProgress.inProgress || 0,
+          done: putawayProgress.done,
+        }
         : countByType("PUTAWAY");
     if (
       !(putawayProgress && typeof putawayProgress.open === "number") &&
@@ -1786,31 +1819,31 @@ export function OperationsTaskBacklogChart({
     // Prefer BIN_TRANSFER documents (bin-to-bin list), not warehouse task rows.
     const transferStats =
       transferProgress &&
-      typeof transferProgress.open === "number" &&
-      typeof transferProgress.done === "number"
+        typeof transferProgress.open === "number" &&
+        typeof transferProgress.done === "number"
         ? {
-            open: transferProgress.open,
-            inProgress: transferProgress.inProgress || 0,
-            done: transferProgress.done,
-          }
+          open: transferProgress.open,
+          inProgress: transferProgress.inProgress || 0,
+          done: transferProgress.done,
+        }
         : countByType("TRANSFER", "BIN_TRANSFER", "BIN_TO_BIN_TRANSFER");
 
     const slStats =
       slTransferProgress && typeof slTransferProgress.open === "number"
         ? {
-            open: slTransferProgress.open,
-            inProgress: slTransferProgress.inProgress || 0,
-            done: slTransferProgress.done || 0,
-          }
+          open: slTransferProgress.open,
+          inProgress: slTransferProgress.inProgress || 0,
+          done: slTransferProgress.done || 0,
+        }
         : { open: 0, inProgress: 0, done: 0 };
 
     const whStats =
       whTransferProgress && typeof whTransferProgress.open === "number"
         ? {
-            open: whTransferProgress.open,
-            inProgress: whTransferProgress.inProgress || 0,
-            done: whTransferProgress.done || 0,
-          }
+          open: whTransferProgress.open,
+          inProgress: whTransferProgress.inProgress || 0,
+          done: whTransferProgress.done || 0,
+        }
         : { open: 0, inProgress: 0, done: 0 };
 
     const labelStats = countByType("LABEL");

@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { Table, TableBody, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { Input } from "@/components/ui/input";
 import {
   AdminPanel,
@@ -404,11 +405,35 @@ export function WorkspaceOverviewSection({
   const occupancyPercentage = totalBinsCount > 0 ? Math.round((occupiedBinTotal / totalBinsCount) * 100) : 0;
   const availabilityPercentage = 100 - occupancyPercentage;
 
+  const [dateRange, setDateRange] = useState(() => {
+    const toLocalIso = (d) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const today = new Date();
+    const thirtyDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 30);
+    return {
+      fromDate: toLocalIso(thirtyDaysAgo),
+      toDate: toLocalIso(today),
+    };
+  });
+
   if (loading) return <DashboardOverviewSkeleton />;
   if (error) return <p role="alert" className="rounded-lg border p-4 text-red-600">{error}</p>;
 
   return (
-    <div className="flex flex-col gap-2 pb-2 lg:h-[calc(100svh-5.25rem)] lg:min-h-[34rem] lg:pb-0">
+    <div className="flex flex-col gap-2 pb-2 lg:h-[calc(100svh-5.25rem)] lg:min-h-[36rem] lg:pb-0">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
+        <div className="flex items-center gap-2.5">
+          <span className="text-[11px] font-bold tracking-wider uppercase text-black">
+            Date
+          </span>
+          <DateRangePicker
+            fromDate={dateRange.fromDate}
+            toDate={dateRange.toDate}
+            onChange={setDateRange}
+            showClearButton={false}
+          />
+        </div>
+      </div>
 
       <div className="grid shrink-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {/* KPI 1: Empty Bins */}
@@ -520,6 +545,8 @@ export function WorkspaceOverviewSection({
           activeWarehouseCode={activeWarehouseCode}
           issueReservationCount={issueAgainstReservationCount}
           returnReservationCount={returnAgainstReservationCount}
+          fromDate={dateRange.fromDate}
+          toDate={dateRange.toDate}
           onNavigateToPage={onNavigateToPage}
         />
         <StockStatusOverviewChart
@@ -532,6 +559,8 @@ export function WorkspaceOverviewSection({
         />
         <GoodsReceiptTrendChart
           goodsReceipts={dashboardSummary?.receipt_daily ?? goodsReceipts}
+          fromDate={dateRange.fromDate}
+          toDate={dateRange.toDate}
           onNavigateToPage={onNavigateToPage}
         />
         <MovementCountChart
@@ -542,6 +571,9 @@ export function WorkspaceOverviewSection({
           slTransfers={slTransfers}
           whTransfers={whTransfers}
           plantTransfers={plantTransfers}
+          warehouseReservations={warehouseReservations}
+          fromDate={dateRange.fromDate}
+          toDate={dateRange.toDate}
           onNavigateToPage={onNavigateToPage}
         />
       </div>
