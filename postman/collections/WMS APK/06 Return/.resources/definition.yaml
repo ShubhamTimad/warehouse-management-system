@@ -1,0 +1,3 @@
+$kind: collection
+description: Return issued stock to a bin, then confirm the return document. Run the order trio or the reservation trio, not both, unless you intend to post two returns.
+order: 6000

@@ -1,0 +1,21 @@
+$kind: http-request
+description: Step 3. Session with its lines.
+url: '{{baseUrl}}/warehouse/physical-scan/sessions/:session_id'
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+- key: session_id
+  value: '{{session_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Get Physical Scan Session.resources/examples
+order: 3000

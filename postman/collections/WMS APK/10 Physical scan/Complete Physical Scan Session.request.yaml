@@ -1,0 +1,21 @@
+$kind: http-request
+description: Step 6. Close the session.
+url: '{{baseUrl}}/warehouse/physical-scan/sessions/:session_id/complete'
+method: POST
+headers:
+  Accept: application/json
+pathVariables:
+- key: session_id
+  value: '{{session_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Complete Physical Scan Session.resources/examples
+order: 6000

@@ -1,0 +1,124 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/goods-receipts/form-options"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "plants": [
+          {
+            "id": 6366,
+            "code": "string",
+            "name": "string"
+          },
+          {
+            "id": 8175,
+            "code": "string",
+            "name": "string"
+          }
+        ],
+        "warehouses": [
+          {
+            "id": "5c88c74b-33fc-21aa-b0ba-085cabcd3708",
+            "warehouse_code": "string",
+            "warehouse_name": "string",
+            "plant_id": 8003,
+            "plant_code": "string",
+            "is_quality_inspection_enabled": false,
+            "is_rfid_enabled": false
+          },
+          {
+            "id": "fdc75f52-d94f-4501-3184-14cde1404fe7",
+            "warehouse_code": "string",
+            "warehouse_name": "string",
+            "plant_id": 4789,
+            "plant_code": "string",
+            "is_quality_inspection_enabled": false,
+            "is_rfid_enabled": false
+          }
+        ],
+        "suppliers": [
+          {
+            "id": "89c831ae-1ab8-4689-0e87-d021e4e3768c",
+            "supplier_code": "string",
+            "supplier_name": "string"
+          },
+          {
+            "id": "02c922f6-c79f-4ccb-d83b-ff895797dedb",
+            "supplier_code": "string",
+            "supplier_name": "string"
+          }
+        ],
+        "materials": [
+          {
+            "id": "4ab13159-c45e-4856-4533-7c19c8188780",
+            "material_code": "string",
+            "material_name": "string",
+            "base_uom": "string",
+            "is_batch_managed": true,
+            "is_serial_managed": true,
+            "material_description": "string",
+            "material_group": "string",
+            "shelf_life_days": 6630,
+            "reorder_level": "51",
+            "image_url": "string",
+            "attachment_url": "string",
+            "attachment_name": "string"
+          },
+          {
+            "id": "0e59559a-c6e9-3d36-c2b0-8445d054df14",
+            "material_code": "string",
+            "material_name": "string",
+            "base_uom": "string",
+            "is_batch_managed": true,
+            "is_serial_managed": true,
+            "material_description": "string",
+            "material_group": "string",
+            "shelf_life_days": 2,
+            "reorder_level": "+0000209634995",
+            "image_url": "string",
+            "attachment_url": "string",
+            "attachment_name": "string"
+          }
+        ],
+        "bins": [
+          {
+            "id": "66165e40-6098-7f65-0be3-8b618ace7536",
+            "bin_code": "string",
+            "bin_name": "string",
+            "warehouse_id": "ef721050-a5e0-dd7f-da3a-66d8515c3415",
+            "warehouse_code": "string",
+            "plant_id": 6919,
+            "plant_code": "string"
+          },
+          {
+            "id": "4c187e58-bd75-0cae-0f57-e828b77f1696",
+            "bin_code": "string",
+            "bin_name": "string",
+            "warehouse_id": "88ef2b0f-5905-c324-cee7-8b9337f0e730",
+            "warehouse_code": "string",
+            "plant_id": 7037,
+            "plant_code": "string"
+          }
+        ]
+      }
+order: 1000

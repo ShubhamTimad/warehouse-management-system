@@ -1,0 +1,21 @@
+$kind: http-request
+description: Step 2. Transfer several lines in one posting.
+url: '{{baseUrl}}/warehouse/transfers/bin-to-bin/batch-execute'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"from_bin_code\": \"{{from_bin_code}}\",\n  \"to_bin_code\": \"{{to_bin_code}}\",\n  \"movement_code\": \"WMSD-311\",\n  \"remarks\": \"Bin transfer from mobile app\",\n  \"items\": [\n    {\n      \"material_code\": \"{{material_code}}\",\n      \"quantity\": 1,\n      \"uom\": \"{{uom}}\",\n      \"quant_id\": \"{{quant_id}}\"\n    }\n  ]\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Execute Bin Transfer Batch.resources/examples
+order: 2000

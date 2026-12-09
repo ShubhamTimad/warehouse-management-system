@@ -1,0 +1,21 @@
+$kind: http-request
+description: Step 4. Reprint one label. reason is required.
+url: '{{baseUrl}}/warehouse/labels/reprint'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"label_no\": \"{{label_no}}\",\n  \"reason\": \"Damaged Label\",\n  \"copies\": 1\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Reprint Label.resources/examples
+order: 4000

@@ -1,0 +1,20 @@
+$kind: http-request
+description: Step 7. On-hand stock. Leave bin_code empty to fill material and source bin from the first row, then set bin_code to narrow a transfer.
+url: '{{baseUrl}}/warehouse/inventory/quants?only_positive=true&limit=50'
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  only_positive: 'true'
+  limit: '50'
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/List Inventory Quants.resources/examples
+order: 7000

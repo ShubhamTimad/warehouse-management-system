@@ -1,0 +1,3 @@
+$kind: collection
+description: The putaway screen syncs printed goods-receipt lines into tasks, scans a serial, then confirms the destination bin. Run Lookups empty-bins first so destination_bin_id is set.
+order: 4000

@@ -1,0 +1,90 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/labels/pending-print?limit=200"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  queryParams:
+    limit: "200"
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "document_id": "0a939982-fed5-2252-f3bf-c923ff440f7d",
+          "document_no": "string",
+          "document_type": "string",
+          "item_id": "91aa2b15-7783-091d-9e8e-366b40d4edf4",
+          "line_no": 4118,
+          "material_id": "94989f05-3bb8-353b-15f1-42f0ab0a31c3",
+          "material_code": "string",
+          "material_name": "string",
+          "quantity": "00000.8",
+          "uom": "string",
+          "printed_labels": 3748,
+          "status": "string",
+          "posting_date": "2004-09-16",
+          "document_date": "2001-04-06",
+          "created_at": "1986-04-28T15:44:33.877Z",
+          "plant_code": "string",
+          "warehouse_code": "string",
+          "batch_id": "0a8b6438-823f-de30-d704-8f7eea4019c8",
+          "batch_code": "string",
+          "storage_unit_id": "f38aaf66-cc38-93d4-43a0-16b1fcb7757a",
+          "su_no": "string",
+          "is_serial_managed": false,
+          "serial_number": "string",
+          "open_quantity": "00035927680073143216",
+          "supplier_code": "string",
+          "supplier_name": "string",
+          "movement_code": "string",
+          "item_text": "string"
+        },
+        {
+          "document_id": "c898d5d4-926b-9d8d-05bc-aa40c15eabbc",
+          "document_no": "string",
+          "document_type": "string",
+          "item_id": "524e8456-4c7a-00d9-cbf2-96d844cd5b9a",
+          "line_no": 3738,
+          "material_id": "37432e06-01c1-51b3-a699-b848b0b4827d",
+          "material_code": "string",
+          "material_name": "string",
+          "quantity": "0008404841",
+          "uom": "string",
+          "printed_labels": 7586,
+          "status": "string",
+          "posting_date": "1987-08-19",
+          "document_date": "1956-09-09",
+          "created_at": "1977-09-30T02:54:17.532Z",
+          "plant_code": "string",
+          "warehouse_code": "string",
+          "batch_id": "6a8f19cc-0e5e-3eeb-62c5-03757e80ad27",
+          "batch_code": "string",
+          "storage_unit_id": "3815a96d-cc73-f9f5-496e-755f0f469b7b",
+          "su_no": "string",
+          "is_serial_managed": false,
+          "serial_number": "string",
+          "open_quantity": "+000000552071038",
+          "supplier_code": "string",
+          "supplier_name": "string",
+          "movement_code": "string",
+          "item_text": "string"
+        }
+      ]
+order: 1000

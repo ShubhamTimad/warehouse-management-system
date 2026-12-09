@@ -1,0 +1,24 @@
+$kind: http-request
+description: 'Step 9. Delete the session. Skip this unless you mean to discard it.
+
+
+  Remove a PI scan session. Deletes only session header + counted lines. Stock is unchanged.'
+url: '{{baseUrl}}/warehouse/physical-scan/sessions/:session_id'
+method: DELETE
+headers:
+  Accept: application/json
+pathVariables:
+- key: session_id
+  value: '{{session_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Delete Physical Scan Session.resources/examples
+order: 9000

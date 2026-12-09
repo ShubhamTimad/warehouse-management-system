@@ -1,0 +1,68 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/inventory/empty-bins?warehouse_id=c73b5f73-9198-d9c1-5b7e-47e240c57889&warehouse_code=string&storage_location_id=c73b5f73-9198-d9c1-5b7e-47e240c57889&storage_location_code=string&limit=200"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  queryParams:
+    warehouse_id: c73b5f73-9198-d9c1-5b7e-47e240c57889
+    warehouse_code: string
+    storage_location_id: c73b5f73-9198-d9c1-5b7e-47e240c57889
+    storage_location_code: string
+    limit: "200"
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "bin_id": "40530f58-b3db-d692-e331-4691df7c4efd",
+          "bin_code": "string",
+          "bin_name": "string",
+          "storage_location_id": "c10b9e61-4160-8dc4-4419-ee7db8bd50f4",
+          "storage_location_code": "string",
+          "storage_location_name": "string",
+          "warehouse_id": "90aa7a34-5018-76f5-9d09-bf0d4afeebe3",
+          "warehouse_code": "string",
+          "warehouse_name": "string",
+          "plant_id": 2720,
+          "plant_code": "string",
+          "plant_name": "string",
+          "rack_id": "c14314e8-ee3c-3a6b-c450-3d62d8423fc3",
+          "rack_code": "string",
+          "rack_name": "string"
+        },
+        {
+          "bin_id": "322174ef-f57d-a91f-7e10-72ee23b76214",
+          "bin_code": "string",
+          "bin_name": "string",
+          "storage_location_id": "da7ec728-8507-2411-ddfa-1affd06fe818",
+          "storage_location_code": "string",
+          "storage_location_name": "string",
+          "warehouse_id": "ee2e4a53-cfb9-7a38-40b3-c85db71e2dd0",
+          "warehouse_code": "string",
+          "warehouse_name": "string",
+          "plant_id": 8279,
+          "plant_code": "string",
+          "plant_name": "string",
+          "rack_id": "0460a898-7ee6-bf32-a208-fc2b65b4289c",
+          "rack_code": "string",
+          "rack_name": "string"
+        }
+      ]
+order: 1000

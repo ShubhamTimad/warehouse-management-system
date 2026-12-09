@@ -1,0 +1,76 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/physical-scan/sessions"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: json
+    content: |-
+      {
+        "warehouse_code": "{{warehouse_code}}",
+        "plant_code": "{{plant_code}}",
+        "remarks": "Physical scan from mobile app"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "058d256b-3bad-753a-bf6f-9417c56751e9",
+        "session_no": "string",
+        "warehouse_code": "string",
+        "status": "string",
+        "started_at": "1980-07-17T00:25:01.896Z",
+        "created_at": "1997-01-11T15:53:14.501Z",
+        "updated_at": "1970-11-20T03:55:57.102Z",
+        "plant_code": "string",
+        "storage_location_code": "string",
+        "assigned_bins": [
+          "string",
+          "string"
+        ],
+        "remarks": "string",
+        "completed_at": "2018-07-11T06:48:48.788Z",
+        "created_by_user_id": 3093,
+        "line_count": 0,
+        "lines": [
+          {
+            "id": "285043b6-0b9f-3466-b469-16103e72fcc3",
+            "session_id": "571a65c9-3d62-4c33-7407-9b2e303438a9",
+            "bin_code": "string",
+            "material_code": "string",
+            "uom": "string",
+            "quantity": "000003114188058.9316083",
+            "scanned_at": "1964-11-20T10:45:34.128Z",
+            "material_name": "string",
+            "serial_number": "string",
+            "scanned_by_user_id": 5786
+          },
+          {
+            "id": "f8de0887-0498-5cb5-64ed-393923ff30c6",
+            "session_id": "e66f2ab5-1de0-4955-3618-94bd35fcd949",
+            "bin_code": "string",
+            "material_code": "string",
+            "uom": "string",
+            "quantity": "2373531566916753629",
+            "scanned_at": "1991-07-24T12:53:04.862Z",
+            "material_name": "string",
+            "serial_number": "string",
+            "scanned_by_user_id": 5538
+          }
+        ]
+      }
+order: 1000

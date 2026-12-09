@@ -1,0 +1,21 @@
+$kind: http-request
+description: Step 6. Count lines. Stores pi_item_id.
+url: '{{baseUrl}}/warehouse/inventory-count/documents/:document_id/items'
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+- key: document_id
+  value: '{{pi_document_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/List Inventory Count Document Items.resources/examples
+order: 6000

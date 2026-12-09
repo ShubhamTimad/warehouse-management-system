@@ -1,0 +1,77 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/reservations/:reservation_id/issues"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: reservation_id
+      value: "{{reservation_id}}"
+      disabled: false
+      description: "(Required) "
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: json
+    content: |-
+      {
+        "remarks": "Issued from warehouse reservation {{reservation_id}}"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "6862a207-2e40-1651-99cd-ee397ebced1b",
+        "document_no": "string",
+        "document_type": "string",
+        "status": "string",
+        "plant_id": 569,
+        "source_system": "string",
+        "item_count": 2142,
+        "open_item_count": 8184,
+        "total_quantity": "0000000005372918058",
+        "material_codes": [
+          "string",
+          "string"
+        ],
+        "movement_codes": [
+          "string",
+          "string"
+        ],
+        "created_at": "1983-12-06T06:24:28.502Z",
+        "updated_at": "1949-04-24T23:47:18.575Z",
+        "transaction_id": "string",
+        "transaction_code": "string",
+        "plant_code": "string",
+        "plant_name": "string",
+        "warehouse_id": "9e78f1b9-456a-b17d-3b3b-9ddecb92bb2f",
+        "warehouse_code": "string",
+        "warehouse_name": "string",
+        "external_reference_no": "string",
+        "po_no": "string",
+        "reference_no": "string",
+        "po_reference_no": "string",
+        "posting_date": "2024-05-01",
+        "document_date": "1971-07-02",
+        "supplier_id": "1b369e63-e06e-18b0-4ea8-7c730d2cfc72",
+        "supplier_code": "string",
+        "supplier_name": "string",
+        "requested_by_user_id": 5253,
+        "approved_by_user_id": 9707,
+        "remarks": "string",
+        "meta_json": {
+          "key_0": "string"
+        },
+        "quantity_uom": "string"
+      }
+order: 1000

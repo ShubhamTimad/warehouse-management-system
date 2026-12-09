@@ -1,0 +1,3 @@
+$kind: collection
+description: Dispatch stock to another plant or warehouse. The APK posts the document and does not call confirm. Confirm is here for a document that stays open.
+order: 9000

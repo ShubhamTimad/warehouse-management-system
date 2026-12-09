@@ -1,0 +1,6 @@
+workflows:
+  syncSpecToCollection:
+    - spec: ../postman/specs/wms-apk.openapi.yaml
+      collection: ../postman/collections/WMS APK
+      options:
+        folderStrategy: Tags

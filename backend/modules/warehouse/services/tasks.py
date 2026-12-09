@@ -87,7 +87,7 @@ def sync_putaway_tasks(
     stmt = (
         select(WarehouseTask)
         .options(
-            joinedload(WarehouseTask.document),
+            joinedload(WarehouseTask.document).joinedload(WarehouseDocument.supplier),
             joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.material),
             joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.batch),
             joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.storage_unit),
@@ -115,7 +115,23 @@ def sync_putaway_tasks(
             WarehouseTask.planned_qty > WarehouseTask.confirmed_qty,
             WarehouseTask.document_item_id.in_(active_item_ids),
         )
-    return [service._serialize_task(task) for task in service._db.scalars(stmt).all()]
+    tasks = service._db.scalars(stmt).all()
+    doc_ids = {task.document_id for task in tasks if task.document_id is not None}
+    total_items_by_doc: dict[uuid.UUID, int] = {}
+    if doc_ids:
+        count_rows = service._db.execute(
+            select(WarehouseDocumentItem.document_id, func.count(WarehouseDocumentItem.id))
+            .where(WarehouseDocumentItem.document_id.in_(doc_ids))
+            .group_by(WarehouseDocumentItem.document_id)
+        ).all()
+        total_items_by_doc = {doc_id: int(count) for doc_id, count in count_rows}
+    return [
+        service._serialize_task(
+            task,
+            total_items=total_items_by_doc.get(task.document_id) if task.document_id else None,
+        )
+        for task in tasks
+    ]
 
 
 def create_issue_tasks(

@@ -1508,13 +1508,20 @@ class WarehouseOpsService:
         self._db.add(history)
         return history
 
-    def _serialize_task(self, task: WarehouseTask, *, scans=None) -> WarehouseTaskPublic:
+    def _serialize_task(
+        self,
+        task: WarehouseTask,
+        *,
+        scans=None,
+        total_items: int | None = None,
+    ) -> WarehouseTaskPublic:
         item, material, batch, storage_unit = self._get_task_material_context(task)
         is_batch_managed = bool(material.is_batch_managed) if material is not None else False
         is_serial_managed = bool(material.is_serial_managed) if material is not None else False
         material_qr_payload = self._build_putaway_material_qr_payload(task)
         required_scan_count = self._get_putaway_required_scan_count(task)
         valid_material_scans, valid_serial_scans, valid_bin_scans = self._get_task_scan_summary(task, scans=scans)
+        supplier = task.document.supplier if task.document else None
         return WarehouseTaskPublic(
             id=task.id,
             task_no=task.task_no,
@@ -1524,6 +1531,9 @@ class WarehouseOpsService:
             document_no=task.document.document_no if task.document else None,
             document_item_id=task.document_item_id,
             line_no=item.line_no if item else None,
+            supplier_code=supplier.supplier_code if supplier else None,
+            supplier_name=supplier.supplier_name if supplier else None,
+            total_items=total_items,
             warehouse_id=task.warehouse_id,
             warehouse_code=task.warehouse.warehouse_code if task.warehouse else None,
             from_bin_id=task.from_bin_id,
@@ -3196,6 +3206,18 @@ class WarehouseOpsService:
             .limit(limit)
         )
         rows = self._db.execute(stmt).all()
+        doc_ids = {document.id for _, document, *_ in rows}
+        total_by_doc: dict[uuid.UUID, int] = {}
+        if doc_ids:
+            count_rows = self._db.execute(
+                select(
+                    WarehouseDocumentItem.document_id,
+                    func.count(WarehouseDocumentItem.id),
+                )
+                .where(WarehouseDocumentItem.document_id.in_(doc_ids))
+                .group_by(WarehouseDocumentItem.document_id)
+            ).all()
+            total_by_doc = {doc_id: int(count) for doc_id, count in count_rows}
         return [
             PendingLabelItemPublic(
                 document_id=document.id,
@@ -3228,6 +3250,7 @@ class WarehouseOpsService:
                 supplier_name=supplier.supplier_name if supplier else None,
                 movement_code=movement_type.movement_code if movement_type else None,
                 item_text=item.item_text,
+                total_items=total_by_doc.get(document.id),
                 printed_labels=0,
                 status=item.status,
             )

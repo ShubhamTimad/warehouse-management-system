@@ -1,0 +1,54 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/drafts"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: json
+    content: |-
+      {
+        "transaction_type": "BIN_TRANSFER",
+        "status": "DRAFT",
+        "source_bin_code": "{{from_bin_code}}",
+        "destination_bin_code": "{{to_bin_code}}",
+        "material_code": "{{material_code}}",
+        "quantity": 1,
+        "current_step": "SCAN_DESTINATION"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "deb12f70-dd88-dcea-808c-8813d6ca5fc4",
+        "transaction_type": "string",
+        "status": "string",
+        "user_id": 3884,
+        "created_at": "1989-11-12T23:33:33.563Z",
+        "updated_at": "2024-08-10T11:52:12.493Z",
+        "gr_number": "string",
+        "material_code": "string",
+        "batch_code": "string",
+        "serial_number": "string",
+        "quantity": "00009.1398373",
+        "source_bin_code": "string",
+        "destination_bin_code": "string",
+        "source_storage_location_code": "string",
+        "destination_storage_location_code": "string",
+        "warehouse_id": "407782da-b448-eb78-5a62-e86103285fe2",
+        "current_step": "string"
+      }
+order: 1000

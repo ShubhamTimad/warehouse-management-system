@@ -1,0 +1,19 @@
+$kind: http-request
+description: Step 3. APK login. Sends client_type mobile, which requires the mobile.access permission. The current APK omits client_type, so the server treats that sign-in as web.
+url: '{{baseUrl}}/login'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\",\n  \"client_type\": \"mobile\"\n}"
+settings: {}
+examples: ./.resources/Login.resources/examples
+order: 3000
+auth:
+  type: noauth

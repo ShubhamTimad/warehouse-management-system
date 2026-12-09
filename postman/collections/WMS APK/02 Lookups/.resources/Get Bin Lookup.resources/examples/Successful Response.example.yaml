@@ -1,0 +1,44 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/utils/bins/:bin_code"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: bin_code
+      value: "{{bin_code}}"
+      disabled: false
+      description: "(Required) "
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "79f780ab-6a47-d4e7-562b-f612c68dd523",
+        "bin_code": "string",
+        "bin_name": "string",
+        "plant_id": 1923,
+        "warehouse_id": "ddc9730a-9b1b-77b3-926a-73f267f74797",
+        "storage_location_id": "db56ddb7-367c-5611-a512-1be3b5839f2d",
+        "plant_code": "string",
+        "plant_name": "string",
+        "warehouse_code": "string",
+        "warehouse_name": "string",
+        "storage_location_code": "string",
+        "storage_location_name": "string"
+      }
+order: 1000

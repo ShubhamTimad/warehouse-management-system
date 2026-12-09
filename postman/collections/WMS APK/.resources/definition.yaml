@@ -1,0 +1,153 @@
+$kind: collection
+description: WMS mobile APK. Run 01 Auth, then 02 Lookups, then one warehouse folder. See docs/WMS_APK_API.md.
+variables:
+- key: baseUrl
+  value: http://185.209.229.33:9001
+  description: APK host from WMS/src/api/config.ts. No trailing slash. The collection appends /api.
+- key: username
+  value: operator
+  description: Login identifier. The APK sends this in the email field; login also accepts username.
+- key: password
+  value: ''
+  description: Set this in Postman. Do not commit a filled-in password.
+- key: otp
+  value: ''
+  description: MFA code, only when login returns mfa_required.
+- key: access_token
+  value: ''
+  description: Filled by the login test script.
+- key: refresh_token
+  value: ''
+  description: Filled by the login test script.
+- key: challenge_token
+  value: ''
+  description: Filled when MFA is required.
+- key: setup_token
+  value: ''
+  description: Filled when MFA setup is required.
+- key: warehouse_id
+  value: ''
+  description: Filled from GET /me or GET /admin/warehouses.
+- key: warehouse_code
+  value: ''
+  description: Filled from GET /me or GET /admin/warehouses.
+- key: plant_id
+  value: ''
+  description: Filled from GET /me or GET /admin/org-units.
+- key: plant_code
+  value: ''
+  description: Filled from GET /me.
+- key: destination_plant_code
+  value: ''
+  description: Destination plant for a plant transfer.
+- key: destination_warehouse_code
+  value: ''
+  description: Destination warehouse for a plant or warehouse transfer.
+- key: storage_location_code
+  value: ''
+  description: Filled from GET /admin/storage-locations.
+- key: source_storage_location_code
+  value: ''
+  description: Source storage location.
+- key: destination_storage_location_code
+  value: ''
+  description: Set this before a storage-location transfer.
+- key: order_id
+  value: ''
+  description: Filled from GET /warehouse/orders.
+- key: order_item_id
+  value: ''
+  description: Filled from the order detail.
+- key: reservation_id
+  value: ''
+  description: Filled from GET /warehouse/reservations.
+- key: reservation_item_id
+  value: ''
+  description: Filled from the reservation detail.
+- key: issue_document_id
+  value: ''
+  description: Filled when an issue document is listed or created.
+- key: return_document_id
+  value: ''
+  description: Filled when a return document is created.
+- key: task_id
+  value: ''
+  description: Filled from putaway sync or the task list.
+- key: document_id
+  value: ''
+  description: Goods-receipt document for label print.
+- key: item_id
+  value: ''
+  description: Goods-receipt line for label print.
+- key: label_no
+  value: ''
+  description: Filled from GET /warehouse/labels.
+- key: session_id
+  value: ''
+  description: Physical scan session.
+- key: line_id
+  value: ''
+  description: Physical scan line.
+- key: pi_document_id
+  value: ''
+  description: Physical inventory document.
+- key: pi_item_id
+  value: ''
+  description: Physical inventory line.
+- key: storage_transfer_document_id
+  value: ''
+  description: Storage-location transfer document.
+- key: plant_transfer_document_id
+  value: ''
+  description: Plant or warehouse transfer document.
+- key: draft_id
+  value: ''
+  description: Saved mobile draft.
+- key: quant_id
+  value: ''
+  description: Filled from inventory quants.
+- key: material_code
+  value: ''
+  description: Filled from inventory quants.
+- key: serial_number
+  value: ''
+  description: Filled from GET /warehouse/serials, or type a scanned value.
+- key: uom
+  value: EA
+  description: Unit of measure. Replaced when quants return one.
+- key: quantity
+  value: '1'
+  description: Quantity used by return lines.
+- key: from_bin_code
+  value: ''
+  description: Source bin. Filled from quants.
+- key: to_bin_code
+  value: ''
+  description: Destination bin. Filled from empty bins.
+- key: bin_code
+  value: ''
+  description: Bin code for lookup and physical scan.
+- key: bin_id
+  value: ''
+  description: Filled from bin lookup.
+- key: source_bin_id
+  value: ''
+  description: Source bin id for confirm-pick.
+- key: destination_bin_id
+  value: ''
+  description: Destination bin id for putaway confirm.
+- key: reference_no
+  value: ''
+  description: Optional external reference on a plant transfer.
+- key: batch_code
+  value: ''
+  description: Optional batch from the quant.
+name: WMS APK
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+scripts:
+- type: http:afterResponse
+  language: text/javascript
+  code: "const body = (() => {\n  try { return pm.response.json(); } catch (e) { return null; }\n})();\nif (!body || typeof body !== 'object') return;\n\nfunction save(key, value) {\n  if (value === undefined || value === null || value === '') return;\n  const text = String(value);\n  pm.collectionVariables.set(key, text);\n  try { pm.environment.set(key, text); } catch (e) {}\n}\n\nfunction saveIfEmpty(key, value) {\n  const current = pm.collectionVariables.get(key);\n  if (current !== undefined && current !== null && String(current) !== '') return;\n  save(key, value);\n}\n\nfunction firstOf(data) {\n  if (Array.isArray(data)) return data[0] || null;\n  if (data && Array.isArray(data.items)) return data.items[0] || null;\n  return null;\n}\n\nconst url = String(pm.request.url);\nconst path = url.split('?')[0];\nconst method = String(pm.request.method || '').toUpperCase();\n\nif (body.access_token) save('access_token', body.access_token);\nif (body.refresh_token) save('refresh_token', body.refresh_token);\nif (body.challenge_token) save('challenge_token', body.challenge_token);\nif (body.setup_token) save('setup_token', body.setup_token);\n\nif (path.endsWith('/me')) {\n  const warehouse = Array.isArray(body.warehouses) ? body.warehouses[0] : null;\n  const plant = Array.isArray(body.plants) ? body.plants[0] : null;\n  if (warehouse) {\n    save('warehouse_id', warehouse.id);\n    save('warehouse_code', warehouse.warehouse_code);\n  }\n  if (plant) {\n    save('plant_id', plant.id);\n    save('plant_code', plant.code);\n  }\n}\n\nconst row = firstOf(body);\nif (row && /\\/labels\\/pending-print$/.test(path)) {\n  save('document_id', row.document_id);\n  save('item_id', row.item_id || row.id || row.document_item_id);\n}\nif (row && /\\/labels$/.test(path)) {\n  save('label_no', row.label_no);\n  saveIfEmpty('document_id', row.document_id);\n}\nif (row && /\\/putaway\\/tasks\\/sync$/.test(path)) {\n  save('task_id', row.id || row.task_id);\n}\nif (row && /\\/warehouse\\/orders$/.test(path)) {\n  save('order_id', row.id);\n  const line = Array.isArray(row.items) ? row.items[0] : null;\n  if (line) save('order_item_id', line.id);\n}\nif (row && /\\/warehouse\\/reservations$/.test(path)) {\n  save('reservation_id', row.id);\n  const line = Array.isArray(row.items) ? row.items[0] : null;\n  if (line) save('reservation_item_id', line.id);\n}\nif (row && /\\/issues\\/(orders|reservations)$/.test(path)) {\n  save('issue_document_id', row.id);\n}\nif (row && /\\/warehouse\\/tasks$/.test(path)) {\n  const tasks = Array.isArray(body) ? body : (body.items || []);\n  const pick = tasks.find((task) => task && task.task_type === 'PICK') || row;\n  save('task_id', pick.id);\n  save('source_bin_id', pick.from_bin_id);\n}\nif (row && /\\/inventory\\/quants$/.test(path)) {\n  save('quant_id', row.id);\n  save('material_code', row.material_code);\n  save('from_bin_code', row.bin_code);\n  save('uom', row.uom);\n  saveIfEmpty('batch_code', row.batch_code);\n  saveIfEmpty('source_bin_id', row.bin_id);\n}\nif (row && /\\/empty-bins$/.test(path)) {\n  save('to_bin_code', row.bin_code);\n  save('destination_bin_id', row.bin_id);\n}\nif (row && /\\/admin\\/warehouses$/.test(path)) {\n  save('warehouse_id', row.id);\n  save('warehouse_code', row.warehouse_code || row.code);\n}\nif (row && /\\/admin\\/storage-locations$/.test(path)) {\n  const code = row.storage_location_code || row.code;\n  save('storage_location_code', code);\n  save('source_storage_location_code', code);\n}\nif (row && /\\/admin\\/org-units$/.test(path)) {\n  saveIfEmpty('plant_id', row.id);\n  saveIfEmpty('plant_code', row.code);\n  saveIfEmpty('destination_plant_code', row.code);\n}\nif (row && /\\/physical-scan\\/sessions$/.test(path)) save('session_id', row.id);\nif (row && /\\/inventory-count\\/documents$/.test(path)) save('pi_document_id', row.id);\nif (row && /\\/inventory-count\\/documents\\/[^/]+\\/items$/.test(path)) {\n  save('pi_item_id', row.id);\n  save('bin_code', row.bin_code);\n}\nif (row && /\\/serials$/.test(path)) {\n  saveIfEmpty('serial_number', row.serial_no || row.serial_number);\n}\n\nif (body.id && method === 'GET' && /\\/warehouse\\/orders\\/[^/]+$/.test(path)) {\n  save('order_id', body.id);\n  const line = Array.isArray(body.items) ? body.items[0] : null;\n  if (line) save('order_item_id', line.id);\n}\nif (body.id && method === 'GET' && /\\/warehouse\\/reservations\\/[^/]+$/.test(path)) {\n  save('reservation_id', body.id);\n  const line = Array.isArray(body.items) ? body.items[0] : null;\n  if (line) save('reservation_item_id', line.id);\n}\nif (body.id && method === 'POST' && /\\/physical-scan\\/sessions$/.test(path)) save('session_id', body.id);\nif (body.id && method === 'POST' && /\\/inventory-count\\/documents$/.test(path)) save('pi_document_id', body.id);\nif (body.id && /\\/orders\\/[^/]+\\/issues$/.test(path)) save('issue_document_id', body.id);\nif (body.id && /\\/reservations\\/[^/]+\\/issues$/.test(path)) save('issue_document_id', body.id);\nif (body.id && method === 'POST' && /\\/returns$/.test(path)) save('return_document_id', body.id);\nif (body.id && /storage-location-to-storage-location$/.test(path)) save('storage_transfer_document_id', body.id);\nif (body.id && method === 'POST' && /plant-to-plant$/.test(path) && !path.includes('/confirm')) {\n  save('plant_transfer_document_id', body.id);\n}\nif (body.id && /\\/drafts$/.test(path)) save('draft_id', body.id);\nif (Array.isArray(body) && body[0] && /\\/issues\\/[^/]+\\/tasks$/.test(path)) {\n  save('task_id', body[0].id);\n  save('source_bin_id', body[0].from_bin_id);\n}\nif (body.lines && body.lines.length && /\\/lines$/.test(path)) {\n  save('line_id', body.lines[body.lines.length - 1].id);\n}\nif (body.id && /\\/utils\\/bins\\//.test(path)) {\n  save('bin_id', body.id);\n  save('bin_code', body.bin_code);\n}"

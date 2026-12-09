@@ -1,0 +1,19 @@
+$kind: http-request
+description: Step 6. Open issue documents created from reservations.
+url: '{{baseUrl}}/warehouse/issues/reservations?limit=100'
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  limit: '100'
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/List Issue Reservations.resources/examples
+order: 6000

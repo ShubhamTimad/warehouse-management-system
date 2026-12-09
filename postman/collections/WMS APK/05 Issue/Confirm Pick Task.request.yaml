@@ -1,0 +1,25 @@
+$kind: http-request
+description: Step 12. Confirm the pick. Add serial_numbers when the material is serial managed.
+url: '{{baseUrl}}/warehouse/tasks/:task_id/confirm-pick'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: task_id
+  value: '{{task_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"source_bin_id\": \"{{source_bin_id}}\",\n  \"storage_unit_id\": null,\n  \"confirmed_qty\": 1\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Confirm Pick Task.resources/examples
+order: 12000

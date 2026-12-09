@@ -1,0 +1,19 @@
+$kind: http-request
+description: Step 10. Pick tasks. Stores task_id and source_bin_id.
+url: '{{baseUrl}}/warehouse/tasks?limit=200'
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  limit: '200'
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/List Tasks.resources/examples
+order: 10000

@@ -1,0 +1,75 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/inventory-count/documents/:document_id/discrepancy"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: document_id
+      value: "{{pi_document_id}}"
+      disabled: false
+      description: "(Required) "
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: json
+    content: |-
+      {
+        "bin_id": "{{destination_bin_id}}",
+        "material_code": "{{material_code}}",
+        "physical_quantity": 1
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "468ecfa4-629f-8501-65e3-62dfd8f6cd74",
+        "document_id": "524b49a4-bf74-d91a-9b6a-d4ff9fd0084c",
+        "pi_no": "string",
+        "bin_id": "90e9609f-152a-d97e-909d-cb515a764b16",
+        "bin_code": "string",
+        "material_id": "1473b19e-9d74-137d-8fd4-5671bf446ee7",
+        "material_code": "string",
+        "material_name": "string",
+        "book_qty": "+0000000268667167475657",
+        "system_quantity": "007863988794.97587",
+        "uom": "string",
+        "batch_id": "dfdf5c87-a149-03b6-4a59-e02c37e58878",
+        "batch_code": "string",
+        "storage_unit_id": "f4542d0f-a24a-a810-4f08-041b162e021e",
+        "su_no": "string",
+        "first_physical_quantity": "857828147264172199",
+        "recount_quantity": "+000000000032.91034",
+        "final_physical_quantity": "-000057093390.079646",
+        "difference": "0000096223981",
+        "counted_qty": "+800471740.54",
+        "variance_qty": "+774",
+        "barcode": "string",
+        "recount_required": false,
+        "recount_status": "NONE",
+        "is_discrepancy": false,
+        "is_serial_managed": false,
+        "is_batch_managed": false,
+        "count_status": "OPEN",
+        "counted_by_user_id": 4419,
+        "counted_by_name": "string",
+        "counted_at": "2021-07-13T12:50:56.001Z",
+        "recounted_by_user_id": 4037,
+        "recounted_by_name": "string",
+        "recounted_at": "1987-09-04T19:02:36.614Z",
+        "verified_by_user_id": 9487,
+        "verified_by_name": "string",
+        "verified_at": "2019-08-20T18:09:35.380Z",
+        "remarks": "string"
+      }
+order: 1000

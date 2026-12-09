@@ -1,0 +1,3 @@
+$kind: collection
+description: "Count document lifecycle: create, generate book lines, count, recount, submit, approve or reject, then post. Submit uses the live path /submit-approval. The APK currently calls /submit-for-approval, which is not mounted."
+order: 11000

@@ -20,8 +20,10 @@ type ListFilterBarProps = {
   value: string;
   onChangeText: (text: string) => void;
   filterActive?: boolean;
+  filterCount?: number;
   onOpen?: () => void;
   onClose?: () => void;
+  onFilterPress?: () => void;
   children?: React.ReactNode;
 };
 
@@ -65,13 +67,19 @@ export function ListFilterBar({
   value,
   onChangeText,
   filterActive = false,
+  filterCount = 0,
   onOpen,
   onClose,
+  onFilterPress,
   children,
 }: ListFilterBarProps) {
   const [open, setOpen] = useState(false);
 
   const openFilter = () => {
+    if (onFilterPress) {
+      onFilterPress();
+      return;
+    }
     onOpen?.();
     setOpen(true);
   };
@@ -96,9 +104,17 @@ export function ListFilterBar({
           accessibilityRole="button"
           accessibilityLabel="Filter list">
           <FilterIcon color={filterActive ? Colors.white : FILTER_BLUE} />
+          {filterCount > 0 ? (
+            <View style={styles.filterBadge}>
+              <Text style={styles.filterBadgeText}>
+                {filterCount > 9 ? '9+' : filterCount}
+              </Text>
+            </View>
+          ) : null}
         </TouchableOpacity>
       </View>
 
+      {onFilterPress ? null : (
       <Modal
         visible={open}
         transparent
@@ -121,6 +137,7 @@ export function ListFilterBar({
           </Pressable>
         </Pressable>
       </Modal>
+      )}
     </>
   );
 }
@@ -149,6 +166,26 @@ const styles = StyleSheet.create({
   filterButtonActive: {
     backgroundColor: FILTER_BLUE,
     borderColor: FILTER_BLUE,
+  },
+  filterBadge: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    backgroundColor: '#DC2626',
+    borderWidth: 1.5,
+    borderColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Colors.white,
+    lineHeight: 12,
   },
   backdrop: {
     flex: 1,

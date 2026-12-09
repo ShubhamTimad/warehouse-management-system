@@ -1,0 +1,25 @@
+$kind: http-request
+description: Step 5. Remove a serial scanned onto the task. Skip this on the happy path.
+url: '{{baseUrl}}/warehouse/tasks/:task_id/unscan'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: task_id
+  value: '{{task_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"scan_type\": \"SERIAL_QR\",\n  \"scan_value\": \"{{serial_number}}\"\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Unscan Task.resources/examples
+order: 5000

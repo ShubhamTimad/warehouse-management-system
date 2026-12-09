@@ -318,6 +318,7 @@ class PendingLabelItemPublic(BaseModel):
     supplier_name: str | None = None
     movement_code: str | None = None
     item_text: str | None = None
+    total_items: int | None = None
     printed_labels: int
     status: str
 
@@ -1427,6 +1428,9 @@ class WarehouseTaskPublic(BaseModel):
     document_no: str | None = None
     document_item_id: uuid.UUID | None = None
     line_no: int | None = None
+    supplier_code: str | None = None
+    supplier_name: str | None = None
+    total_items: int | None = None
     warehouse_id: uuid.UUID | None = None
     warehouse_code: str | None = None
     from_bin_id: uuid.UUID | None = None

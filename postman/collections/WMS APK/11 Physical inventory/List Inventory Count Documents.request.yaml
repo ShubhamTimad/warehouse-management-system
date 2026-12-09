@@ -1,0 +1,19 @@
+$kind: http-request
+description: Step 1. Count documents.
+url: '{{baseUrl}}/warehouse/inventory-count/documents?limit=50'
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  limit: '50'
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/List Inventory Count Documents.resources/examples
+order: 1000

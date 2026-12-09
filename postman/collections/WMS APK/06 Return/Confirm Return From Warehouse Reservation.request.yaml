@@ -1,0 +1,29 @@
+$kind: http-request
+description: Step 6. Confirm the reservation return.
+url: '{{baseUrl}}/warehouse/reservations/:reservation_id/returns/:document_id/confirm'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: reservation_id
+  value: '{{reservation_id}}'
+  disabled: false
+  description: '(Required) '
+- key: document_id
+  value: '{{return_document_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"item_ids\": [],\n  \"remarks\": \"Confirmed return for reservation {{reservation_id}}\"\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Confirm Return From Warehouse Reservation.resources/examples
+order: 6000

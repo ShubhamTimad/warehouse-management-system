@@ -1,0 +1,3 @@
+$kind: collection
+description: Sign in the way the APK should, then keep the access token for every later request. Run this folder first.
+order: 1000

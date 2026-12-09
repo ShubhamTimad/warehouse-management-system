@@ -1,0 +1,25 @@
+$kind: http-request
+description: Step 8. Create an issue document from a reservation when none is open.
+url: '{{baseUrl}}/warehouse/reservations/:reservation_id/issues'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: reservation_id
+  value: '{{reservation_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"remarks\": \"Issued from warehouse reservation {{reservation_id}}\"\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Create Issue From Warehouse Reservation.resources/examples
+order: 8000

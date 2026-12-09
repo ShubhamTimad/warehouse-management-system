@@ -1,0 +1,3 @@
+$kind: collection
+description: Open a scan session, add a line, update it, then complete it. Delete line and delete session discard work; skip them on the happy path.
+order: 10000

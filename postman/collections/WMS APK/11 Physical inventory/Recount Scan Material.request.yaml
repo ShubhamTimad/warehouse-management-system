@@ -1,0 +1,25 @@
+$kind: http-request
+description: Step 10. Scan a material during recount.
+url: '{{baseUrl}}/warehouse/inventory-count/documents/:document_id/recount/scan-material'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: document_id
+  value: '{{pi_document_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"bin_id\": \"{{destination_bin_id}}\",\n  \"material_code_or_barcode\": \"{{material_code}}\"\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Recount Scan Material.resources/examples
+order: 10000
