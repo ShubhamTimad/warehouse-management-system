@@ -181,6 +181,182 @@ function isReservationInTimeframe(reservation, timeframe) {
 /**
  * 1. Issued and Reservation Against Order Donut Chart Component
  */
+function SemiCircleGaugeCard({
+  icon: Icon,
+  title,
+  headerRight = null,
+  kpis = [],
+  segments = [],
+  centerValue = 0,
+  centerLabel = "",
+  onCenterClick,
+  hoveredKey,
+  onHoverKey,
+  className,
+}) {
+  const radius = 84;
+  const halfCircumference = Math.PI * radius;
+  const total = segments.reduce((sum, seg) => sum + (Number(seg.value) || 0), 0);
+
+  let runningOffset = 0;
+  const computedSegments = segments.map((seg) => {
+    const val = Number(seg.value) || 0;
+    const arcLength = total > 0 ? (val / total) * halfCircumference : 0;
+    const offset = -runningOffset;
+    runningOffset += arcLength;
+    return { ...seg, val, arcLength, offset };
+  });
+
+  // Paint non-hovered larger segments first so small active slices and hovered slices stay crisp on top
+  const renderOrder = [...computedSegments]
+    .filter((seg) => seg.val > 0 && seg.arcLength > 0)
+    .sort((a, b) => {
+      const aHov = hoveredKey === a.key ? 1 : 0;
+      const bHov = hoveredKey === b.key ? 1 : 0;
+      if (aHov !== bHov) return aHov - bHov;
+      return b.val - a.val;
+    });
+
+  return (
+    <div
+      className={cn(
+        "flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs transition-all hover:shadow-md xl:p-3.5",
+        className,
+      )}
+    >
+      {/* Header */}
+      <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
+        <div className="flex items-center gap-2">
+          <div className="flex size-6 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-700 xl:size-7">
+            <Icon className="size-3.5" />
+          </div>
+          <h3 className="text-sm font-bold text-slate-900 xl:text-[15px]">{title}</h3>
+        </div>
+        {headerRight}
+      </div>
+
+      {/* Top KPI Summary Strip */}
+      <div
+        className={cn(
+          "mt-1.5 grid shrink-0 divide-x divide-slate-200/80",
+          kpis.length === 3 ? "grid-cols-3" : "grid-cols-2",
+        )}
+      >
+        {kpis.map((kpi) => {
+          const isHighlighted = hoveredKey === kpi.key || kpi.active;
+          return (
+            <button
+              key={kpi.key}
+              type="button"
+              onClick={kpi.onClick}
+              onMouseEnter={() => onHoverKey?.(kpi.key)}
+              onMouseLeave={() => onHoverKey?.(null)}
+              title={kpi.title}
+              className={cn(
+                "group flex cursor-pointer flex-col items-center justify-center px-2 py-0.5 text-center transition-colors focus:outline-none",
+                isHighlighted && "bg-slate-50/80 rounded-md",
+              )}
+            >
+              <span className="text-base font-extrabold leading-tight tracking-tight text-slate-900 tabular-nums xl:text-lg">
+                {Number(kpi.value || 0).toLocaleString()}
+              </span>
+              <span className="mt-0.5 truncate text-[10px] font-medium text-slate-500 transition-colors group-hover:text-blue-600 xl:text-[11px]">
+                {kpi.label}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Semi-Circle Gauge Arc */}
+      <div className="relative flex min-h-0 flex-1 items-center justify-center pt-1">
+        <div className="relative flex h-full max-h-[124px] w-full max-w-[220px] items-center justify-center [@media(min-height:860px)]:2xl:max-h-[152px] [@media(min-height:860px)]:2xl:max-w-[260px]">
+          <svg className="h-full w-full overflow-visible" viewBox="0 0 220 124">
+            {/* Base Rounded Track */}
+            <path
+              d="M 26 108 A 84 84 0 0 1 194 108"
+              fill="none"
+              stroke="#e2e8f0"
+              strokeWidth="18"
+              strokeLinecap="round"
+            />
+            {renderOrder.map((seg) => {
+              const isHighlighted = hoveredKey === seg.key || seg.active;
+              return (
+                <path
+                  key={seg.key}
+                  d="M 26 108 A 84 84 0 0 1 194 108"
+                  fill="none"
+                  stroke={seg.color}
+                  strokeWidth={isHighlighted ? 21 : 18}
+                  strokeLinecap="round"
+                  strokeDasharray={`${seg.arcLength} ${halfCircumference}`}
+                  strokeDashoffset={seg.offset}
+                  className="cursor-pointer transition-all duration-300 hover:opacity-90"
+                  onMouseEnter={() => onHoverKey?.(seg.key)}
+                  onMouseLeave={() => onHoverKey?.(null)}
+                  onClick={seg.onClick}
+                />
+              );
+            })}
+          </svg>
+
+          {/* Center Value (Count, no percentage) */}
+          <div
+            role={onCenterClick ? "button" : undefined}
+            tabIndex={onCenterClick ? 0 : undefined}
+            onClick={onCenterClick}
+            onKeyDown={(e) => {
+              if (onCenterClick && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                onCenterClick();
+              }
+            }}
+            className={cn(
+              "absolute inset-x-0 bottom-2.5 flex flex-col items-center justify-center text-center",
+              onCenterClick ? "cursor-pointer" : "pointer-events-none",
+            )}
+          >
+            <span className="text-lg font-extrabold leading-none tracking-tight text-slate-900 tabular-nums xl:text-xl">
+              {Number(centerValue || 0).toLocaleString()}
+            </span>
+            <span className="mt-1 text-[10px] font-semibold text-slate-600 xl:text-[11px]">
+              {centerLabel}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Centered Dot Legend */}
+      <div className="mt-1 flex shrink-0 flex-wrap items-center justify-center gap-x-5 gap-y-1 pt-0.5">
+        {segments.map((seg) => {
+          const isHighlighted = hoveredKey === seg.key || seg.active;
+          return (
+            <button
+              key={`legend-${seg.key}`}
+              type="button"
+              onClick={seg.onClick}
+              onMouseEnter={() => onHoverKey?.(seg.key)}
+              onMouseLeave={() => onHoverKey?.(null)}
+              title={seg.title}
+              className={cn(
+                "group flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 transition-colors hover:text-blue-600",
+                isHighlighted && "text-slate-900 underline",
+              )}
+            >
+              <span
+                className="size-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: seg.color }}
+              />
+              <span>{seg.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function IssuedAndReservationChart({
   dailyRows,
   warehouseReservations = [],
@@ -238,277 +414,122 @@ export function IssuedAndReservationChart({
   ]);
 
   const total = issueCount + returnCount;
+  const openIssuePage = () => {
+    const dates = getTimeframeDates(timeframe);
+    onNavigateToPage?.("issue-reservation", dates);
+  };
+  const openReturnPage = () => {
+    const dates = getTimeframeDates(timeframe);
+    onNavigateToPage?.("return-reservation", { tab: "return", ...dates });
+  };
 
-  // SVG Donut Calculations — solid orange (issue) and blue (return)
-  const radius = 68;
-  const circumference = 2 * Math.PI * radius;
-  const issueLength =
-    total > 0
-      ? (issueCount / total) * circumference
-      : issueCount > 0
-        ? circumference
-        : 0;
-  const returnLength =
-    total > 0
-      ? (returnCount / total) * circumference
-      : returnCount > 0
-        ? circumference
-        : 0;
+  const timeframeLabel =
+    timeframe === "day"
+      ? "Day"
+      : timeframe === "week"
+        ? "Week"
+        : timeframe === "month"
+          ? "Month"
+          : "Overall";
+
+  const timeframeDropdown = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-7 gap-1.5 rounded-lg border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-slate-50 hover:border-slate-300"
+        >
+          <span>{timeframeLabel}</span>
+          <ChevronDown className="size-3.5 text-slate-500" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-32 p-1">
+        {[
+          { id: "day", label: "Day" },
+          { id: "week", label: "Week" },
+          { id: "month", label: "Month" },
+          { id: "all", label: "Overall" },
+        ].map((item) => (
+          <DropdownMenuItem
+            key={item.id}
+            className={cn(
+              "cursor-pointer text-xs font-medium",
+              timeframe === item.id &&
+                "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
+            )}
+            onClick={() => {
+              setTimeframe(item.id);
+              setHoveredSegment(null);
+            }}
+          >
+            {item.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  const centerValue =
+    hoveredSegment === "return"
+      ? returnCount
+      : hoveredSegment === "issue"
+        ? issueCount
+        : total;
+  const centerLabel =
+    hoveredSegment === "return"
+      ? "Return"
+      : hoveredSegment === "issue"
+        ? "Issue"
+        : "Total Ops";
 
   return (
-    <div
-      className={cn(
-        "flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs transition-all hover:shadow-md xl:p-3.5",
-        className,
-      )}
-    >
-      <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
-        <div className="flex items-center gap-2">
-          <div className="flex size-6 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-700 xl:size-7">
-            <ClipboardList className="size-3.5" />
-          </div>
-          <h3 className="text-sm font-bold text-slate-900 xl:text-[15px]">
-            Material Reservation
-          </h3>
-        </div>
-
-        {/* Clean Dropdown with V Down Arrow (Day, Week, Month, Overall) */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-7 gap-1.5 rounded-lg border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-slate-50 hover:border-slate-300"
-            >
-              <span>
-                {timeframe === "day"
-                  ? "Day"
-                  : timeframe === "week"
-                    ? "Week"
-                    : timeframe === "month"
-                      ? "Month"
-                      : "Overall"}
-              </span>
-              <ChevronDown className="size-3.5 text-slate-500" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-32 p-1">
-            <DropdownMenuItem
-              className={cn(
-                "cursor-pointer text-xs font-medium",
-                timeframe === "day" &&
-                  "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
-              )}
-              onClick={() => {
-                setTimeframe("day");
-                setHoveredSegment(null);
-              }}
-            >
-              Day
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className={cn(
-                "cursor-pointer text-xs font-medium",
-                timeframe === "week" &&
-                  "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
-              )}
-              onClick={() => {
-                setTimeframe("week");
-                setHoveredSegment(null);
-              }}
-            >
-              Week
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className={cn(
-                "cursor-pointer text-xs font-medium",
-                timeframe === "month" &&
-                  "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
-              )}
-              onClick={() => {
-                setTimeframe("month");
-                setHoveredSegment(null);
-              }}
-            >
-              Month
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className={cn(
-                "cursor-pointer text-xs font-medium",
-                timeframe === "all" &&
-                  "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
-              )}
-              onClick={() => {
-                setTimeframe("all");
-                setHoveredSegment(null);
-              }}
-            >
-              Overall
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-1 lg:flex-row lg:gap-4 xl:gap-6">
-        {/* Donut SVG Ring */}
-        <div className="relative flex size-28 shrink-0 items-center justify-center xl:size-32 [@media(min-height:860px)]:2xl:size-40">
-          <svg className="size-full -rotate-90" viewBox="0 0 160 160">
-            <circle
-              cx="80"
-              cy="80"
-              r={radius}
-              fill="none"
-              stroke="#e2e8f0"
-              strokeWidth="20"
-            />
-            {returnLength > 0 ? (
-              <circle
-                cx="80"
-                cy="80"
-                r={radius}
-                stroke="#3b82f6"
-                strokeWidth={hoveredSegment === "return" ? 24 : 20}
-                strokeDasharray={`${returnLength} ${circumference}`}
-                strokeDashoffset={-issueLength}
-                fill="none"
-                className="cursor-pointer transition-all duration-300 hover:opacity-90"
-                onMouseEnter={() => setHoveredSegment("return")}
-                onMouseLeave={() => setHoveredSegment(null)}
-                onClick={() => {
-                  const dates = getTimeframeDates(timeframe);
-                  onNavigateToPage?.("return-reservation", { tab: "return", ...dates });
-                }}
-              />
-            ) : null}
-            {issueLength > 0 ? (
-              <circle
-                cx="80"
-                cy="80"
-                r={radius}
-                stroke="#f97316"
-                strokeWidth={hoveredSegment === "issue" ? 24 : 20}
-                strokeDasharray={`${issueLength} ${circumference}`}
-                strokeDashoffset={0}
-                fill="none"
-                className="cursor-pointer transition-all duration-300 hover:opacity-90"
-                onMouseEnter={() => setHoveredSegment("issue")}
-                onMouseLeave={() => setHoveredSegment(null)}
-                onClick={() => {
-                  const dates = getTimeframeDates(timeframe);
-                  onNavigateToPage?.("issue-reservation", dates);
-                }}
-              />
-            ) : null}
-          </svg>
-
-          {/* Center Info Text */}
-          <div
-            className="absolute flex flex-col items-center justify-center text-center cursor-pointer"
-            onClick={() => {
-              const dates = getTimeframeDates(timeframe);
-              if (hoveredSegment === "return") {
-                onNavigateToPage?.("return-reservation", { tab: "return", ...dates });
-              } else {
-                onNavigateToPage?.("issue-reservation", dates);
-              }
-            }}
-          >
-            <span className="text-base font-extrabold tracking-tight text-slate-900 tabular-nums xl:text-lg">
-              {hoveredSegment === "return"
-                ? returnCount.toLocaleString()
-                : hoveredSegment === "issue"
-                  ? issueCount.toLocaleString()
-                  : total.toLocaleString()}
-            </span>
-            <span className="text-[9px] font-bold text-slate-900 dark:text-white xl:text-[10px]">
-              {hoveredSegment === "return"
-                ? "Return"
-                : hoveredSegment === "issue"
-                  ? "Issue"
-                  : "Total Ops"}
-            </span>
-          </div>
-        </div>
-
-        {/* Legend & Breakdown Cards */}
-        <div className="flex w-full max-w-md flex-col gap-1.5">
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              const dates = getTimeframeDates(timeframe);
-              onNavigateToPage?.("issue-reservation", dates);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                const dates = getTimeframeDates(timeframe);
-                onNavigateToPage?.("issue-reservation", dates);
-              }
-            }}
-            className={cn(
-              "group flex h-9 items-center justify-between gap-2.5 rounded-xl border px-3 py-1.5 transition-all cursor-pointer xl:h-10",
-              hoveredSegment === "issue"
-                ? "border-amber-400 bg-amber-50/90 shadow-2xs"
-                : "border-slate-100 bg-slate-50/70 hover:bg-amber-50/50 hover:border-amber-200",
-            )}
-            onMouseEnter={() => setHoveredSegment("issue")}
-            onMouseLeave={() => setHoveredSegment(null)}
-            title="Click to open Issue Against Reservation"
-          >
-            <div className="flex items-center gap-2">
-              <span className="size-3 rounded-full bg-orange-500 shadow-2xs shrink-0" />
-              <div>
-                <p className="text-[11px] font-bold text-slate-900 transition-colors group-hover:text-blue-600 group-hover:underline xl:text-xs">
-                  Issue Against Reservation
-                </p>
-              </div>
-            </div>
-            <span className="text-[11px] font-bold text-orange-600 tabular-nums xl:text-xs">
-              {issueCount.toLocaleString()}
-            </span>
-          </div>
-
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              const dates = getTimeframeDates(timeframe);
-              onNavigateToPage?.("return-reservation", { tab: "return", ...dates });
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                const dates = getTimeframeDates(timeframe);
-                onNavigateToPage?.("return-reservation", { tab: "return", ...dates });
-              }
-            }}
-            className={cn(
-              "group flex h-9 items-center justify-between gap-2.5 rounded-xl border px-3 py-1.5 transition-all cursor-pointer xl:h-10",
-              hoveredSegment === "return"
-                ? "border-blue-400 bg-blue-50/90 shadow-2xs"
-                : "border-slate-100 bg-slate-50/70 hover:bg-blue-50/50 hover:border-blue-200",
-            )}
-            onMouseEnter={() => setHoveredSegment("return")}
-            onMouseLeave={() => setHoveredSegment(null)}
-            title="Click to open Return Against Reservation"
-          >
-            <div className="flex items-center gap-2">
-              <span className="size-3 rounded-full bg-blue-500 shadow-2xs shrink-0" />
-              <div>
-                <p className="text-[11px] font-bold text-slate-900 transition-colors group-hover:text-blue-600 group-hover:underline xl:text-xs">
-                  Return Against Reservation
-                </p>
-              </div>
-            </div>
-            <span className="text-[11px] font-bold text-blue-700 tabular-nums xl:text-xs">
-              {returnCount.toLocaleString()}
-            </span>
-          </div>
-        </div>
-      </div>
-    </div>
+    <SemiCircleGaugeCard
+      icon={ClipboardList}
+      title="Material Reservation"
+      headerRight={timeframeDropdown}
+      kpis={[
+        {
+          key: "issue",
+          value: issueCount,
+          label: "Issue Against Reservation",
+          onClick: openIssuePage,
+          title: "Click to open Issue Against Reservation",
+        },
+        {
+          key: "return",
+          value: returnCount,
+          label: "Return Against Reservation",
+          onClick: openReturnPage,
+          title: "Click to open Return Against Reservation",
+        },
+      ]}
+      segments={[
+        {
+          key: "issue",
+          label: "Issue Against Reservation",
+          value: issueCount,
+          color: "#f97316",
+          onClick: openIssuePage,
+          title: "Click to open Issue Against Reservation",
+        },
+        {
+          key: "return",
+          label: "Return Against Reservation",
+          value: returnCount,
+          color: "#3b82f6",
+          onClick: openReturnPage,
+          title: "Click to open Return Against Reservation",
+        },
+      ]}
+      centerValue={centerValue}
+      centerLabel={centerLabel}
+      onCenterClick={() => (hoveredSegment === "return" ? openReturnPage() : openIssuePage())}
+      hoveredKey={hoveredSegment}
+      onHoverKey={setHoveredSegment}
+      className={className}
+    />
   );
 }
 
@@ -1125,19 +1146,7 @@ export function StockStatusOverviewChart({
     };
   }, [serverCounts, inventoryQuants, occupiedBinSummaries, activeWarehouseCode, materials]);
 
-  // Donut SVG parameters
   const totalThreshold = stats.low.count + stats.outOfStock.count;
-  const radius = 68;
-  const circumference = 2 * Math.PI * radius; // ~402.12
-
-  const lowPct = totalThreshold > 0 ? (stats.low.count / totalThreshold) : 0;
-  const outPct = totalThreshold > 0 ? (stats.outOfStock.count / totalThreshold) : 0;
-
-  const lowArc = lowPct * circumference;
-  const outArc = outPct * circumference;
-
-  const lowOffset = 0;
-  const outOffset = -lowArc;
 
   const centerCount =
     hoveredSegment === "low" || selectedStatusFilter === "Low Stock"
@@ -1157,161 +1166,53 @@ export function StockStatusOverviewChart({
   };
 
   return (
-    <div
-      className={cn(
-        "flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs transition-all hover:shadow-md xl:p-3.5",
-        className,
-      )}
-    >
-      {/* Header */}
-      <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
-        <div className="flex items-center gap-2">
-          <div className="flex size-6 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-700 xl:size-7">
-            <Boxes className="size-3.5" />
-          </div>
-          <h3 className="text-sm font-bold text-slate-900 xl:text-[15px]">
-            Material at Threshold
-          </h3>
-        </div>
-      </div>
-
-      {/* Main Content: Donut + Legend List */}
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-1 lg:flex-row lg:gap-4 xl:gap-6">
-        {/* Left: Donut Chart with Center Total */}
-        <div className="relative flex size-28 shrink-0 items-center justify-center xl:size-32 [@media(min-height:860px)]:2xl:size-40">
-          <svg className="size-full -rotate-90" viewBox="0 0 160 160">
-            {/* Background Track */}
-            <circle
-              cx="80"
-              cy="80"
-              r={radius}
-              fill="none"
-              stroke="#f1f5f9"
-              strokeWidth="20"
-            />
-            {/* Low Stock Arc (Orange) */}
-            {stats.low.count > 0 && (
-              <circle
-                cx="80"
-                cy="80"
-                r={radius}
-                fill="none"
-                stroke="#f97316"
-                strokeWidth={hoveredSegment === "low" || selectedStatusFilter === "Low Stock" ? 24 : 20}
-                strokeDasharray={`${lowArc} ${circumference}`}
-                strokeDashoffset={lowOffset}
-                className="cursor-pointer transition-all duration-300 hover:opacity-80"
-                onMouseEnter={() => setHoveredSegment("low")}
-                onMouseLeave={() => setHoveredSegment(null)}
-                onClick={() => navigateToMaterialStatus("LOW")}
-              />
-            )}
-            {/* Out of Stock Arc (Red) */}
-            {stats.outOfStock.count > 0 && (
-              <circle
-                cx="80"
-                cy="80"
-                r={radius}
-                fill="none"
-                stroke="#ef4444"
-                strokeWidth={hoveredSegment === "out" || selectedStatusFilter === "Out of Stock" ? 24 : 20}
-                strokeDasharray={`${outArc} ${circumference}`}
-                strokeDashoffset={outOffset}
-                className="cursor-pointer transition-all duration-300 hover:opacity-80"
-                onMouseEnter={() => setHoveredSegment("out")}
-                onMouseLeave={() => setHoveredSegment(null)}
-                onClick={() => navigateToMaterialStatus("OUT")}
-              />
-            )}
-          </svg>
-
-          {/* Donut Center Counter */}
-          <div className="pointer-events-none absolute flex flex-col items-center justify-center text-center">
-            <span className="text-base font-extrabold leading-none tracking-tight text-slate-900 xl:text-lg">
-              {centerCount.toLocaleString()}
-            </span>
-            <span className="mt-0.5 text-[9px] font-bold text-slate-900 dark:text-white xl:text-[10px]">
-              {centerLabel}
-            </span>
-          </div>
-        </div>
-
-        {/* Legend & Breakdown Cards */}
-        <div className="flex w-full max-w-md flex-col gap-1.5">
-          {/* Low Stock */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => navigateToMaterialStatus("LOW")}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                navigateToMaterialStatus("LOW");
-              }
-            }}
-            className={cn(
-              "flex h-9 items-center justify-between gap-2.5 rounded-xl border px-3 py-1.5 transition-all cursor-pointer xl:h-10",
-              selectedStatusFilter === "Low Stock"
-                ? "border-orange-500 bg-orange-50/90 shadow-2xs ring-2 ring-orange-400/30"
-                : hoveredSegment === "low"
-                  ? "border-amber-400 bg-amber-50/90 shadow-2xs"
-                  : "border-slate-100 bg-slate-50/70 hover:bg-amber-50/50 hover:border-amber-200",
-            )}
-            onMouseEnter={() => setHoveredSegment("low")}
-            onMouseLeave={() => setHoveredSegment(null)}
-            title="Click to view Low Stock materials in Material Master"
-          >
-            <div className="flex items-center gap-2">
-              <span className="size-3 rounded-full bg-orange-500 shadow-2xs shrink-0" />
-              <div>
-                <p className="text-[11px] font-bold text-slate-900 xl:text-xs">
-                  Low Stock {selectedStatusFilter === "Low Stock" ? "✓" : ""}
-                </p>
-              </div>
-            </div>
-            <span className="text-[11px] font-bold text-orange-600 tabular-nums xl:text-xs">
-              {stats.low.count.toLocaleString()}
-            </span>
-          </div>
-
-          {/* Out of Stock */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => navigateToMaterialStatus("OUT")}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                navigateToMaterialStatus("OUT");
-              }
-            }}
-            className={cn(
-              "flex h-9 items-center justify-between gap-2.5 rounded-xl border px-3 py-1.5 transition-all cursor-pointer xl:h-10",
-              selectedStatusFilter === "Out of Stock"
-                ? "border-rose-500 bg-rose-50/90 shadow-2xs ring-2 ring-rose-400/30"
-                : hoveredSegment === "out"
-                  ? "border-rose-400 bg-rose-50/90 shadow-2xs"
-                  : "border-slate-100 bg-slate-50/70 hover:bg-rose-50/50 hover:border-rose-200",
-            )}
-            onMouseEnter={() => setHoveredSegment("out")}
-            onMouseLeave={() => setHoveredSegment(null)}
-            title="Click to view Out of Stock materials in Material Master"
-          >
-            <div className="flex items-center gap-2">
-              <span className="size-3 rounded-full bg-rose-500 shadow-2xs shrink-0" />
-              <div>
-                <p className="text-[11px] font-bold text-slate-900 xl:text-xs">
-                  Out of Stock {selectedStatusFilter === "Out of Stock" ? "✓" : ""}
-                </p>
-              </div>
-            </div>
-            <span className="text-[11px] font-bold text-rose-600 tabular-nums xl:text-xs">
-              {stats.outOfStock.count.toLocaleString()}
-            </span>
-          </div>
-        </div>
-      </div>
-    </div>
+    <SemiCircleGaugeCard
+      icon={Boxes}
+      title="Material at Threshold"
+      kpis={[
+        {
+          key: "low",
+          value: stats.low.count,
+          label: "Low Stock",
+          active: selectedStatusFilter === "Low Stock",
+          onClick: () => navigateToMaterialStatus("LOW"),
+          title: "Click to view Low Stock materials in Material Master",
+        },
+        {
+          key: "out",
+          value: stats.outOfStock.count,
+          label: "Out of Stock",
+          active: selectedStatusFilter === "Out of Stock",
+          onClick: () => navigateToMaterialStatus("OUT"),
+          title: "Click to view Out of Stock materials in Material Master",
+        },
+      ]}
+      segments={[
+        {
+          key: "low",
+          label: "Low Stock",
+          value: stats.low.count,
+          color: "#f97316",
+          active: selectedStatusFilter === "Low Stock",
+          onClick: () => navigateToMaterialStatus("LOW"),
+          title: "Click to view Low Stock materials in Material Master",
+        },
+        {
+          key: "out",
+          label: "Out of Stock",
+          value: stats.outOfStock.count,
+          color: "#ef4444",
+          active: selectedStatusFilter === "Out of Stock",
+          onClick: () => navigateToMaterialStatus("OUT"),
+          title: "Click to view Out of Stock materials in Material Master",
+        },
+      ]}
+      centerValue={centerCount}
+      centerLabel={centerLabel}
+      hoveredKey={hoveredSegment}
+      onHoverKey={setHoveredSegment}
+      className={className}
+    />
   );
 }
 
