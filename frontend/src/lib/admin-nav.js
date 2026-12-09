@@ -60,8 +60,8 @@ export function canAccessAdminTab(_permissions, _isSuperuser, _tab) {
 export function getVisibleAdminNavItems(permissions, isSuperuser, user) {
   const roleType = getUserRoleType(user);
 
-  // Only ADMIN and SUPERADMIN can see administration items in the navigation bar
-  if (roleType !== "ADMIN" && roleType !== "SUPERADMIN") {
+  // Warehouse manager and warehouse users do not see administration in the menu bar
+  if (roleType === "WAREHOUSE_MANAGER") {
     return [];
   }
 
