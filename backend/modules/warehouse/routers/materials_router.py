@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 
 from core.auth import CurrentUser, get_current_user
 from core.pagination import resolve_pagination, set_pagination_headers
-from core.permissions import require_any_permission, require_permission
+from core.permissions import get_user_permitted_warehouse_ids, require_any_permission, require_permission
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.imports.excel_reader import read_excel
 from modules.platform.imports.schemas import ImportResult
@@ -24,6 +24,7 @@ from modules.warehouse.schema import (
     MaterialGoodsReceiptHistoryPublic,
     MaterialMovementHistoryPublic,
     MaterialPublic,
+    MaterialStockSummaryPublic,
     MaterialUpdateRequest,
 )
 from modules.warehouse.service import WarehouseOpsService
@@ -31,12 +32,39 @@ from modules.warehouse.service import WarehouseOpsService
 router = APIRouter(tags=["materials"])
 
 
+def _resolve_material_warehouse_scope(
+    svc: WarehouseOpsService,
+    current: CurrentUser,
+    warehouse_code: str | None,
+) -> tuple[list | None, str]:
+    from sqlalchemy import func, select
+    from modules.platform.warehouse.model import Warehouse
+
+    permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
+    if warehouse_code and warehouse_code.strip():
+        norm_wh = warehouse_code.strip().upper()
+        wh_id = svc._db.scalar(
+            select(Warehouse.id).where(func.upper(Warehouse.warehouse_code) == norm_wh)
+        )
+        if wh_id is not None and (permitted is None or wh_id in permitted):
+            return [wh_id], f"WH:{norm_wh}"
+        return [], f"WH:{norm_wh}:NONE"
+
+    if permitted is None:
+        return None, "ALL"
+    ids = sorted(permitted, key=str)
+    return ids, ",".join(str(wid) for wid in ids) or "NONE"
+
+
 @router.get("/materials", response_model=list[MaterialPublic])
 def list_materials(
     response: Response,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    current: Annotated[CurrentUser, Depends(get_current_user)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.materials.view"))],
     search: str | None = Query(default=None),
+    stock_status: str | None = Query(default=None),
+    warehouse_code: str | None = Query(default=None),
     skip: int = Query(default=0, ge=0),
     offset: int | None = Query(default=None, ge=0),
     limit: int = Query(default=20, ge=1, le=500),
@@ -46,16 +74,51 @@ def list_materials(
     from core import redis_cache
 
     paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=500)
-    key = redis_cache.cache_key("materials", search=search, offset=paging.offset, limit=paging.limit)
+    warehouse_ids, scope_key = _resolve_material_warehouse_scope(svc, current, warehouse_code)
+    key = redis_cache.cache_key(
+        "materials",
+        scope=scope_key,
+        stock_status=stock_status or "ALL",
+        search=search,
+        offset=paging.offset,
+        limit=paging.limit,
+    )
     cached = redis_cache.get_json(key)
     if cached is not None:
         set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
         return cached
 
-    rows = svc.list_materials(search=search, offset=paging.offset, limit=paging.limit)
-    redis_cache.set_json(key, redis_cache.dump_models(rows), ttl_seconds=300)
+    rows = svc.list_materials(
+        search=search,
+        stock_status=stock_status,
+        warehouse_ids=warehouse_ids,
+        offset=paging.offset,
+        limit=paging.limit,
+    )
+    redis_cache.set_json(key, redis_cache.dump_models(rows), ttl_seconds=120)
     set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
     return rows
+
+
+@router.get("/materials/stock-summary", response_model=MaterialStockSummaryPublic)
+def get_material_stock_summary(
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.materials.view"))],
+    search: str | None = Query(default=None),
+    warehouse_code: str | None = Query(default=None),
+) -> MaterialStockSummaryPublic:
+    from core import redis_cache
+
+    warehouse_ids, scope_key = _resolve_material_warehouse_scope(svc, current, warehouse_code)
+    key = redis_cache.cache_key("materials", kind="stock-summary", scope=scope_key, search=search)
+    cached = redis_cache.get_json(key)
+    if cached is not None:
+        return MaterialStockSummaryPublic.model_validate(cached)
+
+    summary = svc.get_material_stock_summary(search=search, warehouse_ids=warehouse_ids)
+    redis_cache.set_json(key, redis_cache.dump_model(summary), ttl_seconds=60)
+    return summary
 
 
 @router.get("/materials/import-template")

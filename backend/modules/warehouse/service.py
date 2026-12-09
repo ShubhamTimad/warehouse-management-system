@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 
-from sqlalchemy import Select, and_, func, nulls_last, or_, select
+from sqlalchemy import Select, and_, case, func, nulls_last, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from modules.errors import ConflictError, NotFoundError
@@ -63,6 +63,7 @@ from modules.warehouse.schema import (
     MaterialMovementHistoryPublic,
     MaterialPublic,
     MaterialSerialPublic,
+    MaterialStockSummaryPublic,
     MaterialUpdateRequest,
     MatchedEntityPublic,
     PendingLabelItemPublic,
@@ -493,14 +494,46 @@ class WarehouseOpsService:
 
         return list_bin_movements(self, bin_code, offset=offset, limit=limit)
 
-    def list_materials(
+    _STOCK_STATUS_FILTER_MAP = {
+        "OUT": "Out of Stock",
+        "OUT_OF_STOCK": "Out of Stock",
+        "OUT OF STOCK": "Out of Stock",
+        "LOW": "Low Stock",
+        "LOW_STOCK": "Low Stock",
+        "LOW STOCK": "Low Stock",
+        "SUFFICIENT": "Sufficient Stock",
+        "SUFFICIENT_STOCK": "Sufficient Stock",
+        "SUFFICIENT STOCK": "Sufficient Stock",
+    }
+
+    def _build_material_stock_query(
         self,
         *,
         search: str | None = None,
-        offset: int = 0,
-        limit: int = 200,
-    ) -> list[MaterialPublic]:
-        stmt = select(Material).where(Material.is_active.is_(True))
+        stock_status: str | None = None,
+        warehouse_ids: list[uuid.UUID] | set[uuid.UUID] | None = None,
+    ):
+        stock_stmt = select(
+            InventoryQuant.material_id.label("material_id"),
+            func.sum(InventoryQuant.available_qty).label("qty"),
+        ).group_by(InventoryQuant.material_id)
+        if warehouse_ids is not None:
+            stock_stmt = stock_stmt.where(InventoryQuant.warehouse_id.in_(list(warehouse_ids)))
+        stock_subq = stock_stmt.subquery()
+
+        qty_expr = func.coalesce(stock_subq.c.qty, Decimal("0"))
+        status_expr = case(
+            (qty_expr <= 0, "Out of Stock"),
+            (and_(Material.reorder_level.is_not(None), qty_expr <= Material.reorder_level), "Low Stock"),
+            else_="Sufficient Stock",
+        )
+
+        stmt = (
+            select(Material, qty_expr.label("available_qty"), status_expr.label("stock_status"))
+            .outerjoin(stock_subq, stock_subq.c.material_id == Material.id)
+            .where(Material.is_active.is_(True))
+        )
+
         if search is not None and search.strip():
             pattern = f"%{search.strip()}%"
             stmt = stmt.where(
@@ -508,12 +541,72 @@ class WarehouseOpsService:
                     Material.material_code.ilike(pattern),
                     Material.material_name.ilike(pattern),
                     Material.material_description.ilike(pattern),
+                    Material.material_group.ilike(pattern),
+                    Material.base_uom.ilike(pattern),
+                    status_expr.ilike(pattern),
                 )
             )
-        materials = self._db.scalars(
+
+        if stock_status is not None and stock_status.strip():
+            normalized_status = stock_status.strip().upper()
+            if normalized_status != "ALL":
+                canonical_status = self._STOCK_STATUS_FILTER_MAP.get(normalized_status)
+                if canonical_status is not None:
+                    stmt = stmt.where(status_expr == canonical_status)
+
+        return stmt, qty_expr, status_expr
+
+    def list_materials(
+        self,
+        *,
+        search: str | None = None,
+        stock_status: str | None = None,
+        warehouse_ids: list[uuid.UUID] | set[uuid.UUID] | None = None,
+        offset: int = 0,
+        limit: int = 200,
+    ) -> list[MaterialPublic]:
+        stmt, _, _ = self._build_material_stock_query(
+            search=search,
+            stock_status=stock_status,
+            warehouse_ids=warehouse_ids,
+        )
+        rows = self._db.execute(
             stmt.order_by(Material.material_code.asc()).offset(offset).limit(limit)
         ).all()
-        return [self._serialize_material(material) for material in materials]
+        return [
+            self._serialize_material(
+                material,
+                available_qty=available_qty,
+                stock_status=computed_status,
+            )
+            for material, available_qty, computed_status in rows
+        ]
+
+    def get_material_stock_summary(
+        self,
+        *,
+        search: str | None = None,
+        warehouse_ids: list[uuid.UUID] | set[uuid.UUID] | None = None,
+    ) -> MaterialStockSummaryPublic:
+        stmt, _, _ = self._build_material_stock_query(
+            search=search,
+            warehouse_ids=warehouse_ids,
+        )
+        subq = stmt.subquery()
+        counts = dict(
+            self._db.execute(
+                select(subq.c.stock_status, func.count()).group_by(subq.c.stock_status)
+            ).all()
+        )
+        sufficient = int(counts.get("Sufficient Stock", 0))
+        low = int(counts.get("Low Stock", 0))
+        out = int(counts.get("Out of Stock", 0))
+        return MaterialStockSummaryPublic(
+            all=sufficient + low + out,
+            sufficient=sufficient,
+            low=low,
+            out=out,
+        )
 
     def create_material(self, payload: MaterialCreateRequest) -> MaterialPublic:
         return self.create_materials([payload])[0]
@@ -2046,7 +2139,20 @@ class WarehouseOpsService:
     def _serialize_material(
         self,
         material: Material,
+        *,
+        available_qty: Decimal | int | float = Decimal("0"),
+        stock_status: str | None = None,
     ) -> MaterialPublic:
+        qty_decimal = Decimal(str(available_qty or 0))
+        reorder_level = getattr(material, "reorder_level", None)
+        computed_status = stock_status
+        if computed_status is None:
+            if qty_decimal <= 0:
+                computed_status = "Out of Stock"
+            elif reorder_level is not None and qty_decimal <= reorder_level:
+                computed_status = "Low Stock"
+            else:
+                computed_status = "Sufficient Stock"
         return MaterialPublic(
             id=material.id,
             material_code=material.material_code,
@@ -2057,10 +2163,12 @@ class WarehouseOpsService:
             is_batch_managed=material.is_batch_managed,
             is_serial_managed=material.is_serial_managed,
             shelf_life_days=getattr(material, "shelf_life_days", None),
-            reorder_level=getattr(material, "reorder_level", None),
+            reorder_level=reorder_level,
             image_url=getattr(material, "image_url", None),
             attachment_url=getattr(material, "attachment_url", None),
             attachment_name=getattr(material, "attachment_name", None),
+            available_qty=qty_decimal,
+            stock_status=computed_status,
         )
 
     def _serialize_goods_receipt_form_material(

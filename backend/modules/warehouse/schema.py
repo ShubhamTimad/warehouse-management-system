@@ -40,6 +40,15 @@ class MaterialPublic(BaseModel):
     image_url: str | None = None
     attachment_url: str | None = None
     attachment_name: str | None = None
+    available_qty: Decimal = Decimal("0")
+    stock_status: str = "Out of Stock"
+
+
+class MaterialStockSummaryPublic(BaseModel):
+    all: int
+    sufficient: int
+    low: int
+    out: int
 
 
 class MaterialGoodsReceiptHistoryPublic(BaseModel):

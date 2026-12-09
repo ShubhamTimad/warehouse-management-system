@@ -83,6 +83,17 @@ function getMaterialInventoryQty(materialCode, inventoryByMaterialCode) {
   return 0;
 }
 
+function getMaterialStockInfo(material, inventoryByMaterialCode) {
+  if (material && material.available_qty !== undefined && material.available_qty !== null) {
+    const qty = Number(material.available_qty) || 0;
+    const status = material.stock_status || materialStockStatus(qty, material.reorder_level);
+    return { qty, status };
+  }
+  const qty = getMaterialInventoryQty(material?.material_code, inventoryByMaterialCode);
+  const status = materialStockStatus(qty, material?.reorder_level);
+  return { qty, status };
+}
+
 function matchesMaterialSearch(material, query, inventoryByMaterialCode) {
   const normalized = (query || "").trim().toLowerCase();
   if (!normalized) return true;
@@ -276,6 +287,8 @@ export function MaterialMasterSection({
   initialTab = "ALL",
   initialStatusFilter,
   navResetKey,
+  stockSummary = null,
+  onFilterChange = null,
   setMaterialForm,
   onOpenMaterial,
   onCloseMaterial,
@@ -305,6 +318,24 @@ export function MaterialMasterSection({
       setStatusFilter(parseTabId(activeInitialTab));
     }
   }, [activeInitialTab, navResetKey]);
+
+  const lastDispatchedFilterRef = useRef({ stockStatus: null, search: null });
+  useEffect(() => {
+    if (!onFilterChange) return;
+    const normalizedSearch = search.trim();
+    const delayMs = normalizedSearch !== (lastDispatchedFilterRef.current.search ?? "") ? 200 : 0;
+    const timer = setTimeout(() => {
+      if (
+        lastDispatchedFilterRef.current.stockStatus === statusFilter &&
+        lastDispatchedFilterRef.current.search === normalizedSearch
+      ) {
+        return;
+      }
+      lastDispatchedFilterRef.current = { stockStatus: statusFilter, search: normalizedSearch };
+      onFilterChange({ stockStatus: statusFilter, search: normalizedSearch });
+    }, delayMs);
+    return () => clearTimeout(timer);
+  }, [onFilterChange, statusFilter, search]);
 
   useEffect(() => {
     setPage(1);
@@ -405,12 +436,19 @@ export function MaterialMasterSection({
   }, [activeView, onViewChange]);
 
   const statusCounts = useMemo(() => {
+    if (stockSummary && typeof stockSummary.all === "number") {
+      return {
+        all: stockSummary.all,
+        sufficient: stockSummary.sufficient ?? 0,
+        low: stockSummary.low ?? 0,
+        out: stockSummary.out ?? 0,
+      };
+    }
     let sufficient = 0;
     let low = 0;
     let out = 0;
     for (const m of materials) {
-      const qty = getMaterialInventoryQty(m.material_code, inventoryByMaterialCode);
-      const stat = materialStockStatus(qty, m.reorder_level);
+      const { status: stat } = getMaterialStockInfo(m, inventoryByMaterialCode);
       if (stat === "Out of Stock") out++;
       else if (stat === "Low Stock") low++;
       else sufficient++;
@@ -421,29 +459,28 @@ export function MaterialMasterSection({
       low,
       out,
     };
-  }, [materials, inventoryByMaterialCode]);
+  }, [materials, inventoryByMaterialCode, stockSummary]);
 
-  const filteredMaterials = useMemo(
-    () =>
-      [...materials]
-        .filter((material) => {
-          const inventoryQty = getMaterialInventoryQty(
-            material.material_code,
-            inventoryByMaterialCode,
-          );
-          const status = materialStockStatus(inventoryQty, material.reorder_level);
+  const filteredMaterials = useMemo(() => {
+    if (onFilterChange) {
+      return [...materials].sort((left, right) =>
+        left.material_code.localeCompare(right.material_code),
+      );
+    }
+    return [...materials]
+      .filter((material) => {
+        const { status } = getMaterialStockInfo(material, inventoryByMaterialCode);
 
-          if (statusFilter === "SUFFICIENT" && status !== "Sufficient Stock") return false;
-          if (statusFilter === "LOW" && status !== "Low Stock") return false;
-          if (statusFilter === "OUT" && status !== "Out of Stock") return false;
+        if (statusFilter === "SUFFICIENT" && status !== "Sufficient Stock") return false;
+        if (statusFilter === "LOW" && status !== "Low Stock") return false;
+        if (statusFilter === "OUT" && status !== "Out of Stock") return false;
 
-          return matchesMaterialSearch(material, search, inventoryByMaterialCode);
-        })
-        .sort((left, right) =>
-          left.material_code.localeCompare(right.material_code),
-        ),
-    [materials, search, statusFilter, inventoryByMaterialCode],
-  );
+        return matchesMaterialSearch(material, search, inventoryByMaterialCode);
+      })
+      .sort((left, right) =>
+        left.material_code.localeCompare(right.material_code),
+      );
+  }, [materials, search, statusFilter, inventoryByMaterialCode, onFilterChange]);
 
   const totalPages = Math.max(1, Math.ceil(filteredMaterials.length / pageSize));
   const paginatedMaterials = useMemo(() => {
@@ -671,12 +708,11 @@ export function MaterialMasterSection({
         <TableBody>
           {filteredMaterials.length ? (
             paginatedMaterials.map((material, idx) => {
-              const inventoryQty = getMaterialInventoryQty(
-                material.material_code,
+              const { qty: inventoryQty, status } = getMaterialStockInfo(
+                material,
                 inventoryByMaterialCode,
               );
               const reorderValue = material.reorder_level;
-              const status = materialStockStatus(inventoryQty, reorderValue);
               const isOutOfStock = status === "Out of Stock";
               const isLowStock = status === "Low Stock";
 
@@ -798,7 +834,7 @@ export function MaterialMasterSection({
             })
           ) : (
             <AdminTableEmptyRow colSpan={7}>
-              {materials.length
+              {materials.length || statusCounts.all > 0
                 ? "No matching materials."
                 : "No materials yet."}
             </AdminTableEmptyRow>
