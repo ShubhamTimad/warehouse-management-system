@@ -146,6 +146,39 @@ class LabelService {
   }
 
   // ==========================
+  // Filter Options (Materials & Suppliers)
+  // ==========================
+  async getMaterials(params?: {
+    search?: string;
+    offset?: number;
+    limit?: number;
+  }) {
+    const response = await api.get(ENDPOINTS.LABEL.MATERIALS, {
+      params: {
+        offset: 0,
+        limit: 20,
+        ...params,
+      },
+    });
+    return Array.isArray(response.data) ? response.data : [];
+  }
+
+  async getSuppliers(params?: {
+    search?: string;
+    offset?: number;
+    limit?: number;
+  }) {
+    const response = await api.get(ENDPOINTS.LABEL.SUPPLIERS, {
+      params: {
+        offset: 0,
+        limit: 20,
+        ...params,
+      },
+    });
+    return Array.isArray(response.data) ? response.data : [];
+  }
+
+  // ==========================
   // Print Labels
   // ==========================
   async print(data: any) {

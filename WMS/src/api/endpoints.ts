@@ -13,6 +13,9 @@ export const ENDPOINTS = {
     LIST_SUMMARY: "/api/warehouse/labels/summary",
     BY_DOCUMENT: (documentId: string) =>
       `/api/warehouse/labels/by-document/${documentId}`,
+    MATERIALS: "/api/warehouse/materials",
+    SUPPLIERS: "/api/warehouse/suppliers",
+    FILTERS: "/api/warehouse/filters",
     PRINT: "/api/warehouse/labels/print",
     REPRINT: "/api/warehouse/labels/reprint",
   },

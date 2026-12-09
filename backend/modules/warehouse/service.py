@@ -100,6 +100,8 @@ from modules.warehouse.schema import (
     WarehouseCodeScanResponse,
     WarehouseDocumentItemPublic,
     WarehouseDocumentPublic,
+    FilterOptionPublic,
+    WarehouseFiltersPublic,
     WarehouseLabelPublic,
     WarehouseLabelSummaryPublic,
     WarehouseLabelEventPublic,
@@ -2365,6 +2367,60 @@ class WarehouseOpsService:
                 )
             )
         return results
+
+    def list_filter_options(
+        self,
+        *,
+        filter_type: str = "all",
+        search: str | None = None,
+        offset: int = 0,
+        limit: int = 20,
+    ) -> WarehouseFiltersPublic:
+        kind = (filter_type or "all").strip().lower()
+        term = f"%{search.strip()}%" if search and search.strip() else None
+
+        materials: list[FilterOptionPublic] = []
+        suppliers: list[FilterOptionPublic] = []
+
+        if kind in {"all", "materials"}:
+            mat_stmt = (
+                select(Material.material_code, Material.material_name)
+                .where(Material.is_active.is_(True))
+                .order_by(Material.material_code.asc())
+            )
+            if term is not None:
+                mat_stmt = mat_stmt.where(
+                    or_(
+                        Material.material_code.ilike(term),
+                        Material.material_name.ilike(term),
+                    )
+                )
+            mat_rows = self._db.execute(mat_stmt.offset(offset).limit(limit)).all()
+            materials = [
+                FilterOptionPublic(code=code, name=name or "")
+                for code, name in mat_rows
+            ]
+
+        if kind in {"all", "suppliers"}:
+            sup_stmt = (
+                select(Supplier.supplier_code, Supplier.supplier_name)
+                .where(Supplier.is_active.is_(True))
+                .order_by(Supplier.supplier_code.asc())
+            )
+            if term is not None:
+                sup_stmt = sup_stmt.where(
+                    or_(
+                        Supplier.supplier_code.ilike(term),
+                        Supplier.supplier_name.ilike(term),
+                    )
+                )
+            sup_rows = self._db.execute(sup_stmt.offset(offset).limit(limit)).all()
+            suppliers = [
+                FilterOptionPublic(code=code, name=name or "")
+                for code, name in sup_rows
+            ]
+
+        return WarehouseFiltersPublic(materials=materials, suppliers=suppliers)
 
     def list_label_summary(
         self,

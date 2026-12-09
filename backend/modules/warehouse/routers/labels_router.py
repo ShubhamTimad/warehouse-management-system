@@ -19,6 +19,7 @@ from modules.warehouse.schema import (
     PendingLabelItemPublic,
     PendingLabelSummaryPublic,
     WarehouseCodeEntityRequest,
+    WarehouseFiltersPublic,
     WarehouseLabelPublic,
     WarehouseLabelSummaryPublic,
     WarehouseLabelEventPublic,
@@ -73,6 +74,39 @@ def _svg_response(label_no: str, svg: str) -> Response:
         media_type="image/svg+xml",
         headers={"Content-Disposition": f'inline; filename="{label_no.strip().upper()}.svg"'},
     )
+
+
+@router.get("/filters", response_model=WarehouseFiltersPublic)
+def list_warehouse_filters(
+    response: Response,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[CurrentUser, Depends(get_current_user)],
+    type: str = Query(default="all", pattern="^(all|materials|suppliers)$"),
+    search: str | None = Query(default=None),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=20, ge=1, le=200),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=200),
+) -> WarehouseFiltersPublic:
+    from core import redis_cache
+
+    paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=200)
+    key = redis_cache.cache_key("wh_filters", type=type, search=search, offset=paging.offset, limit=paging.limit)
+    cached = redis_cache.get_json(key)
+    if cached is not None:
+        set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+        return cached
+
+    result = svc.list_filter_options(
+        filter_type=type,
+        search=search,
+        offset=paging.offset,
+        limit=paging.limit,
+    )
+    redis_cache.set_json(key, result.model_dump(mode="json"), ttl_seconds=300)
+    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+    return result
 
 
 @router.get("/labels/pending-print/summary", response_model=list[PendingLabelSummaryPublic])
