@@ -6,6 +6,9 @@ export const ENDPOINTS = {
 
   LABEL: {
     PENDING_PRINT: "/api/warehouse/labels/pending-print",
+    PENDING_PRINT_SUMMARY: "/api/warehouse/labels/pending-print/summary",
+    PENDING_PRINT_BY_DOCUMENT: (documentId: string) =>
+      `/api/warehouse/labels/pending-print/${documentId}`,
     LIST: "/api/warehouse/labels",
     PRINT: "/api/warehouse/labels/print",
     REPRINT: "/api/warehouse/labels/reprint",

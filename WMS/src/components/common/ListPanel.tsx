@@ -45,6 +45,10 @@ export function ListPanel<T>({
         ItemSeparatorComponent={ListSeparator}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+        removeClippedSubviews
         contentContainerStyle={
           data.length === 0 ? styles.emptyContent : styles.listContent
         }

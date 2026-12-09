@@ -291,6 +291,18 @@ class StorageUnitPublic(BaseModel):
     updated_at: datetime
 
 
+class PendingLabelSummaryPublic(BaseModel):
+    document_id: uuid.UUID
+    document_no: str
+    posting_date: date | datetime | None = None
+    document_date: date | datetime | None = None
+    created_at: datetime | None = None
+    supplier_code: str | None = None
+    supplier_name: str | None = None
+    pending_items: int
+    total_items: int
+
+
 class PendingLabelItemPublic(BaseModel):
     document_id: uuid.UUID
     document_no: str

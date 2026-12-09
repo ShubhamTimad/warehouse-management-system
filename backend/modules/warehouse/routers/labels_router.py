@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from datetime import date
 from typing import Annotated
 
@@ -16,6 +17,7 @@ from modules.warehouse.schema import (
     LabelPrintRequest,
     LabelReprintRequest,
     PendingLabelItemPublic,
+    PendingLabelSummaryPublic,
     WarehouseCodeEntityRequest,
     WarehouseLabelPublic,
     WarehouseLabelEventPublic,
@@ -70,6 +72,49 @@ def _svg_response(label_no: str, svg: str) -> Response:
         media_type="image/svg+xml",
         headers={"Content-Disposition": f'inline; filename="{label_no.strip().upper()}.svg"'},
     )
+
+
+@router.get("/labels/pending-print/summary", response_model=list[PendingLabelSummaryPublic])
+def list_pending_print_summary(
+    response: Response,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
+    search: str | None = Query(default=None),
+    material_code: str | None = Query(default=None),
+    supplier_code: str | None = Query(default=None),
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    sort_by: str | None = Query(default=None),
+    sort_order: str | None = Query(default=None),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=30, ge=1, le=200),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=200),
+) -> list[PendingLabelSummaryPublic]:
+    paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=200)
+    rows = svc.list_pending_print_summary(
+        search=search,
+        material_code=material_code,
+        supplier_code=supplier_code,
+        date_from=date_from,
+        date_to=date_to,
+        sort_by=sort_by,
+        sort_order=sort_order,
+        offset=paging.offset,
+        limit=paging.limit,
+    )
+    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+    return rows
+
+
+@router.get("/labels/pending-print/{document_id}", response_model=list[PendingLabelItemPublic])
+def list_pending_print_by_document(
+    document_id: uuid.UUID,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
+) -> list[PendingLabelItemPublic]:
+    return svc.list_pending_print_items(document_id=document_id, offset=0, limit=500)
 
 
 @router.get("/labels/pending-print", response_model=list[PendingLabelItemPublic])

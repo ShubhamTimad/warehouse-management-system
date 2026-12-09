@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Modal,
   Pressable,
@@ -64,12 +65,15 @@ export default function PrintDetailScreen({
   route,
 }: any) {
   const initialItem = route.params?.item;
+  const documentId = route.params?.document_id || initialItem?.document_id;
+  const documentNo = route.params?.document_no || initialItem?.document_no;
   const [lines, setLines] = useState<any[]>(() => {
     const supplied = Array.isArray(route.params?.lines) ? route.params.lines : [];
     return supplied.length ? supplied : initialItem ? [initialItem] : [];
   });
 
-  const [item, setItem] = useState(() => lines[0] ?? initialItem);
+  const [item, setItem] = useState(() => lines[0] ?? initialItem ?? null);
+  const [loadingDetail, setLoadingDetail] = useState(() => lines.length === 0 && Boolean(documentId));
   const [labelSize, setLabelSize] = useState<LabelSizeKey>('large');
   const [codeFormat, setCodeFormat] = useState<CodeFormatKey>('SCANNER_CODE');
   const [labelCount, setLabelCount] = useState('1');
@@ -84,6 +88,40 @@ export default function PrintDetailScreen({
   useLayoutEffect(() => {
     navigation.setOptions({ headerShown: false });
   }, [navigation]);
+
+  useEffect(() => {
+    if (lines.length > 0 || !documentId) {
+      return;
+    }
+    let active = true;
+    setLoadingDetail(true);
+    LabelService.getPendingPrintByDocument(String(documentId))
+      .then(fetched => {
+        if (!active) {
+          return;
+        }
+        const sorted = [...fetched].sort(
+          (left, right) => Number(left.line_no || 0) - Number(right.line_no || 0),
+        );
+        setLines(sorted);
+        setItem(sorted[0] ?? null);
+      })
+      .catch(error => {
+        console.log('Print detail load error:', error);
+        if (active) {
+          Alert.alert('Error', 'Unable to load pending items for this GR.');
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoadingDetail(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [documentId, lines.length]);
 
   useEffect(() => {
     Promise.all([
@@ -104,11 +142,10 @@ export default function PrintDetailScreen({
     await AsyncStorage.setItem(LABEL_SIZE_STORAGE_KEY, size);
   };
 
-  const qrPayload = useMemo(() => buildLabelQrPayload(item), [item]);
-  const quantityLabel = formatPlainQty(
-    item.open_quantity ?? item.quantity,
-    item.uom,
-  );
+  const qrPayload = useMemo(() => (item ? buildLabelQrPayload(item) : ''), [item]);
+  const quantityLabel = item
+    ? formatPlainQty(item.open_quantity ?? item.quantity, item.uom)
+    : '—';
   const copyCount = Math.max(1, Number(labelCount) || 1);
   const materialLabel = materialLabelFor(item);
   const selectedLineIndex = Math.max(
@@ -201,6 +238,32 @@ export default function PrintDetailScreen({
       setPrinting(false);
     }
   };
+
+  if (loadingDetail) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <ScreenHeader title="Print Label" onBack={() => navigation.goBack()} />
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!item) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <ScreenHeader title="Print Label" onBack={() => navigation.goBack()} />
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+          <Text style={{ color: Colors.textSecondary, fontSize: 14 }}>
+            {documentNo
+              ? `No pending items found for ${documentNo}.`
+              : 'No pending items found.'}
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>

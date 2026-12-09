@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -20,15 +20,6 @@ import {
 } from '../../utils/putaway-shared';
 import { Colors } from '../../constants';
 
-function formatGrLabel(summary: PutawayDocumentSummary) {
-  const task = summary.totalLines === 1 ? summary.tasks[0] : undefined;
-  const doc = summary.documentNo || '—';
-  if (task?.line_no == null) {
-    return `GR# ${doc}`;
-  }
-  return `GR# ${doc}/${String(task.line_no).padStart(4, '0')}`;
-}
-
 function formatPutawayStatus(status?: string | null) {
   const raw = String(status || '').trim().toUpperCase();
   if (raw === 'OPEN') {
@@ -43,32 +34,78 @@ function formatPutawayStatus(status?: string | null) {
   return status || 'Open';
 }
 
+const PAGE_SIZE = 100;
+
 export default function PutawayScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
   const [searchText, setSearchText] = useState('');
-  const [summaries, setSummaries] = useState<PutawayDocumentSummary[]>([]);
+  const [tasks, setTasks] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  const offsetRef = useRef(0);
+  const hasMoreRef = useRef(true);
+  const fetchingRef = useRef(false);
+  const hasLoadedOnceRef = useRef(false);
+
+  const loadPutawayData = useCallback(async (reset = false) => {
+    if (!reset && (fetchingRef.current || !hasMoreRef.current)) {
+      return;
+    }
+
+    fetchingRef.current = true;
+    if (reset) {
+      offsetRef.current = 0;
+      hasMoreRef.current = true;
+      if (!hasLoadedOnceRef.current) {
+        setLoading(true);
+      }
+    } else {
+      setLoadingMore(true);
+    }
+
+    const nextOffset = reset ? 0 : offsetRef.current;
+
+    try {
+      const tasksResponse = await PutawayService.syncTasks(PAGE_SIZE, nextOffset);
+      const list = Array.isArray(tasksResponse) ? tasksResponse : [];
+
+      hasLoadedOnceRef.current = true;
+      hasMoreRef.current = list.length === PAGE_SIZE;
+      offsetRef.current = nextOffset + list.length;
+
+      setTasks(current => {
+        const merged = reset ? list : [...current, ...list];
+        const seen = new Set<string>();
+        return merged.filter(task => {
+          const key = String(task.id || task.task_no);
+          if (seen.has(key)) {
+            return false;
+          }
+          seen.add(key);
+          return true;
+        });
+      });
+    } catch (error) {
+      console.log('Putaway load error:', error);
+      if (reset) {
+        setTasks([]);
+      }
+      hasMoreRef.current = false;
+    } finally {
+      fetchingRef.current = false;
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      loadPutawayData();
-    }, []),
+      loadPutawayData(true);
+    }, [loadPutawayData]),
   );
 
-  const loadPutawayData = async () => {
-    try {
-      setLoading(true);
-
-      const tasksResponse = await PutawayService.syncTasks();
-      const tasks = Array.isArray(tasksResponse) ? tasksResponse : [];
-      setSummaries(buildPutawaySummaries(tasks));
-    } catch (error) {
-      console.log('Putaway load error:', error);
-      setSummaries([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const summaries = useMemo(() => buildPutawaySummaries(tasks), [tasks]);
 
   const filteredSummaries = useMemo(
     () => summaries.filter(summary => matchesPutawaySearch(summary, searchText)),
@@ -92,13 +129,6 @@ export default function PutawayScreen({ navigation }: any) {
   };
 
   const renderItem = ({ item }: { item: PutawayDocumentSummary }) => {
-    const onlyTask = item.totalLines === 1 ? item.tasks[0] : undefined;
-    const material = onlyTask
-      ? [onlyTask.material_code, onlyTask.material_name]
-          .map(value => String(value || '').trim())
-          .filter(Boolean)
-          .join(' - ')
-      : `${item.totalLines} lines`;
     const vendor = [item.supplierCode, item.supplierName]
       .map(value => String(value || '').trim())
       .filter(Boolean)
@@ -110,15 +140,20 @@ export default function PutawayScreen({ navigation }: any) {
         activeOpacity={0.7}
         onPress={() => openSummary(item)}>
         <View style={styles.rowTop}>
-          <Text style={styles.grNo}>{formatGrLabel(item)}</Text>
-          <Text style={styles.date}>{formatPutawayStatus(item.status)}</Text>
+          <Text style={styles.grNo}>
+            <Text style={styles.fieldTitle}>GR No: </Text>
+            {item.documentNo || '—'}
+          </Text>
+          <Text style={styles.statusText}>{formatPutawayStatus(item.status)}</Text>
         </View>
-        {material ? <Text style={styles.line}>{material}</Text> : null}
-        {vendor ? <Text style={styles.line}>{vendor}</Text> : null}
-        <Text style={styles.line}>Pending Quantity: {item.pendingQuantityDisplay}</Text>
-        {item.warehouseCode ? (
-          <Text style={styles.line}>{item.warehouseCode}</Text>
-        ) : null}
+        <Text style={styles.line}>
+          <Text style={styles.fieldTitle}>Supplier: </Text>
+          {vendor || '—'}
+        </Text>
+        <Text style={styles.line}>
+          <Text style={styles.fieldTitle}>Line Item: </Text>
+          {item.totalLines}
+        </Text>
       </TouchableOpacity>
     );
   };
@@ -139,6 +174,16 @@ export default function PutawayScreen({ navigation }: any) {
         data={filteredSummaries}
         renderItem={renderItem}
         keyExtractor={item => item.key}
+        onEndReached={() => loadPutawayData(false)}
+        ListFooterComponent={
+          loadingMore ? (
+            <ActivityIndicator
+              size="small"
+              color={Colors.primary}
+              style={{ paddingVertical: 12 }}
+            />
+          ) : null
+        }
         emptyText={
           summaries.length
             ? 'No matching GR documents.'
@@ -167,6 +212,10 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     backgroundColor: Colors.white,
   },
+  fieldTitle: {
+    fontWeight: '700',
+    color: '#1A1A1A',
+  },
   rowTop: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -180,12 +229,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#1A1A1A',
   },
-  date: {
+  statusText: {
     flexShrink: 0,
     marginTop: 1,
     fontSize: 12,
     lineHeight: 18,
-    color: '#6B7280',
+    fontWeight: '600',
+    color: '#2B6CB0',
   },
   line: {
     marginTop: 3,

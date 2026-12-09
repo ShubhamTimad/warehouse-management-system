@@ -188,7 +188,7 @@ function formatSupplier(item: any) {
   return code || name || '—';
 }
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 100;
 
 export default function ReprintScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
@@ -196,8 +196,6 @@ export default function ReprintScreen({ navigation }: any) {
   const [data, setData] = useState<WarehouseLabelItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
-  const [offset, setOffset] = useState(0);
   const [settings, setSettings] = useState<ViewSettings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<'sort' | 'filter' | 'date'>('sort');
@@ -205,38 +203,51 @@ export default function ReprintScreen({ navigation }: any) {
   const [visibleMonth, setVisibleMonth] = useState(() => new Date());
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
   const [debouncedSearch, setDebouncedSearch] = useState('');
+
   const requestIdRef = useRef(0);
+  const offsetRef = useRef(0);
+  const hasMoreRef = useRef(true);
+  const fetchingRef = useRef(false);
+  const hasLoadedOnceRef = useRef(false);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => clearTimeout(timer);
   }, [search]);
 
-  const buildFilterParams = useCallback(
-    () => ({
+  const buildFilterParams = useCallback(() => {
+    const isCustomSort =
+      settings.sortOrder !== DEFAULT_SETTINGS.sortOrder ||
+      settings.sortBy !== DEFAULT_SETTINGS.sortBy;
+    return {
       search: debouncedSearch || undefined,
       material_code: extractCode(settings.material),
       supplier_code: extractCode(settings.supplier),
       date_from: toIsoDate(settings.dateFrom),
       date_to: toIsoDate(settings.dateTo),
-      sort_by: settings.sortBy,
-      sort_order: settings.sortOrder,
-    }),
-    [debouncedSearch, settings],
-  );
+      sort_by: isCustomSort ? settings.sortBy : undefined,
+      sort_order: isCustomSort ? settings.sortOrder : undefined,
+    };
+  }, [debouncedSearch, settings]);
 
   const loadLabels = useCallback(
     async (reset = false) => {
+      if (!reset && (fetchingRef.current || !hasMoreRef.current)) {
+        return;
+      }
+
+      fetchingRef.current = true;
       if (reset) {
-        setLoading(data.length === 0);
-      } else {
-        if (loading || loadingMore || !hasMore) {
-          return;
+        offsetRef.current = 0;
+        hasMoreRef.current = true;
+        if (!hasLoadedOnceRef.current) {
+          setLoading(true);
         }
+      } else {
         setLoadingMore(true);
       }
 
-      const nextOffset = reset ? 0 : offset;
+      const nextOffset = reset ? 0 : offsetRef.current;
       const reqId = ++requestIdRef.current;
 
       try {
@@ -250,8 +261,10 @@ export default function ReprintScreen({ navigation }: any) {
         }
         const labels = Array.isArray(response) ? response : [];
 
-        setHasMore(labels.length === PAGE_SIZE);
-        setOffset(nextOffset + labels.length);
+        hasLoadedOnceRef.current = true;
+        hasMoreRef.current = labels.length === PAGE_SIZE;
+        offsetRef.current = nextOffset + labels.length;
+
         setData(current => {
           const merged = reset ? labels : [...current, ...labels];
           const seen = new Set<string>();
@@ -269,21 +282,22 @@ export default function ReprintScreen({ navigation }: any) {
         if (reset) {
           setData([]);
         }
-        setHasMore(false);
+        hasMoreRef.current = false;
       } finally {
         if (reqId === requestIdRef.current) {
+          fetchingRef.current = false;
           setLoading(false);
           setLoadingMore(false);
         }
       }
     },
-    [buildFilterParams, data.length, hasMore, loading, loadingMore, offset],
+    [buildFilterParams],
   );
 
   useFocusEffect(
     useCallback(() => {
       loadLabels(true);
-    }, [buildFilterParams]),
+    }, [loadLabels]),
   );
 
   const materialOptions = useMemo(() => {
@@ -313,53 +327,6 @@ export default function ReprintScreen({ navigation }: any) {
   }, [data]);
 
   const groups = useMemo(() => groupLabels(data), [data]);
-
-  const filteredData = useMemo(() => {
-    const fromDay = dateSortValue(settings.dateFrom);
-    const toDay = dateSortValue(settings.dateTo);
-
-    const matched = groups.filter(group => {
-      const vendor = formatSupplier(group.lines[0]);
-      const materials = group.lines.map(line => materialLabel(line));
-      const groupDay = dateSortValue(groupDateLabel(group));
-
-      if (settings.material && !materials.includes(settings.material)) {
-        return false;
-      }
-      if (settings.supplier && vendor !== settings.supplier) {
-        return false;
-      }
-      if (fromDay != null && (groupDay == null || groupDay < fromDay)) {
-        return false;
-      }
-      if (toDay != null && (groupDay == null || groupDay > toDay)) {
-        return false;
-      }
-      if (!search.trim()) {
-        return true;
-      }
-
-      return group.lines.some(item => matchesLabelSearch(item, search));
-    });
-
-    const sortKey = (group: { lines: WarehouseLabelItem[] }) =>
-      settings.sortBy === 'material'
-        ? group.lines
-            .map(line => materialLabel(line))
-            .filter(Boolean)
-            .sort((left, right) =>
-              left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' }),
-            )[0] || ''
-        : formatSupplier(group.lines[0]);
-
-    return [...matched].sort((left, right) => {
-      const compared = sortKey(left).localeCompare(sortKey(right), undefined, {
-        numeric: true,
-        sensitivity: 'base',
-      });
-      return settings.sortOrder === 'asc' ? compared : -compared;
-    });
-  }, [groups, search, settings]);
 
   const activeFilterCount =
     (settings.sortOrder !== DEFAULT_SETTINGS.sortOrder ||
@@ -440,39 +407,42 @@ export default function ReprintScreen({ navigation }: any) {
     year: 'numeric',
   });
 
-  const renderItem = ({ item: group }: { item: { key: string; lines: WarehouseLabelItem[] } }) => {
-    const item = group.lines[0];
-    const dateLabel = groupDateLabel(group);
-    const supplier = formatSupplier(item);
+  const renderItem = useCallback(
+    ({ item: group }: { item: { key: string; lines: WarehouseLabelItem[] } }) => {
+      const item = group.lines[0];
+      const dateLabel = groupDateLabel(group);
+      const supplier = formatSupplier(item);
 
-    return (
-      <TouchableOpacity
-        style={styles.row}
-        activeOpacity={0.7}
-        onPress={() =>
-          navigation.navigate('ReprintDetail', {
-            label: item,
-            lines: group.lines,
-          })
-        }>
-        <View style={styles.rowTop}>
-          <Text style={styles.grNo}>
-            <Text style={styles.fieldTitle}>GR NO: </Text>
-            {item.document_no || item.label_no || '—'}
+      return (
+        <TouchableOpacity
+          style={styles.row}
+          activeOpacity={0.7}
+          onPress={() =>
+            navigation.navigate('ReprintDetail', {
+              label: item,
+              lines: group.lines,
+            })
+          }>
+          <View style={styles.rowTop}>
+            <Text style={styles.grNo}>
+              <Text style={styles.fieldTitle}>GR NO: </Text>
+              {item.document_no || item.label_no || '—'}
+            </Text>
+            {dateLabel ? <Text style={styles.date}>{dateLabel}</Text> : null}
+          </View>
+          <Text style={styles.line}>
+            <Text style={styles.fieldTitle}>Supplier: </Text>
+            {supplier}
           </Text>
-          {dateLabel ? <Text style={styles.date}>{dateLabel}</Text> : null}
-        </View>
-        <Text style={styles.line}>
-          <Text style={styles.fieldTitle}>Supplier: </Text>
-          {supplier}
-        </Text>
-        <Text style={styles.line}>
-          <Text style={styles.fieldTitle}>Printed Items: </Text>
-          {group.lines.length}
-        </Text>
-      </TouchableOpacity>
-    );
-  };
+          <Text style={styles.line}>
+            <Text style={styles.fieldTitle}>Printed Items: </Text>
+            {group.lines.length}
+          </Text>
+        </TouchableOpacity>
+      );
+    },
+    [navigation],
+  );
 
   if (loading) {
     return (
@@ -493,7 +463,7 @@ export default function ReprintScreen({ navigation }: any) {
       />
 
       <ListPanel
-        data={filteredData}
+        data={groups}
         renderItem={renderItem}
         keyExtractor={item => item.key}
         onEndReached={() => loadLabels(false)}
@@ -507,7 +477,7 @@ export default function ReprintScreen({ navigation }: any) {
           ) : null
         }
         emptyText={
-          data.length
+          search.trim() || filterActive
             ? 'No matching printed labels.'
             : 'No printed labels are available for reprint.'
         }

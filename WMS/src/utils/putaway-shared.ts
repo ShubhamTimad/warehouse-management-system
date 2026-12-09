@@ -19,6 +19,9 @@ export type PutawayTaskItem = {
   document_no?: string | null;
   document_item_id?: string | null;
   line_no?: number | null;
+  supplier_code?: string | null;
+  supplier_name?: string | null;
+  total_items?: number | null;
   material_id?: string | null;
   material_code?: string | null;
   material_name?: string | null;
@@ -55,6 +58,7 @@ export type PutawayDocumentSummary = {
   supplierCode: string;
   supplierName: string;
   totalLines: number;
+  totalItems: number;
   pendingQuantity: number;
   pendingQuantityUom: string | null;
   pendingQuantityDisplay: string;
@@ -179,9 +183,13 @@ export function buildPutawaySummaries(
         postingDate: null,
         plantCode: task.plant_code ?? '',
         warehouseCode: task.warehouse_code ?? '',
-        supplierCode: '',
-        supplierName: '',
+        supplierCode: String(task.supplier_code ?? '').trim(),
+        supplierName: String(task.supplier_name ?? '').trim(),
         totalLines: 1,
+        totalItems:
+          typeof task.total_items === 'number' && task.total_items > 0
+            ? task.total_items
+            : 1,
         pendingQuantity: remainingQty,
         pendingQuantityUom: task.uom ?? null,
         pendingQuantityDisplay: formatLabelQuantity(
@@ -195,6 +203,20 @@ export function buildPutawaySummaries(
     }
 
     existing.totalLines += 1;
+    if (
+      typeof task.total_items === 'number' &&
+      task.total_items > existing.totalItems
+    ) {
+      existing.totalItems = task.total_items;
+    } else if (existing.totalLines > existing.totalItems) {
+      existing.totalItems = existing.totalLines;
+    }
+    if (!existing.supplierCode && task.supplier_code) {
+      existing.supplierCode = String(task.supplier_code).trim();
+    }
+    if (!existing.supplierName && task.supplier_name) {
+      existing.supplierName = String(task.supplier_name).trim();
+    }
     existing.pendingQuantity += remainingQty;
     existing.tasks.push(task);
 
