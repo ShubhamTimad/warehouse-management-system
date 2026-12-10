@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -1449,6 +1450,25 @@ class WarehouseOpsService:
             updated_at=su.updated_at,
         )
 
+    @staticmethod
+    def _compute_label_count(
+        quantity: Decimal | float | int | None,
+        unit_per_pack: Decimal | float | int | None,
+        is_serial_managed: bool,
+    ) -> int:
+        if quantity is None:
+            return 1
+        qty = float(quantity)
+        if qty <= 0:
+            return 1
+        if is_serial_managed:
+            return max(1, int(math.ceil(qty)))
+        if unit_per_pack is not None:
+            pack_size = float(unit_per_pack)
+            if pack_size > 0:
+                return max(1, int(math.ceil(qty / pack_size)))
+        return 1
+
     def _serialize_label(self, label: WarehouseLabel) -> WarehouseLabelPublic:
         payload = label.qr_payload if isinstance(label.qr_payload, dict) else {}
         serial_number = getattr(label, "serial_number", None) or payload.get("serial_no") or payload.get("serial_number")
@@ -1466,6 +1486,14 @@ class WarehouseOpsService:
         supplier = label.document.supplier if label.document is not None else None
         document_item = label.document_item
         movement_type = document_item.movement_type if document_item is not None else None
+        pack_type = document_item.pack_type if document_item is not None else None
+        unit_per_pack = document_item.unit_per_pack if document_item is not None else None
+        item_qty = (
+            document_item.open_quantity
+            if document_item is not None and document_item.open_quantity is not None
+            else (document_item.quantity if document_item is not None else label.quantity)
+        )
+        label_count = self._compute_label_count(item_qty, unit_per_pack, is_serial_managed)
 
         return WarehouseLabelPublic(
             id=label.id,
@@ -1485,6 +1513,9 @@ class WarehouseOpsService:
             is_serial_managed=is_serial_managed,
             quantity=label.quantity,
             uom=label.uom,
+            pack_type=pack_type,
+            unit_per_pack=unit_per_pack,
+            label_count=label_count,
             print_count=label.print_count,
             last_printed_at=label.last_printed_at,
             last_reprint_reason=label.last_reprint_reason,
@@ -3746,6 +3777,13 @@ class WarehouseOpsService:
                 ),
                 open_quantity=item.open_quantity,
                 uom=item.uom,
+                pack_type=item.pack_type,
+                unit_per_pack=item.unit_per_pack,
+                label_count=self._compute_label_count(
+                    item.open_quantity if item.open_quantity is not None else item.quantity,
+                    item.unit_per_pack,
+                    bool(material.is_serial_managed if material else False),
+                ),
                 supplier_code=supplier.supplier_code if supplier else None,
                 supplier_name=supplier.supplier_name if supplier else None,
                 movement_code=movement_type.movement_code if movement_type else None,
