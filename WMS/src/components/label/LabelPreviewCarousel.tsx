@@ -86,23 +86,25 @@ export function LabelPreviewCarousel({
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={handleMomentumEnd}
         scrollEventThrottle={16}>
-        {labels.map(entry => (
+        {labels.map((entry, index) => (
           <View
             key={entry.key}
             style={[styles.slide, slideWidth > 0 ? { width: slideWidth } : null]}>
-            <WarehouseLabelCard
-              materialCode={materialCode}
-              materialName={materialName}
-              documentNo={documentNo}
-              quantity={entry.quantity}
-              uom={uom}
-              serialNumber={entry.serialNumber ?? serialNumber}
-              batchCode={batchCode}
-              suNo={suNo}
-              qrPayload={entry.qrPayload || qrPayload || ''}
-              isSerialManaged={isSerialManaged}
-              labelSize={labelSize}
-            />
+            {Math.abs(index - activeIndex) <= 1 ? (
+              <WarehouseLabelCard
+                materialCode={materialCode}
+                materialName={materialName}
+                documentNo={documentNo}
+                quantity={entry.quantity}
+                uom={uom}
+                serialNumber={entry.serialNumber ?? serialNumber}
+                batchCode={batchCode}
+                suNo={suNo}
+                qrPayload={entry.qrPayload || qrPayload || ''}
+                isSerialManaged={isSerialManaged}
+                labelSize={labelSize}
+              />
+            ) : null}
           </View>
         ))}
       </ScrollView>
