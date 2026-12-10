@@ -147,7 +147,15 @@ export default function PrintDetailScreen({
   const quantityLabel = item
     ? formatPlainQty(item.open_quantity ?? item.quantity, item.uom)
     : '—';
-  const packageTypeLabel = String(item?.pack_type || '').trim() || '—';
+  const packTypeText = String(item?.pack_type || '').trim();
+  const unitPerPackText =
+    item?.unit_per_pack != null && String(item.unit_per_pack).trim() !== ''
+      ? formatPlainQty(item.unit_per_pack, item.uom)
+      : '';
+  const packageTypeLabel =
+    packTypeText && unitPerPackText
+      ? `${packTypeText} (${unitPerPackText} / pack)`
+      : packTypeText || (unitPerPackText ? `${unitPerPackText} / pack` : '—');
   const copyCount = Math.max(1, Number(item?.label_count) || 1);
   const [allPreviewEntries, setAllPreviewEntries] = useState<PendingPrintPreviewEntry[]>([]);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -191,10 +199,26 @@ export default function PrintDetailScreen({
     if (!item) {
       return [];
     }
-    return allPreviewEntries
+    const slides = allPreviewEntries
       .filter(entry => entry.item_id === item.item_id)
       .map(previewEntryToSlide);
+    if (!isItemSerialManaged(item) && slides.length > 1) {
+      return [slides[0]];
+    }
+    return slides;
   }, [allPreviewEntries, item]);
+
+  useEffect(() => {
+    if (codeFormat !== 'BARCODE') {
+      return;
+    }
+    previewLabels.slice(0, 3).forEach(entry => {
+      const val = String(entry.barcodeValue || entry.labelNo || '').trim();
+      if (val && !LabelService.getCachedBarcodeSvg(val)) {
+        LabelService.getBarcodeSvg(val).catch(() => {});
+      }
+    });
+  }, [codeFormat, previewLabels]);
   const materialLabel = materialLabelFor(item);
   const selectedLineIndex = Math.max(
     0,
@@ -385,7 +409,7 @@ export default function PrintDetailScreen({
             </TouchableOpacity>
             <ConfirmActionButton
               inline
-              title={copyCount > 1 ? `Print ${copyCount} labels` : 'Print Label'}
+              title="Print Label"
               onPress={handlePrint}
               loading={printing}
             />
@@ -561,7 +585,7 @@ export default function PrintDetailScreen({
                 codeFormat={codeFormat}
                 isSerialManaged={isItemSerialManaged(item)}
                 labelSize={labelSize}
-                metaText={`${formatLabelSizeLabel(labelSize)} · ${previewLabels.length} ${previewLabels.length === 1 ? 'label' : 'labels'}`}
+                metaText={`${formatLabelSizeLabel(labelSize)} · ${copyCount} ${copyCount === 1 ? 'label' : 'labels'}`}
               />
             )}
           </View>

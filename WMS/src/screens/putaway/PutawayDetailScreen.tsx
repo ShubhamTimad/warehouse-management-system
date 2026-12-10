@@ -576,20 +576,15 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
         : 'Material Scan';
 
   const formatMaterialLineLabel = useCallback(
-    (task: PutawayTaskItem, fallbackIndex: number) => {
-      const lineNo = task.line_no ?? fallbackIndex + 1;
+    (task: PutawayTaskItem, _fallbackIndex: number) => {
       const code = String(task.material_code || '').trim();
       const desc = String(task.material_name || '').trim();
       const qty = formatLabelQuantity(
         getPutawayRemainingQuantity(task),
         task.uom || '',
       );
-      return [
-        `${lineNo}`,
-        code || '—',
-        desc || '—',
-        qty,
-      ].join('. ');
+      const materialText = [code, desc].filter(Boolean).join(' - ') || '—';
+      return qty ? `${materialText} (${qty})` : materialText;
     },
     [],
   );

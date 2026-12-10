@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Dimensions,
   LayoutChangeEvent,
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -47,7 +48,9 @@ export function LabelPreviewCarousel({
 }: LabelPreviewCarouselProps) {
   const scrollRef = useRef<ScrollView>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [slideWidth, setSlideWidth] = useState(0);
+  const [slideWidth, setSlideWidth] = useState(
+    () => Math.max(240, Math.floor(Dimensions.get('window').width - 60)),
+  );
 
   useEffect(() => {
     setActiveIndex(0);

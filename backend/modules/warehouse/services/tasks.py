@@ -120,8 +120,6 @@ def list_putaway_summary(
                 WarehouseDocument.document_no.ilike(term),
                 Supplier.supplier_code.ilike(term),
                 Supplier.supplier_name.ilike(term),
-                Material.material_code.ilike(term),
-                Material.material_name.ilike(term),
             )
         )
 
