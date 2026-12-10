@@ -148,13 +148,14 @@ export default function PrintDetailScreen({
     : '—';
   const packageTypeLabel = String(item?.pack_type || '').trim() || '—';
   const copyCount = Math.max(1, Number(item?.label_count) || 1);
-  const [previewLabels, setPreviewLabels] = useState<PreviewLabelItem[]>([]);
+  const [allPreviewEntries, setAllPreviewEntries] = useState<PendingPrintPreviewEntry[]>([]);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
 
-  // Preview QR text and serials come from the backend, so they match what print will save.
+  // Prefetch preview QR text and serials from the backend as soon as the screen loads
+  // so opening Print Preview is instant.
   useEffect(() => {
-    if (!previewOpen || !documentId || !item) {
+    if (!documentId) {
       return;
     }
     let active = true;
@@ -165,16 +166,12 @@ export default function PrintDetailScreen({
         if (!active) {
           return;
         }
-        const forItem = entries.filter(entry => entry.item_id === item.item_id);
-        if (forItem.length === 0) {
-          setPreviewError('No label preview is available for this material.');
-        }
-        setPreviewLabels(forItem.map(previewEntryToSlide));
+        setAllPreviewEntries(entries);
       })
       .catch(error => {
         console.log('Print preview load error:', error);
         if (active) {
-          setPreviewLabels([]);
+          setAllPreviewEntries([]);
           setPreviewError('Unable to load the label preview from the server.');
         }
       })
@@ -187,7 +184,16 @@ export default function PrintDetailScreen({
     return () => {
       active = false;
     };
-  }, [previewOpen, documentId, item]);
+  }, [documentId]);
+
+  const previewLabels = useMemo<PreviewLabelItem[]>(() => {
+    if (!item) {
+      return [];
+    }
+    return allPreviewEntries
+      .filter(entry => entry.item_id === item.item_id)
+      .map(previewEntryToSlide);
+  }, [allPreviewEntries, item]);
   const materialLabel = materialLabelFor(item);
   const selectedLineIndex = Math.max(
     0,

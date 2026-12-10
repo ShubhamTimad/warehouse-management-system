@@ -88,6 +88,12 @@ export function WarehouseLabelCard({
     return (
       <View style={[styles.cardContainer, styles.microCard]}>
         <LabelQrPreview value={qrPayload} size={layout.qrSize} />
+        <Text style={[styles.fieldLabel, { marginTop: 8 }]}>
+          {isSerial ? 'SERIAL NO.' : 'BATCH'}
+        </Text>
+        <Text style={styles.bottomValueText} numberOfLines={1}>
+          {displaySerialOrBatch}
+        </Text>
       </View>
     );
   }

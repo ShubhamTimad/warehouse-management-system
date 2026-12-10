@@ -1502,11 +1502,21 @@ class WarehouseOpsService:
         posting_date = document.posting_date or document.document_date
         preview: list[PendingLabelPreviewPublic] = []
 
+        item_ids = [item.id for item in document.items]
+        qi_by_item_id: dict[uuid.UUID, QualityInspection] = {}
+        if item_ids:
+            qi_rows = self._db.scalars(
+                select(QualityInspection).where(QualityInspection.document_item_id.in_(item_ids))
+            ).all()
+            qi_by_item_id = {row.document_item_id: row for row in qi_rows}
+
+        base_seq: int | None = None
+
         for item in sorted(document.items, key=lambda row: row.line_no or 0):
             material = item.material
             if material is None:
                 continue
-            qi = self._db.scalar(select(QualityInspection).where(QualityInspection.document_item_id == item.id))
+            qi = qi_by_item_id.get(item.id)
             printable_qty = _label_print_quantity(item, qi)
             if printable_qty <= 0:
                 continue
@@ -1517,7 +1527,8 @@ class WarehouseOpsService:
             pack_type, unit_per_pack = self._extract_packaging(item)
 
             if is_serial:
-                base_seq = self._db.scalar(select(func.count(WarehouseLabel.id))) or 0
+                if base_seq is None:
+                    base_seq = self._db.scalar(select(func.count(WarehouseLabel.id))) or 0
                 unit_count = max(1, int(printable_qty))
                 for unit_idx in range(1, unit_count + 1):
                     serial_no = f"SN-{(base_seq + unit_idx):06d}"
