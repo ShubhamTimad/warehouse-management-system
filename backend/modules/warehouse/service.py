@@ -2613,7 +2613,10 @@ class WarehouseOpsService:
         last_printed_col = func.max(func.coalesce(WarehouseLabel.last_printed_at, WarehouseLabel.created_at))
         is_desc = (sort_order or "").strip().lower() == "desc"
         sort_key = (sort_by or "").strip().lower()
-        if sort_key == "material":
+        if sort_key in {"gr_no", "document_no"}:
+            order_col = WarehouseDocument.document_no.desc() if is_desc else WarehouseDocument.document_no.asc()
+            stmt = stmt.order_by(order_col, last_printed_col.desc())
+        elif sort_key == "material":
             order_col = func.min(Material.material_code).desc() if is_desc else func.min(Material.material_code).asc()
             stmt = stmt.order_by(order_col, last_printed_col.desc())
         elif sort_key == "supplier":
@@ -2731,7 +2734,12 @@ class WarehouseOpsService:
 
         is_desc = (sort_order or "").strip().lower() == "desc"
         sort_key = (sort_by or "").strip().lower()
-        if sort_key == "material":
+        if sort_key in {"gr_no", "document_no"}:
+            if not joined_document:
+                stmt = stmt.outerjoin(WarehouseLabel.document)
+            order_col = WarehouseDocument.document_no.desc() if is_desc else WarehouseDocument.document_no.asc()
+            stmt = stmt.order_by(order_col, WarehouseLabel.created_at.desc())
+        elif sort_key == "material":
             if not joined_material:
                 stmt = stmt.outerjoin(WarehouseLabel.material)
             order_col = Material.material_code.desc() if is_desc else Material.material_code.asc()
@@ -3551,7 +3559,10 @@ class WarehouseOpsService:
 
         is_desc = (sort_order or "").strip().lower() == "desc"
         sort_key = (sort_by or "").strip().lower()
-        if sort_key == "material":
+        if sort_key in {"gr_no", "document_no"}:
+            order_col = WarehouseDocument.document_no.desc() if is_desc else WarehouseDocument.document_no.asc()
+            stmt = stmt.order_by(order_col, WarehouseDocument.created_at.desc())
+        elif sort_key == "material":
             order_col = func.min(Material.material_code).desc() if is_desc else func.min(Material.material_code).asc()
             stmt = stmt.order_by(order_col, WarehouseDocument.created_at.desc())
         elif sort_key == "supplier":
@@ -3681,7 +3692,10 @@ class WarehouseOpsService:
 
         is_desc = (sort_order or "").strip().lower() == "desc"
         sort_key = (sort_by or "").strip().lower()
-        if sort_key == "material":
+        if sort_key in {"gr_no", "document_no"}:
+            order_col = WarehouseDocument.document_no.desc() if is_desc else WarehouseDocument.document_no.asc()
+            stmt = stmt.order_by(order_col, WarehouseDocument.created_at.desc(), WarehouseDocumentItem.line_no.asc())
+        elif sort_key == "material":
             order_col = Material.material_code.desc() if is_desc else Material.material_code.asc()
             stmt = stmt.order_by(order_col, WarehouseDocument.created_at.desc(), WarehouseDocumentItem.line_no.asc())
         elif sort_key == "supplier":

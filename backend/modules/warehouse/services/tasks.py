@@ -135,7 +135,10 @@ def list_putaway_summary(
 
     is_desc = (sort_order or "").strip().lower() == "desc"
     sort_key = (sort_by or "").strip().lower()
-    if sort_key == "supplier":
+    if sort_key in {"gr_no", "document_no"}:
+        order_col = WarehouseDocument.document_no.desc() if is_desc else WarehouseDocument.document_no.asc()
+        stmt = stmt.order_by(order_col, WarehouseDocument.created_at.desc())
+    elif sort_key == "supplier":
         order_col = Supplier.supplier_code.desc() if is_desc else Supplier.supplier_code.asc()
         stmt = stmt.order_by(order_col, WarehouseDocument.created_at.desc())
     elif sort_key == "material":

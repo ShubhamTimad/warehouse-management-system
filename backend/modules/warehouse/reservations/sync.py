@@ -151,6 +151,9 @@ def apply_issue_pick_to_reservation(
             quant.allocated_qty = max(Decimal("0"), Decimal(quant.allocated_qty or 0) - quantity)
 
     _refresh_reservation_status(db, reservation_item.warehouse_reservation_id)
+    from core import redis_cache
+
+    redis_cache.delete_prefix(f"{redis_cache.CACHE_PREFIX}:reservations:")
 
 
 def apply_return_confirm_to_reservation(
@@ -172,3 +175,6 @@ def apply_return_confirm_to_reservation(
     if Decimal(reservation_item.issued_quantity or 0) > Decimal("0"):
         reservation_item.open_quantity = Decimal("0")
     _refresh_reservation_status(db, reservation_item.warehouse_reservation_id)
+    from core import redis_cache
+
+    redis_cache.delete_prefix(f"{redis_cache.CACHE_PREFIX}:reservations:")
