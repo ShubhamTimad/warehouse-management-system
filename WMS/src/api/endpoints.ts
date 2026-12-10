@@ -9,6 +9,8 @@ export const ENDPOINTS = {
     PENDING_PRINT_SUMMARY: "/api/warehouse/labels/pending-print/summary",
     PENDING_PRINT_BY_DOCUMENT: (documentId: string) =>
       `/api/warehouse/labels/pending-print/${documentId}`,
+    PENDING_PRINT_PREVIEW: (documentId: string) =>
+      `/api/warehouse/labels/pending-print/${documentId}/preview`,
     LIST: "/api/warehouse/labels",
     LIST_SUMMARY: "/api/warehouse/labels/summary",
     BY_DOCUMENT: (documentId: string) =>
@@ -18,6 +20,8 @@ export const ENDPOINTS = {
     FILTERS: "/api/warehouse/filters",
     PRINT: "/api/warehouse/labels/print",
     REPRINT: "/api/warehouse/labels/reprint",
+    BARCODE_SVG: (labelNo: string) =>
+      `/api/warehouse/labels/${encodeURIComponent(labelNo)}/barcode.svg`,
   },
 
   PUTAWAY: {
@@ -53,6 +57,7 @@ export const ENDPOINTS = {
     BIN_LOOKUP: (binCode: string) =>
       `/api/warehouse/utils/bins/${binCode}`,
     VALIDATE_SCAN: "/api/warehouse/utils/validate",
+    BARCODE_SVG: "/api/warehouse/utils/barcode.svg",
   },
 
   BIN_TRANSFER: {

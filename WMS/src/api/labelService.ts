@@ -44,6 +44,58 @@ class LabelService {
   }
 
   // ==========================
+  // Pending Print Preview (every label printing this GR will produce, with backend QR text)
+  // ==========================
+  async getPendingPrintPreview(documentId: string) {
+    const response = await api.get(
+      ENDPOINTS.LABEL.PENDING_PRINT_PREVIEW(documentId),
+    );
+
+    return Array.isArray(response.data) ? response.data : [];
+  }
+
+  private barcodeSvgCache = new Map<string, string>();
+
+  async getLabelBarcodeSvg(labelNo: string): Promise<string> {
+    const cacheKey = `label:${labelNo}`;
+    const cached = this.barcodeSvgCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+    const response = await api.get(ENDPOINTS.LABEL.BARCODE_SVG(labelNo), {
+      responseType: 'text',
+      headers: { Accept: 'image/svg+xml, text/plain, */*' },
+    });
+    const svg = typeof response.data === 'string' ? response.data : '';
+    if (svg) {
+      this.barcodeSvgCache.set(cacheKey, svg);
+    }
+    return svg;
+  }
+
+  async getBarcodeSvg(value: string): Promise<string> {
+    const cacheKey = `raw:${value}`;
+    const cached = this.barcodeSvgCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+    const response = await api.get(ENDPOINTS.WAREHOUSE_UTILS.BARCODE_SVG, {
+      params: { value, bar_width: 1.5, bar_height: 54, include_human_readable: false },
+      responseType: 'text',
+      headers: { Accept: 'image/svg+xml, text/plain, */*' },
+    });
+    const svg = typeof response.data === 'string' ? response.data : '';
+    if (svg) {
+      this.barcodeSvgCache.set(cacheKey, svg);
+    }
+    return svg;
+  }
+
+  getCachedBarcodeSvg(value: string): string | undefined {
+    return this.barcodeSvgCache.get(`raw:${value}`);
+  }
+
+  // ==========================
   // Pending Print List
   // ==========================
   async getPendingPrint(

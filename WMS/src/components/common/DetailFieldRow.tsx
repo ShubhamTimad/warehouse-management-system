@@ -5,6 +5,7 @@ type DetailFieldRowProps = {
   label: string;
   children: React.ReactNode;
   compact?: boolean;
+  required?: boolean;
 };
 
 export function DetailValue({
@@ -25,11 +26,13 @@ export function DetailFieldRow({
   label,
   children,
   compact = false,
+  required = false,
 }: DetailFieldRowProps) {
   return (
     <View style={[styles.detailRow, compact && styles.detailRowCompact]}>
       <Text style={[styles.detailLabel, compact && styles.detailLabelCompact]}>
         {label}
+        {required ? <Text style={styles.requiredAsterisk}> *</Text> : null}
       </Text>
       {children}
     </View>
@@ -49,6 +52,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     color: '#6B7280',
+  },
+  requiredAsterisk: {
+    color: '#DC2626',
+    fontWeight: '700',
   },
   detailValue: {
     flex: 1,

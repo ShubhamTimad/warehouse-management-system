@@ -68,6 +68,7 @@ from modules.warehouse.schema import (
     MaterialUpdateRequest,
     MatchedEntityPublic,
     PendingLabelItemPublic,
+    PendingLabelPreviewPublic,
     PendingLabelSummaryPublic,
     WarehouseDraftCreateRequest,
     WarehouseDraftPublic,
@@ -1469,6 +1470,151 @@ class WarehouseOpsService:
                 return max(1, int(math.ceil(qty / pack_size)))
         return 1
 
+    @staticmethod
+    def _extract_packaging(
+        document_item: WarehouseDocumentItem | None,
+    ) -> tuple[str | None, Decimal | None]:
+        if document_item is None or not isinstance(document_item.meta_json, dict):
+            return None, None
+        raw_pack_type = document_item.meta_json.get("pack_type")
+        pack_type = str(raw_pack_type).strip() if raw_pack_type is not None and str(raw_pack_type).strip() else None
+        raw_upp = document_item.meta_json.get("unit_per_pack")
+        unit_per_pack: Decimal | None = None
+        if raw_upp is not None and str(raw_upp).strip() != "":
+            try:
+                unit_per_pack = Decimal(str(raw_upp))
+            except (InvalidOperation, ValueError, TypeError):
+                unit_per_pack = None
+        return pack_type, unit_per_pack
+
+    def preview_pending_print_labels(self, document_id: uuid.UUID) -> list[PendingLabelPreviewPublic]:
+        """Every label that printing this GR would produce, with the QR text the backend would print.
+
+        Mirrors labels.print_labels: serial units get SN-numbers from the same counter,
+        pack-based lines get one label per pack, and QI-accepted quantity is respected.
+        """
+        from modules.warehouse.services.label_qr import build_label_qr_text, split_into_packs
+        from modules.warehouse.services.labels import _label_print_quantity
+
+        document = self._get_document(document_id)
+        timestamp = _utcnow()
+        supplier_name = document.supplier.supplier_name if document.supplier else None
+        posting_date = document.posting_date or document.document_date
+        preview: list[PendingLabelPreviewPublic] = []
+
+        item_ids = [item.id for item in document.items]
+        qi_by_item_id: dict[uuid.UUID, QualityInspection] = {}
+        if item_ids:
+            qi_rows = self._db.scalars(
+                select(QualityInspection).where(QualityInspection.document_item_id.in_(item_ids))
+            ).all()
+            qi_by_item_id = {row.document_item_id: row for row in qi_rows}
+
+        base_seq: int | None = None
+        today_prefix = f"LBL-{timestamp.strftime('%Y%m%d')}-"
+        existing_lbl_count = (
+            self._db.scalar(
+                select(func.count(WarehouseLabel.id)).where(
+                    WarehouseLabel.label_no.like(f"{today_prefix}%")
+                )
+            )
+            or 0
+        )
+        lbl_seq = existing_lbl_count + 1
+
+        def _next_preview_label_no() -> str:
+            nonlocal lbl_seq
+            val = f"{today_prefix}{lbl_seq:04d}"
+            lbl_seq += 1
+            return val
+
+        for item in sorted(document.items, key=lambda row: row.line_no or 0):
+            material = item.material
+            if material is None:
+                continue
+            qi = qi_by_item_id.get(item.id)
+            printable_qty = _label_print_quantity(item, qi)
+            if printable_qty <= 0:
+                continue
+
+            meta = item.meta_json if isinstance(item.meta_json, dict) else {}
+            is_serial = bool(material.is_serial_managed or meta.get("is_serial_managed"))
+            batch_code = item.batch.batch_code if item.batch else None
+            pack_type, unit_per_pack = self._extract_packaging(item)
+
+            if is_serial:
+                if base_seq is None:
+                    base_seq = self._db.scalar(select(func.count(WarehouseLabel.id))) or 0
+                unit_count = max(1, int(printable_qty))
+                for unit_idx in range(1, unit_count + 1):
+                    serial_no = f"SN-{(base_seq + unit_idx):06d}"
+                    preview.append(
+                        PendingLabelPreviewPublic(
+                            item_id=item.id,
+                            line_no=item.line_no,
+                            document_no=document.document_no,
+                            material_code=material.material_code,
+                            material_name=material.material_name,
+                            batch_code=batch_code,
+                            serial_number=serial_no,
+                            quantity=Decimal("1"),
+                            uom=item.uom,
+                            pack_type=None,
+                            label_index=unit_idx,
+                            label_total=unit_count,
+                            barcode_value=_next_preview_label_no(),
+                            qrcode_value=build_label_qr_text(
+                                material_code=material.material_code,
+                                material_name=material.material_name,
+                                quantity=1,
+                                uom=item.uom,
+                                supplier_name=supplier_name,
+                                posting_date=posting_date,
+                                serial_no=serial_no,
+                                batch_code=None,
+                                timestamp=timestamp,
+                            ),
+                        )
+                    )
+                continue
+
+            pack_quantities = (
+                split_into_packs(printable_qty, unit_per_pack)
+                if unit_per_pack is not None and unit_per_pack > 0
+                else [printable_qty]
+            )
+            for pack_index, pack_qty in enumerate(pack_quantities, start=1):
+                preview.append(
+                    PendingLabelPreviewPublic(
+                        item_id=item.id,
+                        line_no=item.line_no,
+                        document_no=document.document_no,
+                        material_code=material.material_code,
+                        material_name=material.material_name,
+                        batch_code=batch_code,
+                        serial_number=None,
+                        quantity=pack_qty,
+                        uom=item.uom,
+                        pack_type=pack_type,
+                        label_index=pack_index,
+                        label_total=len(pack_quantities),
+                        barcode_value=_next_preview_label_no(),
+                        qrcode_value=build_label_qr_text(
+                            material_code=material.material_code,
+                            material_name=material.material_name,
+                            quantity=pack_qty,
+                            uom=item.uom,
+                            supplier_name=supplier_name,
+                            posting_date=posting_date,
+                            serial_no=None,
+                            batch_code=batch_code,
+                            timestamp=timestamp,
+                        ),
+                    )
+                )
+
+        return preview
+
     def _serialize_label(self, label: WarehouseLabel) -> WarehouseLabelPublic:
         payload = label.qr_payload if isinstance(label.qr_payload, dict) else {}
         serial_number = getattr(label, "serial_number", None) or payload.get("serial_no") or payload.get("serial_number")
@@ -1486,8 +1632,7 @@ class WarehouseOpsService:
         supplier = label.document.supplier if label.document is not None else None
         document_item = label.document_item
         movement_type = document_item.movement_type if document_item is not None else None
-        pack_type = document_item.pack_type if document_item is not None else None
-        unit_per_pack = document_item.unit_per_pack if document_item is not None else None
+        pack_type, unit_per_pack = self._extract_packaging(document_item)
         item_qty = (
             document_item.open_quantity
             if document_item is not None and document_item.open_quantity is not None
@@ -2621,14 +2766,9 @@ class WarehouseOpsService:
             stmt = stmt.where(label_date_expr <= date_to)
         if search is not None and search.strip():
             term = f"%{search.strip()}%"
-            serial_expr = WarehouseLabel.qr_payload["serial_no"].as_string()
             stmt = stmt.where(
                 or_(
-                    WarehouseLabel.label_no.ilike(term),
-                    serial_expr.ilike(term),
                     WarehouseDocument.document_no.ilike(term),
-                    Material.material_code.ilike(term),
-                    Material.material_name.ilike(term),
                     Supplier.supplier_code.ilike(term),
                     Supplier.supplier_name.ilike(term),
                 )
@@ -3571,8 +3711,6 @@ class WarehouseOpsService:
             stmt = stmt.where(
                 or_(
                     WarehouseDocument.document_no.ilike(term),
-                    Material.material_code.ilike(term),
-                    Material.material_name.ilike(term),
                     Supplier.supplier_code.ilike(term),
                     Supplier.supplier_name.ilike(term),
                 )
@@ -3749,51 +3887,48 @@ class WarehouseOpsService:
                 .group_by(WarehouseDocumentItem.document_id)
             ).all()
             total_by_doc = {doc_id: int(count) for doc_id, count in count_rows}
-        return [
-            PendingLabelItemPublic(
-                document_id=document.id,
-                document_no=document.document_no,
-                document_type=document.document_type,
-                posting_date=document.posting_date,
-                document_date=document.document_date,
-                created_at=document.created_at,
-                plant_code=plant.code if plant else None,
-                warehouse_code=warehouse.warehouse_code if warehouse else None,
-                item_id=item.id,
-                line_no=item.line_no,
-                material_id=material.id,
-                material_code=material.material_code,
-                material_name=material.material_name,
-                batch_id=batch.id if batch else None,
-                batch_code=batch.batch_code if batch else None,
-                storage_unit_id=storage_unit.id if storage_unit else None,
-                su_no=storage_unit.su_no if storage_unit else None,
-                is_serial_managed=bool(material.is_serial_managed if material else False),
-                # Prefer open_quantity so label print list shows QI accepted qty after partial reject.
-                quantity=(
-                    item.open_quantity
-                    if item.open_quantity is not None
-                    else item.quantity
-                ),
-                open_quantity=item.open_quantity,
-                uom=item.uom,
-                pack_type=item.pack_type,
-                unit_per_pack=item.unit_per_pack,
-                label_count=self._compute_label_count(
-                    item.open_quantity if item.open_quantity is not None else item.quantity,
-                    item.unit_per_pack,
-                    bool(material.is_serial_managed if material else False),
-                ),
-                supplier_code=supplier.supplier_code if supplier else None,
-                supplier_name=supplier.supplier_name if supplier else None,
-                movement_code=movement_type.movement_code if movement_type else None,
-                item_text=item.item_text,
-                total_items=total_by_doc.get(document.id),
-                printed_labels=0,
-                status=item.status,
+        results: list[PendingLabelItemPublic] = []
+        for item, document, material, batch, storage_unit, warehouse, plant, supplier, movement_type in rows:
+            pack_type, unit_per_pack = self._extract_packaging(item)
+            effective_qty = item.open_quantity if item.open_quantity is not None else item.quantity
+            serial_managed = bool(material.is_serial_managed if material else False)
+            results.append(
+                PendingLabelItemPublic(
+                    document_id=document.id,
+                    document_no=document.document_no,
+                    document_type=document.document_type,
+                    posting_date=document.posting_date,
+                    document_date=document.document_date,
+                    created_at=document.created_at,
+                    plant_code=plant.code if plant else None,
+                    warehouse_code=warehouse.warehouse_code if warehouse else None,
+                    item_id=item.id,
+                    line_no=item.line_no,
+                    material_id=material.id,
+                    material_code=material.material_code,
+                    material_name=material.material_name,
+                    batch_id=batch.id if batch else None,
+                    batch_code=batch.batch_code if batch else None,
+                    storage_unit_id=storage_unit.id if storage_unit else None,
+                    su_no=storage_unit.su_no if storage_unit else None,
+                    is_serial_managed=serial_managed,
+                    # Prefer open_quantity so label print list shows QI accepted qty after partial reject.
+                    quantity=effective_qty,
+                    open_quantity=item.open_quantity,
+                    uom=item.uom,
+                    pack_type=pack_type,
+                    unit_per_pack=unit_per_pack,
+                    label_count=self._compute_label_count(effective_qty, unit_per_pack, serial_managed),
+                    supplier_code=supplier.supplier_code if supplier else None,
+                    supplier_name=supplier.supplier_name if supplier else None,
+                    movement_code=movement_type.movement_code if movement_type else None,
+                    item_text=item.item_text,
+                    total_items=total_by_doc.get(document.id),
+                    printed_labels=0,
+                    status=item.status,
+                )
             )
-            for item, document, material, batch, storage_unit, warehouse, plant, supplier, movement_type in rows
-        ]
+        return results
 
     def print_labels(
         self,

@@ -18,7 +18,7 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { ConfirmActionButton } from '../../components/common/ConfirmActionButton';
 import { DetailFieldRow, DetailValue } from '../../components/common/DetailFieldRow';
 import { DetailSheet } from '../../components/common/DetailSheet';
-import { WarehouseLabelCard } from '../../components/label/WarehouseLabelCard';
+import { LabelPreviewCarousel } from '../../components/label/LabelPreviewCarousel';
 import LabelService from '../../api/labelService';
 import { Colors, Radius } from '../../constants';
 import {
@@ -30,19 +30,21 @@ import {
   PRINTER_NAME_STORAGE_KEY,
   REPRINT_REASON_OPTIONS,
   type LabelSizeKey,
+  type PreviewLabelItem,
   type WarehouseLabelItem,
 } from '../../utils/label-print';
 
-type CodeFormatKey = 'SCANNER_CODE' | 'RFID';
+type CodeFormatKey = 'QR_CODE' | 'BARCODE' | 'RFID';
 
 const CODE_FORMAT_OPTIONS: { key: CodeFormatKey; label: string }[] = [
-  { key: 'SCANNER_CODE', label: 'Barcode / QR' },
+  { key: 'QR_CODE', label: 'QR Code' },
+  { key: 'BARCODE', label: 'Barcode' },
   { key: 'RFID', label: 'RFID' },
 ];
 
 function resolveCodeFormat(item: any): CodeFormatKey {
   const tech = String(item?.label_technology || '').toUpperCase();
-  return tech === 'RFID' ? 'RFID' : 'SCANNER_CODE';
+  return tech === 'RFID' ? 'RFID' : 'QR_CODE';
 }
 
 function formatGrLabel(item: any) {
@@ -89,7 +91,6 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
   const [codeFormat, setCodeFormat] = useState<CodeFormatKey>(() =>
     resolveCodeFormat(lines[0] ?? initialLabel),
   );
-  const [reprintCopies, setReprintCopies] = useState('1');
   const [printerName, setPrinterName] = useState('');
   const [lineItemsOpen, setLineItemsOpen] = useState(false);
   const [lineItemSearch, setLineItemSearch] = useState('');
@@ -167,7 +168,73 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
     [label],
   );
   const quantityLabel = label ? formatPlainQty(label.quantity, label.uom) : '—';
-  const copyCount = Math.max(1, Number(reprintCopies) || 1);
+  const packTypeText = String(label?.pack_type || '').trim();
+  const unitPerPackText =
+    label?.unit_per_pack != null && String(label.unit_per_pack).trim() !== ''
+      ? formatPlainQty(label.unit_per_pack, label.uom)
+      : '';
+  const packageTypeLabel =
+    packTypeText && unitPerPackText
+      ? `${packTypeText} (${unitPerPackText} / pack)`
+      : packTypeText || (unitPerPackText ? `${unitPerPackText} / pack` : '—');
+  const copyCount = Math.max(1, Number(label?.label_count) || 1);
+  const previewLabels = useMemo<PreviewLabelItem[]>(() => {
+    if (!label) {
+      return [];
+    }
+    const serialManaged = isItemSerialManaged(label);
+    if (!serialManaged) {
+      return [
+        {
+          key: `reprint-${label.id}`,
+          labelRef: 'Label 1 of 1',
+          quantity: label.quantity,
+          serialNumber: label.serial_number || label.serial_no || null,
+          barcodeValue: label.barcode_value || label.label_no,
+          labelNo: label.label_no,
+          qrPayload,
+        },
+      ];
+    }
+
+    const siblingLabels = label.document_item_id
+      ? lines.filter(line => line.document_item_id === label.document_item_id)
+      : [label];
+
+    if (siblingLabels.length > 1) {
+      return siblingLabels.map((entry, index) => ({
+        key: `reprint-${entry.id}`,
+        labelRef: `Label ${index + 1} of ${siblingLabels.length}`,
+        quantity: entry.quantity,
+        serialNumber: entry.serial_number || entry.serial_no || null,
+        barcodeValue: entry.barcode_value || entry.label_no,
+        labelNo: entry.label_no,
+        qrPayload: buildLabelQrPayloadFromLabel(entry),
+      }));
+    }
+
+    return Array.from({ length: copyCount }, (_, index) => ({
+      key: `reprint-${label.id}-${index + 1}`,
+      labelRef: `Label ${index + 1} of ${copyCount}`,
+      quantity: label.quantity,
+      serialNumber: label.serial_number || label.serial_no || null,
+      barcodeValue: label.barcode_value || label.label_no,
+      labelNo: label.label_no,
+      qrPayload,
+    }));
+  }, [label, lines, copyCount, qrPayload]);
+
+  useEffect(() => {
+    if (codeFormat !== 'BARCODE') {
+      return;
+    }
+    previewLabels.slice(0, 3).forEach(entry => {
+      const val = String(entry.barcodeValue || entry.labelNo || '').trim();
+      if (val && !LabelService.getCachedBarcodeSvg(val)) {
+        LabelService.getBarcodeSvg(val).catch(() => {});
+      }
+    });
+  }, [codeFormat, previewLabels]);
   const effectiveReason =
     reprintReason === 'Other' ? otherReason.trim() : reprintReason.trim();
   const canSubmit = effectiveReason.length > 0;
@@ -179,7 +246,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
   const selectedLineLabel = `${selectedLineIndex + 1}. ${materialLabel || 'Material'}`;
   const codeFormatLabel =
     CODE_FORMAT_OPTIONS.find(option => option.key === codeFormat)?.label ||
-    'Barcode / QR';
+    'QR Code';
 
   const filteredLines = useMemo(() => {
     const query = lineItemSearch.trim().toLowerCase();
@@ -244,7 +311,6 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
     );
 
     if (lines.length > 1) {
-      setReprintCopies('1');
       Alert.alert(
         'Success',
         'Label reprinted successfully. You can select another material from this GR or go back.',
@@ -366,17 +432,15 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
             </TouchableOpacity>
           </DetailFieldRow>
 
-          <DetailFieldRow label="Label Count" compact>
-            <TextInput
-              style={styles.countInput}
-              keyboardType="numeric"
-              value={reprintCopies}
-              onChangeText={setReprintCopies}
-              maxLength={2}
-            />
+          <DetailFieldRow label="Package Type" compact>
+            <DetailValue compact>{packageTypeLabel}</DetailValue>
           </DetailFieldRow>
 
-          <DetailFieldRow label="Reason" compact>
+          <DetailFieldRow label="Label Count" compact>
+            <DetailValue compact>{String(copyCount)}</DetailValue>
+          </DetailFieldRow>
+
+          <DetailFieldRow label="Reason" compact required>
             <TouchableOpacity
               style={styles.sizeSelect}
               onPress={() => setReasonPickerOpen(true)}
@@ -412,11 +476,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
             </TouchableOpacity>
             <ConfirmActionButton
               inline
-              title={
-                copyCount > 1
-                  ? `Reprint ${copyCount} labels`
-                  : 'Reprint Label'
-              }
+              title="Reprint Label"
               onPress={handleReprint}
               loading={reprinting}
               disabled={!canSubmit}
@@ -612,35 +672,28 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         <View style={styles.previewOverlay}>
           <View style={styles.previewSheet}>
             <View style={styles.previewHeader}>
-              <Text style={styles.previewTitle}>Label preview</Text>
+              <Text style={styles.previewTitle}>Label Preview</Text>
               <TouchableOpacity
                 onPress={() => setPreviewOpen(false)}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <Text style={styles.previewClose}>Close</Text>
+                <Text style={styles.previewClose}>✕</Text>
               </TouchableOpacity>
             </View>
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={styles.previewContent}>
-              <WarehouseLabelCard
-                materialCode={label.material_code}
-                materialName={label.material_name}
-                documentNo={label.document_no}
-                quantity={label.quantity}
-                uom={label.uom}
-                serialNumber={label.serial_number || label.serial_no}
-                batchCode={label.batch_code}
-                suNo={label.su_no}
-                qrPayload={qrPayload}
-                isSerialManaged={isItemSerialManaged(label)}
-                labelSize={labelSize}
-              />
-              <Text style={styles.previewMeta}>
-                {formatLabelSizeLabel(labelSize)}
-                {` · ${copyCount} ${copyCount === 1 ? 'copy' : 'copies'}`}
-                {effectiveReason ? ` · ${effectiveReason}` : ''}
-              </Text>
-            </ScrollView>
+            <LabelPreviewCarousel
+              labels={previewLabels}
+              materialCode={label.material_code}
+              materialName={label.material_name}
+              documentNo={label.document_no}
+              uom={label.uom}
+              serialNumber={label.serial_number || label.serial_no}
+              batchCode={label.batch_code}
+              suNo={label.su_no}
+              qrPayload={qrPayload}
+              codeFormat={codeFormat}
+              isSerialManaged={isItemSerialManaged(label)}
+              labelSize={labelSize}
+                metaText={`${formatLabelSizeLabel(labelSize)} · ${copyCount} ${copyCount === 1 ? 'label' : 'labels'}${effectiveReason ? ` · ${effectiveReason}` : ''}`}
+            />
           </View>
         </View>
       </Modal>
@@ -1080,9 +1133,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0,
   },
   previewClose: {
-    fontSize: 13,
+    fontSize: 18,
     fontWeight: '700',
-    color: Colors.primary,
+    color: Colors.textSecondary,
     letterSpacing: 0,
   },
   previewContent: {

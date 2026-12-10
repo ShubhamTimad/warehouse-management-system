@@ -18,23 +18,26 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { ConfirmActionButton } from '../../components/common/ConfirmActionButton';
 import { DetailFieldRow, DetailValue } from '../../components/common/DetailFieldRow';
 import { DetailSheet } from '../../components/common/DetailSheet';
-import { WarehouseLabelCard } from '../../components/label/WarehouseLabelCard';
+import { LabelPreviewCarousel } from '../../components/label/LabelPreviewCarousel';
 import LabelService from '../../api/labelService';
 import { Colors, Radius } from '../../constants';
 import {
-  buildLabelQrPayload,
   formatLabelSizeLabel,
   isItemSerialManaged,
   LABEL_SIZE_OPTIONS,
   LABEL_SIZE_STORAGE_KEY,
   PRINTER_NAME_STORAGE_KEY,
+  previewEntryToSlide,
   type LabelSizeKey,
+  type PendingPrintPreviewEntry,
+  type PreviewLabelItem,
 } from '../../utils/label-print';
 
-type CodeFormatKey = 'SCANNER_CODE' | 'RFID';
+type CodeFormatKey = 'QR_CODE' | 'BARCODE' | 'RFID';
 
 const CODE_FORMAT_OPTIONS: { key: CodeFormatKey; label: string }[] = [
-  { key: 'SCANNER_CODE', label: 'Barcode / QR' },
+  { key: 'QR_CODE', label: 'QR Code' },
+  { key: 'BARCODE', label: 'Barcode' },
   { key: 'RFID', label: 'RFID' },
 ];
 
@@ -75,8 +78,7 @@ export default function PrintDetailScreen({
   const [item, setItem] = useState(() => lines[0] ?? initialItem ?? null);
   const [loadingDetail, setLoadingDetail] = useState(() => lines.length === 0 && Boolean(documentId));
   const [labelSize, setLabelSize] = useState<LabelSizeKey>('large');
-  const [codeFormat, setCodeFormat] = useState<CodeFormatKey>('SCANNER_CODE');
-  const [labelCount, setLabelCount] = useState('1');
+  const [codeFormat, setCodeFormat] = useState<CodeFormatKey>('QR_CODE');
   const [printerName, setPrinterName] = useState('');
   const [lineItemsOpen, setLineItemsOpen] = useState(false);
   const [lineItemSearch, setLineItemSearch] = useState('');
@@ -142,11 +144,81 @@ export default function PrintDetailScreen({
     await AsyncStorage.setItem(LABEL_SIZE_STORAGE_KEY, size);
   };
 
-  const qrPayload = useMemo(() => (item ? buildLabelQrPayload(item) : ''), [item]);
   const quantityLabel = item
     ? formatPlainQty(item.open_quantity ?? item.quantity, item.uom)
     : '—';
-  const copyCount = Math.max(1, Number(labelCount) || 1);
+  const packTypeText = String(item?.pack_type || '').trim();
+  const unitPerPackText =
+    item?.unit_per_pack != null && String(item.unit_per_pack).trim() !== ''
+      ? formatPlainQty(item.unit_per_pack, item.uom)
+      : '';
+  const packageTypeLabel =
+    packTypeText && unitPerPackText
+      ? `${packTypeText} (${unitPerPackText} / pack)`
+      : packTypeText || (unitPerPackText ? `${unitPerPackText} / pack` : '—');
+  const copyCount = Math.max(1, Number(item?.label_count) || 1);
+  const [allPreviewEntries, setAllPreviewEntries] = useState<PendingPrintPreviewEntry[]>([]);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+
+  // Prefetch preview QR text and serials from the backend as soon as the screen loads
+  // so opening Print Preview is instant.
+  useEffect(() => {
+    if (!documentId) {
+      return;
+    }
+    let active = true;
+    setPreviewLoading(true);
+    setPreviewError(null);
+    LabelService.getPendingPrintPreview(String(documentId))
+      .then((entries: PendingPrintPreviewEntry[]) => {
+        if (!active) {
+          return;
+        }
+        setAllPreviewEntries(entries);
+      })
+      .catch(error => {
+        console.log('Print preview load error:', error);
+        if (active) {
+          setAllPreviewEntries([]);
+          setPreviewError('Unable to load the label preview from the server.');
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setPreviewLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [documentId]);
+
+  const previewLabels = useMemo<PreviewLabelItem[]>(() => {
+    if (!item) {
+      return [];
+    }
+    const slides = allPreviewEntries
+      .filter(entry => entry.item_id === item.item_id)
+      .map(previewEntryToSlide);
+    if (!isItemSerialManaged(item) && slides.length > 1) {
+      return [slides[0]];
+    }
+    return slides;
+  }, [allPreviewEntries, item]);
+
+  useEffect(() => {
+    if (codeFormat !== 'BARCODE') {
+      return;
+    }
+    previewLabels.slice(0, 3).forEach(entry => {
+      const val = String(entry.barcodeValue || entry.labelNo || '').trim();
+      if (val && !LabelService.getCachedBarcodeSvg(val)) {
+        LabelService.getBarcodeSvg(val).catch(() => {});
+      }
+    });
+  }, [codeFormat, previewLabels]);
   const materialLabel = materialLabelFor(item);
   const selectedLineIndex = Math.max(
     0,
@@ -155,7 +227,7 @@ export default function PrintDetailScreen({
   const selectedLineLabel = `${selectedLineIndex + 1}. ${materialLabel || 'Material'}`;
   const codeFormatLabel =
     CODE_FORMAT_OPTIONS.find(option => option.key === codeFormat)?.label ||
-    'Barcode / QR';
+    'QR Code';
 
   const filteredLines = useMemo(() => {
     const query = lineItemSearch.trim().toLowerCase();
@@ -190,7 +262,6 @@ export default function PrintDetailScreen({
     if (remaining.length > 0) {
       const next = remaining[0];
       setItem(next);
-      setLabelCount('1');
 
       Alert.alert(
         'Success',
@@ -225,7 +296,7 @@ export default function PrintDetailScreen({
         item_ids: [item.item_id],
         copies: copyCount,
         printer_name: printerName.trim() || null,
-        label_technology: codeFormat,
+        label_technology: codeFormat === 'RFID' ? 'RFID' : 'SCANNER_CODE',
       });
       await handlePrinted();
     } catch (error: any) {
@@ -321,14 +392,12 @@ export default function PrintDetailScreen({
             </TouchableOpacity>
           </DetailFieldRow>
 
+          <DetailFieldRow label="Package Type" compact>
+            <DetailValue compact>{packageTypeLabel}</DetailValue>
+          </DetailFieldRow>
+
           <DetailFieldRow label="Label Count" compact>
-            <TextInput
-              style={styles.countInput}
-              keyboardType="numeric"
-              value={labelCount}
-              onChangeText={setLabelCount}
-              maxLength={4}
-            />
+            <DetailValue compact>{String(copyCount)}</DetailValue>
           </DetailFieldRow>
 
           <View style={styles.buttonRow}>
@@ -340,7 +409,7 @@ export default function PrintDetailScreen({
             </TouchableOpacity>
             <ConfirmActionButton
               inline
-              title={copyCount > 1 ? `Print ${copyCount} labels` : 'Print Label'}
+              title="Print Label"
               onPress={handlePrint}
               loading={printing}
             />
@@ -492,34 +561,33 @@ export default function PrintDetailScreen({
         <View style={styles.previewOverlay}>
           <View style={styles.previewSheet}>
             <View style={styles.previewHeader}>
-              <Text style={styles.previewTitle}>Label preview</Text>
+              <Text style={styles.previewTitle}>Label Preview</Text>
               <TouchableOpacity
                 onPress={() => setPreviewOpen(false)}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <Text style={styles.previewClose}>Close</Text>
+                <Text style={styles.previewClose}>✕</Text>
               </TouchableOpacity>
             </View>
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={styles.previewContent}>
-              <WarehouseLabelCard
+            {previewLoading ? (
+              <ActivityIndicator size="large" color={Colors.primary} style={{ paddingVertical: 24 }} />
+            ) : previewError && previewLabels.length === 0 ? (
+              <Text style={styles.previewMeta}>{previewError}</Text>
+            ) : (
+              <LabelPreviewCarousel
+                labels={previewLabels}
                 materialCode={item.material_code}
                 materialName={item.material_name}
                 documentNo={item.document_no}
-                quantity={item.open_quantity ?? item.quantity}
                 uom={item.uom}
                 serialNumber={item.serial_number || item.serial_no}
                 batchCode={item.batch_code}
                 suNo={item.su_no}
-                qrPayload={qrPayload}
+                codeFormat={codeFormat}
                 isSerialManaged={isItemSerialManaged(item)}
                 labelSize={labelSize}
+                metaText={`${formatLabelSizeLabel(labelSize)} · ${copyCount} ${copyCount === 1 ? 'label' : 'labels'}`}
               />
-              <Text style={styles.previewMeta}>
-                {formatLabelSizeLabel(labelSize)}
-                {` · ${copyCount} ${copyCount === 1 ? 'copy' : 'copies'}`}
-              </Text>
-            </ScrollView>
+            )}
           </View>
         </View>
       </Modal>
@@ -934,9 +1002,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0,
   },
   previewClose: {
-    fontSize: 13,
+    fontSize: 18,
     fontWeight: '700',
-    color: Colors.primary,
+    color: Colors.textSecondary,
     letterSpacing: 0,
   },
   previewContent: {
