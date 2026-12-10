@@ -258,7 +258,7 @@ const styles = StyleSheet.create({
   materialDescText: {
     marginTop: 2,
     fontSize: 13.5,
-    fontWeight: '600',
+    fontWeight: '700',
     color: '#111827',
     lineHeight: 18,
   },

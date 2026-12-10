@@ -780,7 +780,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
               neutral
               compact
               value={binInput}
-              placeholder="Scan Bin"
+              placeholder="Bin Scan"
               validated={isBinValidated}
               onChangeText={onBinInputChange}
               onScan={handleValidateBin}

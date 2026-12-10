@@ -35,7 +35,7 @@ type PutawaySummaryRow = {
 type PutawaySortBy = 'gr_no' | 'supplier';
 
 const DEFAULT_SETTINGS: ListViewSettings<PutawaySortBy> = {
-  sortOrder: 'asc',
+  sortOrder: 'desc',
   sortBy: 'gr_no',
   material: null,
   supplier: null,
@@ -53,7 +53,7 @@ const FILTER_FIELDS: FilterFieldConfig[] = [
     key: 'supplier',
     kind: 'suppliers',
     label: 'Supplier-Supplier Name',
-    placeholder: 'Search supplier...',
+    placeholder: 'Search Supplier...',
   },
 ];
 
@@ -99,16 +99,13 @@ export default function PutawayScreen({ navigation }: any) {
   }, [searchText]);
 
   const buildFilterParams = useCallback(() => {
-    const isCustomSort =
-      settings.sortOrder !== DEFAULT_SETTINGS.sortOrder ||
-      settings.sortBy !== DEFAULT_SETTINGS.sortBy;
     return {
       search: debouncedSearch || undefined,
       supplier_code: extractFilterCode(settings.supplier),
       date_from: toIsoDate(settings.dateFrom),
       date_to: toIsoDate(settings.dateTo),
-      sort_by: isCustomSort ? settings.sortBy : undefined,
-      sort_order: isCustomSort ? settings.sortOrder : undefined,
+      sort_by: settings.sortBy,
+      sort_order: settings.sortOrder,
     };
   }, [debouncedSearch, settings]);
 

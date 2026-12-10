@@ -440,7 +440,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
             <DetailValue compact>{String(copyCount)}</DetailValue>
           </DetailFieldRow>
 
-          <DetailFieldRow label="Reason" compact>
+          <DetailFieldRow label="Reason" compact required>
             <TouchableOpacity
               style={styles.sizeSelect}
               onPress={() => setReasonPickerOpen(true)}
@@ -672,11 +672,11 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         <View style={styles.previewOverlay}>
           <View style={styles.previewSheet}>
             <View style={styles.previewHeader}>
-              <Text style={styles.previewTitle}>Label preview</Text>
+              <Text style={styles.previewTitle}>Label Preview</Text>
               <TouchableOpacity
                 onPress={() => setPreviewOpen(false)}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <Text style={styles.previewClose}>Close</Text>
+                <Text style={styles.previewClose}>✕</Text>
               </TouchableOpacity>
             </View>
             <LabelPreviewCarousel
@@ -1133,9 +1133,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0,
   },
   previewClose: {
-    fontSize: 13,
+    fontSize: 18,
     fontWeight: '700',
-    color: Colors.primary,
+    color: Colors.textSecondary,
     letterSpacing: 0,
   },
   previewContent: {
