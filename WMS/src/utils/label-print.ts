@@ -28,6 +28,9 @@ export type WarehouseLabelItem = {
   is_serial_managed?: boolean;
   quantity: number | string;
   uom: string;
+  pack_type?: string | null;
+  unit_per_pack?: number | string | null;
+  label_count?: number | null;
   print_count: number;
   last_printed_at?: string | null;
   status: string;

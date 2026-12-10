@@ -89,7 +89,6 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
   const [codeFormat, setCodeFormat] = useState<CodeFormatKey>(() =>
     resolveCodeFormat(lines[0] ?? initialLabel),
   );
-  const [reprintCopies, setReprintCopies] = useState('1');
   const [printerName, setPrinterName] = useState('');
   const [lineItemsOpen, setLineItemsOpen] = useState(false);
   const [lineItemSearch, setLineItemSearch] = useState('');
@@ -167,7 +166,8 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
     [label],
   );
   const quantityLabel = label ? formatPlainQty(label.quantity, label.uom) : '—';
-  const copyCount = Math.max(1, Number(reprintCopies) || 1);
+  const packageTypeLabel = String(label?.pack_type || '').trim() || '—';
+  const copyCount = Math.max(1, Number(label?.label_count) || 1);
   const effectiveReason =
     reprintReason === 'Other' ? otherReason.trim() : reprintReason.trim();
   const canSubmit = effectiveReason.length > 0;
@@ -244,7 +244,6 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
     );
 
     if (lines.length > 1) {
-      setReprintCopies('1');
       Alert.alert(
         'Success',
         'Label reprinted successfully. You can select another material from this GR or go back.',
@@ -366,14 +365,12 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
             </TouchableOpacity>
           </DetailFieldRow>
 
+          <DetailFieldRow label="Package Type" compact>
+            <DetailValue value={packageTypeLabel} />
+          </DetailFieldRow>
+
           <DetailFieldRow label="Label Count" compact>
-            <TextInput
-              style={styles.countInput}
-              keyboardType="numeric"
-              value={reprintCopies}
-              onChangeText={setReprintCopies}
-              maxLength={2}
-            />
+            <DetailValue value={String(copyCount)} />
           </DetailFieldRow>
 
           <DetailFieldRow label="Reason" compact>

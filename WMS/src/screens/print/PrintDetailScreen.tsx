@@ -76,7 +76,6 @@ export default function PrintDetailScreen({
   const [loadingDetail, setLoadingDetail] = useState(() => lines.length === 0 && Boolean(documentId));
   const [labelSize, setLabelSize] = useState<LabelSizeKey>('large');
   const [codeFormat, setCodeFormat] = useState<CodeFormatKey>('SCANNER_CODE');
-  const [labelCount, setLabelCount] = useState('1');
   const [printerName, setPrinterName] = useState('');
   const [lineItemsOpen, setLineItemsOpen] = useState(false);
   const [lineItemSearch, setLineItemSearch] = useState('');
@@ -146,7 +145,8 @@ export default function PrintDetailScreen({
   const quantityLabel = item
     ? formatPlainQty(item.open_quantity ?? item.quantity, item.uom)
     : '—';
-  const copyCount = Math.max(1, Number(labelCount) || 1);
+  const packageTypeLabel = String(item?.pack_type || '').trim() || '—';
+  const copyCount = Math.max(1, Number(item?.label_count) || 1);
   const materialLabel = materialLabelFor(item);
   const selectedLineIndex = Math.max(
     0,
@@ -190,7 +190,6 @@ export default function PrintDetailScreen({
     if (remaining.length > 0) {
       const next = remaining[0];
       setItem(next);
-      setLabelCount('1');
 
       Alert.alert(
         'Success',
@@ -321,14 +320,12 @@ export default function PrintDetailScreen({
             </TouchableOpacity>
           </DetailFieldRow>
 
+          <DetailFieldRow label="Package Type" compact>
+            <DetailValue value={packageTypeLabel} />
+          </DetailFieldRow>
+
           <DetailFieldRow label="Label Count" compact>
-            <TextInput
-              style={styles.countInput}
-              keyboardType="numeric"
-              value={labelCount}
-              onChangeText={setLabelCount}
-              maxLength={4}
-            />
+            <DetailValue value={String(copyCount)} />
           </DetailFieldRow>
 
           <View style={styles.buttonRow}>
