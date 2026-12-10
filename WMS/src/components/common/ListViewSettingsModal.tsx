@@ -242,19 +242,24 @@ export function ListViewSettingsModal<TSortBy extends string>({
                 {filterFields.map(field => {
                   const currentValue =
                     field.key === 'material' ? settings.material : (settings.supplier ?? null);
+                  const isSingleField = filterFields.length === 1;
+                  const isExpanded = isSingleField || filterField === field.key;
                   return (
                     <React.Fragment key={field.key}>
                       <TouchableOpacity
                         style={styles.filterRow}
-                        onPress={() =>
-                          setFilterField(current => (current === field.key ? null : field.key))
-                        }>
+                        activeOpacity={isSingleField ? 1 : 0.7}
+                        onPress={() => {
+                          if (!isSingleField) {
+                            setFilterField(current => (current === field.key ? null : field.key));
+                          }
+                        }}>
                         <Text style={styles.filterRowText}>{field.label}</Text>
                         {currentValue ? (
                           <Text style={styles.filterRowValue}>{currentValue}</Text>
                         ) : null}
                       </TouchableOpacity>
-                      {filterField === field.key ? (
+                      {isExpanded ? (
                         <ValueList
                           kind={field.kind}
                           selected={currentValue}
