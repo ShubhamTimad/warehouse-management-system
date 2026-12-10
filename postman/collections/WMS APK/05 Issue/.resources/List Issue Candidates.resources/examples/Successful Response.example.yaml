@@ -1,0 +1,94 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/issues/:document_id/candidates?limit=500"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  queryParams:
+    limit: "500"
+  pathVariables:
+    - key: document_id
+      value: "{{issue_document_id}}"
+      disabled: false
+      description: "(Required) "
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "document_item_id": "56ce90a7-c722-afd7-d1dd-fb6e91ce3d00",
+          "document_line_no": 6041,
+          "quant_id": "e1b22fdf-5b39-6ca8-c4b1-8b964e9e8f25",
+          "warehouse_id": "20aecb01-e4a4-a55e-a79c-6e4cf31ac8ec",
+          "storage_location_id": "6648cb81-1987-e821-b7ef-3cfe1cb14e32",
+          "material_id": "63996652-d583-413c-b006-252ad3e388e4",
+          "material_code": "string",
+          "material_name": "string",
+          "available_qty": "+0000000784758",
+          "requested_qty": "+000039473.75425",
+          "remaining_qty": "0091789.1096319752",
+          "uom": "string",
+          "warehouse_code": "string",
+          "warehouse_name": "string",
+          "storage_location_code": "string",
+          "storage_location_name": "string",
+          "bin_id": "e9222256-556c-4f49-7839-4b124d999acc",
+          "bin_code": "string",
+          "batch_id": "11d836e0-e5e8-fa96-18b9-e414b804f056",
+          "batch_code": "string",
+          "storage_unit_id": "3c677475-2f6d-8a58-297d-a7f5e8932baf",
+          "su_no": "string",
+          "inventory_date": "2010-06-10",
+          "stock_received_at": "1971-11-25T21:33:09.202Z",
+          "manufacturing_date": "1960-12-06",
+          "expiry_date": "2026-10-05",
+          "fifo_rank": 2005,
+          "is_fifo_suggested": false
+        },
+        {
+          "document_item_id": "5a8ed6a9-a72e-dfc9-c943-7e957a5c30f8",
+          "document_line_no": 7750,
+          "quant_id": "4eaeffe0-a91b-06f0-a92e-5d9ccd3c8463",
+          "warehouse_id": "d4ed2192-f326-8bdb-0f6a-b1fee443f402",
+          "storage_location_id": "1dfc6f62-804f-acd1-697f-abdab263cf27",
+          "material_id": "ebfa09a0-199c-f3ad-f412-0c0dde35f127",
+          "material_code": "string",
+          "material_name": "string",
+          "available_qty": "+2672803124",
+          "requested_qty": "-000000002000620.1806763493",
+          "remaining_qty": "-000000004504975.64334",
+          "uom": "string",
+          "warehouse_code": "string",
+          "warehouse_name": "string",
+          "storage_location_code": "string",
+          "storage_location_name": "string",
+          "bin_id": "2e1f2032-aa44-7e59-178a-707dfdc9c8b6",
+          "bin_code": "string",
+          "batch_id": "956377ea-ad32-2ad0-03bb-ff7a21df211e",
+          "batch_code": "string",
+          "storage_unit_id": "20bd0410-5911-9a0d-b36e-720927e654df",
+          "su_no": "string",
+          "inventory_date": "1971-06-16",
+          "stock_received_at": "1961-03-03T01:00:41.747Z",
+          "manufacturing_date": "1962-12-25",
+          "expiry_date": "1947-03-29",
+          "fifo_rank": 9880,
+          "is_fifo_suggested": false
+        }
+      ]
+order: 1000

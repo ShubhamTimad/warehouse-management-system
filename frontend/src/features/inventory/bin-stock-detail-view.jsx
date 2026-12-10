@@ -1,21 +1,10 @@
 import { useEffect, useMemo, useState } from"react";
-import { Barcode, CheckCircle2, Clock, History, MapPin, Package } from"lucide-react";
+import { Barcode, ChevronDown, ChevronUp, History, MapPin, Package, Search } from"lucide-react";
 import { AuditLogTimeline } from"@/components/common/audit-log-timeline";
 import { useAuth } from"@/context/auth-context";
-import { AdminPanel, AdminPillBadge, DetailBackButton } from"@/components/layout/admin-ui";
-import {
-  AdminDataTable,
-  AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
-import {
-  AdminTableCell,
-  AdminTableEmptyRow,
-  AdminTableHeadCell,
-  AdminTableHeaderRow,
-} from"@/components/layout/admin-ui";
-import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { AdminPanel, DetailBackButton } from"@/components/layout/admin-ui";
+import { Input } from"@/components/ui/input";
 import { api } from"@/lib/api";
-import { cn } from"@/lib/utils";
 import {
   formatDate,
   formatDateTime,
@@ -23,8 +12,6 @@ import {
 } from"@/pages/workspace/workspace-shared";
 import { getRackCodeFromBin } from"./stock-utils";
 import { MaterialSerialDetailsModal } from"./material-serial-details-modal";
-
-const compactCellClass ="py-3";
 
 function formatQty(value) {
   if (Number.isInteger(value)) return value.toLocaleString();
@@ -46,12 +33,64 @@ function ProfileRow({ label, value }) {
 
 export function BinStockDetailView({ summary, lines, onBack }) {
   const [selectedMaterialLine, setSelectedMaterialLine] = useState(null);
+  const [materialSearch, setMaterialSearch] = useState("");
+  const [expandedMaterials, setExpandedMaterials] = useState({});
+
+  const materialGroups = useMemo(() => {
+    const grouped = new Map();
+    (lines || []).forEach((line) => {
+      const code = String(line?.material_code || "—").trim();
+      const key = code.toUpperCase();
+      const qty = Number(line?.available_qty ?? line?.quantity ?? 0);
+      if (qty <= 0) return;
+
+      const existing = grouped.get(key) || {
+        key,
+        materialCode: code,
+        materialName: line?.material_name || "—",
+        uom: line?.uom || "Unit",
+        totalAvailableQty: 0,
+        records: [],
+        serialLine: null,
+      };
+      existing.totalAvailableQty += qty;
+      existing.records.push(line);
+
+      const isSerial =
+        Boolean(line?.is_serial_managed || line?.isSerialManaged) ||
+        key.startsWith("MAT-SER") ||
+        Boolean(line?.serial_no) ||
+        (Array.isArray(line?.serial_numbers) && line.serial_numbers.length > 0);
+      if (isSerial && !existing.serialLine) {
+        existing.serialLine = line;
+      }
+
+      grouped.set(key, existing);
+    });
+
+    return Array.from(grouped.values())
+      .map((group) => ({
+        ...group,
+        records: [...group.records].sort((left, right) => {
+          const leftTime = Date.parse(left.putawayDate || left.updated_at || left.created_at || 0) || 0;
+          const rightTime = Date.parse(right.putawayDate || right.updated_at || right.created_at || 0) || 0;
+          return rightTime - leftTime;
+        }),
+      }))
+      .sort((left, right) => left.materialCode.localeCompare(right.materialCode));
+  }, [lines]);
+
+  const filteredMaterialGroups = useMemo(() => {
+    const query = materialSearch.trim().toLowerCase();
+    if (!query) return materialGroups;
+    return materialGroups.filter(
+      (group) =>
+        group.materialCode.toLowerCase().includes(query) ||
+        group.materialName.toLowerCase().includes(query),
+    );
+  }, [materialGroups, materialSearch]);
 
   const rackCode = getRackCodeFromBin(summary);
-
-  const goodsReceiptCount = new Set(
-    lines.map((line) => line.goodsReceiptNo).filter(Boolean),
-  ).size;
 
   const auth = useAuth();
   const operatorName = auth?.user?.full_name || auth?.user?.username ||"System User";
@@ -215,48 +254,18 @@ export function BinStockDetailView({ summary, lines, onBack }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="app-panel flex flex-col justify-between overflow-hidden p-5">
-        <div className="flex items-start gap-3">
-          <DetailBackButton onClick={onBack} className="-ml-2 mt-1.5" />
-          <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15">
-            <MapPin className="size-6" aria-hidden />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-xl font-semibold tracking-tight text-foreground font-mono">
-              {summary.binCode}
-            </h2>
-            <p className="mt-1 text-sm text-black font-semibold dark:text-white">
-              {[
-                summary.plantCode,
-                summary.warehouseCode,
-                rackCode ? `Rack ${rackCode}` : null,
-              ]
-                .filter(Boolean)
-                .join(" ·")}
-            </p>
-            {summary.storageTypeCode ? (
-              <div className="mt-2">
-                <AdminPillBadge tone="info">
-                  {summary.storageTypeCode}
-                </AdminPillBadge>
-              </div>
-            ) : null}
-          </div>
+      <div className="app-panel flex items-center gap-3 overflow-hidden px-5 py-4">
+        <DetailBackButton onClick={onBack} className="-ml-2" />
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15">
+          <MapPin className="size-5" aria-hidden />
         </div>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <AdminPillBadge tone="neutral">
-            {summary.materialCount} materials
-          </AdminPillBadge>
-          {goodsReceiptCount > 0 ? (
-            <AdminPillBadge tone="primary">
-              {goodsReceiptCount} goods receipts
-            </AdminPillBadge>
-          ) : null}
-        </div>
+        <h2 className="text-xl font-semibold tracking-tight text-foreground font-mono">
+          {summary.binCode}
+        </h2>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <AdminPanel title="Bin Profile" contentClassName="p-0">
+        <AdminPanel title="Bin Details" contentClassName="p-0">
           <dl>
             <ProfileRow label="Bin Code" value={summary.binCode} />
             <ProfileRow label="Warehouse" value={summary.warehouseCode} />
@@ -273,96 +282,144 @@ export function BinStockDetailView({ summary, lines, onBack }) {
           </dl>
         </AdminPanel>
 
-        <AdminDataTable
+        <AdminPanel
           title="Bin Stock"
-          // description="Material, goods receipt, and putaway details for this bin. Click any material to view serial numbers and details."
           className="min-h-[18rem]"
+          contentClassName="p-4 space-y-3"
         >
-          <Table>
-            <TableHeader>
-              <AdminTableHeaderRow>
-                <AdminTableHeadCell>Material Code</AdminTableHeadCell>
-                {/* <AdminTableHeadCell>GR No.</AdminTableHeadCell> */}
-                <AdminTableHeadCell>Putaway date</AdminTableHeadCell>
-                <AdminTableHeadCell className="!text-left">
-                  Quantity
-                </AdminTableHeadCell>
-              </AdminTableHeaderRow>
-            </TableHeader>
-            <TableBody>
-              {lines.length ? (
-                lines.map((line) => {
-                  const isSerialManaged =
-                    Boolean(line.is_serial_managed || line.isSerialManaged) ||
-                    (line.material_code ||"").toUpperCase().startsWith("MAT-SER") ||
-                    Boolean(line.serial_no) ||
-                    (Array.isArray(line.serial_numbers) && line.serial_numbers.length > 0);
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground/70"
+              aria-hidden
+            />
+            <Input
+              type="search"
+              value={materialSearch}
+              onChange={(event) => setMaterialSearch(event.target.value)}
+              placeholder="Search material code or description"
+              className="h-10 rounded-full border-border/70 bg-background pl-10 text-sm shadow-none"
+            />
+          </div>
 
-                  return (
-                    <AdminTableBodyRow
-                      key={line.id}
-                      interactive
-                      className="cursor-pointer hover:bg-muted/50 transition-colors"
-                      onClick={() => setSelectedMaterialLine(line)}
+          {filteredMaterialGroups.length ? (
+            <div className="space-y-3 max-h-[30rem] overflow-y-auto pr-0.5">
+              {filteredMaterialGroups.map((group, groupIdx) => {
+                const isExpanded = expandedMaterials[group.key] ?? groupIdx === 0;
+                return (
+                  <div
+                    key={group.key}
+                    className="overflow-hidden rounded-xl border border-border/70 bg-card shadow-2xs"
+                  >
+                    <div className="flex items-start justify-between gap-3 p-4">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                          <Package className="size-4" aria-hidden />
+                        </div>
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-bold text-foreground">
+                              {group.materialCode}
+                            </span>
+                            {group.serialLine ? (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedMaterialLine(group.serialLine)}
+                                className="inline-flex items-center gap-1 rounded-md border border-blue-500/20 bg-blue-500/10 px-2 py-0.5 text-[10px] font-bold text-blue-600 hover:bg-blue-500/20 dark:text-blue-400 transition-colors cursor-pointer"
+                              >
+                                <Barcode className="size-3" />
+                                Serial Number
+                              </button>
+                            ) : null}
+                          </div>
+                          <div className="truncate text-xs sm:text-sm text-foreground/85">
+                            {group.materialName}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {group.records.length}{" "}
+                            {group.records.length === 1 ? "Stock Record" : "Stock Records"}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="shrink-0 text-right">
+                        <div className="text-[11px] font-medium text-muted-foreground">
+                          Total Available Quantity
+                        </div>
+                        <div className="mt-0.5 text-sm sm:text-base font-bold text-foreground tabular-nums">
+                          {formatQuantityWithUom(group.totalAvailableQty, group.uom)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedMaterials((prev) => ({
+                          ...prev,
+                          [group.key]: !isExpanded,
+                        }))
+                      }
+                      className="flex w-full items-center justify-between border-t border-border/50 px-4 py-2.5 text-xs font-semibold text-blue-600 hover:bg-muted/30 dark:text-blue-400 transition-colors cursor-pointer"
                     >
-                      <AdminTableCell
-                        className={cn(compactCellClass,"max-w-[14rem]")}
-                      >
-                        <div className="text-sm font-semibold text-foreground">
-                          {line.material_code}
-                        </div>
-                        <div className="truncate text-xs text-muted-foreground">
-                          {line.material_name}
-                        </div>
-                        {isSerialManaged ? (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedMaterialLine(line);
-                            }}
-                            className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-blue-500/10 px-2 py-0.5 text-[10px] font-bold text-blue-600 dark:text-blue-400 border border-blue-500/20 hover:bg-blue-500/20 transition-colors"
-                          >
-                            <Barcode className="size-3" />
-                            Serial Number
-                          </button>
-                        ) : (
-                          <span className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
-                            <Package className="size-3" />
-                            Quantity Stock ({formatQuantityWithUom(line.available_qty, line.uom)})
-                          </span>
-                        )}
-                      </AdminTableCell>
-                      {/* <AdminTableCell
-                        // className={cn(compactCellClass,"text-sm")}
-                      >
-                        // {line.goodsReceiptNo ??"—"}
-                      </AdminTableCell> */}
-                      <AdminTableCell
-                        className={cn(
-                          compactCellClass,"text-sm text-muted-foreground",
-                        )}
-                      >
-                        {line.putawayDate ? formatDate(line.putawayDate) :"—"}
-                      </AdminTableCell>
-                      <AdminTableCell
-                        className={cn(
-                          compactCellClass,"!text-left tabular-nums font-semibold",
-                        )}
-                      >
-                        {formatQuantityWithUom(line.available_qty, line.uom)}
-                      </AdminTableCell>
-                    </AdminTableBodyRow>
-                  );
-                })
-              ) : (
-                <AdminTableEmptyRow colSpan={4}>
-                  No stock positions in this bin.
-                </AdminTableEmptyRow>
-              )}
-            </TableBody>
-          </Table>
-        </AdminDataTable>
+                      <span>{isExpanded ? "Hide Stock Details" : "View Stock Details"}</span>
+                      {isExpanded ? (
+                        <ChevronUp className="size-4" aria-hidden />
+                      ) : (
+                        <ChevronDown className="size-4" aria-hidden />
+                      )}
+                    </button>
+
+                    {isExpanded ? (
+                      <div className="border-t border-border/50 px-4 py-2 overflow-x-auto">
+                        <table className="w-full border-collapse text-left text-xs sm:text-sm">
+                          <thead>
+                            <tr className="border-b border-border/50 text-xs font-medium text-muted-foreground">
+                              <th className="w-16 py-2 pr-3">Sr. No.</th>
+                              <th className="py-2 pr-3">Putaway Date</th>
+                              <th className="py-2 text-right">Quantity</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/40">
+                            {group.records.map((record, recordIdx) => {
+                              const dateValue =
+                                record.putawayDate || record.updated_at || record.created_at;
+                              return (
+                                <tr
+                                  key={record.id || `${group.key}-${recordIdx}`}
+                                  onClick={() => setSelectedMaterialLine(record)}
+                                  className="cursor-pointer transition-colors hover:bg-muted/40"
+                                >
+                                  <td className="py-2.5 pr-3 tabular-nums text-foreground">
+                                    {recordIdx + 1}
+                                  </td>
+                                  <td className="py-2.5 pr-3 text-foreground tabular-nums">
+                                    {dateValue ? formatDate(dateValue) : "—"}
+                                  </td>
+                                  <td className="py-2.5 text-right font-medium text-foreground tabular-nums">
+                                    {formatQuantityWithUom(
+                                      record.available_qty ?? record.quantity,
+                                      record.uom || group.uom,
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="py-10 text-center text-xs text-muted-foreground">
+              {lines?.length
+                ? "No matching materials found in this bin."
+                : "No stock positions in this bin."}
+            </div>
+          )}
+        </AdminPanel>
       </div>
 
       {/* Bin Stock Audit Log & Movement History Card */}
@@ -371,7 +428,7 @@ export function BinStockDetailView({ summary, lines, onBack }) {
           <div className="flex items-center gap-2.5">
             <History className="size-5 text-primary" aria-hidden />
             <h2 className="text-base font-bold tracking-tight text-foreground">
-              Bin Stock Movement History
+              Audit Trail
             </h2>
           </div>
           <span className="text-xs font-medium text-muted-foreground">

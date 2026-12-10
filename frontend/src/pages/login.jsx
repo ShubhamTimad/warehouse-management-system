@@ -10,17 +10,16 @@ import { Label } from "@/components/ui/label";
 import { PageLoader } from "@/components/ui/page-loader";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useAuth } from "@/context/auth-context";
-import { APP_VERSION } from "@/config/version";
 import { getLoginRoute, resolveAppRouteForUser } from "@/lib/login-target";
 
 const LOGIN_COPY = {
   admin: {
-    panelTitle: "",
+    panelTitle: "Login",
     panelDescription: "",
     submitLabel: "Sign In",
   },
   workspace: {
-    panelTitle: "",
+    panelTitle: "Login",
     panelDescription: "",
     submitLabel: "Sign In",
   },
@@ -119,9 +118,9 @@ function LoginFormPage({ target }) {
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : null}
-        <form className="space-y-4" onSubmit={handleSubmit}>
-          <div className="space-y-1">
-            <Label htmlFor="identifier" className="text-xs font-semibold text-slate-600">
+        <form className="space-y-5" onSubmit={handleSubmit}>
+          <div className="space-y-2">
+            <Label htmlFor="identifier" className="text-sm font-semibold text-black">
               Email or Username
             </Label>
             <Input
@@ -129,50 +128,45 @@ function LoginFormPage({ target }) {
               value={identifier}
               onChange={(event) => setIdentifier(withoutSpaces(event.target.value))}
               onKeyDown={blockSpaceKey}
-              placeholder="Enter email or username"
+              placeholder="Enter Email or Username"
               autoComplete="username"
-              className="h-11 rounded-lg border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className="h-12 rounded-[10px] border-slate-300/90 bg-white px-4 text-sm text-slate-900 shadow-none placeholder:text-slate-400 focus-visible:border-[#1d6bf3] focus-visible:ring-2 focus-visible:ring-[#1d6bf3]/20"
               required
             />
           </div>
 
-          <div className="space-y-1">
-            <Label htmlFor="password" className="text-xs font-semibold text-slate-600">
-              Password
-            </Label>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="password" className="text-sm font-semibold text-black">
+                Password
+              </Label>
+              <Link
+                to={`/forgot-password?target=${target}`}
+                className="text-sm font-semibold text-[#1d6bf3] hover:text-[#1557d0] hover:underline"
+              >
+                Forgot Password?
+              </Link>
+            </div>
             <PasswordInput
               id="password"
               value={password}
               onChange={(event) => setPassword(withoutSpaces(event.target.value))}
               onKeyDown={blockSpaceKey}
-              placeholder="Enter your password"
+              placeholder="Enter Password"
               autoComplete="current-password"
-              className="h-11 rounded-lg border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className="h-12 rounded-[10px] border-slate-300/90 bg-white pl-4 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:border-[#1d6bf3] focus-visible:ring-2 focus-visible:ring-[#1d6bf3]/20"
               required
             />
           </div>
 
-          <div className="flex items-center justify-end pt-1">
-            <Link
-              to={`/forgot-password?target=${target}`}
-              className="text-xs font-semibold text-[#1d6bf3] hover:underline"
+          <div className="pt-2 pb-1">
+            <Button
+              type="submit"
+              className="h-12 w-full rounded-[10px] bg-[#1d6bf3] hover:bg-[#1557d0] text-white font-semibold shadow-sm text-sm cursor-pointer"
+              disabled={submitting}
             >
-              Forgot Password?
-            </Link>
-          </div>
-
-          <Button
-            type="submit"
-            className="h-11 w-full rounded-xl bg-[#1d6bf3] hover:bg-[#1557d0] text-white font-semibold shadow-xs text-sm"
-            disabled={submitting}
-          >
-            {submitting ? "Signing in..." : copy.submitLabel}
-          </Button>
-
-          <div className="flex items-center justify-center pt-0.5">
-            <span className="font-mono text-xs font-bold text-black">
-              {APP_VERSION}
-            </span>
+              {submitting ? "Signing in..." : copy.submitLabel}
+            </Button>
           </div>
         </form>
       </AuthFormShell>
@@ -226,12 +220,6 @@ export function LoginChooserPage() {
             </div>
             <ArrowRight className="size-4 shrink-0 text-primary" />
           </Link>
-        </div>
-
-        <div className="flex items-center justify-center pt-0.5">
-          <span className="font-mono text-xs font-bold text-black">
-            {APP_VERSION}
-          </span>
         </div>
       </AuthFormShell>
     </AppAuthMarketingLayout>

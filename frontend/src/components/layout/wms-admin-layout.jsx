@@ -8,6 +8,7 @@ import {
   LockKeyhole,
   LogOut,
   Menu,
+  Network,
   ShieldCheck,
   SlidersHorizontal,
   Tags,
@@ -18,6 +19,7 @@ import {
 import { MobileNavDrawer } from "@/components/layout/mobile-nav-drawer";
 import { AppBrandMark } from "@/components/layout/app-brand-mark";
 import { IdleTimeoutHeaderBadge } from "@/components/idle-timeout-header-badge";
+import { ConfirmLogoutDialog } from "@/components/common/confirm-logout-dialog";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -45,6 +47,7 @@ const NAV_GROUPS = [
       { id: "roles", label: "Role", icon: ShieldCheck },
       { id: "permissions", label: "Permission", icon: LockKeyhole },
       { id: "settings", label: "Setting", icon: SlidersHorizontal },
+      { id: "integration", label: "System Integration", icon: Network },
     ],
   },
 ];
@@ -72,6 +75,7 @@ export function WmsAdminLayout({
 }) {
   const initials = useMemo(() => initialsFromName(userName), [userName]);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const visibleTabSet = useMemo(
     () =>
       new Set(
@@ -80,6 +84,14 @@ export function WmsAdminLayout({
       ),
     [visibleTabs],
   );
+
+  const currentTitle = useMemo(() => {
+    for (const group of NAV_GROUPS) {
+      const match = group.items.find((item) => item.id === activeTab);
+      if (match) return match.label;
+    }
+    return "Admin Portal";
+  }, [activeTab]);
 
   const sidebarHeader = <AppBrandMark size="md" />;
 
@@ -141,8 +153,8 @@ export function WmsAdminLayout({
   );
 
   return (
-    <div className="admin-shell flex h-svh min-h-0 w-full overflow-hidden bg-background text-foreground">
-      <aside className="hidden w-[260px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground shadow-sm lg:flex">
+    <div className="admin-shell flex h-dvh min-h-0 w-full overflow-hidden bg-background text-foreground">
+      <aside className="hidden min-h-0 w-[260px] shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground shadow-sm lg:flex">
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-sidebar-border px-4 py-2 bg-sidebar">
           {sidebarHeader}
         </div>
@@ -159,19 +171,23 @@ export function WmsAdminLayout({
         {renderNav()}
       </MobileNavDrawer>
 
-      <div className="admin-canvas flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border/80 bg-background/95 px-6 shadow-sm backdrop-blur">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="shrink-0 lg:hidden"
-            onClick={() => setMobileNavOpen((prev) => !prev)}
-            aria-label="Toggle navigation menu"
-          >
-            <Menu className="size-4 opacity-80" aria-hidden />
-          </Button>
-          <div className="hidden flex-1 lg:block" aria-hidden />
+      <div className="admin-canvas flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border/80 bg-background px-6 shadow-sm">
+          <div className="flex min-w-0 items-center gap-3">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="shrink-0 lg:hidden"
+              onClick={() => setMobileNavOpen((prev) => !prev)}
+              aria-label="Toggle navigation menu"
+            >
+              <Menu className="size-4 opacity-80" aria-hidden />
+            </Button>
+            <h1 className="truncate text-base font-semibold tracking-tight text-foreground">
+              {currentTitle}
+            </h1>
+          </div>
 
           <div className="flex items-center gap-3">
             <IdleTimeoutHeaderBadge />
@@ -211,12 +227,6 @@ export function WmsAdminLayout({
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-bold text-foreground">
                       {userName}
-                    </div>
-                    <div className="flex items-center gap-1.5 mt-0.5">
-                      <span className="inline-flex size-2 rounded-full bg-emerald-500 ring-2 ring-emerald-500/20" />
-                      <span className="text-[11px] font-medium text-muted-foreground">
-                        Active Session
-                      </span>
                     </div>
                   </div>
                 </div>
@@ -273,25 +283,31 @@ export function WmsAdminLayout({
                   </div>
                 ) : null}
 
-                {/* Sign Out Button */}
+                {/* Log Out Button */}
                 <DropdownMenuItem
                   className="h-10 cursor-pointer justify-center gap-2 rounded-xl text-xs font-semibold text-destructive transition-colors focus:bg-destructive/10 focus:text-destructive hover:bg-destructive/10"
                   onSelect={() => {
-                    onSignOut?.();
+                    setShowLogoutConfirm(true);
                   }}
                 >
                   <LogOut className="size-4 text-destructive" aria-hidden />
-                  Sign Out
+                  Log Out
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
         </header>
 
-        <main className="min-h-0 flex-1 overflow-auto px-6 py-6">
+        <main className="min-h-0 flex-1 overflow-auto overscroll-y-contain px-6 py-6">
           {children}
         </main>
       </div>
+
+      <ConfirmLogoutDialog
+        open={showLogoutConfirm}
+        onOpenChange={setShowLogoutConfirm}
+        onConfirm={onSignOut}
+      />
     </div>
   );
 }

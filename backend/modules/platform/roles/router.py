@@ -39,7 +39,7 @@ def create_role(
 def list_roles(
     svc: Annotated[RoleService, Depends(get_role_service)],
     skip: int = Query(0, ge=0),
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(default=20, ge=1, le=200),
 ) -> list[RoleListItem]:
     roles = svc.list_roles(offset=skip, limit=limit)
     return [

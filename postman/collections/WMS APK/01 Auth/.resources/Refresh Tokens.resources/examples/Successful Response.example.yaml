@@ -1,0 +1,30 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/refresh"
+  method: POST
+  headers:
+    Accept: application/json
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: json
+    content: |-
+      {
+        "refresh_token": "{{refresh_token}}"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "access_token": "string",
+        "refresh_token": "string",
+        "token_type": "bearer"
+      }
+order: 1000

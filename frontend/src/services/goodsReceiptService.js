@@ -17,9 +17,9 @@ export const goodsReceiptService = {
     return api.get("/warehouse/master/suppliers", { auth: true });
   },
   getMaterials: async () => {
-    return api.get("/warehouse/materials", { auth: true });
+    return api.get("/warehouse/materials?limit=500", { auth: true });
   },
   listMaterials: async () => {
-    return api.get("/warehouse/materials", { auth: true });
+    return api.get("/warehouse/materials?limit=500", { auth: true });
   },
 };

@@ -15,6 +15,8 @@ import {
   KeyRound,
   LayoutDashboard,
   ListOrdered,
+  Map,
+  Network,
   Package,
   PackageCheck,
   PackageX,
@@ -40,6 +42,8 @@ const ICONS = {
   "label-print": Printer,
   reprint: RotateCcw,
   putaway: ArrowDownToLine,
+  "warehouse-map": Map,
+  map: Map,
   "stock-view": Boxes,
   "empty-bins": BoxSelect,
   "bin-transfer": ArrowLeftRight,
@@ -66,6 +70,7 @@ const ICONS = {
   "admin-roles": Shield,
   "admin-permissions": KeyRound,
   "admin-settings": Settings,
+  "admin-integration": Network,
 };
 
 export function workspaceLucideIcon(pageKey) {

@@ -167,7 +167,7 @@ export function MasterFormGrid({ children, className }) {
 
 export function MasterField({ label, required = false, children, className }) {
   return (
-    <label className={cn("grid gap-2", className)}>
+    <label className={cn("grid min-w-0 grid-cols-1 gap-2", className)}>
       <span className="text-sm font-medium text-foreground">
         {label}
         {required ? <span className="ml-1 text-destructive font-bold">*</span> : null}

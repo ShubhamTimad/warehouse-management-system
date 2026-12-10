@@ -1,0 +1,19 @@
+$kind: http-request
+description: Step 3. Printed labels. Stores label_no for reprint.
+url: '{{baseUrl}}/warehouse/labels?limit=50'
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  limit: '50'
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/List Labels.resources/examples
+order: 3000

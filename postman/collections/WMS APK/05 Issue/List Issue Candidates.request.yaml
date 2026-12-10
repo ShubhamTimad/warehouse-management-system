@@ -1,0 +1,23 @@
+$kind: http-request
+description: Step 11. Stock the picker can take for this issue.
+url: '{{baseUrl}}/warehouse/issues/:document_id/candidates?limit=500'
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  limit: '500'
+pathVariables:
+- key: document_id
+  value: '{{issue_document_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/List Issue Candidates.resources/examples
+order: 11000

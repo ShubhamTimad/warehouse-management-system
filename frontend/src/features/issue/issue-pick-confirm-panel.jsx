@@ -59,7 +59,7 @@ export function IssuePickConfirmPanel({
     let cancelled = false;
     setCandidatesLoading(true);
     void api
-      .get(`/warehouse/issues/${task.document_id}/candidates`, { auth: true })
+      .get(`/warehouse/issues/${task.document_id}/candidates?limit=500`, { auth: true })
       .then((rows) => {
         if (cancelled) return;
         const sorted = Array.isArray(rows)

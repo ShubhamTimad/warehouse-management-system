@@ -1,0 +1,21 @@
+$kind: http-request
+description: Step 4. Build book-quantity lines.
+url: '{{baseUrl}}/warehouse/inventory-count/documents/:document_id/generate-items'
+method: POST
+headers:
+  Accept: application/json
+pathVariables:
+- key: document_id
+  value: '{{pi_document_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Generate Inventory Count Items.resources/examples
+order: 4000

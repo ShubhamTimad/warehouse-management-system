@@ -1,0 +1,21 @@
+$kind: http-request
+description: Step 14. Submit for approval. Live route. The APK calls /submit-for-approval instead, and that path returns 404.
+url: '{{baseUrl}}/warehouse/inventory-count/documents/:document_id/submit-approval'
+method: POST
+headers:
+  Accept: application/json
+pathVariables:
+- key: document_id
+  value: '{{pi_document_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Submit For Approval.resources/examples
+order: 14000

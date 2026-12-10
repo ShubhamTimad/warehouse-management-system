@@ -3,10 +3,11 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from core.auth import CurrentUser, get_current_user
+from core.pagination import resolve_pagination, set_pagination_headers
 from core.permissions import require_permission
 from db.session import get_db
 from modules.errors import NotFoundError
@@ -28,6 +29,7 @@ def get_task_service(db: Session = Depends(get_db)) -> TaskService:
 
 @router.get("/my-tasks", response_model=list[TaskInboxItem])
 def my_tasks(
+    response: Response,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[TaskService, Depends(get_task_service)],
     _: Annotated[None, Depends(require_permission("task.view"))],
@@ -35,22 +37,29 @@ def my_tasks(
     priority: str | None = Query(default=None),
     task_type: str | None = Query(default=None),
     due_before: datetime | None = Query(default=None),
-    limit: int = Query(default=100, ge=1, le=200),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=20, ge=1, le=200),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=200),
     inbox: str = Query(
         default="active",
         pattern="^(active|done)$",
         description="``active`` = work that needs your attention. ``done`` = finished (approved, rejected, completed, closed).",
     ),
 ) -> list[TaskInboxItem]:
+    paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=200)
     rows = svc.my_tasks(
         viewer_id=int(current.subject),
         status=status_filter,
         priority=priority,
         task_type=task_type,
         due_before=due_before,
-        limit=limit,
+        offset=paging.offset,
+        limit=paging.limit,
         inbox=inbox,
     )
+    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
 
     out: list[TaskInboxItem] = []
     for t in rows:

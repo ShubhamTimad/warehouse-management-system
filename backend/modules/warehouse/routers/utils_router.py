@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response
 
 from core.auth import CurrentUser, get_current_user
+from core.pagination import resolve_pagination, set_pagination_headers
 from core.permissions import require_permission, require_permission_for_image
 from modules.warehouse.routers.common import get_actor_user_id, get_warehouse_ops_service, translate_warehouse_error
 from modules.warehouse.schema import (
@@ -292,9 +293,17 @@ def validate_scanned_code(
 
 @router.get("/utils/scan-history", response_model=list[WarehouseCodeScanHistoryPublic])
 def list_scan_history(
+    response: Response,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
     process_type: str | None = Query(default=None),
-    limit: int = Query(default=200, ge=1, le=500),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=20, ge=1, le=500),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=500),
 ) -> list[WarehouseCodeScanHistoryPublic]:
-    return svc.list_code_scan_history(process_type=process_type, limit=limit)
+    paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=500)
+    rows = svc.list_code_scan_history(process_type=process_type, offset=paging.offset, limit=paging.limit)
+    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+    return rows

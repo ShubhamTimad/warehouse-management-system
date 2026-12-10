@@ -1,0 +1,30 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/auth/mfa/setup/init"
+  method: POST
+  headers:
+    Accept: application/json
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: json
+    content: |-
+      {
+        "setup_token": "{{setup_token}}"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "key_0": 7172.628911212087,
+        "key_1": true,
+        "key_2": 3508.733322378248
+      }
+order: 1000

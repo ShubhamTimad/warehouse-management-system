@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageLoader } from "@/components/ui/page-loader";
+import { AdminTablePagination } from "@/components/layout/list-page-ui";
 import { useAuth } from "@/context/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,6 +67,12 @@ export function PhysicalInventoryList({
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery, statusFilter]);
 
   // Create Modal State
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -186,6 +193,11 @@ export function PhysicalInventoryList({
     });
   }, [documents, statusFilter, searchQuery]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredDocs.length / pageSize));
+  const paginatedDocs = useMemo(() => {
+    return filteredDocs.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredDocs, page, pageSize]);
+
   return (
     <div className="space-y-6">
       {/* Actions Bar */}
@@ -233,7 +245,7 @@ export function PhysicalInventoryList({
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search PI number, warehouse..."
+            placeholder="Search by Inventory No, Warehouse, Date, Status..."
             className="pl-9 h-9 text-xs bg-background"
           />
         </div>
@@ -241,35 +253,45 @@ export function PhysicalInventoryList({
 
       {/* Documents Table */}
       <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-        {loading ? (
-          <PageLoader />
-        ) : filteredDocs.length === 0 ? (
-          <div className="p-12 text-center text-slate-400">
-            <Package className="size-10 text-slate-300 mx-auto mb-2" />
-            <p className="text-sm font-medium text-slate-700">No physical inventory documents found</p>
-            <p className="text-xs text-slate-400 mt-1">Create a new inventory count session to begin physical counting.</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase text-black tracking-wider">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase text-black tracking-wider">
+              <tr>
+                <th className="px-4 py-3 text-black w-14">Sr. No.</th>
+                <th className="px-5 py-3 text-black">Inventory No</th>
+                <th className="px-4 py-3 text-black">Warehouse</th>
+                <th className="px-4 py-3 text-black">Date</th>
+                <th className="px-4 py-3 text-center text-black">Items</th>
+                <th className="px-4 py-3 text-center text-black">Differences</th>
+                <th className="px-4 py-3 text-center text-black">Status</th>
+                <th className="px-4 py-3 text-right text-black">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 font-sans">
+              {loading ? (
                 <tr>
-                  <th className="px-5 py-3 text-black">Inventory No</th>
-                  <th className="px-4 py-3 text-black">Warehouse</th>
-                  <th className="px-4 py-3 text-black">Date</th>
-                  <th className="px-4 py-3 text-center text-black">Items</th>
-                  <th className="px-4 py-3 text-center text-black">Differences</th>
-                  <th className="px-4 py-3 text-center text-black">Status</th>
-                  <th className="px-4 py-3 text-right text-black">Actions</th>
+                  <td colSpan={8} className="px-4 py-6 text-center">
+                    <PageLoader className="min-h-32" />
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 font-sans">
-                {filteredDocs.map((doc) => {
+              ) : filteredDocs.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="p-12 text-center text-slate-400">
+                    <Package className="size-10 text-slate-300 mx-auto mb-2" />
+                    <p className="text-sm font-medium text-slate-700">No physical inventory documents found</p>
+                    <p className="text-xs text-slate-400 mt-1">Create a new inventory count session to begin physical counting.</p>
+                  </td>
+                </tr>
+              ) : (
+                paginatedDocs.map((doc, idx) => {
                   return (
                     <tr
                       key={doc.id}
                       className="hover:bg-slate-50/50 transition-colors group"
                     >
+                      <td className="px-4 py-3.5 w-14 font-mono text-xs text-slate-500">
+                        {(page - 1) * pageSize + idx + 1}
+                      </td>
                       <td className="px-5 py-3.5">
                         <div className="font-mono font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
                           {doc.pi_no}
@@ -322,11 +344,21 @@ export function PhysicalInventoryList({
                       </td>
                     </tr>
                   );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+                })
+              )}
+            </tbody>
+          </table>
+          {!loading && filteredDocs.length > 0 ? (
+            <AdminTablePagination
+              page={page}
+              totalPages={totalPages}
+              total={filteredDocs.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
+          ) : null}
+        </div>
       </div>
 
       {/* Create Physical Inventory Dialog */}

@@ -1,0 +1,19 @@
+$kind: http-request
+description: Step 5. Run only when login returns setup_required true.
+url: '{{baseUrl}}/auth/mfa/setup/init'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"setup_token\": \"{{setup_token}}\"\n}"
+settings: {}
+examples: ./.resources/Mfa Setup Init.resources/examples
+order: 5000
+auth:
+  type: noauth

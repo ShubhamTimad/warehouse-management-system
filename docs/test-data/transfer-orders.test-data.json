@@ -1,0 +1,189 @@
+{
+  "verified_on": "2026-12-07",
+  "base_url": "http://127.0.0.1:9006",
+  "material_code": "EP1011",
+  "uom": "UNIT",
+  "source_bin_code": "BIN_05",
+  "source_quant_id": "e7ba3e15-01bd-4212-ad46-f19c5bf43640",
+  "source_available_quantity_at_snapshot": "40.000",
+  "quantity_per_scenario": "1",
+  "note": "Snapshot of existing local records. No stock was seeded or moved to prepare these examples. Recheck availability before executing.",
+  "scenarios": [
+    {
+      "name": "bin",
+      "create": {
+        "transfer_type": "BIN",
+        "source_warehouse_code": "P01-WH01",
+        "destination_warehouse_code": "P01-WH01",
+        "source_storage_location_code": "ENP-SL02",
+        "destination_storage_location_code": "ENP-SL02",
+        "remarks": "API test \u2014 BIN \u2014 one unit",
+        "items": [
+          {
+            "material_code": "EP1011",
+            "quantity": "1",
+            "uom": "UNIT"
+          }
+        ]
+      },
+      "release": {
+        "method": "POST",
+        "path": "/warehouse/transfer-orders/{order_id}/release"
+      },
+      "scan": {
+        "request_id": "{{bin_scan_request_id}}",
+        "order_item_id": "{{bin_item_id}}",
+        "material_code": "EP1011",
+        "quantity": "1",
+        "source_bin_code": "BIN_05",
+        "quant_id": "e7ba3e15-01bd-4212-ad46-f19c5bf43640",
+        "serial_numbers": []
+      },
+      "destination_scan": {
+        "destination_bin_code": "BIN_03"
+      },
+      "execution": {
+        "method": "POST",
+        "action": "confirm",
+        "body": {
+          "request_id": "{{bin_execute_request_id}}"
+        }
+      },
+      "receipt": null
+    },
+    {
+      "name": "storage_location",
+      "create": {
+        "transfer_type": "STORAGE_LOCATION",
+        "source_warehouse_code": "P01-WH01",
+        "destination_warehouse_code": "P01-WH01",
+        "source_storage_location_code": "ENP-SL02",
+        "destination_storage_location_code": "ENP-SL01",
+        "remarks": "API test \u2014 STORAGE_LOCATION \u2014 one unit",
+        "items": [
+          {
+            "material_code": "EP1011",
+            "quantity": "1",
+            "uom": "UNIT"
+          }
+        ]
+      },
+      "release": {
+        "method": "POST",
+        "path": "/warehouse/transfer-orders/{order_id}/release"
+      },
+      "scan": {
+        "request_id": "{{storage_location_scan_request_id}}",
+        "order_item_id": "{{storage_location_item_id}}",
+        "material_code": "EP1011",
+        "quantity": "1",
+        "source_bin_code": "BIN_05",
+        "quant_id": "e7ba3e15-01bd-4212-ad46-f19c5bf43640",
+        "serial_numbers": []
+      },
+      "destination_scan": {
+        "destination_bin_code": "BIN_01"
+      },
+      "execution": {
+        "method": "POST",
+        "action": "confirm",
+        "body": {
+          "request_id": "{{storage_location_execute_request_id}}"
+        }
+      },
+      "receipt": null
+    },
+    {
+      "name": "warehouse",
+      "create": {
+        "transfer_type": "WAREHOUSE",
+        "source_warehouse_code": "P01-WH01",
+        "destination_warehouse_code": "P01-WH02",
+        "source_storage_location_code": "ENP-SL02",
+        "destination_storage_location_code": "ENP-SL03",
+        "remarks": "API test \u2014 WAREHOUSE \u2014 one unit",
+        "items": [
+          {
+            "material_code": "EP1011",
+            "quantity": "1",
+            "uom": "UNIT"
+          }
+        ]
+      },
+      "release": {
+        "method": "POST",
+        "path": "/warehouse/transfer-orders/{order_id}/release"
+      },
+      "scan": {
+        "request_id": "{{warehouse_scan_request_id}}",
+        "order_item_id": "{{warehouse_item_id}}",
+        "material_code": "EP1011",
+        "quantity": "1",
+        "source_bin_code": "BIN_05",
+        "quant_id": "e7ba3e15-01bd-4212-ad46-f19c5bf43640",
+        "serial_numbers": []
+      },
+      "destination_scan": {
+        "destination_bin_code": "BIN_07"
+      },
+      "execution": {
+        "method": "POST",
+        "action": "dispatch",
+        "body": {
+          "request_id": "{{warehouse_execute_request_id}}"
+        }
+      },
+      "receipt": {
+        "request_id": "{{warehouse_receive_request_id}}",
+        "scan_id": "{{warehouse_scan_id}}",
+        "destination_bin_code": "BIN_07"
+      }
+    },
+    {
+      "name": "plant",
+      "create": {
+        "transfer_type": "PLANT",
+        "source_warehouse_code": "P01-WH01",
+        "destination_warehouse_code": "P02-WH01",
+        "source_storage_location_code": "ENP-SL02",
+        "destination_storage_location_code": "ENP-SL05",
+        "remarks": "API test \u2014 PLANT \u2014 one unit",
+        "items": [
+          {
+            "material_code": "EP1011",
+            "quantity": "1",
+            "uom": "UNIT"
+          }
+        ]
+      },
+      "release": {
+        "method": "POST",
+        "path": "/warehouse/transfer-orders/{order_id}/release"
+      },
+      "scan": {
+        "request_id": "{{plant_scan_request_id}}",
+        "order_item_id": "{{plant_item_id}}",
+        "material_code": "EP1011",
+        "quantity": "1",
+        "source_bin_code": "BIN_05",
+        "quant_id": "e7ba3e15-01bd-4212-ad46-f19c5bf43640",
+        "serial_numbers": []
+      },
+      "destination_scan": {
+        "destination_bin_code": "BIN_09"
+      },
+      "execution": {
+        "method": "POST",
+        "action": "dispatch",
+        "body": {
+          "request_id": "{{plant_execute_request_id}}"
+        }
+      },
+      "receipt": {
+        "request_id": "{{plant_receive_request_id}}",
+        "scan_id": "{{plant_scan_id}}",
+        "destination_bin_code": "BIN_09"
+      }
+    }
+  ]
+}

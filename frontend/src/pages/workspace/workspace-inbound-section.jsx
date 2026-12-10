@@ -1,10 +1,10 @@
+import { mergePutawayQueuePage } from "@/features/inbound/putaway-queue-state";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/auth-context";
 import { hasPermission } from "@/lib/permissions";
 import { api } from "@/lib/api";
 import { clearWorkspaceDraft, getWorkspaceDraft, saveWorkspaceDraft } from "@/lib/workspace-drafts";
-import { PageLoader } from "@/components/ui/page-loader";
 import { LabelPrintInboundView } from "@/features/inbound/label-print-inbound-view";
 import { LabelReprintInboundView } from "@/features/inbound/label-reprint-inbound-view";
 import { PutawayInboundView } from "@/features/inbound/putaway-inbound-view";
@@ -20,13 +20,13 @@ import {
 } from "@/services";
 import {
   resolveLabelPrintLineItems,
+  resolveAutoPrintCopies,
   buildLabelPrintTarget,
   buildLabelPrintTargetFromLabel,
   buildMaterialLabelQrPayload,
   getPutawayRemainingQuantity,
   nextOpenPutawayTask,
 } from "@/features/inbound/inbound-shared";
-import { calculatePackagingBreakdown } from "@/features/goods-receipts/packaging-utils";
 import {
   getSuggestedPutawayConfirmQty,
   getTaskRemainingQuantity,
@@ -40,9 +40,12 @@ export function WorkspaceInboundSection({
   onCloseDocument,
   draftId,
   onDraftsChange,
+  onOperationsChanged,
   navResetKey,
   onNavigateToBinStock: _onNavigateToBinStock,
+  onNavigateToPage,
   activeWarehouseCode = "",
+  warehouseReady = true,
   isQiEnabled = false,
   initialFromDate = "",
   initialToDate = "",
@@ -286,11 +289,27 @@ export function WorkspaceInboundSection({
     const rawVal = val ?? "";
     setPutawayMaterialScanInput(rawVal);
     if (activePutawayTask && !activePutawayTask.is_serial_managed) {
-      if (rawVal.trim() !== "" && (activePutawayTask.valid_material_scan_count || 0) > 0) {
+      const normalizedInput = rawVal.trim().toUpperCase();
+      const expectedMaterial = (activePutawayTask.material_code || "").trim().toUpperCase();
+      if (normalizedInput !== expectedMaterial && (activePutawayTask.valid_material_scan_count || 0) > 0) {
         applyTaskUpdate({
           ...activePutawayTask,
           valid_material_scan_count: 0,
         });
+        setPutawayDestinationBinCode("");
+        setPutawayDestinationBinId("");
+        setPutawayDestinationBinInput("");
+        setPutawayTaskFormState((prev) => ({
+          ...prev,
+          [activePutawayTask.id]: {
+            ...(prev[activePutawayTask.id] || {}),
+            materialScanInput: rawVal,
+            destinationBinId: "",
+            destinationBinCode: "",
+            destinationBinInput: "",
+          },
+        }));
+        return;
       }
     }
     if (activePutawayTask) {
@@ -472,44 +491,26 @@ export function WorkspaceInboundSection({
     }
   }
 
-  /** Putaway queue: sync open/printed lines; also load completed for Closed tab. */
-  async function loadPutawayData() {
+  const [queueQuery, setQueueQuery] = useState({ page: 1, page_size: 10, status: "all", search: "", from_date: initialFromDate || "", to_date: initialToDate || "" });
+  const [queueInfo, setQueueInfo] = useState({ total: 0, counts: { all: 0, open: 0, in_progress: 0, closed: 0 } });
+  const queueLoadSeq = useRef(0);
+  async function loadPutawayData(query = queueQuery) {
     if (!canViewTasks) return;
+    const seq = ++queueLoadSeq.current;
     try {
-      const warehouseCode =
-        String(activeWarehouseCode || "").trim().toUpperCase() || undefined;
-      const [syncedTasks, completedTasks, draftRes, empty, receiptRows] =
-        await Promise.all([
-          api.post("/warehouse/putaway/tasks/sync?limit=200", {}, { auth: true }),
-          api
-            .get("/warehouse/tasks?task_type=PUTAWAY&status=COMPLETED&limit=100", {
-              auth: true,
-            })
-            .catch(() => []),
-          draftService.getDrafts("PUTAWAY").catch(() => []),
-          inventoryService
-            .getEmptyBins({ limit: 100, warehouse_code: warehouseCode })
-            .catch(() => []),
-          goodsReceiptService.getGoodsReceipts({ limit: 150 }).catch(() => []),
-        ]);
-      const openRows = Array.isArray(syncedTasks)
-        ? syncedTasks
-        : syncedTasks?.items ?? [];
-      const closedRows = Array.isArray(completedTasks)
-        ? completedTasks
-        : completedTasks?.items ?? [];
-      const byId = new Map();
-      [...openRows, ...closedRows].forEach((task) => {
-        if (task?.id) byId.set(String(task.id), task);
+      const params = new URLSearchParams();
+      Object.entries({ ...query, warehouse_code: activeWarehouseCode, draft_id: /^[0-9a-f-]{36}$/i.test(draftId || "") ? draftId : undefined }).forEach(([key, value]) => {
+        if (value !== "" && value != null) params.set(key, String(value));
       });
-      const rows = Array.from(byId.values());
-      setTasks(rows);
-      setBackendDrafts(draftRes || []);
-      setEmptyBins(Array.isArray(empty) ? empty : []);
-      setGoodsReceipts(Array.isArray(receiptRows) ? receiptRows : []);
-      return rows;
+      const result = await api.get(`/warehouse/putaway/queue?${params}`, { auth: true, dedupe: true });
+      if (seq !== queueLoadSeq.current) return;
+      const merged = mergePutawayQueuePage(tasks, goodsReceipts, selectedTask?.document_id, result);
+      setTasks(merged.tasks);
+      setGoodsReceipts(merged.goodsReceipts);
+      setQueueInfo({ total: result.total, counts: result.counts, document_ids: merged.pageDocumentIds });
+      return merged.tasks;
     } catch (err) {
-      toast.error(renderError(err, "Failed to load putaway queue"));
+      if (seq === queueLoadSeq.current) toast.error(renderError(err, "Failed to load putaway queue"));
       return [];
     }
   }
@@ -532,7 +533,7 @@ export function WorkspaceInboundSection({
     try {
       const warehouseCode =
         String(activeWarehouseCode || "").trim().toUpperCase() || undefined;
-      const query = new URLSearchParams({ limit: "100" });
+      const query = new URLSearchParams({ limit: "500" });
       if (warehouseCode) {
         query.set("warehouse_code", warehouseCode);
       }
@@ -588,25 +589,28 @@ export function WorkspaceInboundSection({
     }
   }
 
-  useEffect(() => {
-    void hydrateActivePage(activePage);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Reload scoped data when active warehouse changes.
-  useEffect(() => {
-    if (activePage === "label-print" || activePage === "reprint") {
-      void loadLabelData({
-        includePending: activePage === "label-print",
-        includeReceipts: activePage === "label-print",
+  async function handleSubmitQualityInspectionBatch(payload) {
+    setWorking("submit-quality-inspection");
+    try {
+      await api.post("/warehouse/quality-inspections/submit-batch", payload, {
+        auth: true,
       });
-    } else if (activePage === "putaway") {
-      void loadPutawayData();
+      toast.success("Goods receipt quality inspection recorded successfully.");
+      await Promise.all([
+        loadQualityInspectionData(),
+        loadLabelData({ includePending: true, includeReceipts: true }),
+        loadTaskData(),
+      ]);
+    } catch (caught) {
+      toast.error(renderError(caught, "Failed to submit quality inspection."));
+      throw caught;
+    } finally {
+      setWorking(null);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeWarehouseCode]);
+  }
 
   useEffect(() => {
+    if (!warehouseReady) return;
     setSelectedGoodsReceipt(null);
     setSelectedGoodsReceiptItem(null);
     setSelectedTask(null);
@@ -619,15 +623,20 @@ export function WorkspaceInboundSection({
     setPutawayConfirmQty("");
     setPutawayTaskFormState({});
     onViewChange?.("list", null);
-
-    if (activePage === "quality-inspection") {
-      void hydrateActivePage("quality-inspection");
-    } else if (activePage === "label-print" || activePage === "reprint") {
-      void hydrateActivePage(activePage);
-    } else if (activePage === "putaway") {
-      void hydrateActivePage("putaway");
+    if (activePage !== "putaway") void hydrateActivePage(activePage);
+    else {
+      draftService.getDrafts("PUTAWAY").then(setBackendDrafts).catch(() => {});
     }
-  }, [activePage, navResetKey]);
+    return () => { queueLoadSeq.current += 1; };
+  }, [activePage, activeWarehouseCode, navResetKey, warehouseReady]);
+
+  useEffect(() => {
+    if (activePage !== "putaway" || !warehouseReady) return;
+    let alive = true;
+    setLoading(true);
+    void loadPutawayData().finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; queueLoadSeq.current += 1; };
+  }, [activePage, activeWarehouseCode, navResetKey, queueQuery, warehouseReady]);
 
   useEffect(() => {
     if (activePage !== "putaway" || !draftId || !tasks.length) return;
@@ -729,37 +738,40 @@ export function WorkspaceInboundSection({
         ? emptyBins.find((bin) => bin.bin_code === backendMatch.destination_bin_code)
         : null;
 
-    const restoredBinCode =
-      saved?.destinationBinCode ||
-      activePutawayTask.to_bin_code ||
-      activePutawayTask.last_valid_bin_code ||
-      backendMatch?.destination_bin_code ||
-      "";
+    const isMaterialAlreadyVerified = activePutawayTask.is_serial_managed
+      ? (activePutawayTask.valid_serial_scan_count || 0) > 0
+      : (activePutawayTask.valid_material_scan_count || 0) >= 1;
 
-    const restoredBinId =
-      saved?.destinationBinId ||
-      activePutawayTask.to_bin_id ||
-      backendBin?.bin_id ||
-      "";
+    const hasScannedBin =
+      (activePutawayTask.valid_bin_scan_count || 0) > 0 &&
+      Boolean(activePutawayTask.last_valid_bin_code);
 
-    const restoredBinInput =
-      saved?.destinationBinInput ||
-      restoredBinCode ||
-      "";
+    const restoredBinCode = isMaterialAlreadyVerified
+      ? saved?.destinationBinCode ||
+        (hasScannedBin ? activePutawayTask.last_valid_bin_code : "") ||
+        backendMatch?.destination_bin_code ||
+        ""
+      : "";
+
+    const restoredBinId = isMaterialAlreadyVerified
+      ? saved?.destinationBinId ||
+        backendBin?.bin_id ||
+        ""
+      : "";
+
+    const restoredBinInput = isMaterialAlreadyVerified
+      ? saved?.destinationBinInput || restoredBinCode || ""
+      : "";
 
     const restoredConfirmQty =
       saved?.confirmQty ||
       getSuggestedPutawayConfirmQty(activePutawayTask) ||
       "";
 
-    const isMaterialAlreadyVerified =
-      !activePutawayTask.is_serial_managed &&
-      (activePutawayTask.valid_material_scan_count || 0) >= 1;
-
     const restoredMaterialInput =
-      saved?.materialScanInput !== undefined
+      !activePutawayTask.is_serial_managed && saved?.materialScanInput !== undefined
         ? saved.materialScanInput
-        : isMaterialAlreadyVerified
+        : !activePutawayTask.is_serial_managed && isMaterialAlreadyVerified
           ? activePutawayTask.material_code || ""
           : "";
 
@@ -851,10 +863,9 @@ export function WorkspaceInboundSection({
       requestedBy: auth.user?.full_name ?? auth.user?.username ?? "-",
       materialsMap,
       labels,
-      printMode: currentPrintCopies === "group" ? "group" : "individual",
-      copies: currentPrintCopies,
+      printMode: "auto",
     });
-  }, [auth.user?.full_name, auth.user?.username, currentPrintCopies, goodsReceipts, labelPreviewAction, labels, materialsMap, pendingPrintItems, selectedGoodsReceipt, selectedGoodsReceiptItem, selectedLabel]);
+  }, [auth.user?.full_name, auth.user?.username, goodsReceipts, labelPreviewAction, labels, materialsMap, pendingPrintItems, selectedGoodsReceipt, selectedGoodsReceiptItem, selectedLabel]);
 
   // API Print Action
   async function handlePrintLabels(targetItemIds = null) {
@@ -868,22 +879,11 @@ export function WorkspaceInboundSection({
     try {
       for (const id of itemIds) {
         const itemPrinter = (lineItemPrinters[id] ?? currentPrinterName ?? "").trim() || null;
-        const rawCopies = lineItemCopies[id] ?? currentPrintCopies;
-        const lineItem = goodsReceiptItems.find((i) => i.id === id) || (selectedGoodsReceiptItem?.id === id ? selectedGoodsReceiptItem : null);
-        const qty = Number(lineItem?.open_quantity ?? lineItem?.quantity ?? 1);
-        const packSize = Number(lineItem?.unit_per_pack ?? lineItem?.unitInCase ?? lineItem?.meta_json?.unit_per_pack ?? 0);
-
-        let itemCopies = 1;
-        if (rawCopies === "group") {
-          itemCopies = 1;
-        } else if (rawCopies === "individual") {
-          itemCopies = Math.max(1, Math.round(qty));
-        } else if (packSize > 0 && qty > 0) {
-          const breakdown = calculatePackagingBreakdown(qty, packSize);
-          itemCopies = breakdown.totalCopies;
-        } else {
-          itemCopies = Number(rawCopies) || 1;
-        }
+        const lineItem =
+          goodsReceiptItems.find((i) => i.id === id) ||
+          pendingPrintItems.find((i) => i.id === id) ||
+          (selectedGoodsReceiptItem?.id === id ? selectedGoodsReceiptItem : null);
+        const { copies: itemCopies } = resolveAutoPrintCopies(lineItem, { materialsMap });
         await labelService.printLabels({
           document_id: documentId,
           item_ids: [id],
@@ -923,12 +923,17 @@ export function WorkspaceInboundSection({
   // API Reprint Action
   async function handleReprintLabel() {
     if (!selectedLabel) return false;
+    const normalizedReason = reprintReason.trim();
+    if (!normalizedReason) {
+      toast.error("Please select a reprint reason.");
+      return false;
+    }
 
     setWorking("reprint-label");
     try {
       await labelService.reprintLabel({
         label_no: selectedLabel.label_no,
-        reason: reprintReason.trim(),
+        reason: normalizedReason,
         copies: Number(reprintCopies) || 1,
       });
       toast.success("Label reprinted successfully.");
@@ -957,15 +962,6 @@ export function WorkspaceInboundSection({
 
   async function handleValidatePutawayMaterialScan(candidateValue) {
     if (!activePutawayTask) return;
-
-    const validatedBin = putawayDestinationBinCode || activePutawayTask.to_bin_code || activePutawayTask.last_valid_bin_code;
-    if (!validatedBin) {
-      setPutawayFeedback({
-        type: "error",
-        text: "Please scan and validate the destination bin first.",
-      });
-      return;
-    }
 
     const rawInput = candidateValue ?? putawayMaterialScanInput;
     const normalizedValue = parseScannedQrText(
@@ -1009,14 +1005,17 @@ export function WorkspaceInboundSection({
       }
 
       applyTaskUpdate(response.task);
-      setPutawayMaterialScanInput("");
+      const nextMaterialInput = response.task.is_serial_managed
+        ? ""
+        : response.matched_entity?.code || normalizedValue;
+      setPutawayMaterialScanInput(nextMaterialInput);
       const suggestedQty = getSuggestedPutawayConfirmQty(response.task);
       if (suggestedQty) {
         setPutawayConfirmQty(suggestedQty);
       }
       void savePutawayDraft(response.task, {
-        currentStep: "Material scanned",
-        putawayMaterialScanInput: "",
+        currentStep: putawayDestinationBinCode ? "Ready to confirm" : "Material scanned",
+        putawayMaterialScanInput: nextMaterialInput,
         putawayConfirmQty: suggestedQty || putawayConfirmQty,
       });
       const feedbackObj = {
@@ -1031,7 +1030,7 @@ export function WorkspaceInboundSection({
           ...prev,
           [activePutawayTask.id]: {
             ...(prev[activePutawayTask.id] || {}),
-            materialScanInput: "",
+            materialScanInput: nextMaterialInput,
             confirmQty: suggestedQty || putawayConfirmQty,
             feedback: feedbackObj,
           },
@@ -1091,6 +1090,21 @@ export function WorkspaceInboundSection({
 
   async function handleValidatePutawayBin(candidateCode) {
     if (!activePutawayTask) return;
+
+    const isMaterialScanned = activePutawayTask.is_serial_managed
+      ? (activePutawayTask.valid_serial_scan_count || 0) > 0
+      : (activePutawayTask.valid_material_scan_count || 0) >= 1;
+    if (!isMaterialScanned) {
+      setPutawayDestinationBinCode("");
+      setPutawayDestinationBinId(null);
+      setPutawayFeedback({
+        type: "error",
+        text: activePutawayTask.is_serial_managed
+          ? "Please scan and validate at least one serial QR first."
+          : "Please scan and validate the material QR first.",
+      });
+      return;
+    }
 
     const taskWh =
       String(activePutawayTask.warehouse_code || "").trim().toUpperCase() ||
@@ -1352,9 +1366,9 @@ export function WorkspaceInboundSection({
         { auth: true },
       );
 
+      onOperationsChanged?.();
       await clearPutawayDraft(activePutawayTask);
       const reloadedTasks = await loadPutawayData();
-      await loadInventoryData();
 
       const confirmedTask = response?.id ? response : null;
       const updatedTasks = Array.isArray(reloadedTasks) ? [...reloadedTasks] : [];
@@ -1387,6 +1401,18 @@ export function WorkspaceInboundSection({
           delete next[activePutawayTask.id];
           return next;
         });
+      } else {
+        setPutawayTaskFormState((prev) => ({
+          ...prev,
+          [activePutawayTask.id]: {
+            ...(prev[activePutawayTask.id] || {}),
+            destinationBinId: "",
+            destinationBinCode: "",
+            destinationBinInput: "",
+            confirmQty: "",
+            feedback: null,
+          },
+        }));
       }
 
       if (updatedTask && remainingOnLine > 0) {
@@ -1453,26 +1479,27 @@ export function WorkspaceInboundSection({
     };
   }, [activePage, activePutawayTask, putawayConfirmQty, putawayDestinationBinCode, putawayDestinationBinId]);
 
-  if (loading) {
-    return <PageLoader />;
-  }
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
 
       {canViewTasks && isQiEnabled && activePage === "quality-inspection" ? (
         <QualityInspectionSection
+          loading={loading}
           inspections={scopedQualityInspections}
           bins={emptyBins}
           working={working}
           canInspect={canConfirmTasks}
+          navResetKey={navResetKey}
           onSubmitInspection={handleSubmitQualityInspection}
-          onNavigateToPage={onViewChange}
+          onSubmitBatchInspection={handleSubmitQualityInspectionBatch}
+          onViewChange={onViewChange}
+          onNavigateToPage={onNavigateToPage}
         />
       ) : null}
 
       {canViewLabels && activePage === "label-print" ? (
         <LabelPrintInboundView
+          loading={loading}
           goodsReceipts={goodsReceipts}
           goodsReceiptItems={goodsReceiptItems}
           pendingPrintItems={pendingPrintItems}
@@ -1513,6 +1540,7 @@ export function WorkspaceInboundSection({
 
       {canReprintLabels && activePage === "reprint" ? (
         <LabelReprintInboundView
+          loading={loading}
           labels={scopedLabels}
           selectedLabel={selectedLabel}
           reprintCopies={reprintCopies}
@@ -1555,13 +1583,18 @@ export function WorkspaceInboundSection({
           canConfirmTasks={canConfirmTasks}
           canScanTasks={canScanTasks}
           working={working}
+          queueLoading={loading}
+          sourceWarehouseCode={activeWarehouseCode}
+          serverQueue={queueInfo}
+          onQueueQueryChange={query => setQueueQuery(current => JSON.stringify(current) === JSON.stringify(query) ? current : query)}
+          onBinOptionsLoaded={options => setEmptyBins(options.empty_bins)}
           onSelectTask={setSelectedTask}
           onPutawayBinInputChange={handlePutawayBinInputChange}
           onPutawayConfirmQtyChange={handlePutawayConfirmQtyChange}
           onPutawayMaterialInputChange={handlePutawayMaterialInputChange}
           onOpenPutawayBinScanner={() => setCameraScanTarget("putaway-bin")}
           onOpenPutawayMaterialScanner={() => setCameraScanTarget("putaway-material")}
-          onValidatePutawayMaterial={() => void handleValidatePutawayMaterialScan()}
+          onValidatePutawayMaterial={(candidateValue) => void handleValidatePutawayMaterialScan(candidateValue)}
           onRemoveScannedSerial={(sn) => void handleRemovePutawaySerialScan(sn)}
           onValidatePutawayBin={(candidateCode) => void handleValidatePutawayBin(candidateCode)}
           onConfirmPutawayTask={handleConfirmPutawayTask}

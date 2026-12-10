@@ -50,14 +50,14 @@ export function MasterReturnScanPanel({
 
   const [selectedLineId, setSelectedLineId] = useState("");
 
-  // Step 1: Destination Bin Validation State
-  const [binScanInput, setBinScanInput] = useState("");
-  const [validatedBinCode, setValidatedBinCode] = useState("");
-
-  // Step 2: Material / Serial QR Scan State
+  // Step 1: Material / Serial QR Scan State
   const [materialScanInput, setMaterialScanInput] = useState("");
   const [validatedMaterialCode, setValidatedMaterialCode] = useState("");
   const [scannedSerials, setScannedSerials] = useState([]);
+
+  // Step 2: Destination Bin Validation State
+  const [binScanInput, setBinScanInput] = useState("");
+  const [validatedBinCode, setValidatedBinCode] = useState("");
 
   // Confirm Qty & Feedback
   const [returnQty, setReturnQty] = useState("");
@@ -143,6 +143,16 @@ export function MasterReturnScanPanel({
       return;
     }
 
+    if (!isMaterialValidated) {
+      setFeedback({
+        type: "error",
+        text: isSerialManaged
+          ? "Scan at least one serial QR first."
+          : "Scan and validate the material QR first.",
+      });
+      return;
+    }
+
     const rawCode = candidateValue || binScanInput;
     const binCode = extractScannedBinCode(rawCode);
     if (!binCode) {
@@ -161,19 +171,15 @@ export function MasterReturnScanPanel({
     setValidatedBinCode(binCode);
     setBinScanInput(binCode);
 
-    if (!isSerialManaged && (!returnQty || Number(returnQty) <= 0)) {
-      setReturnQty(String(maxReturnableQty));
-    }
-
     setFeedback({
       type: "success",
-      text: `Destination bin ${binCode} validated. Scan material QR or serial QR to proceed.`,
+      text: `Destination bin ${binCode} validated. Confirm quantity and complete return.`,
     });
   }
 
   function validateMaterialOrSerialScan(candidateValue) {
-    if (!isBinValidated) {
-      setFeedback({ type: "error", text: "Scan and validate the destination bin first." });
+    if (!selectedLine) {
+      setFeedback({ type: "error", text: "Select an issued line first." });
       return;
     }
 
@@ -209,7 +215,7 @@ export function MasterReturnScanPanel({
       setMaterialScanInput("");
       setFeedback({
         type: "success",
-        text: `Serial ${normalized} scanned and validated (${nextSerials.length} unit(s)).`,
+        text: `Serial ${normalized} scanned and validated (${nextSerials.length} unit(s)). Now scan destination bin.`,
       });
     } else {
       if (normalized !== selectedLine?.material_code?.toUpperCase()) {
@@ -221,9 +227,12 @@ export function MasterReturnScanPanel({
       }
 
       setValidatedMaterialCode(normalized);
+      if (!returnQty || Number(returnQty) <= 0) {
+        setReturnQty(String(maxReturnableQty));
+      }
       setFeedback({
         type: "success",
-        text: `Material QR validated for ${normalized}.`,
+        text: `Material QR validated for ${normalized}. Now scan or select a destination bin.`,
       });
     }
   }
@@ -240,11 +249,6 @@ export function MasterReturnScanPanel({
       return;
     }
 
-    if (!isBinValidated) {
-      setFeedback({ type: "error", text: "Scan and validate the destination bin first." });
-      return;
-    }
-
     if (!isMaterialValidated) {
       setFeedback({
         type: "error",
@@ -252,6 +256,11 @@ export function MasterReturnScanPanel({
           ? "Scan at least one serial QR before confirming return putaway."
           : "Scan and validate material QR code first.",
       });
+      return;
+    }
+
+    if (!isBinValidated) {
+      setFeedback({ type: "error", text: "Scan and validate the destination bin." });
       return;
     }
 
@@ -361,103 +370,19 @@ export function MasterReturnScanPanel({
 
         {/* 2-STEP VERIFICATION CARDS GRID */}
         <div className="grid gap-4 md:grid-cols-2">
-          {/* STEP 1: DESTINATION BIN CARD */}
-          <div className="space-y-2 rounded-lg border border-border/60 bg-white p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-foreground">Bin Scan</span>
-              {isBinValidated ? (
-                <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                  ✓ Bin Verified
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">
-                  Required First
-                </span>
-              )}
-            </div>
-
-            <Input
-              value={binScanInput}
-              onChange={(event) =>
-                setBinScanInput(event.target.value.toUpperCase())
-              }
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  validateDestinationBin();
-                }
-              }}
-              placeholder="Scan or enter destination bin code (e.g. BIN-111222)"
-            />
-
-            <div className="flex items-center justify-between pt-0.5">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="border-blue-500/30 text-blue-600 hover:bg-blue-50 dark:border-blue-500/40 dark:text-blue-400 dark:hover:bg-blue-950/40 font-semibold"
-                onClick={() => validateDestinationBin()}
-                disabled={working === "confirm-return"}
-              >
-                Validate Bin
-              </Button>
-            </div>
-
-            {/* SUGGESTED EMPTY BINS */}
-            {recommendedBins.length ? (
-              <div className="space-y-1 pt-1">
-                <p className="text-[11px] font-medium text-muted-foreground">
-                  Suggested empty bin for putaway:
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {recommendedBins.map((binItem) => (
-                    <Button
-                      key={binItem.bin_id || binItem.id || binItem.bin_code}
-                      type="button"
-                      variant={validatedBinCode === binItem.bin_code ? "default" : "outline"}
-                      size="sm"
-                      className="h-7 px-2 font-mono text-xs"
-                      onClick={() => validateDestinationBin(binItem.bin_code)}
-                    >
-                      {binItem.bin_code}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            <p className="text-xs text-muted-foreground pt-1">
-              Selected destination bin:{" "}
-              <span className="font-mono font-semibold text-foreground">
-                {validatedBinCode || "—"}
-              </span>
-            </p>
-          </div>
-
-          {/* STEP 2: MATERIAL / SERIAL QR SCAN CARD */}
-          <div
-            className={cn(
-              "space-y-2 rounded-lg border border-border/60 bg-white p-3 transition-colors",
-              !isBinValidated && "opacity-80",
-            )}
-          >
+          {/* STEP 1: MATERIAL / SERIAL QR SCAN CARD */}
+          <div className="space-y-2 rounded-lg border border-border/60 bg-white p-3 transition-colors">
             <div className="flex items-center justify-between">
               <span className="text-sm font-semibold text-foreground">
                 {isSerialManaged ? "Serial No. Scan" : "Material Scan"}
               </span>
-              {isBinValidated ? (
-                isMaterialValidated ? (
-                  <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                    ✓ Verified
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">
-                    Pending QR Scan
-                  </span>
-                )
+              {isMaterialValidated ? (
+                <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                  ✓ Verified
+                </span>
               ) : (
-                <span className="inline-flex items-center rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">
-                  🔒 Validate Bin First
+                <span className="inline-flex items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                  Required First
                 </span>
               )}
             </div>
@@ -471,11 +396,10 @@ export function MasterReturnScanPanel({
                   validateMaterialOrSerialScan();
                 }
               }}
-              disabled={!isBinValidated}
               placeholder={
                 isSerialManaged
-                  ? "Scan serial QR code (e.g. SN-000213)"
-                  : "Scan material QR code (e.g. MAT-CB-20)"
+                  ? "Scan serial QR code first (e.g. SN-000213)"
+                  : "Scan material QR code first (e.g. MAT-CB-20)"
               }
             />
 
@@ -486,7 +410,7 @@ export function MasterReturnScanPanel({
                 variant="outline"
                 className="border-blue-500/30 text-blue-600 hover:bg-blue-50 dark:border-blue-500/40 dark:text-blue-400 dark:hover:bg-blue-950/40 font-semibold"
                 onClick={() => validateMaterialOrSerialScan()}
-                disabled={!isBinValidated || working === "confirm-return"}
+                disabled={working === "confirm-return"}
               >
                 {isSerialManaged ? "Validate Serial" : "Validate Material"}
               </Button>
@@ -520,6 +444,92 @@ export function MasterReturnScanPanel({
                 </div>
               </div>
             ) : null}
+          </div>
+
+          {/* STEP 2: DESTINATION BIN CARD */}
+          <div
+            className={cn(
+              "space-y-2 rounded-lg border border-border/60 bg-white p-3 transition-colors",
+              !isMaterialValidated && "opacity-80",
+            )}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold text-foreground">Bin Scan</span>
+              {isMaterialValidated ? (
+                isBinValidated ? (
+                  <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                    ✓ Bin Verified
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                    Pending Bin Scan
+                  </span>
+                )
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                  {isSerialManaged ? "🔒 Scan Serial First" : "🔒 Scan Material First"}
+                </span>
+              )}
+            </div>
+
+            <Input
+              value={binScanInput}
+              onChange={(event) =>
+                setBinScanInput(event.target.value.toUpperCase())
+              }
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  validateDestinationBin();
+                }
+              }}
+              disabled={!isMaterialValidated}
+              placeholder="Scan or enter destination bin code (e.g. BIN-111222)"
+            />
+
+            <div className="flex items-center justify-between pt-0.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="border-blue-500/30 text-blue-600 hover:bg-blue-50 dark:border-blue-500/40 dark:text-blue-400 dark:hover:bg-blue-950/40 font-semibold"
+                onClick={() => validateDestinationBin()}
+                disabled={!isMaterialValidated || working === "confirm-return"}
+              >
+                Validate Bin
+              </Button>
+            </div>
+
+            {/* SUGGESTED EMPTY BINS */}
+            {recommendedBins.length ? (
+              <div className="space-y-1 pt-1">
+                <p className="text-[11px] font-medium text-muted-foreground">
+                  Suggested empty bin for putaway:
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {recommendedBins.map((binItem) => (
+                    <Button
+                      key={binItem.bin_id || binItem.id || binItem.bin_code}
+                      type="button"
+                      variant={validatedBinCode === binItem.bin_code ? "default" : "outline"}
+                      size="sm"
+                      className="h-7 px-2 font-mono text-xs"
+                      disabled={!isMaterialValidated || working === "confirm-return"}
+                      onClick={() => validateDestinationBin(binItem.bin_code)}
+                    >
+                      {binItem.bin_code}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            <p className="text-xs text-muted-foreground pt-1">
+              Selected destination bin:{" "}
+              <span className="font-mono font-semibold text-foreground">
+                {validatedBinCode || "—"}
+              </span>
+            </p>
           </div>
         </div>
 

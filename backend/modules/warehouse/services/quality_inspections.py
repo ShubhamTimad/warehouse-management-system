@@ -22,6 +22,7 @@ from modules.warehouse.model import (
     WarehouseLabel,
 )
 from modules.warehouse.schema import (
+    QualityInspectionBatchSubmitRequest,
     QualityInspectionRecordPublic,
     QualityInspectionSubmitRequest,
     SupplierReturnItemCreateRequest,
@@ -163,6 +164,27 @@ def serialize_quality_inspection(
     )
 
 
+def get_or_generate_gr_inspection_no(
+    service: WarehouseOpsService,
+    document_id: uuid.UUID,
+    *,
+    cache: dict[uuid.UUID, str] | None = None,
+) -> str:
+    """Returns the single shared QI inspection_no for a Goods Receipt, generating one if none exists yet."""
+    if cache is not None and document_id in cache:
+        return cache[document_id]
+
+    existing = service._db.scalar(
+        select(QualityInspection.inspection_no)
+        .where(QualityInspection.document_id == document_id)
+        .order_by(QualityInspection.created_at.asc(), QualityInspection.inspection_no.asc())
+    )
+    inspection_no = existing or service._generate_number("QI")
+    if cache is not None:
+        cache[document_id] = inspection_no
+    return inspection_no
+
+
 def _sync_missing_quality_inspections(service: WarehouseOpsService) -> None:
     """Ensures all GOODS_RECEIPT items for QI-enabled warehouses have a corresponding QualityInspection record."""
     try:
@@ -192,13 +214,18 @@ def _sync_missing_quality_inspections(service: WarehouseOpsService) -> None:
         if not missing_items:
             return
 
+        inspection_no_cache: dict[uuid.UUID, str] = {}
         for item in missing_items:
             document = item.document
             if document is None or item.material_id is None:
                 continue
             service._db.add(
                 QualityInspection(
-                    inspection_no=service._generate_number("QI"),
+                    inspection_no=get_or_generate_gr_inspection_no(
+                        service,
+                        item.document_id,
+                        cache=inspection_no_cache,
+                    ),
                     document_id=item.document_id,
                     document_item_id=item.id,
                     plant_id=document.plant_id,
@@ -227,6 +254,7 @@ def list_quality_inspections(
     warehouse_code: str | None = None,
     document_no: str | None = None,
     material_code: str | None = None,
+    offset: int = 0,
     limit: int = 200,
 ) -> list[QualityInspectionRecordPublic]:
     _sync_missing_quality_inspections(service)
@@ -260,6 +288,7 @@ def list_quality_inspections(
             QualityInspection.document_item_id.not_in(printed_item_ids),
         )
         .order_by(QualityInspection.created_at.desc(), QualityInspection.inspection_no.desc())
+        .offset(offset)
         .limit(limit)
     )
 
@@ -320,16 +349,10 @@ def get_quality_inspection(
     return serialize_quality_inspection(service, record)
 
 
-def submit_quality_inspection(
+def _load_inspection_with_relations(
     service: WarehouseOpsService,
     inspection_id: uuid.UUID,
-    payload: QualityInspectionSubmitRequest,
-    *,
-    actor_user_id: int,
-) -> QualityInspectionRecordPublic:
-    from modules.warehouse.service import InvalidWarehouseOperationError
-    from modules.warehouse.services.returns import create_supplier_return_document
-
+) -> QualityInspection | None:
     stmt = (
         select(QualityInspection)
         .options(
@@ -346,19 +369,31 @@ def submit_quality_inspection(
         )
         .where(QualityInspection.id == inspection_id)
     )
-    inspection = service._db.scalar(stmt)
-    if inspection is None:
-        raise NotFoundError(f"Quality inspection {inspection_id} not found.")
+    return service._db.scalar(stmt)
+
+
+def _apply_inspection_decision(
+    service: WarehouseOpsService,
+    inspection: QualityInspection,
+    *,
+    accepted_qty: Decimal,
+    rejected_qty: Decimal,
+    rejection_reason: str | None,
+    rejection_bin_code: str | None,
+    remarks: str | None,
+    checklist: list[dict] | None,
+    certificate_of_analysis: bool,
+    actor_user_id: int,
+) -> tuple[Decimal, Bin | None]:
+    """Validate and apply accepted/rejected quantities to one QualityInspection row."""
+    from modules.warehouse.service import InvalidWarehouseOperationError
 
     if inspection.status != "PENDING":
         raise InvalidWarehouseOperationError(
-            f"Quality inspection is already processed with status {inspection.status}."
+            f"Quality inspection {inspection.inspection_no} is already processed with status {inspection.status}."
         )
 
-    accepted_qty = Decimal(str(payload.accepted_qty))
-    rejected_qty = Decimal(str(payload.rejected_qty))
     received_qty = Decimal(str(inspection.received_qty))
-
     if accepted_qty < 0 or rejected_qty < 0:
         raise InvalidWarehouseOperationError("Accepted and Rejected quantities must be greater than or equal to 0.")
 
@@ -367,10 +402,9 @@ def submit_quality_inspection(
             f"Sum of accepted ({accepted_qty}) and rejected ({rejected_qty}) quantities must equal received quantity ({received_qty})."
         )
 
-    if rejected_qty > 0 and not (payload.rejection_reason and payload.rejection_reason.strip()):
+    if rejected_qty > 0 and not (rejection_reason and rejection_reason.strip()):
         raise InvalidWarehouseOperationError("Rejection reason is required when rejected quantity is greater than 0.")
 
-    # Determine status
     if rejected_qty == 0:
         new_status = "ACCEPTED"
     elif accepted_qty == 0:
@@ -381,74 +415,27 @@ def submit_quality_inspection(
     inspection.accepted_qty = accepted_qty
     inspection.rejected_qty = rejected_qty
     inspection.status = new_status
-    inspection.rejection_reason = payload.rejection_reason.strip() if payload.rejection_reason else None
-    inspection.remarks = payload.remarks
+    inspection.rejection_reason = rejection_reason.strip() if rejection_reason else None
+    inspection.remarks = remarks
     inspection.inspected_by_user_id = actor_user_id
     inspection.inspected_at = _utcnow()
     inspection.meta_json = {
-        "checklist": payload.checklist,
-        "certificate_of_analysis": payload.certificate_of_analysis,
+        "checklist": checklist,
+        "certificate_of_analysis": certificate_of_analysis,
     }
 
-    # Handle Rejection & Supplier Return
-    rej_bin = None
+    rej_bin: Bin | None = None
     if rejected_qty > 0:
-        requested_code = (payload.rejection_bin_code or "").strip().upper()
+        requested_code = (rejection_bin_code or "").strip().upper()
         if requested_code and requested_code not in ("QA-REJECT", "QUARANTINE", "REJECT", "BLOCKED"):
             try:
-                rej_bin = service._get_bin_by_code(payload.rejection_bin_code)
+                rej_bin = service._get_bin_by_code(rejection_bin_code)
             except Exception:
                 rej_bin = _get_or_create_qa_bin(service, inspection.warehouse_id, inspection.plant_id)
         else:
             rej_bin = _get_or_create_qa_bin(service, inspection.warehouse_id, inspection.plant_id)
-
         inspection.rejection_bin_id = rej_bin.id
 
-        if payload.auto_create_supplier_return and inspection.supplier_id:
-            supplier = inspection.supplier or service._db.scalar(
-                select(Supplier).where(Supplier.id == inspection.supplier_id)
-            )
-            plant = inspection.plant or service._db.scalar(
-                select(OrgUnit).where(OrgUnit.id == inspection.plant_id)
-            )
-            warehouse = inspection.warehouse or service._db.scalar(
-                select(Warehouse).where(Warehouse.id == inspection.warehouse_id)
-            )
-            material = inspection.material
-
-            if supplier and plant and warehouse and material:
-                sret_payload = SupplierReturnCreateRequest(
-                    document_no=service._generate_number("SRET"),
-                    plant_code=plant.code,
-                    warehouse_code=warehouse.warehouse_code,
-                    supplier_code=supplier.supplier_code,
-                    movement_code="WMSD-122",
-                    external_reference_no=f"RET-GR-{inspection.document.document_no}" if inspection.document else None,
-                    remarks=f"Auto-generated from QI {inspection.inspection_no} rejection: {payload.rejection_reason or ''}",
-                    items=[
-                        SupplierReturnItemCreateRequest(
-                            material_code=material.material_code,
-                            batch_code=inspection.batch.batch_code if inspection.batch else None,
-                            su_no=None,
-                            from_bin_code=rej_bin.bin_code,
-                            quantity=rejected_qty,
-                            uom=inspection.uom,
-                            item_text=f"Rejected in QI {inspection.inspection_no}: {payload.rejection_reason or ''}",
-                        )
-                    ],
-                )
-                try:
-                    sret_doc = create_supplier_return_document(
-                        service,
-                        sret_payload,
-                        actor_user_id=actor_user_id,
-                    )
-                    inspection.supplier_return_document_id = sret_doc.id
-                except Exception as exc:
-                    # Log but continue inspection completion if supplier return had validation issue
-                    print(f"WARN: Failed to auto-create supplier return for QI {inspection.inspection_no}: {exc}")
-
-    # Update the parent Goods Receipt item open_quantity to accepted_qty so downstream Putaway/Labeling reflects accepted items
     if inspection.document_item:
         inspection.document_item.open_quantity = accepted_qty
         if inspection.document_item.meta_json is None:
@@ -458,7 +445,364 @@ def submit_quality_inspection(
         inspection.document_item.meta_json["accepted_qty"] = str(accepted_qty)
         inspection.document_item.meta_json["rejected_qty"] = str(rejected_qty)
 
+    return rejected_qty, rej_bin
+
+
+def _find_open_supplier_return_for_gr(
+    service: WarehouseOpsService,
+    *,
+    document_id: uuid.UUID,
+    gr_no: str | None,
+    warehouse_id: uuid.UUID,
+    supplier_id: uuid.UUID,
+) -> WarehouseDocument | None:
+    """Finds an existing OPEN SUPPLIER_RETURN document for the given Goods Receipt."""
+    linked_doc = service._db.scalar(
+        select(WarehouseDocument)
+        .join(
+            QualityInspection,
+            QualityInspection.supplier_return_document_id == WarehouseDocument.id,
+        )
+        .options(selectinload(WarehouseDocument.items))
+        .where(
+            QualityInspection.document_id == document_id,
+            WarehouseDocument.document_type == "SUPPLIER_RETURN",
+            WarehouseDocument.status == "OPEN",
+        )
+        .order_by(WarehouseDocument.created_at.asc(), WarehouseDocument.document_no.asc())
+    )
+    if linked_doc is not None:
+        return linked_doc
+
+    if gr_no:
+        return service._db.scalar(
+            select(WarehouseDocument)
+            .options(selectinload(WarehouseDocument.items))
+            .where(
+                WarehouseDocument.document_type == "SUPPLIER_RETURN",
+                WarehouseDocument.status == "OPEN",
+                WarehouseDocument.warehouse_id == warehouse_id,
+                WarehouseDocument.supplier_id == supplier_id,
+                WarehouseDocument.external_reference_no == f"RET-GR-{gr_no}",
+            )
+            .order_by(WarehouseDocument.created_at.asc(), WarehouseDocument.document_no.asc())
+        )
+    return None
+
+
+def _build_sret_remarks(
+    gr_no: str,
+    qis: list[QualityInspection],
+) -> str:
+    reasons_summary = "; ".join(
+        dict.fromkeys(
+            (insp.rejection_reason or "Quality Rejection").strip()
+            for insp in qis
+        )
+    )
+    if len(qis) == 1:
+        qi_label = qis[0].inspection_no
+    else:
+        qi_label = f"GR {gr_no} ({len(qis)} items)"
+    return f"Auto-generated from {qi_label} rejection: {reasons_summary}"
+
+
+def _create_consolidated_supplier_return(
+    service: WarehouseOpsService,
+    *,
+    rejected_entries: list[tuple[QualityInspection, Decimal, Bin]],
+    actor_user_id: int,
+) -> None:
+    """Creates or appends to a single OPEN SUPPLIER_RETURN document covering all rejected materials of a GR."""
+    from modules.warehouse.services.returns import (
+        _validate_return_movement,
+        create_supplier_return_document,
+    )
+
+    if not rejected_entries:
+        return
+    lead = rejected_entries[0][0]
+    if not lead.supplier_id:
+        return
+
+    supplier = lead.supplier or service._db.scalar(select(Supplier).where(Supplier.id == lead.supplier_id))
+    plant = lead.plant or service._db.scalar(select(OrgUnit).where(OrgUnit.id == lead.plant_id))
+    warehouse = lead.warehouse or service._db.scalar(select(Warehouse).where(Warehouse.id == lead.warehouse_id))
+    if not (supplier and plant and warehouse):
+        return
+
+    gr_no = lead.document.document_no if lead.document else lead.inspection_no
+    existing_sret = _find_open_supplier_return_for_gr(
+        service,
+        document_id=lead.document_id,
+        gr_no=lead.document.document_no if lead.document else None,
+        warehouse_id=warehouse.id,
+        supplier_id=supplier.id,
+    )
+
+    if existing_sret is not None:
+        try:
+            movement_type = _validate_return_movement(
+                service,
+                "WMSD-122",
+                operation_name="supplier return creation",
+            )
+            max_line_no = max(
+                (int(item.line_no or 0) for item in (existing_sret.items or [])),
+                default=0,
+            )
+            next_line_no = max_line_no + 10
+            for insp, rej_qty, rej_bin in rejected_entries:
+                if insp.material is None:
+                    continue
+                service._db.add(
+                    WarehouseDocumentItem(
+                        document_id=existing_sret.id,
+                        line_no=next_line_no,
+                        material_id=insp.material_id,
+                        batch_id=insp.batch_id,
+                        storage_unit_id=None,
+                        from_bin_id=rej_bin.id,
+                        to_bin_id=None,
+                        from_plant_id=plant.id,
+                        to_plant_id=None,
+                        quantity=rej_qty,
+                        open_quantity=rej_qty,
+                        processed_quantity=Decimal("0"),
+                        uom=insp.uom,
+                        movement_type_id=movement_type.id,
+                        external_item_ref=str(next_line_no),
+                        item_text=f"Rejected in QI {insp.inspection_no}: {insp.rejection_reason or ''}",
+                        status="OPEN",
+                        meta_json={"created_via": "quality_inspection_consolidated"},
+                    )
+                )
+                insp.supplier_return_document_id = existing_sret.id
+                next_line_no += 10
+
+            service._db.flush()
+            all_linked_qis = list(
+                service._db.scalars(
+                    select(QualityInspection)
+                    .where(QualityInspection.supplier_return_document_id == existing_sret.id)
+                    .order_by(QualityInspection.inspection_no.asc())
+                ).all()
+            )
+            if all_linked_qis:
+                existing_sret.remarks = _build_sret_remarks(gr_no, all_linked_qis)
+        except Exception as exc:
+            print(f"WARN: Failed to append to supplier return {existing_sret.document_no}: {exc}")
+        return
+
+    sret_items: list[SupplierReturnItemCreateRequest] = []
+    for insp, rej_qty, rej_bin in rejected_entries:
+        if insp.material is None:
+            continue
+        sret_items.append(
+            SupplierReturnItemCreateRequest(
+                material_code=insp.material.material_code,
+                batch_code=insp.batch.batch_code if insp.batch else None,
+                su_no=None,
+                from_bin_code=rej_bin.bin_code,
+                quantity=rej_qty,
+                uom=insp.uom,
+                item_text=f"Rejected in QI {insp.inspection_no}: {insp.rejection_reason or ''}",
+            )
+        )
+
+    if not sret_items:
+        return
+
+    qi_label = (
+        lead.inspection_no
+        if len(rejected_entries) == 1
+        else f"GR {gr_no} ({len(rejected_entries)} items)"
+    )
+    sret_payload = SupplierReturnCreateRequest(
+        document_no=service._generate_number("SRET"),
+        plant_code=plant.code,
+        warehouse_code=warehouse.warehouse_code,
+        supplier_code=supplier.supplier_code,
+        movement_code="WMSD-122",
+        external_reference_no=f"RET-GR-{lead.document.document_no}" if lead.document else None,
+        remarks=_build_sret_remarks(gr_no, [insp for insp, _, _ in rejected_entries]),
+        items=sret_items,
+    )
+    try:
+        sret_doc = create_supplier_return_document(
+            service,
+            sret_payload,
+            actor_user_id=actor_user_id,
+        )
+        for insp, _, _ in rejected_entries:
+            insp.supplier_return_document_id = sret_doc.id
+    except Exception as exc:
+        print(f"WARN: Failed to auto-create supplier return for {qi_label}: {exc}")
+
+
+def consolidate_open_supplier_returns_by_gr(service: WarehouseOpsService) -> int:
+    """Merge duplicate OPEN SUPPLIER_RETURN documents belonging to the same GR into one return order."""
+    rows = list(
+        service._db.scalars(
+            select(QualityInspection)
+            .options(
+                selectinload(QualityInspection.document),
+                selectinload(QualityInspection.supplier_return_document).selectinload(WarehouseDocument.items),
+            )
+            .where(QualityInspection.supplier_return_document_id.is_not(None))
+            .order_by(QualityInspection.created_at.asc(), QualityInspection.inspection_no.asc())
+        ).all()
+    )
+
+    by_gr: dict[uuid.UUID, list[QualityInspection]] = {}
+    for qi in rows:
+        doc = qi.supplier_return_document
+        if doc is None or doc.document_type != "SUPPLIER_RETURN" or doc.status != "OPEN":
+            continue
+        if any(Decimal(str(it.processed_quantity or 0)) > 0 for it in (doc.items or [])):
+            continue
+        by_gr.setdefault(qi.document_id, []).append(qi)
+
+    merged_docs = 0
+    for _gr_id, group_qis in by_gr.items():
+        docs_by_id: dict[uuid.UUID, WarehouseDocument] = {}
+        for qi in group_qis:
+            if qi.supplier_return_document is not None:
+                docs_by_id[qi.supplier_return_document.id] = qi.supplier_return_document
+        if len(docs_by_id) <= 1:
+            continue
+
+        ordered_docs = sorted(
+            docs_by_id.values(),
+            key=lambda d: (d.created_at or _utcnow(), d.document_no or ""),
+        )
+        primary_doc = ordered_docs[0]
+        duplicate_docs = ordered_docs[1:]
+
+        # Preserve existing primary items first, then append duplicate items with non-colliding line_no values.
+        existing_primary = sorted(
+            list(primary_doc.items or []),
+            key=lambda it: (it.line_no or 0, it.created_at or _utcnow()),
+        )
+        next_line_no = max((int(it.line_no or 0) for it in existing_primary), default=0) + 10
+        for dup in duplicate_docs:
+            dup_items = sorted(
+                list(dup.items or []),
+                key=lambda it: (it.line_no or 0, it.created_at or _utcnow()),
+            )
+            for item in dup_items:
+                item.line_no = next_line_no
+                item.external_item_ref = str(next_line_no)
+                item.document = primary_doc
+                next_line_no += 10
+
+        for qi in group_qis:
+            qi.supplier_return_document_id = primary_doc.id
+
+        gr_no = group_qis[0].document.document_no if group_qis[0].document else primary_doc.document_no
+        primary_doc.remarks = _build_sret_remarks(gr_no, group_qis)
+
+        service._db.flush()
+        for dup in duplicate_docs:
+            service._db.delete(dup)
+            merged_docs += 1
+
+    if merged_docs > 0:
+        service._db.commit()
+    return merged_docs
+
+
+def submit_quality_inspection(
+    service: WarehouseOpsService,
+    inspection_id: uuid.UUID,
+    payload: QualityInspectionSubmitRequest,
+    *,
+    actor_user_id: int,
+) -> QualityInspectionRecordPublic:
+    inspection = _load_inspection_with_relations(service, inspection_id)
+    if inspection is None:
+        raise NotFoundError(f"Quality inspection {inspection_id} not found.")
+
+    rej_qty, rej_bin = _apply_inspection_decision(
+        service,
+        inspection,
+        accepted_qty=Decimal(str(payload.accepted_qty)),
+        rejected_qty=Decimal(str(payload.rejected_qty)),
+        rejection_reason=payload.rejection_reason,
+        rejection_bin_code=payload.rejection_bin_code,
+        remarks=payload.remarks,
+        checklist=payload.checklist,
+        certificate_of_analysis=payload.certificate_of_analysis,
+        actor_user_id=actor_user_id,
+    )
+
+    if rej_qty > 0 and rej_bin is not None and payload.auto_create_supplier_return:
+        _create_consolidated_supplier_return(
+            service,
+            rejected_entries=[(inspection, rej_qty, rej_bin)],
+            actor_user_id=actor_user_id,
+        )
+
     service._db.flush()
     service._db.commit()
 
     return get_quality_inspection(service, inspection.id)
+
+
+def submit_quality_inspection_batch(
+    service: WarehouseOpsService,
+    payload: QualityInspectionBatchSubmitRequest,
+    *,
+    actor_user_id: int,
+) -> list[QualityInspectionRecordPublic]:
+    """Submits inspection decisions for multiple line items of a GR and creates one consolidated Supplier Return."""
+    from modules.warehouse.service import InvalidWarehouseOperationError
+
+    inspections: list[QualityInspection] = []
+    seen_ids: set[uuid.UUID] = set()
+    document_ids: set[uuid.UUID] = set()
+
+    for row in payload.items:
+        if row.inspection_id in seen_ids:
+            raise InvalidWarehouseOperationError("Duplicate inspection_id in batch submission.")
+        seen_ids.add(row.inspection_id)
+        insp = _load_inspection_with_relations(service, row.inspection_id)
+        if insp is None:
+            raise NotFoundError(f"Quality inspection {row.inspection_id} not found.")
+        document_ids.add(insp.document_id)
+        inspections.append(insp)
+
+    if len(document_ids) > 1:
+        raise InvalidWarehouseOperationError(
+            "Batch quality inspection items must belong to the same Goods Receipt document."
+        )
+
+    rejected_entries: list[tuple[QualityInspection, Decimal, Bin]] = []
+    for insp, row in zip(inspections, payload.items, strict=True):
+        rej_qty, rej_bin = _apply_inspection_decision(
+            service,
+            insp,
+            accepted_qty=Decimal(str(row.accepted_qty)),
+            rejected_qty=Decimal(str(row.rejected_qty)),
+            rejection_reason=row.rejection_reason,
+            rejection_bin_code=row.rejection_bin_code,
+            remarks=payload.remarks,
+            checklist=payload.checklist,
+            certificate_of_analysis=payload.certificate_of_analysis,
+            actor_user_id=actor_user_id,
+        )
+        if rej_qty > 0 and rej_bin is not None:
+            rejected_entries.append((insp, rej_qty, rej_bin))
+
+    service._db.flush()
+
+    if rejected_entries and payload.auto_create_supplier_return:
+        _create_consolidated_supplier_return(
+            service,
+            rejected_entries=rejected_entries,
+            actor_user_id=actor_user_id,
+        )
+
+    service._db.flush()
+    service._db.commit()
+    return [get_quality_inspection(service, insp.id) for insp in inspections]

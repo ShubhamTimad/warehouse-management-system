@@ -43,6 +43,7 @@ class TaskService:
         priority: str | None = None,
         task_type: str | None = None,
         due_before: datetime | None = None,
+        offset: int = 0,
         limit: int = 100,
         inbox: str = "active",
     ) -> list[ApprovalTask]:
@@ -79,21 +80,22 @@ class TaskService:
             stmt = stmt.where(ApprovalTask.task_type == task_type)
         if due_before is not None:
             stmt = stmt.where(ApprovalTask.due_date.is_not(None), ApprovalTask.due_date <= due_before)
+        window = max(0, int(offset)) + int(limit)
         if done_mode:
-            buf = max(100, int(limit) * 2)
+            buf = max(100, window * 2)
             stmt = stmt.order_by(ApprovalTask.id.desc())
         else:
             # Fetch a buffer: post-filter keeps only the "current" approval task per open request.
-            buf = max(100, int(limit) * 5) if not status else max(100, int(limit) * 2)
+            buf = max(100, window * 5) if not status else max(100, window * 2)
             stmt = stmt.order_by(ApprovalTask.id.desc())
         stmt = stmt.limit(buf)
         raw = list(self._db.scalars(stmt).all())
         if done_mode:
             out = dedupe_approval_inbox_rows(raw)
-            return out[: int(limit)]
+            return out[int(offset) : int(offset) + int(limit)]
         filtered = [t for t in raw if should_show_approval_in_inbox(t)]
         out = dedupe_approval_inbox_rows(filtered)
-        return out[: int(limit)]
+        return out[int(offset) : int(offset) + int(limit)]
 
     def get_task(self, *, task_id: int) -> ApprovalTask:
         task = self._db.scalar(

@@ -1,0 +1,61 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/materials?search=string&limit=20"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  queryParams:
+    search: string
+    limit: "20"
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "id": "27635120-30ef-4b4c-907f-f8540e659fe3",
+          "material_code": "string",
+          "material_name": "string",
+          "base_uom": "string",
+          "is_batch_managed": false,
+          "is_serial_managed": false,
+          "material_description": "string",
+          "material_group": "string",
+          "shelf_life_days": 1968,
+          "reorder_level": "00000042527.",
+          "image_url": "string",
+          "attachment_url": "string",
+          "attachment_name": "string"
+        },
+        {
+          "id": "d75b8ebc-0acd-f945-3f25-1f7e0972624e",
+          "material_code": "string",
+          "material_name": "string",
+          "base_uom": "string",
+          "is_batch_managed": true,
+          "is_serial_managed": true,
+          "material_description": "string",
+          "material_group": "string",
+          "shelf_life_days": 4106,
+          "reorder_level": "00000000064.9276851",
+          "image_url": "string",
+          "attachment_url": "string",
+          "attachment_name": "string"
+        }
+      ]
+order: 1000

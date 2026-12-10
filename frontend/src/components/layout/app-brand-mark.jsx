@@ -18,7 +18,7 @@ export function AppBrandMark({
   const logo = (
     <img
       src={TIMAD_LOGO_SRC}
-      alt="TIMAD — Lets Make IT Simple"
+      alt="TiMAD — Lets Make IT Simple"
       className={cn(
         "w-auto shrink-0 object-contain object-left pointer-events-none select-none",
         logoHeights[size],

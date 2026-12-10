@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from"react";
-import { ChevronRight, FileDown, Printer, Search, Truck } from"lucide-react";
+import { ChevronRight, Eye, FileDown, Printer, Search, Truck } from"lucide-react";
+import { PdfPreviewDialog } from "@/components/reports/pdf-preview-dialog";
 import { PageLoader } from"@/components/ui/page-loader";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
+  AdminTablePagination,
+} from "@/components/layout/list-page-ui";
 import {
   AdminPanel,
   AdminPillBadge,
@@ -58,8 +60,33 @@ export function SupplierReturnSection({
   onViewChange,
 }) {
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [view, setView] = useState("list");
   const [pdfLoading, setPdfLoading] = useState(false);
+  const [pdfPreview, setPdfPreview] = useState({ open: false, title: "", docNo: "", blob: null });
+
+  useEffect(() => {
+    setPage(1);
+  }, [search]);
+
+  async function handleViewPdf(documentId, documentNo) {
+    if (!documentId) return;
+    try {
+      setPdfLoading(true);
+      const blob = await issueReturnService.getSupplierReturnPdfBlob(documentId);
+      setPdfPreview({
+        open: true,
+        title: `Return Order — ${documentNo || "PDF"}`,
+        docNo: documentNo || "supplier-return",
+        blob,
+      });
+    } catch (err) {
+      toast.error(err?.message || "Failed to load Return Order PDF preview.");
+    } finally {
+      setPdfLoading(false);
+    }
+  }
 
   async function handleDownloadPdf(documentId, documentNo) {
     if (!documentId) return;
@@ -84,6 +111,11 @@ export function SupplierReturnSection({
     },
     [documents, search],
   );
+
+  const totalPages = Math.max(1, Math.ceil(filteredDocuments.length / pageSize));
+  const paginatedDocuments = useMemo(() => {
+    return filteredDocuments.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredDocuments, page, pageSize]);
 
   useEffect(() => {
     onViewChange?.(
@@ -156,16 +188,28 @@ export function SupplierReturnSection({
                     <StatusBadge status={selectedDocument.status} />
                   </div>
 
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full text-xs font-semibold gap-1.5 mt-2 shadow-2xs"
-                    onClick={() => handleDownloadPdf(selectedDocument.id, selectedDocument.document_no)}
-                    disabled={pdfLoading}
-                  >
-                    <FileDown className="size-4 text-primary" />
-                    {pdfLoading ?"Generating PDF..." :"Download Return Order (PDF)"}
-                  </Button>
+                  <div className="grid grid-cols-2 gap-2 mt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full text-xs font-semibold gap-1.5 shadow-2xs border-sky-500 text-sky-600 hover:bg-sky-50"
+                      onClick={() => handleViewPdf(selectedDocument.id, selectedDocument.document_no)}
+                      disabled={pdfLoading}
+                    >
+                      <Eye className="size-4" />
+                      {pdfLoading ? "Loading..." : "View PDF"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full text-xs font-semibold gap-1.5 shadow-2xs"
+                      onClick={() => handleDownloadPdf(selectedDocument.id, selectedDocument.document_no)}
+                      disabled={pdfLoading}
+                    >
+                      <FileDown className="size-4 text-primary" />
+                      {pdfLoading ?"Generating..." :"Download PDF"}
+                    </Button>
+                  </div>
 
                   {canDispatchDocument ? (
                     <Button
@@ -248,6 +292,13 @@ export function SupplierReturnSection({
             </Table>
           </AdminDataTable>
         </div>
+
+        <PdfPreviewDialog
+          open={pdfPreview.open}
+          title={pdfPreview.title || "Return Order PDF"}
+          blob={pdfPreview.blob}
+          onClose={() => setPdfPreview({ open: false, title: "", docNo: "", blob: null })}
+        />
       </div>
     );
   }
@@ -267,19 +318,15 @@ export function SupplierReturnSection({
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search document, supplier, warehouse, or material"
+            placeholder="Search by Document, Supplier, Warehouse, Status..."
             className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
           />
         </div>
-        <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
-          {filteredDocuments.length === documents.length
-            ? `${documents.length} documents`
-            : `${filteredDocuments.length} / ${documents.length}`}
-        </span>
       </div>
       <Table>
         <TableHeader>
           <AdminTableHeaderRow>
+            <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
             <AdminTableHeadCell>Document</AdminTableHeadCell>
             <AdminTableHeadCell>Supplier</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
@@ -292,11 +339,18 @@ export function SupplierReturnSection({
         </TableHeader>
         <TableBody>
           {filteredDocuments.length ? (
-            filteredDocuments.map((document) => (
+            paginatedDocuments.map((document, idx) => (
               <AdminTableBodyRow
                 key={document.id}
                 interactive={false}
               >
+                <AdminTableCell
+                  className={cn(
+                    compactCellClass, "w-14 font-mono text-xs text-muted-foreground",
+                  )}
+                >
+                  {(page - 1) * pageSize + idx + 1}
+                </AdminTableCell>
                 <AdminTableCell
                   className={cn(
                     compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100",
@@ -341,7 +395,7 @@ export function SupplierReturnSection({
               </AdminTableBodyRow>
             ))
           ) : (
-            <AdminTableEmptyRow colSpan={6}>
+            <AdminTableEmptyRow colSpan={7}>
               {documents.length
                 ?"No matching supplier returns."
                 :"No supplier return documents yet."}
@@ -349,6 +403,14 @@ export function SupplierReturnSection({
           )}
         </TableBody>
       </Table>
+      <AdminTablePagination
+        page={page}
+        totalPages={totalPages}
+        total={filteredDocuments.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={setPageSize}
+      />
     </AdminDataTable>
   );
 

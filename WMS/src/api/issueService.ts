@@ -15,6 +15,25 @@ import {
   isOpenDocumentStatus,
 } from '../utils/issue-return-shared';
 
+export type ReservationListFilters = {
+  search?: string;
+  material_code?: string;
+  date_from?: string;
+  date_to?: string;
+  sort_by?: string;
+  sort_order?: 'asc' | 'desc';
+  status?: string;
+  process_type?: 'ISSUE' | 'RETURN';
+  open_only?: boolean;
+};
+
+export type ReservationListPage = {
+  items: WarehouseReservation[];
+  total: number;
+  skip: number;
+  limit: number;
+};
+
 class IssueService {
   async listOrders(limit = 200): Promise<WarehouseOrder[]> {
     const response = await api.get(ENDPOINTS.ORDERS.LIST, {
@@ -28,6 +47,58 @@ class IssueService {
       params: {limit},
     });
     return response.data?.items ?? [];
+  }
+
+  async listReservationsPage(
+    limit = 30,
+    offset = 0,
+    filters: ReservationListFilters = {},
+  ): Promise<ReservationListPage> {
+    const params: Record<string, string | number | boolean> = {
+      limit,
+      offset,
+    };
+    if (filters.search) {
+      params.search = filters.search;
+    }
+    if (filters.material_code) {
+      params.material_code = filters.material_code;
+    }
+    if (filters.date_from) {
+      params.date_from = filters.date_from;
+    }
+    if (filters.date_to) {
+      params.date_to = filters.date_to;
+    }
+    if (filters.sort_by) {
+      params.sort_by = filters.sort_by;
+    }
+    if (filters.sort_order) {
+      params.sort_order = filters.sort_order;
+    }
+    if (filters.status) {
+      params.status = filters.status;
+    }
+    if (filters.process_type) {
+      params.process_type = filters.process_type;
+    }
+    if (filters.open_only) {
+      params.open_only = true;
+    }
+
+    const response = await api.get(ENDPOINTS.RESERVATIONS.LIST, {params});
+    const data = response.data ?? {};
+    const items: WarehouseReservation[] = Array.isArray(data.items)
+      ? data.items
+      : [];
+    const total =
+      typeof data.total === 'number' ? data.total : items.length;
+    return {
+      items,
+      total,
+      skip: typeof data.skip === 'number' ? data.skip : offset,
+      limit: typeof data.limit === 'number' ? data.limit : limit,
+    };
   }
 
   async getOrder(orderId: string): Promise<WarehouseOrder> {

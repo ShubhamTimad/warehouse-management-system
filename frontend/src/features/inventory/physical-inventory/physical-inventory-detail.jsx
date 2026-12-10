@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { AuditLogTimeline } from "@/components/common/audit-log-timeline";
+import {
+  AuditLogTimeline,
+  sortAuditEventsNewestFirst,
+} from "@/components/common/audit-log-timeline";
 import { PageLoader } from "@/components/ui/page-loader";
 import {
   AlertCircle,
@@ -1065,7 +1068,7 @@ export function PhysicalInventoryDetail({
           <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-200">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="text-base font-bold text-slate-900">Count History & Audit Trail</h3>
+                <h3 className="text-base font-bold text-slate-900">Audit Trail</h3>
                 <p className="text-xs text-slate-500 font-mono">
                   {selectedAuditItem.material_code} in {selectedAuditItem.bin_code}
                 </p>
@@ -1085,17 +1088,20 @@ export function PhysicalInventoryDetail({
 
               <div className="pt-2">
                 <AuditLogTimeline
-                  items={(selectedAuditItem.count_history || []).map((event, idx) => ({
-                    id: idx,
-                    title: event.type || "Count Verification",
-                    display_time: event.timestamp ? formatDateTime(event.timestamp) : "",
-                    actor_name: event.counted_by || event.user_name || event.user,
-                    details: event.remarks,
-                    fields: [
-                      { label: "Entered Qty", value: `${event.quantity} ${selectedAuditItem.uom || ""}` },
-                      { label: "Difference", value: event.difference > 0 ? `+${event.difference}` : event.difference },
-                    ],
-                  }))}
+                  items={sortAuditEventsNewestFirst(
+                    (selectedAuditItem.count_history || []).map((event, idx) => ({
+                      id: idx,
+                      title: event.type || "Count Verification",
+                      display_time: event.timestamp ? formatDateTime(event.timestamp) : "",
+                      sortTime: event.timestamp,
+                      actor_name: event.counted_by || event.user_name || event.user,
+                      details: event.remarks,
+                      fields: [
+                        { label: "Entered Qty", value: `${event.quantity} ${selectedAuditItem.uom || ""}` },
+                        { label: "Difference", value: event.difference > 0 ? `+${event.difference}` : event.difference },
+                      ],
+                    })),
+                  )}
                   emptyText="No audit events recorded yet."
                 />
               </div>

@@ -1,0 +1,32 @@
+$kind: http-request
+description: 'Step 5. Replace the counted quantity on a line.
+
+
+  Set absolute counted qty on a line. Does not change bin stock.'
+url: '{{baseUrl}}/warehouse/physical-scan/sessions/:session_id/lines/:line_id'
+method: PATCH
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: session_id
+  value: '{{session_id}}'
+  disabled: false
+  description: '(Required) '
+- key: line_id
+  value: '{{line_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"quantity\": 1\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Update Physical Scan Line.resources/examples
+order: 5000

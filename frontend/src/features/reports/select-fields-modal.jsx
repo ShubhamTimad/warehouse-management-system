@@ -1,9 +1,8 @@
 import { useState, useMemo, useEffect } from "react";
-import { Download, Eye, Search, X } from "lucide-react";
+import { Download, Eye, FileSpreadsheet, Search, X } from "lucide-react";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
@@ -33,11 +32,11 @@ export function SelectFieldsModal({
   onApply,
   onPreviewPdf,
   onDownloadPdf,
+  onDownloadExcel,
   isLoading = false,
 }) {
   const config = REPORT_TYPES[reportTypeKey] || REPORT_TYPES.gr;
   const categories = config.categories || [];
-  const [activeCategoryId, setActiveCategoryId] = useState(() => categories[0]?.id || "header");
   const [searchQuery, setSearchQuery] = useState("");
   const [draftSelection, setDraftSelection] = useState(selectedFields);
 
@@ -56,9 +55,10 @@ export function SelectFieldsModal({
   // Sync draft selection whenever modal opens or props change
   useEffect(() => {
     if (open) {
-      setDraftSelection(selectedFields.length > 0 ? selectedFields : getDefaultSelectedFields(reportTypeKey));
+      setDraftSelection(
+        selectedFields.length > 0 ? selectedFields : getDefaultSelectedFields(reportTypeKey),
+      );
       setSearchQuery("");
-      setActiveCategoryId(categories[0]?.id || "header");
       setIsTodayOnly(initialIsTodayOnly);
       if (initialPiNo) {
         setPiNo(initialPiNo);
@@ -76,7 +76,16 @@ export function SelectFieldsModal({
         if (initialDateTo) setDateTo(initialDateTo);
       }
     }
-  }, [open, selectedFields, reportTypeKey, categories, initialIsTodayOnly, initialDateFrom, initialDateTo, initialPiNo, piDocuments]);
+  }, [
+    open,
+    selectedFields,
+    reportTypeKey,
+    initialIsTodayOnly,
+    initialDateFrom,
+    initialDateTo,
+    initialPiNo,
+    piDocuments,
+  ]);
 
   function handleTodayToggle(checked) {
     setIsTodayOnly(checked);
@@ -89,27 +98,31 @@ export function SelectFieldsModal({
 
   const allFields = useMemo(() => getAllFieldsForReport(reportTypeKey), [reportTypeKey]);
 
-  // Filter fields based on active category and search
-  const visibleFields = useMemo(() => {
+  const filteredCategories = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    if (query) {
-      return allFields.filter(
-        (f) =>
-          f.label.toLowerCase().includes(query) ||
-          f.key.toLowerCase().includes(query) ||
-          (f.categoryLabel && f.categoryLabel.toLowerCase().includes(query)),
-      );
+    if (!query) return categories;
+    return categories
+      .map((cat) => ({
+        ...cat,
+        fields: cat.fields.filter(
+          (f) =>
+            f.label.toLowerCase().includes(query) ||
+            f.key.toLowerCase().includes(query) ||
+            cat.label.toLowerCase().includes(query),
+        ),
+      }))
+      .filter((cat) => cat.fields.length > 0);
+  }, [categories, searchQuery]);
+
+  const visibleKeys = useMemo(() => {
+    const keys = [];
+    for (const cat of filteredCategories) {
+      for (const f of cat.fields) {
+        keys.push(f.key);
+      }
     }
-    const cat = categories.find((c) => c.id === activeCategoryId);
-    return cat ? cat.fields : [];
-  }, [allFields, categories, activeCategoryId, searchQuery]);
-
-  const totalSelectedCount = draftSelection.length;
-
-  const isAllVisibleSelected = useMemo(() => {
-    if (visibleFields.length === 0) return false;
-    return visibleFields.every((f) => draftSelection.includes(f.key));
-  }, [visibleFields, draftSelection]);
+    return keys;
+  }, [filteredCategories]);
 
   function handleToggleField(fieldKey) {
     setDraftSelection((prev) =>
@@ -117,19 +130,28 @@ export function SelectFieldsModal({
     );
   }
 
-  function handleToggleSelectAllVisible() {
-    if (isAllVisibleSelected) {
-      const visibleKeys = new Set(visibleFields.map((f) => f.key));
-      setDraftSelection((prev) => prev.filter((k) => !visibleKeys.has(k)));
+  function handleSelectAll() {
+    if (searchQuery.trim()) {
+      const merged = new Set(draftSelection);
+      visibleKeys.forEach((k) => merged.add(k));
+      setDraftSelection(Array.from(merged));
     } else {
-      const currentKeys = new Set(draftSelection);
-      visibleFields.forEach((f) => currentKeys.add(f.key));
-      setDraftSelection(Array.from(currentKeys));
+      setDraftSelection(allFields.map((f) => f.key));
+    }
+  }
+
+  function handleClearAll() {
+    if (searchQuery.trim()) {
+      const visibleSet = new Set(visibleKeys);
+      setDraftSelection((prev) => prev.filter((k) => !visibleSet.has(k)));
+    } else {
+      setDraftSelection([]);
     }
   }
 
   function handleReset() {
     setDraftSelection(getDefaultSelectedFields(reportTypeKey));
+    setSearchQuery("");
     setIsTodayOnly(false);
     const today = getTodayDateString();
     setDateFrom(`${today.slice(0, 8)}01`);
@@ -152,257 +174,250 @@ export function SelectFieldsModal({
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent
         showCloseButton={false}
-        className="w-[94vw] max-w-4xl sm:max-w-3xl lg:max-w-4xl p-0 gap-0 overflow-hidden rounded-2xl border border-border shadow-2xl bg-card"
+        className="w-[94vw] max-w-2xl sm:max-w-2xl max-h-[88vh] flex flex-col p-0 gap-0 overflow-hidden rounded-2xl border border-border/80 shadow-2xl bg-card"
       >
-        {/* Header */}
-        <div className="flex items-start justify-between p-6 pb-4 border-b border-border/60">
+        {/* Header with subtle blue theme tint */}
+        <div className="flex items-start justify-between px-6 py-4 border-b border-border/60 bg-gradient-to-b from-blue-50/70 to-transparent dark:from-blue-950/30 shrink-0">
           <div>
-            <DialogTitle className="text-xl font-bold tracking-tight text-foreground">
-              {config.title} Report {reportTypeKey === "pi" ? "Document & Fields" : "Filters & Fields"}
+            <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
+              {config.title} Report
             </DialogTitle>
-            <DialogDescription className="mt-1 text-xs text-muted-foreground">
+            <DialogDescription className="mt-0.5 text-xs text-muted-foreground">
               {reportTypeKey === "pi"
-                ? "Select a Physical Inventory count document to generate its report and choose fields to include."
-                : `Configure date range and choose the fields to include in the ${config.title} report.`}
+                ? "Select a Physical Inventory document and columns to export."
+                : `Configure date range and choose columns to include in the ${config.title} report.`}
             </DialogDescription>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
+            aria-label="Close"
           >
-            <X className="size-5" />
+            <X className="size-4" />
           </button>
         </div>
 
-        {/* Upper Side: Filter Bar (PI Document list for PI; Date Range for others) */}
-        {reportTypeKey === "pi" ? (
-          <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 bg-blue-50/40 dark:bg-blue-950/20 border-b border-border/60">
-            <div className="flex flex-wrap items-center gap-3 text-xs flex-1 min-w-[280px]">
-              <span className="font-bold text-foreground shrink-0">Select PI Document:</span>
+        {/* Scrollable Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-5 bg-background">
+          {/* Top Filters Section */}
+          {reportTypeKey === "pi" ? (
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-foreground">
+                PI Document
+              </label>
               {loadingPiDocs ? (
-                <div className="text-xs text-muted-foreground animate-pulse">Loading PI documents...</div>
+                <div className="text-xs text-muted-foreground animate-pulse py-2">
+                  Loading PI documents...
+                </div>
               ) : piDocuments.length === 0 ? (
-                <div className="text-xs text-amber-700 dark:text-amber-300 font-medium">
+                <div className="rounded-xl border border-amber-200 bg-amber-50/60 dark:border-amber-900/50 dark:bg-amber-950/20 px-3 py-2 text-xs text-amber-700 dark:text-amber-300 font-medium">
                   No PI documents found for this warehouse.
                 </div>
               ) : (
                 <select
                   value={piNo}
                   onChange={(e) => setPiNo(e.target.value)}
-                  className="h-9 w-full max-w-md rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground shadow-2xs focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 cursor-pointer"
+                  className="h-10 w-full rounded-xl border border-border bg-card px-3 text-xs font-medium text-foreground shadow-2xs focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 cursor-pointer"
                 >
                   {piDocuments.map((doc) => {
-                    const countDateStr = doc.count_due_date || (doc.created_at ? doc.created_at.slice(0, 10) : "");
+                    const countDateStr =
+                      doc.count_due_date || (doc.created_at ? doc.created_at.slice(0, 10) : "");
                     return (
                       <option key={doc.id || doc.pi_no} value={doc.pi_no}>
-                        {doc.pi_no} {countDateStr ? `(${countDateStr})` : ""} — {doc.status || "DRAFT"} ({doc.item_count || 0} items)
+                        {doc.pi_no} {countDateStr ? `(${countDateStr})` : ""} — {doc.status || "DRAFT"} (
+                        {doc.item_count || 0} items)
                       </option>
                     );
                   })}
                 </select>
               )}
             </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-foreground">
+                    From Date
+                  </label>
+                  <Input
+                    type="date"
+                    disabled={isTodayOnly}
+                    max={getTodayDateString()}
+                    value={dateFrom}
+                    onChange={(e) => setDateFrom(e.target.value)}
+                    className={cn(
+                      "h-10 rounded-xl text-xs bg-card border-border/80 shadow-2xs focus-visible:ring-blue-600",
+                      isTodayOnly && "opacity-60 bg-muted/50 cursor-not-allowed",
+                    )}
+                  />
+                </div>
 
-            {piNo ? (
-              <div className="flex items-center gap-2 rounded-lg bg-blue-100/70 dark:bg-blue-900/40 px-3 py-1.5 text-[11px] font-bold text-blue-800 dark:text-blue-200">
-                <span className="text-muted-foreground font-normal">Selected PI:</span>
-                <span className="font-mono">{piNo}</span>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-foreground">
+                    To Date
+                  </label>
+                  <Input
+                    type="date"
+                    disabled={isTodayOnly}
+                    max={getTodayDateString()}
+                    value={dateTo}
+                    onChange={(e) => setDateTo(e.target.value)}
+                    className={cn(
+                      "h-10 rounded-xl text-xs bg-card border-border/80 shadow-2xs focus-visible:ring-blue-600",
+                      isTodayOnly && "opacity-60 bg-muted/50 cursor-not-allowed",
+                    )}
+                  />
+                </div>
               </div>
-            ) : null}
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-6 px-6 py-4 bg-blue-50/40 dark:bg-blue-950/20 border-b border-border/60">
-            {/* Today's Report Toggle */}
-            <div className="flex items-center gap-3 rounded-xl border border-blue-200/80 bg-background py-2 px-3.5 shadow-2xs">
-              <Switch
-                id="modal-today-toggle"
-                checked={isTodayOnly}
-                onCheckedChange={handleTodayToggle}
-                className="data-[state=checked]:bg-blue-600"
-              />
-              <label
-                htmlFor="modal-today-toggle"
-                className="cursor-pointer select-none text-xs font-bold text-blue-900 dark:text-blue-200 flex flex-col"
-              >
-                <span>Today&apos;s Report</span>
-                <span className="text-[11px] font-normal text-muted-foreground">
-                  {isTodayOnly ? "Locked to today" : "Custom date range"}
-                </span>
-              </label>
-            </div>
 
-            {/* From Date */}
-            <div className="flex items-center gap-2 text-xs">
-              <span className="font-semibold text-foreground">From date:</span>
-              <Input
-                type="date"
-                disabled={isTodayOnly}
-                max={getTodayDateString()}
-                value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
-                className={cn(
-                  "h-9 rounded-lg text-xs bg-background w-40 shadow-2xs",
-                  isTodayOnly && "opacity-60 bg-muted/50 cursor-not-allowed",
-                )}
-              />
-            </div>
-
-            {/* To Date */}
-            <div className="flex items-center gap-2 text-xs">
-              <span className="font-semibold text-foreground">To date:</span>
-              <Input
-                type="date"
-                disabled={isTodayOnly}
-                max={getTodayDateString()}
-                value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
-                className={cn(
-                  "h-9 rounded-lg text-xs bg-background w-40 shadow-2xs",
-                  isTodayOnly && "opacity-60 bg-muted/50 cursor-not-allowed",
-                )}
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Body: Fields selection */}
-        <div className="grid grid-cols-1 md:grid-cols-12 min-h-[340px] max-h-[460px]">
-          {/* Left Category Sidebar */}
-          <div className="md:col-span-4 border-r border-border/60 bg-muted/20 p-3.5 space-y-1.5 overflow-y-auto">
-            {categories.map((cat) => {
-              const isActive = activeCategoryId === cat.id && !searchQuery;
-              const catFieldKeys = cat.fields.map((f) => f.key);
-              const catSelectedCount = catFieldKeys.filter((k) => draftSelection.includes(k)).length;
-
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveCategoryId(cat.id);
-                    setSearchQuery("");
-                  }}
-                  className={cn(
-                    "flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-medium transition-all text-left cursor-pointer",
-                    isActive
-                      ? "bg-blue-50 text-blue-600 font-semibold shadow-xs border-l-4 border-blue-600 rounded-l-none dark:bg-blue-950/60 dark:text-blue-300"
-                      : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-                  )}
+              <div className="flex items-center justify-between rounded-xl border border-blue-200/70 bg-blue-50/40 dark:border-blue-900/60 dark:bg-blue-950/20 px-3.5 py-2">
+                <label
+                  htmlFor="modal-today-toggle"
+                  className="cursor-pointer select-none text-xs font-semibold text-blue-900 dark:text-blue-200"
                 >
-                  <span>{cat.label}</span>
-                  {catSelectedCount > 0 ? (
-                    <span
-                      className={cn(
-                        "rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums",
-                        isActive
-                          ? "bg-blue-600 text-white"
-                          : "bg-muted text-muted-foreground",
-                      )}
-                    >
-                      {catSelectedCount}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Right Field Checkboxes Panel */}
-          <div className="md:col-span-8 p-5 flex flex-col gap-3.5 overflow-hidden bg-background">
-            {/* Search and Select All Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="relative flex-1 min-w-48">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                <Input
-                  type="text"
-                  placeholder="Search fields..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-9 h-9 text-xs rounded-xl bg-card border-border/70 focus-visible:ring-blue-500"
+                  Today&apos;s Report{" "}
+                  <span className="font-normal text-muted-foreground ml-1">
+                    ({isTodayOnly ? "Locked to today" : "Custom date range"})
+                  </span>
+                </label>
+                <Switch
+                  id="modal-today-toggle"
+                  checked={isTodayOnly}
+                  onCheckedChange={handleTodayToggle}
+                  className="data-[state=checked]:bg-blue-600"
                 />
               </div>
+            </div>
+          )}
 
-              <div className="flex items-center gap-4 text-xs">
-                <span className="font-semibold text-muted-foreground">
-                  <strong className="text-foreground font-bold">{totalSelectedCount}</strong> selected
+          {/* Column to Include Header + Select All / Clear */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h3 className="text-xs font-bold text-foreground">
+                  Column to Include
+                </h3>
+                <span className="rounded-full bg-blue-50 dark:bg-blue-950/60 border border-blue-200/70 dark:border-blue-800 px-2 py-0.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300 tabular-nums">
+                  {draftSelection.length} selected
                 </span>
+              </div>
 
-                <label className="flex items-center gap-2 cursor-pointer select-none font-semibold text-foreground">
-                  <Checkbox
-                    checked={isAllVisibleSelected}
-                    onCheckedChange={handleToggleSelectAllVisible}
-                    className="data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600"
-                  />
-                  <span>Select All</span>
-                </label>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSelectAll}
+                  className="h-7 px-3 text-xs font-semibold rounded-lg border-border/80 hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700 cursor-pointer"
+                >
+                  Select All
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleClearAll}
+                  className="h-7 px-3 text-xs font-semibold rounded-lg border-border/80 hover:bg-muted cursor-pointer"
+                >
+                  Clear
+                </Button>
               </div>
             </div>
 
-            {/* Checkbox Grid */}
-            <div className="flex-1 overflow-y-auto pr-1">
-              {visibleFields.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-40 text-center text-muted-foreground text-sm">
-                  <p>No fields match your search.</p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 py-1">
-                  {visibleFields.map((field) => {
-                    const isChecked = draftSelection.includes(field.key);
-                    return (
-                      <label
-                        key={field.key}
-                        className={cn(
-                          "flex items-center gap-3 p-2.5 px-3 rounded-xl border transition-all cursor-pointer select-none",
-                          isChecked
-                            ? "border-blue-200 bg-blue-50/40 text-foreground shadow-2xs dark:border-blue-900/80 dark:bg-blue-950/40"
-                            : "border-border/60 bg-card hover:bg-muted/40 text-muted-foreground hover:text-foreground",
-                        )}
-                      >
-                        <Checkbox
-                          checked={isChecked}
-                          onCheckedChange={() => handleToggleField(field.key)}
-                          className="size-4 rounded border-border/80 data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600"
-                        />
-                        <div className="flex flex-col">
-                          <span className="text-xs font-semibold text-foreground leading-tight">
-                            {field.label}
-                          </span>
-                          {searchQuery && field.categoryLabel ? (
-                            <span className="text-[10px] text-muted-foreground mt-0.5">
-                              {field.categoryLabel}
-                            </span>
-                          ) : null}
-                        </div>
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
+            {/* Search bar */}
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+              <Input
+                type="text"
+                placeholder="Search columns..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-8.5 h-8.5 text-xs rounded-xl bg-card border-border/70 focus-visible:ring-blue-600"
+              />
             </div>
+
+            {/* Category Cards Stacked Vertically (2-column checkboxes inside each card) */}
+            {filteredCategories.length === 0 ? (
+              <div className="flex items-center justify-center rounded-xl border border-dashed border-border py-10 text-xs text-muted-foreground">
+                No fields match your search.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {filteredCategories.map((cat) => (
+                  <div
+                    key={cat.id}
+                    className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs"
+                  >
+                    <h4 className="text-xs font-bold text-foreground mb-3">
+                      {cat.label}
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5">
+                      {cat.fields.map((field) => {
+                        const isChecked = draftSelection.includes(field.key);
+                        return (
+                          <label
+                            key={field.key}
+                            className="flex items-center gap-2.5 cursor-pointer select-none group"
+                          >
+                            <Checkbox
+                              checked={isChecked}
+                              onCheckedChange={() => handleToggleField(field.key)}
+                              className="size-4 rounded-[4px] border-slate-300 dark:border-slate-600 data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600"
+                            />
+                            <span
+                              className={cn(
+                                "text-xs leading-tight transition-colors",
+                                isChecked
+                                  ? "font-semibold text-foreground"
+                                  : "font-medium text-muted-foreground group-hover:text-foreground",
+                              )}
+                            >
+                              {field.label}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
         {/* Footer with Actions */}
-        <div className="flex items-center justify-between p-4 px-6 border-t border-border/60 bg-muted/10">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-6 py-3.5 border-t border-border/60 bg-muted/15 shrink-0">
           <Button
             type="button"
             variant="outline"
             onClick={handleReset}
-            className="text-xs font-semibold text-muted-foreground hover:text-foreground rounded-xl h-10 px-4 cursor-pointer"
+            className="text-xs font-semibold text-muted-foreground hover:text-foreground rounded-xl h-9 px-3.5 cursor-pointer"
           >
             Reset
           </Button>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"
               onClick={onClose}
-              className="text-xs font-semibold rounded-xl px-5 h-10 cursor-pointer"
+              className="text-xs font-semibold rounded-xl px-4 h-9 cursor-pointer"
             >
               Cancel
             </Button>
+
+            {onDownloadExcel ? (
+              <Button
+                type="button"
+                disabled={isLoading}
+                onClick={() => handleAction(onDownloadExcel)}
+                className="gap-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl px-4 h-9 shadow-xs cursor-pointer"
+              >
+                <FileSpreadsheet className="size-3.5" />
+                Download Excel
+              </Button>
+            ) : null}
 
             {onDownloadPdf ? (
               <Button
@@ -410,9 +425,9 @@ export function SelectFieldsModal({
                 variant="outline"
                 disabled={isLoading}
                 onClick={() => handleAction(onDownloadPdf)}
-                className="gap-2 text-xs font-semibold rounded-xl px-4 h-10 border-blue-200 text-blue-700 hover:bg-blue-50 dark:border-blue-900 dark:text-blue-300 cursor-pointer"
+                className="gap-1.5 text-xs font-semibold rounded-xl px-3.5 h-9 border-blue-200 text-blue-700 hover:bg-blue-50 dark:border-blue-900 dark:text-blue-300 cursor-pointer"
               >
-                <Download className="size-4 text-blue-600" />
+                <Download className="size-3.5 text-blue-600" />
                 PDF
               </Button>
             ) : null}
@@ -421,9 +436,9 @@ export function SelectFieldsModal({
               type="button"
               disabled={isLoading}
               onClick={() => handleAction(onPreviewPdf || onApply)}
-              className="gap-2 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-xl px-5 h-10 shadow-xs cursor-pointer"
+              className="gap-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-xl px-4 h-9 shadow-xs cursor-pointer"
             >
-              <Eye className="size-4" />
+              <Eye className="size-3.5" />
               {isLoading ? "Generating…" : "View"}
             </Button>
           </div>

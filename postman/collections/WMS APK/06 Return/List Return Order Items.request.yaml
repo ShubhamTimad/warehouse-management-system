@@ -1,0 +1,21 @@
+$kind: http-request
+description: Step 2. Open lines on the order return document.
+url: '{{baseUrl}}/warehouse/returns/orders/:document_id/items'
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+- key: document_id
+  value: '{{return_document_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/List Return Order Items.resources/examples
+order: 2000

@@ -66,13 +66,16 @@ export const EMPTY_MATERIAL_FORM = {
   material_code: "",
   material_name: "",
   material_description: "",
-  base_uom: "UNIT",
+  base_uom: "",
   material_group: "",
   is_batch_managed: false,
   is_serial_managed: false,
   shelf_life_days: "",
   reorder_level: "",
   image_url: "",
+  attachments: [],
+  attachment_url: "",
+  attachment_name: "",
 };
 
 export const EMPTY_PLANT_FORM = {

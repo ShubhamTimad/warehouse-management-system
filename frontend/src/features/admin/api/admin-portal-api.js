@@ -36,10 +36,10 @@ export async function loadAdminPortalData() {
     warehouseCodeSettings,
     suppliers,
   ] = await Promise.all([
-    safeGet("/admin/users", []),
-    safeGet("/admin/roles", []),
+    safeGet("/admin/users?limit=200", []),
+    safeGet("/admin/roles?limit=200", []),
     safeGet("/admin/permissions/catalog", { modules: [] }),
-    safeGet("/admin/org-units?type=PLANT", []),
+    safeGet("/admin/org-units?type=PLANT&limit=500", []),
     safeGet("/admin/warehouses?limit=200", { items: [] }),
     safeGet("/admin/storage-locations?limit=200", { items: [] }),
     safeGet("/admin/racks?limit=200", { items: [] }),
@@ -49,7 +49,7 @@ export async function loadAdminPortalData() {
     safeGet("/admin/settings/session-idle", { idle_timeout_minutes: 30 }),
     safeGet("/admin/settings/financial-year", { current_financial_year: "2025-2026" }),
     safeGet("/admin/settings/warehouse-codes", { auto_generate: true }),
-    safeGet("/warehouse/suppliers", []),
+    safeGet("/warehouse/suppliers?limit=500", []),
   ]);
 
   return {
@@ -79,7 +79,7 @@ export async function loadAdminMasterData() {
     bins,
     suppliers,
   ] = await Promise.all([
-    safeGet("/admin/org-units?type=PLANT", []),
+    safeGet("/admin/org-units?type=PLANT&limit=500", []),
     safeGet("/admin/warehouses?limit=200", { items: [] }),
     safeGet("/admin/storage-locations?limit=200", { items: [] }),
     safeGet("/admin/racks?limit=200", { items: [] }),
@@ -162,11 +162,11 @@ export function loadMaterialSerials({ search, material_code, bin_code, limit = 2
 }
 
 export function loadAdminUsers() {
-  return api.get("/admin/users", { auth: true });
+  return api.get("/admin/users?limit=200", { auth: true });
 }
 
 export function loadAdminRoles() {
-  return api.get("/admin/roles", { auth: true });
+  return api.get("/admin/roles?limit=200", { auth: true });
 }
 
 export function loadRoleDetail(roleId) {
@@ -249,6 +249,32 @@ export function saveWarehouseCodeSettings(warehouseCodeSettings) {
   });
 }
 
+export function loadEmailDelivery() {
+  return safeGet("/admin/settings/email-delivery", {
+    delivery_enabled: false,
+    smtp_host: "",
+    smtp_port: 587,
+    smtp_username: "",
+    smtp_password: "",
+    password_configured: false,
+    smtp_use_tls: true,
+    smtp_from_email: "",
+    smtp_from_name: "",
+  });
+}
+
+export function saveEmailDelivery(payload) {
+  return api.put("/admin/settings/email-delivery", payload, { auth: true });
+}
+
+export function testEmailDelivery(to_email, config) {
+  return api.post(
+    "/admin/settings/email-delivery/test",
+    { to_email, config },
+    { auth: true },
+  );
+}
+
 export function createPlant(plantForm) {
   return api.post(
     "/admin/org-units",
@@ -295,6 +321,18 @@ export function createRack(rackForm) {
   };
 
   return api.post("/admin/racks", payload, { auth: true });
+}
+
+export function generateRackWithBins(payload) {
+  return api.post("/admin/racks/generate-with-bins", payload, { auth: true });
+}
+
+export function getWarehouseMapLayout(warehouseId) {
+  return safeGet(`/admin/racks/layout/${warehouseId}`, { racks: {}, gridSettings: {} });
+}
+
+export function saveWarehouseMapLayout(warehouseId, layoutData) {
+  return api.post(`/admin/racks/layout/${warehouseId}`, { layout_data: layoutData }, { auth: true });
 }
 
 export function createBin(binForm) {

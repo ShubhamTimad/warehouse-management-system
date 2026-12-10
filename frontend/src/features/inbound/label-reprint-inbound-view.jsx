@@ -4,12 +4,13 @@ import {
   InboundListToolbar,
   inboundCompactCellClass,
 } from"@/features/inbound/inbound-list-toolbar";
-import { downloadCsv, parseTimestamp } from"@/features/inbound/inbound-shared";
+import { downloadXlsx, downloadCsv, parseTimestamp } from "@/features/inbound/inbound-shared";
 import { AdminPanel, AdminPillBadge } from"@/components/layout/admin-ui";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
+  AdminTablePagination,
+} from "@/components/layout/list-page-ui";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
@@ -18,6 +19,7 @@ import {
 } from"@/components/layout/admin-ui";
 import { Button } from"@/components/ui/button";
 import { Input } from"@/components/ui/input";
+import { PageLoader } from"@/components/ui/page-loader";
 import { Table, TableBody, TableHeader } from"@/components/ui/table";
 import { cn } from"@/lib/utils";
 import {
@@ -28,6 +30,17 @@ import {
 
 export const REPRINT_REASON_OPTIONS = ["Damaged Label","Barcode Not Scanning","Lost Label","Incorrect Label Information","Printer Error","Duplicate Label Required","Other",
 ];
+
+function resolveLabelSerialNo(label) {
+  if (!label) return "";
+  const direct = label.serial_number || label.serial_no || label.serialNumber;
+  if (direct) return String(direct).trim();
+  if (label.qr_payload && typeof label.qr_payload === "object") {
+    const nested = label.qr_payload.serial_no || label.qr_payload.serial_number;
+    if (nested) return String(nested).trim();
+  }
+  return "";
+}
 
 function matchesLabelSearch(label, query) {
   const normalized = query.trim().toLowerCase();
@@ -50,10 +63,11 @@ function matchesLabelSearch(label, query) {
 }
 
 export function LabelReprintInboundView({
+  loading = false,
   labels,
   selectedLabel,
   reprintCopies,
-  reprintReason,
+  reprintReason = "",
   printerName,
   labelSize ="large",
   codeType ="qr",
@@ -69,6 +83,13 @@ export function LabelReprintInboundView({
   onViewChange,
 }) {
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search]);
+
   const [stage, setStage] = useState("list");
 
   useEffect(() => {
@@ -104,8 +125,14 @@ export function LabelReprintInboundView({
     [labels, search],
   );
 
+  const totalPages = Math.max(1, Math.ceil(filteredLabels.length / pageSize));
+  const paginatedLabels = useMemo(() => {
+    return filteredLabels.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredLabels, page, pageSize]);
+
   function openLabel(label) {
     onSelectLabel(label);
+    onReprintReasonChange?.("");
     setStage("detail");
     onViewChange?.("detail", label.label_no);
   }
@@ -116,22 +143,29 @@ export function LabelReprintInboundView({
   }
 
   function exportList() {
-    downloadCsv("label-reprint-list.csv",
-      ["Label No.","GR No.","Material Code","SR no. / Batch no.","Printed","Last printed","Status",
-      ],
+    downloadXlsx(
+      "label-reprint-list.xlsx",
+      ["Label No.", "GR No.", "Material Code", "Material Description", "SR no. / Batch no.", "Printed", "Last printed", "Status"],
       filteredLabels.map((label) => [
         label.label_no,
-        label.document_no ??"",
-        label.material_name || label.material_code,
-        label.serial_number || label.serial_no || label.batch_code || label.su_no ||"",
+        label.document_no ?? "",
+        label.material_code ?? "",
+        label.material_name ?? label.material_code ?? "",
+        resolveLabelSerialNo(label) || label.batch_code || label.su_no || "",
         label.print_count,
         formatDate(label.last_printed_at),
         label.status,
       ]),
+      "Label Reprint",
     );
   }
 
   if (stage ==="detail" && activeLabel) {
+    const activeSerialNo = resolveLabelSerialNo(activeLabel);
+    const activeBatchNo = activeLabel.batch_code || activeLabel.su_no || "";
+    const trackingLabel = activeSerialNo ? "Serial No." : "Batch";
+    const trackingValue = activeSerialNo || activeBatchNo || "—";
+
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -149,9 +183,7 @@ export function LabelReprintInboundView({
                 ["Quantity",
                   formatQuantityWithUom(activeLabel.quantity, activeLabel.uom),
                 ],
-                ["Batch",
-                  activeLabel.batch_code ?? activeLabel.su_no ??"—",
-                ],
+                [trackingLabel, trackingValue],
                 ["Printed Count", String(activeLabel.print_count)],
                 ["Last Printed", formatDate(activeLabel.last_printed_at)],
               ].map(([label, value]) => (
@@ -171,10 +203,7 @@ export function LabelReprintInboundView({
             </div>
           </AdminPanel>
 
-          <AdminPanel
-            title="Reprint Label"
-          // description=""
-          >
+          <AdminPanel title="Reprint Label">
             <div className="space-y-4 p-4">
               {/* <p className="text-xs font-normal text-black dark:text-white">
                 Use reprint only when the original label is missing, damaged,
@@ -191,14 +220,14 @@ export function LabelReprintInboundView({
                   value={
                     REPRINT_REASON_OPTIONS.includes(reprintReason)
                       ? reprintReason
-                      :""
+                      : ""
                   }
                   onChange={(event) =>
                     onReprintReasonChange(event.target.value)
                   }
                 >
                   <option value="" disabled>
-                    Select Reason *
+                    Select Reason
                   </option>
                   {REPRINT_REASON_OPTIONS.map((opt) => (
                     <option key={opt} value={opt}>
@@ -254,16 +283,18 @@ export function LabelReprintInboundView({
           onSearchChange={setSearch}
           filteredCount={filteredLabels.length}
           totalCount={labels.length}
-          placeholder="Search label no., GR no., material, or batch"
+          placeholder="Search by Label no., GR No., Material Code, Material Description, SR no. / Batch no..."
           onExport={exportList}
         />
 
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>Label no.</AdminTableHeadCell>
               <AdminTableHeadCell>GR No.</AdminTableHeadCell>
               <AdminTableHeadCell>Material Code</AdminTableHeadCell>
+              <AdminTableHeadCell>Material Description</AdminTableHeadCell>
               <AdminTableHeadCell>SR no. / Batch no.</AdminTableHeadCell>
               <AdminTableHeadCell className="!text-left">
                 Printed
@@ -273,37 +304,47 @@ export function LabelReprintInboundView({
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
-            {filteredLabels.length ? (
-              filteredLabels.map((label) => (
+            {loading ? (
+              <AdminTableEmptyRow colSpan={9}>
+                <PageLoader className="min-h-32" />
+              </AdminTableEmptyRow>
+            ) : filteredLabels.length ? (
+              paginatedLabels.map((label, idx) => (
                 <AdminTableBodyRow
                   key={label.id}
                   interactive={false}
                 >
+                  <AdminTableCell className={cn(inboundCompactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
+                    {(page - 1) * pageSize + idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
                     {label.label_no}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
-                    {label.document_no ??"—"}
+                    {label.document_no ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
-                    {label.material_name || label.material_code}
+                    {label.material_code || "—"}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
-                    {label.serial_number || label.serial_no || label.batch_code || label.su_no ||"—"}
+                    {label.material_name || label.material_code || "—"}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(inboundCompactCellClass,"tabular-nums")}>
+                  <AdminTableCell className={inboundCompactCellClass}>
+                    {resolveLabelSerialNo(label) || label.batch_code || label.su_no || "—"}
+                  </AdminTableCell>
+                  <AdminTableCell className={cn(inboundCompactCellClass, "tabular-nums")}>
                     {label.print_count}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
                     <AdminPillBadge
-                      tone={label.status ==="ACTIVE" ?"success" :"neutral"}
+                      tone={label.status === "ACTIVE" ? "success" : "neutral"}
                     >
                       {label.status}
                     </AdminPillBadge>
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
-                      inboundCompactCellClass,"w-16",
+                      inboundCompactCellClass, "w-16",
                     )}
                   >
                     <Button
@@ -322,7 +363,7 @@ export function LabelReprintInboundView({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={7}>
+              <AdminTableEmptyRow colSpan={9}>
                 {labels.length
                   ?"No matching printed labels."
                   :"No printed labels are available for reprint."}
@@ -330,6 +371,14 @@ export function LabelReprintInboundView({
             )}
           </TableBody>
         </Table>
+        <AdminTablePagination
+          page={page}
+          totalPages={totalPages}
+          total={filteredLabels.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
       </AdminDataTable>
     </div>
   );

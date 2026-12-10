@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { Table, TableBody, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { Input } from "@/components/ui/input";
 import {
   AdminPanel,
@@ -42,7 +43,6 @@ import {
   StockStatusOverviewChart,
   TopMaterialsStockChart,
   MovementCountChart,
-  MaterialsRequiringAttentionTable,
 } from "@/components/dashboard/dashboard-charts";
 
 
@@ -102,16 +102,13 @@ function DashboardOverviewSkeleton() {
     <div className="flex flex-col gap-2 pb-2" aria-busy="true" aria-label="Loading dashboard">
       {/* 4 KPI Metric Cards */}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, index) => (
-          <div key={index} className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-            <div className="flex items-center justify-between">
-              <div className="h-3 w-24 animate-pulse rounded bg-slate-200" />
-              <div className="size-5 animate-pulse rounded-md bg-slate-100" />
-            </div>
-            <div className="mt-1.5 flex items-baseline justify-between">
-              <div className="h-5 w-14 animate-pulse rounded bg-slate-200" />
-              <div className="h-3 w-16 animate-pulse rounded bg-slate-100" />
-            </div>
+        {[1, 2, 3, 4].map((slot) => (
+          <div
+            key={slot}
+            className="rounded-[8px] border border-slate-200/90 bg-white px-4 py-2.5 shadow-xs"
+          >
+            <div className="h-6 w-12 rounded bg-slate-200" />
+            <div className="mt-1.5 h-3 w-28 rounded bg-slate-100" />
           </div>
         ))}
       </div>
@@ -119,165 +116,162 @@ function DashboardOverviewSkeleton() {
       {/* 4 Charts Grid (2 Donut Charts & 2 Bar Graphs) */}
       <div className="grid grid-cols-1 items-stretch gap-2 lg:grid-cols-2 [&>*]:h-[18rem] [&>*]:overflow-hidden xl:[&>*]:h-[20rem] 2xl:[&>*]:h-[24rem]">
         {/* 1. Material Reservation Donut Chart Skeleton */}
-        <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
+        <div className="flex h-full flex-col rounded-[8px] border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
           <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
             <div className="flex items-center gap-2">
-              <div className="size-6 animate-pulse rounded-lg bg-slate-200 xl:size-7" />
-              <div className="h-4 w-36 animate-pulse rounded bg-slate-200" />
+              <div className="size-6 rounded-lg border border-slate-200 bg-slate-100 xl:size-7" />
+              <div className="h-4 w-36 rounded bg-slate-200" />
             </div>
-            <div className="h-4 w-16 animate-pulse rounded-full bg-slate-100" />
+            {/* Dropdown Button Skeleton */}
+            <div className="h-7 w-24 rounded-lg border border-slate-200 bg-slate-50" />
           </div>
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 py-2 lg:flex-row lg:gap-4 xl:gap-6">
-            <div className="relative flex size-28 shrink-0 items-center justify-center rounded-full border-[12px] border-slate-200/80 bg-slate-50/50 xl:size-32 2xl:size-40">
-              <div className="flex flex-col items-center gap-1">
-                <div className="h-4 w-10 animate-pulse rounded bg-slate-200" />
-                <div className="h-2.5 w-8 animate-pulse rounded bg-slate-100" />
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-1 lg:flex-row lg:gap-4 xl:gap-6">
+            {/* Donut ring */}
+            <div className="relative flex size-28 shrink-0 items-center justify-center rounded-full border-[18px] border-slate-100 bg-white xl:size-32 2xl:size-40">
+              <div className="flex flex-col items-center gap-0.5">
+                <div className="h-5 w-10 rounded bg-slate-200" />
+                <div className="h-2.5 w-8 rounded bg-slate-100" />
               </div>
             </div>
-            <div className="flex w-full flex-col gap-2 sm:w-48">
-              <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2">
-                <div className="flex items-center justify-between">
-                  <div className="h-3 w-20 animate-pulse rounded bg-slate-200" />
-                  <div className="h-3 w-8 animate-pulse rounded bg-slate-200" />
+            {/* 2 Breakdown Cards: Issue Against Reservation & Return Against Reservation */}
+            <div className="flex w-full max-w-md flex-col gap-1.5">
+              <div className="flex h-9 items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 xl:h-10">
+                <div className="flex items-center gap-2">
+                  <div className="size-3 rounded-full bg-slate-300" />
+                  <div className="h-3 w-36 rounded bg-slate-200" />
                 </div>
-                <div className="mt-1 h-1.5 w-full animate-pulse rounded-full bg-slate-200/60" />
+                <div className="h-3 w-8 rounded bg-slate-200" />
               </div>
-              <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2">
-                <div className="flex items-center justify-between">
-                  <div className="h-3 w-20 animate-pulse rounded bg-slate-200" />
-                  <div className="h-3 w-8 animate-pulse rounded bg-slate-200" />
+              <div className="flex h-9 items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 xl:h-10">
+                <div className="flex items-center gap-2">
+                  <div className="size-3 rounded-full bg-slate-300" />
+                  <div className="h-3 w-36 rounded bg-slate-200" />
                 </div>
-                <div className="mt-1 h-1.5 w-full animate-pulse rounded-full bg-slate-200/60" />
+                <div className="h-3 w-8 rounded bg-slate-200" />
               </div>
             </div>
           </div>
         </div>
 
-        {/* 2. Goods Receipt Trend Bar Chart Skeleton */}
-        <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
+        {/* 2. Stock Status Overview Donut Chart Skeleton */}
+        <div className="flex h-full flex-col rounded-[8px] border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
           <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
             <div className="flex items-center gap-2">
-              <div className="size-6 animate-pulse rounded-lg bg-slate-200 xl:size-7" />
-              <div className="h-4 w-40 animate-pulse rounded bg-slate-200" />
+              <div className="size-6 rounded-lg border border-slate-200 bg-slate-100 xl:size-7" />
+              <div className="h-4 w-40 rounded bg-slate-200" />
             </div>
-            <div className="flex gap-1">
-              <div className="h-6 w-9 animate-pulse rounded-md bg-slate-100" />
-              <div className="h-6 w-9 animate-pulse rounded-md bg-slate-100" />
-              <div className="h-6 w-9 animate-pulse rounded-md bg-slate-100" />
-            </div>
+            {/* Real component has no right button */}
           </div>
-          <div className="flex flex-1 flex-col justify-end px-2 pt-4 pb-1">
-            <div className="relative flex h-36 w-full items-end justify-between gap-2 border-b border-slate-100 pb-1 xl:h-44">
-              {[45, 75, 35, 90, 60, 80, 50].map((heightPct, idx) => (
-                <div key={idx} className="flex flex-1 flex-col items-center gap-1.5 h-full justify-end">
-                  <div
-                    style={{ height: `${heightPct}%` }}
-                    className="w-full max-w-[28px] animate-pulse rounded-t bg-slate-200/90"
-                  />
-                </div>
-              ))}
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-1 lg:flex-row lg:gap-4 xl:gap-6">
+            {/* Donut ring */}
+            <div className="relative flex size-28 shrink-0 items-center justify-center rounded-full border-[18px] border-slate-100 bg-white xl:size-32 2xl:size-40">
+              <div className="flex flex-col items-center gap-0.5">
+                <div className="h-5 w-10 rounded bg-slate-200" />
+                <div className="h-2.5 w-14 rounded bg-slate-100" />
+              </div>
             </div>
-            <div className="mt-2 flex justify-between px-1">
-              {Array.from({ length: 7 }).map((_, idx) => (
-                <div key={idx} className="h-2.5 w-6 animate-pulse rounded bg-slate-100" />
-              ))}
+            {/* Exactly 2 Breakdown Cards: Low Stock & Out of Stock */}
+            <div className="flex w-full max-w-md flex-col gap-1.5">
+              <div className="flex h-9 items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 xl:h-10">
+                <div className="flex items-center gap-2">
+                  <div className="size-3 rounded-full bg-slate-300" />
+                  <div className="h-3 w-20 rounded bg-slate-200" />
+                </div>
+                <div className="h-3 w-8 rounded bg-slate-200" />
+              </div>
+              <div className="flex h-9 items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 xl:h-10">
+                <div className="flex items-center gap-2">
+                  <div className="size-3 rounded-full bg-slate-300" />
+                  <div className="h-3 w-24 rounded bg-slate-200" />
+                </div>
+                <div className="h-3 w-8 rounded bg-slate-200" />
+              </div>
             </div>
           </div>
         </div>
 
-        {/* 3. Stock Status Overview Donut Chart Skeleton */}
-        <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
+        {/* 3. Goods Receipt Trend Bar Chart Skeleton */}
+        <div className="flex h-full flex-col rounded-[8px] border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
           <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
             <div className="flex items-center gap-2">
-              <div className="size-6 animate-pulse rounded-lg bg-slate-200 xl:size-7" />
-              <div className="h-4 w-36 animate-pulse rounded bg-slate-200" />
+              <div className="size-6 rounded-lg border border-slate-200 bg-slate-100 xl:size-7" />
+              <div className="h-4 w-40 rounded bg-slate-200" />
             </div>
-            <div className="h-5 w-20 animate-pulse rounded-md bg-slate-100" />
+            {/* Single Dropdown Button */}
+            <div className="h-7 w-20 rounded-lg border border-slate-200 bg-slate-50" />
           </div>
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 py-2 lg:flex-row lg:gap-4 xl:gap-6">
-            <div className="relative flex size-28 shrink-0 items-center justify-center rounded-full border-[12px] border-slate-200/80 bg-slate-50/50 xl:size-32 2xl:size-36">
-              <div className="flex flex-col items-center gap-1">
-                <div className="h-4 w-12 animate-pulse rounded bg-slate-200" />
-                <div className="h-2.5 w-14 animate-pulse rounded bg-slate-100" />
+          {/* SVG-like Bar Chart with Y-axis and grid lines */}
+          <div className="flex min-h-0 flex-1 flex-col justify-end pt-3 pb-1">
+            <div className="relative flex flex-1 items-end justify-between gap-2 border-b border-slate-100 px-3 pb-1">
+              {/* Y Axis ticks */}
+              <div className="absolute left-1 top-2 bottom-6 flex flex-col justify-between text-[9px]">
+                <div className="h-2 w-3 rounded bg-slate-200" />
+                <div className="h-2 w-3 rounded bg-slate-200" />
+                <div className="h-2 w-3 rounded bg-slate-200" />
               </div>
-            </div>
-            <div className="flex w-full flex-1 flex-col gap-1.5">
-              {Array.from({ length: 4 }).map((_, idx) => (
-                <div key={idx} className="flex items-center justify-between gap-2 rounded-md bg-slate-50/60 px-2 py-1">
-                  <div className="flex items-center gap-1.5">
-                    <div className="size-2 animate-pulse rounded-full bg-slate-300" />
-                    <div className="h-3 w-20 animate-pulse rounded bg-slate-200" />
+              {/* 7 Bars */}
+              <div className="ml-5 flex flex-1 items-end justify-between gap-2 h-full pb-1">
+                {[45, 75, 35, 90, 60, 80, 50].map((heightPct, idx) => (
+                  <div key={idx} className="flex flex-1 flex-col items-center gap-1.5 h-full justify-end">
+                    <div
+                      style={{ height: `${heightPct}%` }}
+                      className="w-full max-w-[28px] rounded-t bg-slate-200"
+                    />
                   </div>
-                  <div className="h-3 w-10 animate-pulse rounded bg-slate-200" />
-                </div>
+                ))}
+              </div>
+            </div>
+            {/* X Axis Day Labels */}
+            <div className="ml-5 mt-2 flex justify-between px-2">
+              {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((label, idx) => (
+                <div key={idx} className="h-2.5 w-6 rounded bg-slate-100" />
               ))}
             </div>
           </div>
         </div>
 
         {/* 4. Movement Count Multi-Bar Graph Skeleton */}
-        <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
+        <div className="flex h-full flex-col rounded-[8px] border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
           <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
             <div className="flex items-center gap-2">
-              <div className="size-6 animate-pulse rounded-lg bg-slate-200 xl:size-7" />
-              <div className="h-4 w-36 animate-pulse rounded bg-slate-200" />
+              <div className="size-6 rounded-lg border border-slate-200 bg-slate-100 xl:size-7" />
+              <div className="h-4 w-36 rounded bg-slate-200" />
             </div>
-            <div className="h-5 w-24 animate-pulse rounded-full bg-slate-100" />
-          </div>
-          <div className="flex flex-1 flex-col justify-end px-2 pt-4 pb-1">
-            <div className="relative flex h-36 w-full items-end justify-between gap-3 border-b border-slate-100 pb-1 xl:h-44">
-              {[60, 40, 85, 30, 70, 50].map((heightPct, idx) => (
-                <div key={idx} className="flex flex-1 items-end justify-center gap-1 h-full">
-                  <div
-                    style={{ height: `${heightPct}%` }}
-                    className="w-3.5 animate-pulse rounded-t bg-slate-200/90"
-                  />
-                  <div
-                    style={{ height: `${Math.max(20, heightPct - 25)}%` }}
-                    className="w-3.5 animate-pulse rounded-t bg-slate-100"
-                  />
-                </div>
-              ))}
-            </div>
-            <div className="mt-2 flex items-center justify-center gap-4">
-              {Array.from({ length: 4 }).map((_, idx) => (
-                <div key={idx} className="flex items-center gap-1.5">
-                  <div className="size-2 animate-pulse rounded-full bg-slate-300" />
-                  <div className="h-2.5 w-14 animate-pulse rounded bg-slate-100" />
-                </div>
-              ))}
+            {/* Date Inputs Skeleton */}
+            <div className="flex items-center gap-2">
+              <div className="h-6 w-20 rounded-md border border-slate-200 bg-slate-50" />
+              <div className="h-6 w-20 rounded-md border border-slate-200 bg-slate-50" />
             </div>
           </div>
-        </div>
-      </div>
-
-      {/* 5. Materials Requiring Attention Table Skeleton */}
-      <div className="mt-2 flex flex-col rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <div className="flex items-center gap-2">
-            <div className="size-6 animate-pulse rounded-lg bg-slate-200" />
-            <div className="h-4 w-48 animate-pulse rounded bg-slate-200" />
-          </div>
-          <div className="flex gap-2">
-            <div className="h-8 w-44 animate-pulse rounded-md bg-slate-100" />
-            <div className="h-8 w-20 animate-pulse rounded-md bg-slate-100" />
-          </div>
-        </div>
-        <div className="mt-3 flex flex-col divide-y divide-slate-100">
-          {Array.from({ length: 4 }).map((_, idx) => (
-            <div key={idx} className="flex items-center justify-between py-2.5">
-              <div className="flex items-center gap-3">
-                <div className="size-7 animate-pulse rounded-md bg-slate-100" />
-                <div className="flex flex-col gap-1">
-                  <div className="h-3.5 w-32 animate-pulse rounded bg-slate-200" />
-                  <div className="h-2.5 w-20 animate-pulse rounded bg-slate-100" />
-                </div>
+          {/* 6 Category Legend Chips at top */}
+          <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+            {["Putaway", "Goods Receipt", "Bin Transfer", "Storage Location", "Warehouse", "Plant"].map((_, idx) => (
+              <div key={idx} className="flex items-center gap-1 py-0.5">
+                <div className="size-2 rounded-full bg-slate-300" />
+                <div className="h-2.5 w-12 rounded bg-slate-100" />
               </div>
-              <div className="h-3.5 w-16 animate-pulse rounded bg-slate-200" />
-              <div className="h-5 w-20 animate-pulse rounded-full bg-slate-100" />
-              <div className="h-7 w-16 animate-pulse rounded-md bg-slate-100" />
+            ))}
+          </div>
+          {/* Bar Chart Canvas with Y-axis & 6 vertical bars */}
+          <div className="mt-1.5 flex min-h-0 flex-1 gap-1.5">
+            <div className="flex h-full w-4 flex-col justify-between pb-0.5 pt-4">
+              <div className="h-2 w-3 rounded bg-slate-200" />
+              <div className="h-2 w-3 rounded bg-slate-200" />
+              <div className="h-2 w-3 rounded bg-slate-200" />
             </div>
-          ))}
+            <div className="relative min-h-0 flex-1 border-b border-l border-slate-200">
+              <div className="flex h-full items-end justify-evenly gap-2 px-1 pb-0 pt-4 xl:gap-3 xl:px-2">
+                {[65, 40, 85, 30, 75, 50].map((hPct, idx) => (
+                  <div key={idx} className="flex flex-col items-center h-full justify-end w-full max-w-[28px]">
+                    <div
+                      style={{ height: `${hPct}%` }}
+                      className="w-full rounded-t bg-slate-200"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -288,6 +282,7 @@ export function WorkspaceOverviewSection({
   loading = false,
   canViewInventory = true,
   dashboardSummary,
+  error = "",
   emptyBins = [],
   goodsReceipts = [],
   occupiedBinCount = 0,
@@ -317,7 +312,6 @@ export function WorkspaceOverviewSection({
 }) {
   const [emptyBinSearch, setEmptyBinSearch] = useState("");
   const [occupiedBinSearch, setOccupiedBinSearch] = useState("");
-  const [stockStatusFilter, setStockStatusFilter] = useState("all"); // "all" | "Low Stock" | "Out of Stock"
 
   const issueAgainstReservationCount = useMemo(() => {
     return (Array.isArray(warehouseReservations) ? warehouseReservations : []).filter(
@@ -335,10 +329,10 @@ export function WorkspaceOverviewSection({
     ).length;
   }, [activeWarehouseCode, warehouseReservations]);
 
-  const emptyBinTotal = Array.isArray(emptyBins) ? emptyBins.length : 0;
-  const occupiedBinTotal = occupiedBinCount;
-  const pendingPrintTotal = Number(pendingPrintItemsCount) || 0;
-  const pendingPutawayTotal = putawayTasksCount;
+  const emptyBinTotal = dashboardSummary?.empty_bin_count ?? (Array.isArray(emptyBins) ? emptyBins.length : 0);
+  const occupiedBinTotal = dashboardSummary?.occupied_bin_count ?? occupiedBinCount;
+  const pendingPrintTotal = dashboardSummary?.pending_print_count ?? (Number(pendingPrintItemsCount) || 0);
+  const pendingPutawayTotal = dashboardSummary?.pending_putaway_count ?? putawayTasksCount;
 
   const recentGoodsReceiptRows = useMemo(
     () => sortRecentGoodsReceipts(goodsReceipts),
@@ -377,156 +371,140 @@ export function WorkspaceOverviewSection({
   const occupancyPercentage = totalBinsCount > 0 ? Math.round((occupiedBinTotal / totalBinsCount) * 100) : 0;
   const availabilityPercentage = 100 - occupancyPercentage;
 
+  const [dateRange, setDateRange] = useState(() => {
+    const toLocalIso = (d) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const today = new Date();
+    const thirtyDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 30);
+    return {
+      fromDate: toLocalIso(thirtyDaysAgo),
+      toDate: toLocalIso(today),
+    };
+  });
+
   if (loading) return <DashboardOverviewSkeleton />;
+  if (error) return <p role="alert" className="rounded-lg border p-4 text-red-600">{error}</p>;
 
   return (
-    <div className="flex flex-col gap-2 pb-2">
-
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        {/* KPI 1: Empty Bins */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => onNavigateToPage?.("empty-bins")}
-          className="group relative cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:border-blue-400 hover:shadow-md focus:outline-hidden"
-          title="Click to view Empty Bins"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-bold uppercase tracking-wider text-black transition-colors group-hover:text-blue-600">
-              Empty Bin
-            </span>
-
-            <div className="flex size-6 items-center justify-center rounded-md border border-blue-100 bg-blue-50 text-blue-600 transition-transform group-hover:scale-110">
-              <Warehouse className="size-3.5" />
-            </div>
-          </div>
-
-          <div className="mt-0.5 flex items-baseline gap-1">
-            <span className="text-base font-bold tracking-tight text-black">
-              {canViewInventory ? formatMetricValue(emptyBinTotal) : "-"}
-            </span>
-          </div>
-        </div>
-
-        {/* KPI 2: Bins in Use */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => onNavigateToPage?.("stock-view")}
-          className="group relative cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:border-indigo-400 hover:shadow-md focus:outline-hidden"
-          title="Click to view Bin Stock"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-bold uppercase tracking-wider text-black transition-colors group-hover:text-indigo-600">
-              Bin in Use
-            </span>
-
-            <div className="flex size-6 items-center justify-center rounded-md border border-indigo-100 bg-indigo-50 text-indigo-600 transition-transform group-hover:scale-110">
-              <Boxes className="size-3.5" />
-            </div>
-          </div>
-
-          <div className="mt-0.5 flex items-baseline gap-1">
-            <span className="text-base font-bold tracking-tight text-black">
-              {canViewInventory ? formatMetricValue(occupiedBinTotal) : "-"}
-            </span>
-          </div>
-        </div>
-
-        {/* KPI 3: Pending Print */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => onNavigateToPage?.("label-print")}
-          className="group relative cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:border-emerald-400 hover:shadow-md focus:outline-hidden"
-          title="Click to view Label Print"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-bold uppercase tracking-wider text-black transition-colors group-hover:text-emerald-600">
-              Pending Label Print
-            </span>
-
-            <div className="flex size-6 items-center justify-center rounded-md border border-emerald-100 bg-emerald-50 text-emerald-600 transition-transform group-hover:scale-110">
-              <Printer className="size-3.5" />
-            </div>
-          </div>
-
-          <div className="mt-0.5 flex items-baseline gap-1">
-            <span className="text-base font-bold tracking-tight text-black">
-              {formatMetricValue(pendingPrintTotal)}
-            </span>
-          </div>
-        </div>
-
-        {/* KPI 4: Pending Putaway */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => onNavigateToPage?.("putaway")}
-          className="group relative cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:border-amber-400 hover:shadow-md focus:outline-hidden"
-          title="Click to view Putaway"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-bold uppercase tracking-wider text-black transition-colors group-hover:text-amber-600">
-              Pending Putaway
-            </span>
-
-            <div className="flex size-6 items-center justify-center rounded-md border border-amber-100 bg-amber-50 text-amber-600 transition-transform group-hover:scale-110">
-              <ClipboardList className="size-3.5" />
-            </div>
-          </div>
-
-          <div className="mt-0.5 flex items-baseline gap-1">
-            <span className="text-base font-bold tracking-tight text-black">
-              {formatMetricValue(pendingPutawayTotal)}
-            </span>
-          </div>
+    <div className="flex flex-col gap-2 pb-2 lg:h-[calc(100svh-5.25rem)] lg:min-h-[36rem] lg:pb-0">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 rounded-[8px] border border-slate-200/90 bg-white px-3 py-1.5 shadow-xs">
+        <div className="flex items-center gap-2.5">
+          <span className="text-[11px] font-bold tracking-wider uppercase text-black">
+            Date
+          </span>
+          <DateRangePicker
+            fromDate={dateRange.fromDate}
+            toDate={dateRange.toDate}
+            onChange={setDateRange}
+            showClearButton={false}
+            align="end"
+          />
         </div>
       </div>
 
-      {/* Charts — large cards, contained so they don’t overlap the list */}
-      <div className="grid grid-cols-1 items-stretch gap-2 lg:grid-cols-2 [&>*]:h-[18rem] [&>*]:overflow-hidden xl:[&>*]:h-[20rem] 2xl:[&>*]:h-[24rem]">
+      <div className="grid shrink-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          {
+            key: "empty-bins",
+            label: "Empty Bin",
+            value: canViewInventory ? formatMetricValue(emptyBinTotal) : "-",
+            title: "Click to view Empty Bins",
+            hoverClass: "hover:border-blue-400 group-hover:text-blue-600",
+          },
+          {
+            key: "stock-view",
+            label: "Bin in Use",
+            value: canViewInventory ? formatMetricValue(occupiedBinTotal) : "-",
+            title: "Click to view Bin Stock",
+            hoverClass: "hover:border-indigo-400 group-hover:text-indigo-600",
+          },
+          {
+            key: "label-print",
+            label: "Pending Label Print",
+            value: formatMetricValue(pendingPrintTotal),
+            title: "Click to view Label Print",
+            hoverClass: "hover:border-emerald-400 group-hover:text-emerald-600",
+          },
+          {
+            key: "putaway",
+            label: "Pending Putaway",
+            value: formatMetricValue(pendingPutawayTotal),
+            title: "Click to view Putaway",
+            hoverClass: "hover:border-slate-300 group-hover:text-slate-900",
+          },
+        ].map((tile) => (
+          <div
+            key={tile.key}
+            role="button"
+            tabIndex={0}
+            onClick={() => onNavigateToPage?.(tile.key)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onNavigateToPage?.(tile.key);
+              }
+            }}
+            className={cn(
+              "group relative cursor-pointer overflow-hidden rounded-[8px] border border-slate-200/90 bg-white px-4 py-2.5 shadow-xs transition-all hover:shadow-md focus:outline-hidden",
+              tile.hoverClass.split(" ")[0],
+            )}
+            title={tile.title}
+          >
+            <div className="text-xl font-bold leading-tight tracking-tight text-slate-900 tabular-nums">
+              {tile.value}
+            </div>
+            <div
+              className={cn(
+                "mt-1 text-[11px] font-bold uppercase tracking-wider text-slate-700 transition-colors",
+                tile.hoverClass.split(" ")[1],
+              )}
+            >
+              {tile.label}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Charts — fit desktop viewport 2x2 without clipping bottom row */}
+      <div className="grid grid-cols-1 items-stretch gap-2 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:grid-rows-2 [&>*]:h-[17rem] lg:[&>*]:h-full [&>*]:overflow-hidden">
         <IssuedAndReservationChart
+          dailyRows={dashboardSummary?.reservation_daily}
+          warehouseReservations={warehouseReservations}
+          activeWarehouseCode={activeWarehouseCode}
           issueReservationCount={issueAgainstReservationCount}
           returnReservationCount={returnAgainstReservationCount}
-          onNavigateToPage={onNavigateToPage}
-        />
-        <GoodsReceiptTrendChart
-          goodsReceipts={goodsReceipts}
+          fromDate={dateRange.fromDate}
+          toDate={dateRange.toDate}
           onNavigateToPage={onNavigateToPage}
         />
         <StockStatusOverviewChart
+          serverCounts={dashboardSummary?.stock_status}
           occupiedBinSummaries={occupiedBinSummaries}
           inventoryQuants={inventoryQuants}
           materials={materials}
           activeWarehouseCode={activeWarehouseCode}
           onNavigateToPage={onNavigateToPage}
-          selectedStatusFilter={stockStatusFilter}
-          onSelectStatusFilter={setStockStatusFilter}
+        />
+        <GoodsReceiptTrendChart
+          goodsReceipts={dashboardSummary?.receipt_daily ?? goodsReceipts}
+          fromDate={dateRange.fromDate}
+          toDate={dateRange.toDate}
+          onNavigateToPage={onNavigateToPage}
         />
         <MovementCountChart
+          dailyRows={dashboardSummary?.movement_daily}
           putawayTasks={putawayTasks}
           goodsReceipts={goodsReceipts}
           binTransfers={binTransfers}
           slTransfers={slTransfers}
           whTransfers={whTransfers}
           plantTransfers={plantTransfers}
+          warehouseReservations={warehouseReservations}
+          fromDate={dateRange.fromDate}
+          toDate={dateRange.toDate}
           onNavigateToPage={onNavigateToPage}
         />
       </div>
-
-      {/* Materials Requiring Attention — paginated list, no inner scroller */}
-      <MaterialsRequiringAttentionTable
-        inventoryQuants={inventoryQuants}
-        occupiedBinSummaries={occupiedBinSummaries}
-        materials={materials}
-        activeWarehouseCode={activeWarehouseCode}
-        onNavigateToPage={onNavigateToPage}
-        statusFilter={stockStatusFilter}
-        onStatusFilterChange={setStockStatusFilter}
-      />
-
-
 
       {/* 
       ========================================================================
@@ -555,7 +533,7 @@ export function WorkspaceOverviewSection({
               <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
               <Input
                 type="text"
-                placeholder="Search empty bins by code or warehouse..."
+                placeholder="Search by Bin, Warehouse..."
                 className="h-8 pl-8 text-xs bg-slate-50/50 border-slate-200"
                 value={emptyBinSearch}
                 onChange={(e) => setEmptyBinSearch(e.target.value)}
@@ -567,6 +545,7 @@ export function WorkspaceOverviewSection({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
+                  <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
                   <AdminTableHeadCell className="w-[45%]">BIN</AdminTableHeadCell>
                   <AdminTableHeadCell className="w-[40%]">WAREHOUSE</AdminTableHeadCell>
                   <AdminTableHeadCell>ACTION</AdminTableHeadCell>
@@ -574,10 +553,13 @@ export function WorkspaceOverviewSection({
               </TableHeader>
               <TableBody>
                 {filteredEmptyBins.length > 0 ? (
-                  filteredEmptyBins.map((bin) => (
+                  filteredEmptyBins.map((bin, idx) => (
                     <TableRow
                       key={bin.bin_id || bin.bin_code}
                     >
+                      <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                        {idx + 1}
+                      </AdminTableCell>
                       <AdminTableCell>
                         <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
                           {bin.bin_code}
@@ -611,7 +593,7 @@ export function WorkspaceOverviewSection({
                     </TableRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={3}>
+                  <AdminTableEmptyRow colSpan={4}>
                     No matching empty bins found.
                   </AdminTableEmptyRow>
                 )}
@@ -646,7 +628,7 @@ export function WorkspaceOverviewSection({
               <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
               <Input
                 type="text"
-                placeholder="Search occupied bins by code or material..."
+                placeholder="Search by Bin, Warehouse, Material Code..."
                 className="h-8 pl-8 text-xs bg-slate-50/50 border-slate-200"
                 value={occupiedBinSearch}
                 onChange={(e) => setOccupiedBinSearch(e.target.value)}
@@ -658,6 +640,7 @@ export function WorkspaceOverviewSection({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
+                  <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
                   <AdminTableHeadCell className="w-[30%]">BIN</AdminTableHeadCell>
                   <AdminTableHeadCell className="w-[30%]">WAREHOUSE</AdminTableHeadCell>
                   <AdminTableHeadCell className="w-[30%]">MATERIAL CODE(S)</AdminTableHeadCell>
@@ -666,10 +649,13 @@ export function WorkspaceOverviewSection({
               </TableHeader>
               <TableBody>
                 {filteredOccupiedBins.length > 0 ? (
-                  filteredOccupiedBins.map((bin) => (
+                  filteredOccupiedBins.map((bin, idx) => (
                     <TableRow
                       key={bin.binId || bin.binCode}
                     >
+                      <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                        {idx + 1}
+                      </AdminTableCell>
                       <AdminTableCell>
                         <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
                           {bin.binCode}
@@ -704,7 +690,7 @@ export function WorkspaceOverviewSection({
                     </TableRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={4}>
+                  <AdminTableEmptyRow colSpan={5}>
                     No matching stocked bins found.
                   </AdminTableEmptyRow>
                 )}
@@ -725,6 +711,7 @@ export function WorkspaceOverviewSection({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>GR No.</AdminTableHeadCell>
               <AdminTableHeadCell>SUPPLIER</AdminTableHeadCell>
               <AdminTableHeadCell>POSTING DATE</AdminTableHeadCell>
@@ -735,10 +722,13 @@ export function WorkspaceOverviewSection({
           </TableHeader>
           <TableBody>
             {recentGoodsReceiptRows.length > 0 ? (
-              recentGoodsReceiptRows.map((document) => (
+              recentGoodsReceiptRows.map((document, idx) => (
                 <TableRow
                   key={document.id}
                 >
+                  <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {document.document_no}
                   </AdminTableCell>
@@ -778,7 +768,7 @@ export function WorkspaceOverviewSection({
                 </TableRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={6}>
+              <AdminTableEmptyRow colSpan={7}>
                 No recent goods receipt records loaded yet.
               </AdminTableEmptyRow>
             )}

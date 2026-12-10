@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response, status
 
 from core.auth import CurrentUser, get_current_user
+from core.pagination import resolve_pagination, set_pagination_headers
 from core.permissions import require_permission
 from modules.warehouse.routers.common import get_actor_user_id, get_warehouse_ops_service
 from modules.warehouse.schema import WarehouseDraftCreateRequest, WarehouseDraftPublic
@@ -26,17 +27,26 @@ def save_draft(
 
 @router.get("/drafts", response_model=list[WarehouseDraftPublic])
 def list_drafts(
+    response: Response,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
     transaction_type: str | None = Query(default=None),
-    limit: int = Query(default=100, ge=1, le=500),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=20, ge=1, le=500),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=500),
 ) -> list[WarehouseDraftPublic]:
-    return svc.list_drafts(
+    paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=500)
+    rows = svc.list_drafts(
         actor_user_id=get_actor_user_id(current),
         transaction_type=transaction_type,
-        limit=limit,
+        offset=paging.offset,
+        limit=paging.limit,
     )
+    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+    return rows
 
 
 @router.delete("/drafts/{draft_id}", status_code=status.HTTP_204_NO_CONTENT)

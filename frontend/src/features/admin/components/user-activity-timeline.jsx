@@ -71,7 +71,20 @@ export function UserActivityTimeline({ userId, user }) {
     api
       .get(`/users/${userId}/activity?limit=50`, { auth: true })
       .then((res) => {
-        setActivities(Array.isArray(res) ? res : []);
+        const list = Array.isArray(res) ? res : [];
+        const sorted = list
+          .map((act, idx) => {
+            const raw = act?.timestamp || act?.created_at || act?.sortTime || 0;
+            const parsed = typeof raw === "number" ? raw : Date.parse(raw);
+            return {
+              act,
+              idx,
+              time: Number.isFinite(parsed) ? parsed : 0,
+            };
+          })
+          .sort((a, b) => (b.time !== a.time ? b.time - a.time : a.idx - b.idx))
+          .map((entry) => entry.act);
+        setActivities(sorted);
       })
       .catch(() => {
         setActivities([]);
@@ -108,7 +121,7 @@ export function UserActivityTimeline({ userId, user }) {
       {/* Header */}
       <div className="mb-6 flex items-center justify-between">
         <h2 className="text-lg font-bold tracking-tight text-foreground">
-          User Activity Timeline
+          Audit Trail
         </h2>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -139,95 +152,93 @@ export function UserActivityTimeline({ userId, user }) {
 
       {/* Timeline List */}
       {visibleActivities.length ? (
-        <div className="relative space-y-6">
-          {visibleActivities.map((act, index) => {
-            const styles = getNodeStyles(act.badge_variant);
-          const isLast = index === visibleActivities.length - 1;
-          const isExpanded = !!expandedItems[act.id];
+        <div className="overflow-x-auto max-h-[360px] overflow-y-auto">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead className="sticky top-0 z-10 bg-card">
+              <tr className="border-b border-border/70">
+                <th className="w-28 sm:w-36 py-2.5 pr-4 text-xs font-semibold text-foreground/80">
+                  Date / Time
+                </th>
+                <th className="w-32 sm:w-44 py-2.5 pr-4 text-xs font-semibold text-foreground/80">
+                  User
+                </th>
+                <th className="py-2.5 text-xs font-semibold text-foreground/80">
+                  Event
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/50">
+              {visibleActivities.map((act) => {
+                const isExpanded = !!expandedItems[act.id];
+                const timeParts = (act.display_time || "").split("\n");
+                const dateLine = timeParts[0] || "—";
+                const timeLine = timeParts[1] || "";
 
-          const timeParts = (act.display_time || "").split("\n");
-          const dateLine = timeParts[0] || "";
-          const timeLine = timeParts[1] || "";
+                return (
+                  <tr key={act.id} className="align-top transition-colors hover:bg-muted/20">
+                    <td className="py-3 pr-4 whitespace-nowrap">
+                      <div className="text-xs font-medium text-foreground tabular-nums">
+                        {dateLine}
+                      </div>
+                      {timeLine ? (
+                        <div className="text-[11px] text-muted-foreground tabular-nums mt-0.5">
+                          {timeLine}
+                        </div>
+                      ) : null}
+                    </td>
 
-          return (
-            <div key={act.id} className="relative flex items-start gap-4 text-sm">
-              {/* Left Column: Date & Time */}
-              <div className="w-24 shrink-0 text-left text-xs text-muted-foreground pt-0.5">
-                <div className="font-medium text-foreground/80">{dateLine}</div>
-                <div className="text-[11px] opacity-75">{timeLine}</div>
-              </div>
+                    <td className="py-3 pr-4 text-xs sm:text-sm font-medium text-foreground">
+                      <div>{act.actor_name || user?.full_name || user?.username || "System"}</div>
+                      {act.actor_role ? (
+                        <div className="text-[11px] font-normal text-muted-foreground">
+                          {act.actor_role}
+                        </div>
+                      ) : null}
+                    </td>
 
-              {/* Center Column: Node + Connecting Line */}
-              <div className="relative flex flex-col items-center">
-                <div
-                  className={cn(
-                    "flex size-7 shrink-0 items-center justify-center rounded-full shadow-sm z-10",
-                    styles.bg,
-                  )}
-                >
-                  {renderNodeIcon(act.icon_type, act.badge_variant)}
-                </div>
-                {!isLast && (
-                  <div className="absolute top-7 bottom-0 w-0.5 -mb-6 bg-primary/25 dark:bg-primary/40" />
-                )}
-              </div>
+                    <td className="py-3 space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-xs sm:text-sm font-semibold text-foreground">
+                          {act.title}
+                        </div>
+                        {act.details ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 gap-1 px-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                            onClick={() => toggleExpand(act.id)}
+                          >
+                            Details
+                            {isExpanded ? (
+                              <ChevronUp className="size-3" aria-hidden />
+                            ) : (
+                              <ChevronDown className="size-3" aria-hidden />
+                            )}
+                          </Button>
+                        ) : null}
+                      </div>
 
-              {/* Right Main Column */}
-              <div className="flex flex-1 flex-wrap items-start justify-between gap-2 rounded-lg border border-border/50 bg-muted/10 p-3">
-                <div className="space-y-1">
-                  <div className={styles.title}>{act.title}</div>
-                  <div className="text-xs text-foreground font-medium">
-                    {act.actor_name}{" "}
-                    <span className="font-normal text-muted-foreground">
-                      ({act.actor_role})
-                    </span>
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {act.description}
-                  </div>
-                </div>
+                      {act.description ? (
+                        <div className="text-xs text-muted-foreground leading-relaxed">
+                          {act.description}
+                        </div>
+                      ) : null}
 
-                <div className="flex flex-col items-end gap-2">
-                  {act.badge_text ? (
-                    <span
-                      className={cn(
-                        "inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold tabular-nums",
-                        styles.badge,
-                      )}
-                    >
-                      {act.badge_text}
-                    </span>
-                  ) : null}
-
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-6 gap-1 px-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
-                    onClick={() => toggleExpand(act.id)}
-                  >
-                    Details
-                    {isExpanded ? (
-                      <ChevronUp className="size-3" aria-hidden />
-                    ) : (
-                      <ChevronDown className="size-3" aria-hidden />
-                    )}
-                  </Button>
-                </div>
-
-                {/* Expandable Details Drawer */}
-                {isExpanded && act.details ? (
-                  <div className="mt-2 w-full rounded border border-border/60 bg-muted/40 p-2.5 text-xs">
-                    <pre className="overflow-x-auto font-mono text-[11px] text-foreground/90">
-                      {JSON.stringify(act.details, null, 2)}
-                    </pre>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+                      {isExpanded && act.details ? (
+                        <div className="mt-2 rounded border border-border/60 bg-muted/40 p-2.5 text-xs">
+                          <pre className="overflow-x-auto font-mono text-[11px] text-foreground/90">
+                            {JSON.stringify(act.details, null, 2)}
+                          </pre>
+                        </div>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       ) : (
         <p className="py-6 text-center text-sm text-muted-foreground">
           No activity logs recorded yet for {user?.full_name || user?.username || "this user"}.

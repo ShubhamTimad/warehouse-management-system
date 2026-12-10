@@ -1,4 +1,4 @@
-export { downloadCsv } from "@/features/inbound/inbound-shared";
+export { downloadXlsx, downloadCsv } from "@/utils/excel-export";
 
 export function matchesTransferBinSearch(bin, query) {
   const normalized = query.trim().toLowerCase();

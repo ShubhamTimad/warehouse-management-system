@@ -14,6 +14,7 @@ import {
 import {
   AdminDataTable,
   AdminTableBodyRow,
+  AdminTablePagination,
 } from "@/components/layout/list-page-ui";
 import {
   AdminTableCell,
@@ -23,6 +24,7 @@ import {
 } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PageLoader } from "@/components/ui/page-loader";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,6 +37,7 @@ import { cn } from "@/lib/utils";
 import { formatDate } from "@/pages/workspace/workspace-shared";
 
 import { parseTimestamp } from "@/features/inbound/inbound-shared";
+import { downloadXlsx } from "@/utils/excel-export";
 import { GoodsReceiptDetailView } from "./goods-receipt-detail-view";
 import { GoodsReceiptFormView } from "./goods-receipt-form-view";
 
@@ -116,7 +119,7 @@ function GoodsReceiptToolbar({
           type="search"
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Search GR no., supplier, plant, or warehouse"
+          placeholder="Search by GR No., Plant, Warehouse, Supplier, Line Item..."
           className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
         />
       </div>
@@ -125,22 +128,22 @@ function GoodsReceiptToolbar({
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <label className="flex items-center gap-1">
             <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">From</span>
-            <input
+            <Input
               type="date"
               value={fromDate || ""}
               max={toDate || undefined}
               onChange={(e) => onFromDateChange?.(e.target.value)}
-              className="h-8 rounded-md border border-input bg-background px-1.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              className="h-8 w-[124px] rounded-md border border-input bg-background px-1.5 text-xs font-medium text-foreground shadow-none focus-visible:ring-1 focus-visible:ring-ring"
             />
           </label>
           <label className="flex items-center gap-1">
             <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">To</span>
-            <input
+            <Input
               type="date"
               value={toDate || ""}
               min={fromDate || undefined}
               onChange={(e) => onToDateChange?.(e.target.value)}
-              className="h-8 rounded-md border border-input bg-background px-1.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              className="h-8 w-[124px] rounded-md border border-input bg-background px-1.5 text-xs font-medium text-foreground shadow-none focus-visible:ring-1 focus-visible:ring-ring"
             />
           </label>
           {(fromDate || toDate) && (
@@ -159,17 +162,11 @@ function GoodsReceiptToolbar({
         </div>
       )}
 
-      <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
-        {filteredCount === totalCount
-          ? `${totalCount} records`
-          : `${filteredCount} / ${totalCount}`}
-      </span>
-
       <input
         key={importInputKey}
         ref={importInputRef}
         type="file"
-        accept=".xlsx"
+        accept=".xlsx,.csv"
         className="hidden"
         onChange={(event) =>
           onImportFileChange(event.target.files?.[0] ?? null)
@@ -212,7 +209,7 @@ function GoodsReceiptToolbar({
               className="h-9 gap-1.5 font-medium"
             >
               <SlidersHorizontal className="size-3.5 text-muted-foreground" aria-hidden />
-              <span>Actions</span>
+              <span>Action</span>
               <ChevronDown className="size-3.5 text-muted-foreground opacity-70" aria-hidden />
             </Button>
           </DropdownMenuTrigger>
@@ -265,6 +262,7 @@ function GoodsReceiptToolbar({
 
 export function GoodsReceiptListSection({
   embedded = true,
+  loading = false,
   working,
   goodsReceipts,
   goodsReceiptItems,
@@ -277,6 +275,7 @@ export function GoodsReceiptListSection({
   warehouses,
   suppliers,
   materials,
+  activeWarehouseCode = "",
   getMatchedMaterial,
   importFile,
   importInputKey,
@@ -304,6 +303,12 @@ export function GoodsReceiptListSection({
   const [search, setSearch] = useState("");
   const [fromDate, setFromDate] = useState(initialFromDate || "");
   const [toDate, setToDate] = useState(initialToDate || "");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, fromDate, toDate]);
 
   useEffect(() => {
     if (initialFromDate !== undefined) setFromDate(initialFromDate || "");
@@ -387,33 +392,44 @@ export function GoodsReceiptListSection({
     [dateFilteredGoodsReceipts, search],
   );
 
+  const totalPages = Math.max(1, Math.ceil(filteredGoodsReceipts.length / pageSize));
+  const paginatedGoodsReceipts = useMemo(() => {
+    return filteredGoodsReceipts.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredGoodsReceipts, page, pageSize]);
+
   function exportGoodsReceipts() {
-    const headers = ["GR No.","Posting Date","PO Date","Plant","Warehouse","Supplier","PO No","Total Items","Open Items","Material Summary",
+    const headers = [
+      "GR No.",
+      "Posting Date",
+      "PO Date",
+      "Plant",
+      "Warehouse",
+      "Supplier",
+      "PO No",
+      "Total Items",
+      "Open Items",
+      "Material Summary",
     ];
 
     const rows = filteredGoodsReceipts.map((document) => [
       document.document_no,
       formatFilterDate(document.posting_date),
       formatFilterDate(document.document_date),
-      document.plant_code ??"",
-      document.warehouse_code ??"",
-      document.supplier_code ?? document.supplier_name ??"",
-      document.external_reference_no ??"",
+      document.plant_code ?? "",
+      document.warehouse_code ?? "",
+      document.supplier_code ?? document.supplier_name ?? "",
+      document.external_reference_no ?? "",
       document.item_count,
       document.open_item_count,
-      document.material_codes.join(" |"),
+      document.material_codes.join(" | "),
     ]);
 
-    const csv = [headers, ...rows]
-      .map((row) => row.map((cell) => escapeCsv(cell)).join(","))
-      .join("\n");
-    const blob = new Blob([csv], { type:"text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `goods-receipts-${new Date().toISOString().slice(0, 10)}.csv`;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    downloadXlsx(
+      `goods-receipts-${new Date().toISOString().slice(0, 10)}.xlsx`,
+      headers,
+      rows,
+      "Goods Receipts",
+    );
   }
 
   if (formMode) {
@@ -430,6 +446,7 @@ export function GoodsReceiptListSection({
         warehouses={warehouses}
         suppliers={suppliers}
         materials={materials}
+        activeWarehouseCode={activeWarehouseCode}
         getMatchedMaterial={getMatchedMaterial}
         onBack={onCloseForm}
         onSubmit={handleSave}
@@ -484,19 +501,30 @@ export function GoodsReceiptListSection({
       />
 
       {importResult ? (
-        <div className="border-b border-border/60 bg-muted/20 px-4 py-2 text-xs text-muted-foreground">
-          Import result: {importResult.summary.success_count} succeeded,{""}
-          {importResult.summary.failed_count} failed out of{""}
+        <div className={cn(
+          "border-b px-4 py-2 text-xs",
+          importResult.summary.failed_count > 0
+            ? "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-200"
+            : "border-border/60 bg-muted/20 text-muted-foreground"
+        )}>
+          Import result: {importResult.summary.success_count} succeeded,{" "}
+          {importResult.summary.failed_count} failed out of{" "}
           {importResult.summary.total_rows} rows.
-          {importResult.summary.failed_count
-            ?" The error file has those columns in red on the errors sheet."
-            :""}
+          {importResult.summary.failed_count > 0 && importResult.errors?.[0]
+            ? ` (${importResult.errors[0].message})`
+            : importResult.summary.failed_count
+            ? " The error file has those columns in red on the errors sheet."
+            : ""}
         </div>
       ) : null}
 
       <Table>
         <TableHeader>
           <AdminTableHeaderRow>
+            <AdminTableHeadCell className="!text-[13px] w-14">
+              Sr. No.
+            </AdminTableHeadCell>
+
             <AdminTableHeadCell className="!text-[13px]">
               GR No.
             </AdminTableHeadCell>
@@ -522,19 +550,26 @@ export function GoodsReceiptListSection({
             </AdminTableHeadCell> */}
 
             <AdminTableHeadCell className="!text-[13px] !text-left">
-              Line items
+              Line Item
             </AdminTableHeadCell>
 
             <AdminTableHeadCell className="!text-[13px]">Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
-          {filteredGoodsReceipts.length ? (
-            filteredGoodsReceipts.map((document) => (
+          {loading ? (
+            <AdminTableEmptyRow colSpan={8}>
+              <PageLoader className="min-h-32" />
+            </AdminTableEmptyRow>
+          ) : paginatedGoodsReceipts.length ? (
+            paginatedGoodsReceipts.map((document, idx) => (
               <AdminTableBodyRow
                 key={document.id}
                 interactive={false}
               >
+                <AdminTableCell className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
+                  {(page - 1) * pageSize + idx + 1}
+                </AdminTableCell>
                 <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {document.document_no}
                 </AdminTableCell>
@@ -578,6 +613,14 @@ export function GoodsReceiptListSection({
           )}
         </TableBody>
       </Table>
+      <AdminTablePagination
+        page={page}
+        totalPages={totalPages}
+        total={filteredGoodsReceipts.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={setPageSize}
+      />
     </AdminDataTable>
   );
 

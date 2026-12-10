@@ -1,12 +1,7 @@
 import { useEffect, useMemo, useState } from"react";
 import { useSearchParams } from"react-router-dom";
 import {
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   Download,
-  Filter,
   Search,
   Warehouse as WarehouseIcon,
 } from"lucide-react";
@@ -15,14 +10,16 @@ import { PageLoader } from"@/components/ui/page-loader";
 import { BinStockDetailView } from"@/features/inventory/bin-stock-detail-view";
 import {
   buildBinStockSummaries,
+  downloadXlsx,
   downloadCsv,
   enrichBinStockLines,
   matchesBinSummarySearch,
   matchesEmptyBinSearch,
-} from"@/features/inventory/stock-utils";
+} from "@/features/inventory/stock-utils";
 import {
   AdminDataTable,
   AdminTableBodyRow,
+  AdminTablePagination,
 } from"@/components/layout/list-page-ui";
 import {
   AdminTableCell,
@@ -72,14 +69,16 @@ function ListToolbar({
             <WarehouseIcon className="size-3.5 text-muted-foreground" />
             <span className="text-xs font-medium text-muted-foreground">WH:</span>
             <select
-              value={warehouseFilter}
+              value={warehouseOptions.length === 1 ? warehouseOptions[0].code : warehouseFilter}
               onChange={(e) => onWarehouseFilterChange(e.target.value)}
               className="h-7 border-none bg-transparent text-xs font-semibold text-foreground focus:outline-none cursor-pointer"
             >
-              <option value="ALL">All Warehouses ({totalCount})</option>
+              {warehouseOptions.length > 1 && (
+                <option value="ALL">All Warehouses ({totalCount})</option>
+              )}
               {warehouseOptions.map((wh) => (
                 <option key={wh.code} value={wh.code}>
-                  {wh.code} {wh.name ? `— ${wh.name}` :""}
+                  {wh.code} {wh.name ? `— ${wh.name}` : ""}
                 </option>
               ))}
             </select>
@@ -88,11 +87,6 @@ function ListToolbar({
       </div>
 
       <div className="flex items-center gap-3">
-        <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
-          {filteredCount === totalCount
-            ? `${totalCount} records`
-            : `${filteredCount} / ${totalCount} records`}
-        </span>
         <Button
           type="button"
           variant="outline"
@@ -102,95 +96,6 @@ function ListToolbar({
         >
           <Download className="size-4" aria-hidden />
           Export
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function PaginationBar({
-  currentPage,
-  pageSize,
-  totalItems,
-  onPageChange,
-  onPageSizeChange,
-}) {
-  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-  const startIdx = totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1;
-  const endIdx = Math.min(currentPage * pageSize, totalItems);
-
-  if (totalItems === 0) return null;
-
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 px-4 py-2.5 text-xs text-muted-foreground bg-muted/20">
-      <div className="flex items-center gap-2">
-        <span>Rows per page:</span>
-        <select
-          value={pageSize}
-          onChange={(e) => {
-            onPageSizeChange(Number(e.target.value));
-            onPageChange(1);
-          }}
-          className="h-7 rounded border border-border/60 bg-background px-2 text-xs font-medium text-foreground focus:outline-none"
-        >
-          <option value={10}>10</option>
-          <option value={25}>25</option>
-          <option value={50}>50</option>
-          <option value={100}>100</option>
-        </select>
-        <span className="ml-2 font-medium text-foreground">
-          Showing {startIdx}–{endIdx} of {totalItems}
-        </span>
-      </div>
-
-      <div className="flex items-center gap-1.5">
-        <span className="mr-2">
-          Page <strong className="text-foreground">{currentPage}</strong> of{""}
-          <strong className="text-foreground">{totalPages}</strong>
-        </span>
-
-        <Button
-          variant="outline"
-          size="icon"
-          className="size-7"
-          disabled={currentPage <= 1}
-          onClick={() => onPageChange(1)}
-          title="First page"
-        >
-          <ChevronsLeft className="size-3.5" />
-        </Button>
-
-        <Button
-          variant="outline"
-          size="icon"
-          className="size-7"
-          disabled={currentPage <= 1}
-          onClick={() => onPageChange(currentPage - 1)}
-          title="Previous page"
-        >
-          <ChevronLeft className="size-3.5" />
-        </Button>
-
-        <Button
-          variant="outline"
-          size="icon"
-          className="size-7"
-          disabled={currentPage >= totalPages}
-          onClick={() => onPageChange(currentPage + 1)}
-          title="Next page"
-        >
-          <ChevronRight className="size-3.5" />
-        </Button>
-
-        <Button
-          variant="outline"
-          size="icon"
-          className="size-7"
-          disabled={currentPage >= totalPages}
-          onClick={() => onPageChange(totalPages)}
-          title="Last page"
-        >
-          <ChevronsRight className="size-3.5" />
         </Button>
       </div>
     </div>
@@ -211,20 +116,31 @@ export function WorkspaceStockSection({
   const [selectedBin, setSelectedBin] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Filter & Pagination state: default to "ALL" so all warehouse bins are immediately visible
-  const [selectedWarehouseFilter, setSelectedWarehouseFilter] = useState(
-    activeWarehouseCode && activeWarehouseCode !== "WH-RAW" ? activeWarehouseCode : "ALL"
-  );
+  // Filter & Pagination state: default to single warehouse if only 1 assigned, else activeWarehouseCode or "ALL"
+  const [selectedWarehouseFilter, setSelectedWarehouseFilter] = useState(() => {
+    if (activeWarehouseCode && activeWarehouseCode !== "WH-RAW") {
+      return activeWarehouseCode;
+    }
+    if (availableWarehouses && availableWarehouses.length === 1) {
+      return availableWarehouses[0].warehouse_code || availableWarehouses[0].code || "ALL";
+    }
+    return "ALL";
+  });
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+  const [pageSize, setPageSize] = useState(10);
 
-  // Sync selected warehouse when activeWarehouseCode from header changes
+  // Sync selected warehouse when activeWarehouseCode or availableWarehouses change
   useEffect(() => {
     if (activeWarehouseCode && activeWarehouseCode !== "WH-RAW") {
       setSelectedWarehouseFilter(activeWarehouseCode);
       setPage(1);
+    } else if (availableWarehouses && availableWarehouses.length === 1) {
+      setSelectedWarehouseFilter(
+        availableWarehouses[0].warehouse_code || availableWarehouses[0].code || "ALL"
+      );
+      setPage(1);
     }
-  }, [activeWarehouseCode]);
+  }, [activeWarehouseCode, availableWarehouses]);
 
   useEffect(() => {
     setSelectedBin(null);
@@ -296,30 +212,40 @@ export function WorkspaceStockSection({
   // Derive unique warehouses available across bins
   const warehouseOptions = useMemo(() => {
     const map = new Map();
-    (availableWarehouses || []).forEach((w) => {
-      const code = (w.warehouse_code || w.code ||"").trim().toUpperCase();
-      if (code) map.set(code, { code, name: w.warehouse_name || w.name ||"" });
-    });
+    if (availableWarehouses && availableWarehouses.length > 0) {
+      availableWarehouses.forEach((w) => {
+        const code = (w.warehouse_code || w.code || "").trim().toUpperCase();
+        if (code) map.set(code, { code, name: w.warehouse_name || w.name || "" });
+      });
+      return Array.from(map.values()).sort((a, b) => a.code.localeCompare(b.code));
+    }
     binSummaries.forEach((b) => {
-      const code = (b.warehouseCode ||"").trim().toUpperCase();
+      const code = (b.warehouseCode || "").trim().toUpperCase();
       if (code && !map.has(code)) map.set(code, { code, name: code });
     });
     (emptyBins || []).forEach((b) => {
-      const code = (b.warehouse_code ||"").trim().toUpperCase();
+      const code = (b.warehouse_code || "").trim().toUpperCase();
       if (code && !map.has(code)) map.set(code, { code, name: code });
     });
     return Array.from(map.values()).sort((a, b) => a.code.localeCompare(b.code));
   }, [availableWarehouses, binSummaries, emptyBins]);
 
+  // When only 1 warehouse is available in options, lock selectedWarehouseFilter to it
+  useEffect(() => {
+    if (warehouseOptions.length === 1) {
+      setSelectedWarehouseFilter(warehouseOptions[0].code);
+    }
+  }, [warehouseOptions]);
+
   // Filter bin stock summaries by search and warehouse filter
   const filteredBinSummaries = useMemo(() => {
+    const targetWh = (selectedWarehouseFilter || "").trim().toUpperCase();
     return binSummaries.filter((summary) => {
-      if (
-        selectedWarehouseFilter &&
-        selectedWarehouseFilter !=="ALL" &&
-        (summary.warehouseCode ||"").toUpperCase() !== selectedWarehouseFilter.toUpperCase()
-      ) {
-        return false;
+      if (targetWh && targetWh !== "ALL") {
+        const whCode = (summary.warehouseCode || "").trim().toUpperCase();
+        if (whCode !== targetWh) {
+          return false;
+        }
       }
       return matchesBinSummarySearch(summary, search);
     });
@@ -328,14 +254,14 @@ export function WorkspaceStockSection({
   // Filter empty bins by search and warehouse filter
   const filteredEmptyBins = useMemo(() => {
     const safeEmpty = Array.isArray(emptyBins) ? emptyBins : [];
+    const targetWh = (selectedWarehouseFilter || "").trim().toUpperCase();
     return [...safeEmpty]
       .filter((bin) => {
-        if (
-          selectedWarehouseFilter &&
-          selectedWarehouseFilter !=="ALL" &&
-          (bin.warehouse_code ||"").toUpperCase() !== selectedWarehouseFilter.toUpperCase()
-        ) {
-          return false;
+        if (targetWh && targetWh !== "ALL") {
+          const whCode = (bin.warehouse_code || "").trim().toUpperCase();
+          if (whCode !== targetWh) {
+            return false;
+          }
         }
         return matchesEmptyBinSearch(bin, search);
       })
@@ -390,7 +316,8 @@ export function WorkspaceStockSection({
   }, [activePage, binParam, binSummaries]);
 
   function exportBinStock() {
-    downloadCsv("bin-stock.csv",
+    downloadXlsx(
+      "bin-stock.xlsx",
       ["Bin", "Rack", "SL", "Warehouse", "Plant", "Material Code", "Material Count", "Positions"],
       filteredBinSummaries.map((summary) => [
         summary.binCode,
@@ -402,25 +329,23 @@ export function WorkspaceStockSection({
         String(summary.materialCount),
         String(summary.positionCount),
       ]),
+      "Bin Stock",
     );
   }
 
   function exportEmptyBins() {
-    downloadCsv("empty-bins.csv",
-      ["Bin","Rack","Storage location","Warehouse","Plant",
-      ],
+    downloadXlsx(
+      "empty-bins.xlsx",
+      ["Bin", "Rack", "Storage location", "Warehouse", "Plant"],
       filteredEmptyBins.map((bin) => [
         bin.bin_code,
-        bin.rack_code ??"",
+        bin.rack_code ?? "",
         bin.storage_location_code,
         bin.warehouse_code,
         bin.plant_code,
       ]),
+      "Empty Bins",
     );
-  }
-
-  if (loading) {
-    return <PageLoader />;
   }
 
   if (activePage ==="stock-view" && selectedBin) {
@@ -447,7 +372,7 @@ export function WorkspaceStockSection({
           }}
           filteredCount={filteredBinSummaries.length}
           totalCount={binSummaries.length}
-          placeholder="Search bin, warehouse, SL, plant, or material"
+          placeholder="Search by Bin, Rack, SL, Warehouse, Plant, Material Code..."
           onExport={exportBinStock}
           warehouseFilter={selectedWarehouseFilter}
           onWarehouseFilterChange={(wh) => {
@@ -460,6 +385,7 @@ export function WorkspaceStockSection({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>Bin</AdminTableHeadCell>
               <AdminTableHeadCell>Rack</AdminTableHeadCell>
               <AdminTableHeadCell>SL</AdminTableHeadCell>
@@ -471,12 +397,19 @@ export function WorkspaceStockSection({
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
-            {paginatedBinSummaries.length ? (
-              paginatedBinSummaries.map((summary) => (
+            {loading ? (
+              <AdminTableEmptyRow colSpan={9}>
+                <PageLoader className="min-h-32" />
+              </AdminTableEmptyRow>
+            ) : paginatedBinSummaries.length ? (
+              paginatedBinSummaries.map((summary, idx) => (
                 <AdminTableBodyRow
                   key={summary.binId}
                   interactive={false}
                 >
+                  <AdminTableCell className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
+                    {(page - 1) * pageSize + idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.binCode}
                   </AdminTableCell>
@@ -523,7 +456,7 @@ export function WorkspaceStockSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={8}>
+              <AdminTableEmptyRow colSpan={9}>
                 {binSummaries.length
                   ? `No matching stock bins in ${selectedWarehouseFilter ==="ALL" ?"any warehouse" : selectedWarehouseFilter}.`
                   :"No stock in bins yet."}
@@ -532,10 +465,10 @@ export function WorkspaceStockSection({
           </TableBody>
         </Table>
 
-        <PaginationBar
-          currentPage={page}
+        <AdminTablePagination
+          page={page}
           pageSize={pageSize}
-          totalItems={filteredBinSummaries.length}
+          total={filteredBinSummaries.length}
           onPageChange={setPage}
           onPageSizeChange={setPageSize}
         />
@@ -553,7 +486,7 @@ export function WorkspaceStockSection({
           }}
           filteredCount={filteredEmptyBins.length}
           totalCount={Array.isArray(emptyBins) ? emptyBins.length : 0}
-          placeholder="Search bin, warehouse, plant, or storage location"
+          placeholder="Search by Bin, Rack, Storage location, Warehouse, Plant..."
           onExport={exportEmptyBins}
           warehouseFilter={selectedWarehouseFilter}
           onWarehouseFilterChange={(wh) => {
@@ -566,6 +499,7 @@ export function WorkspaceStockSection({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>Bin</AdminTableHeadCell>
               <AdminTableHeadCell>Rack</AdminTableHeadCell>
               <AdminTableHeadCell>Storage location</AdminTableHeadCell>
@@ -574,9 +508,20 @@ export function WorkspaceStockSection({
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
-            {paginatedEmptyBins.length ? (
-              paginatedEmptyBins.map((bin) => (
+            {loading ? (
+              <AdminTableEmptyRow colSpan={6}>
+                <PageLoader className="min-h-32" />
+              </AdminTableEmptyRow>
+            ) : paginatedEmptyBins.length ? (
+              paginatedEmptyBins.map((bin, idx) => (
                 <AdminTableBodyRow key={bin.bin_id} interactive={false}>
+                  <AdminTableCell
+                    className={cn(
+                      compactCellClass, "w-14 font-mono text-xs text-muted-foreground",
+                    )}
+                  >
+                    {(page - 1) * pageSize + idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell
                     className={cn(
                       compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100",
@@ -607,7 +552,7 @@ export function WorkspaceStockSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={5}>
+              <AdminTableEmptyRow colSpan={6}>
                 {Array.isArray(emptyBins) && emptyBins.length
                   ? `No matching empty bins in ${selectedWarehouseFilter ==="ALL" ?"any warehouse" : selectedWarehouseFilter}.`
                   :"No empty bins available."}
@@ -616,10 +561,10 @@ export function WorkspaceStockSection({
           </TableBody>
         </Table>
 
-        <PaginationBar
-          currentPage={page}
+        <AdminTablePagination
+          page={page}
           pageSize={pageSize}
-          totalItems={filteredEmptyBins.length}
+          total={filteredEmptyBins.length}
           onPageChange={setPage}
           onPageSizeChange={setPageSize}
         />

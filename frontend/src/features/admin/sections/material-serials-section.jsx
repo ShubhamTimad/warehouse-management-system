@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from"react";
 import { Boxes, MapPin, QrCode, RefreshCw, Search, ShieldCheck, Tag } from"lucide-react";
 import { KpiCard, KpiGrid } from"@/components/dashboard/dashboard-kpi";
-import { AdminDataTable, AdminTableBodyRow } from"@/components/layout/list-page-ui";
+import { AdminDataTable, AdminTableBodyRow, AdminTablePagination } from "@/components/layout/list-page-ui";
 import {
   AdminStatusBadge,
   AdminTableCell,
@@ -35,7 +35,13 @@ export function MaterialSerialsSection() {
   const [serials, setSerials] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [qrTarget, setQrTarget] = useState(null);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search]);
 
   async function fetchSerials() {
     setLoading(true);
@@ -71,6 +77,11 @@ export function MaterialSerialsSection() {
       }),
     [normalizedSearch, serials],
   );
+
+  const totalPages = Math.max(1, Math.ceil(filteredSerials.length / pageSize));
+  const paginatedSerials = useMemo(() => {
+    return filteredSerials.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredSerials, page, pageSize]);
 
   const storedCount = useMemo(
     () => serials.filter((s) => s.status ==="STORED" || Boolean(s.current_bin_code)).length,
@@ -112,14 +123,11 @@ export function MaterialSerialsSection() {
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search serial no., material code, bin, or GR no..."
+              placeholder="Search by Serial Number, Material Code & Name, Current Bin Location, GR No..."
               className="pl-9 h-9 bg-background"
             />
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground font-medium">
-              Showing {filteredSerials.length} of {serials.length} serials
-            </span>
             <Button
               type="button"
               variant="outline"
@@ -137,6 +145,7 @@ export function MaterialSerialsSection() {
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>Serial Number</AdminTableHeadCell>
               <AdminTableHeadCell>Material Code & Name</AdminTableHeadCell>
               <AdminTableHeadCell>Current Bin Location</AdminTableHeadCell>
@@ -148,12 +157,15 @@ export function MaterialSerialsSection() {
           </TableHeader>
           <TableBody>
             {loading ? (
-              <AdminTableEmptyRow colSpan={7}>
+              <AdminTableEmptyRow colSpan={8}>
                 <PageLoader className="min-h-32" />
               </AdminTableEmptyRow>
             ) : filteredSerials.length ? (
-              filteredSerials.map((s) => (
+              paginatedSerials.map((s, idx) => (
                 <AdminTableBodyRow key={s.id} interactive={false}>
+                  <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
+                    {(page - 1) * pageSize + idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>
                     <div className="flex items-center gap-2">
                       <Tag className="size-3.5 text-primary/70" />
@@ -209,7 +221,7 @@ export function MaterialSerialsSection() {
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={7}>
+              <AdminTableEmptyRow colSpan={8}>
                 {serials.length
                   ?"No serial numbers match your search."
                   :"No serial numbers found."}
@@ -217,6 +229,14 @@ export function MaterialSerialsSection() {
             )}
           </TableBody>
         </Table>
+        <AdminTablePagination
+          page={page}
+          totalPages={totalPages}
+          total={filteredSerials.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
       </AdminDataTable>
 
       <MasterEntityQrDialog

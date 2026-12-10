@@ -1,0 +1,119 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/inventory/quants?plant_id=1263&warehouse_id=c73b5f73-9198-d9c1-5b7e-47e240c57889&warehouse_code=string&storage_location_id=c73b5f73-9198-d9c1-5b7e-47e240c57889&bin_id=c73b5f73-9198-d9c1-5b7e-47e240c57889&bin_code=string&material_code=string&batch_code=string&su_no=string&supplier_code=string&only_positive=true&limit=50"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  queryParams:
+    plant_id: "1263"
+    warehouse_id: c73b5f73-9198-d9c1-5b7e-47e240c57889
+    warehouse_code: string
+    storage_location_id: c73b5f73-9198-d9c1-5b7e-47e240c57889
+    bin_id: c73b5f73-9198-d9c1-5b7e-47e240c57889
+    bin_code: string
+    material_code: string
+    batch_code: string
+    su_no: string
+    supplier_code: string
+    only_positive: "true"
+    limit: "50"
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "id": "9debcd4c-fcde-4628-2fb9-7fec29e38ea1",
+          "plant_id": 7101,
+          "warehouse_id": "8695ac44-040f-1def-e01d-f24efa1798c4",
+          "storage_location_id": "347f55c6-2417-9fb1-0074-031e3869ad98",
+          "material_id": "1cea78c1-b94c-70f2-e8c5-a8955dcef48f",
+          "material_code": "string",
+          "material_name": "string",
+          "available_qty": "-868.0",
+          "allocated_qty": "0000000006.95551042",
+          "blocked_qty": "-02.63",
+          "uom": "string",
+          "updated_at": "2026-01-19T12:38:00.298Z",
+          "plant_code": "string",
+          "plant_name": "string",
+          "warehouse_code": "string",
+          "warehouse_name": "string",
+          "storage_location_code": "string",
+          "storage_location_name": "string",
+          "bin_id": "ba6675e1-4e4b-93a7-017f-d7873a301e97",
+          "bin_code": "string",
+          "rack_id": "93852a4b-2c6e-a100-baa0-781ae77682bf",
+          "rack_code": "string",
+          "rack_name": "string",
+          "is_batch_managed": false,
+          "is_serial_managed": false,
+          "batch_id": "4dc7aea3-39b3-7204-0531-7cba49d657dc",
+          "batch_code": "string",
+          "storage_unit_id": "ce976279-0914-d284-4e04-873fb315dc2b",
+          "su_no": "string",
+          "supplier_id": "f814d9fc-9b0f-4ca4-7017-67cd045a0e26",
+          "supplier_code": "string",
+          "supplier_name": "string",
+          "stock_category": "string",
+          "special_stock_indicator": "string",
+          "last_inventory_date": "2017-01-09",
+          "manufacturing_date": "1984-06-27",
+          "expiry_date": "1959-03-18"
+        },
+        {
+          "id": "ff03b0c1-ef72-e2d7-62f0-9c0c9bc2f5f4",
+          "plant_id": 8764,
+          "warehouse_id": "1d42af6c-c9dd-7a4e-f453-567757c2222c",
+          "storage_location_id": "192e189f-1599-b1d5-9f91-1b0bf3f49fe6",
+          "material_id": "8daa6533-46cc-7e7f-4e54-e9960bcc518f",
+          "material_code": "string",
+          "material_name": "string",
+          "available_qty": "000000000902710187824315",
+          "allocated_qty": "+0005856807",
+          "blocked_qty": "06432879129",
+          "uom": "string",
+          "updated_at": "1950-06-06T01:27:26.025Z",
+          "plant_code": "string",
+          "plant_name": "string",
+          "warehouse_code": "string",
+          "warehouse_name": "string",
+          "storage_location_code": "string",
+          "storage_location_name": "string",
+          "bin_id": "46b308f1-5533-4221-96bd-3d313380d711",
+          "bin_code": "string",
+          "rack_id": "2e52be11-1ca4-30b5-2f34-ba30c4c3665d",
+          "rack_code": "string",
+          "rack_name": "string",
+          "is_batch_managed": false,
+          "is_serial_managed": false,
+          "batch_id": "681ea8ff-4ede-7100-73e1-29ced65035ee",
+          "batch_code": "string",
+          "storage_unit_id": "14d044df-d2d9-8c04-b5ef-95676dc0fc2f",
+          "su_no": "string",
+          "supplier_id": "63627017-79bd-5131-ef13-8ddd8ad7bef1",
+          "supplier_code": "string",
+          "supplier_name": "string",
+          "stock_category": "string",
+          "special_stock_indicator": "string",
+          "last_inventory_date": "2005-07-02",
+          "manufacturing_date": "1978-08-14",
+          "expiry_date": "1971-04-04"
+        }
+      ]
+order: 1000

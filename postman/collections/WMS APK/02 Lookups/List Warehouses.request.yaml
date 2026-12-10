@@ -1,0 +1,19 @@
+$kind: http-request
+description: Step 1. Warehouse list used by physical scan and warehouse transfer.
+url: '{{baseUrl}}/admin/warehouses?limit=200'
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  limit: '200'
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/List Warehouses.resources/examples
+order: 1000

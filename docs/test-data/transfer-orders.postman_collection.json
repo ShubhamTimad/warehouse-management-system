@@ -1,0 +1,2212 @@
+{
+  "info": {
+    "name": "WMS Transfer Orders \u2014 All Four Types",
+    "description": "Import with transfer-orders.postman_environment.json. Set web_token and mobile_token. Run Setup, then a transfer folder in order. Confirm/dispatch/receive change real stock. See docs/test-data/README.md. Each create generates fresh request IDs; retry requests reuse the saved ID. No passwords or tokens are bundled.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{web_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "00 Setup \u2014 read only",
+      "item": [
+        {
+          "name": "01 Available warehouses and storage locations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders/options"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Check EP1011 source stock and refresh quant ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/warehouse/inventory/quants?warehouse_code=P01-WH01&bin_code=BIN_05&material_code=EP1011&limit=500"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  const row = pm.response.json().find(q => q.material_code === \"EP1011\" && q.bin_code === \"BIN_05\" && !q.batch_code && !q.su_no && Number(q.available_qty) >= 4);",
+                  "  pm.test(\"At least 4 units available for the four scenarios\", function () { pm.expect(row).to.exist; });",
+                  "  if (row) pm.collectionVariables.set(\"source_quant_id\", row.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 BIN \u2014 BIN_03",
+      "description": "Run requests in order. Uses one unit of EP1011 from BIN_05. Posting changes stock.",
+      "item": [
+        {
+          "name": "01 Web \u2014 Create draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transfer_type\": \"BIN\",\n  \"source_warehouse_code\": \"P01-WH01\",\n  \"destination_warehouse_code\": \"P01-WH01\",\n  \"source_storage_location_code\": \"ENP-SL02\",\n  \"destination_storage_location_code\": \"ENP-SL02\",\n  \"remarks\": \"API test \\u2014 BIN \\u2014 one unit\",\n  \"items\": [\n    {\n      \"material_code\": \"EP1011\",\n      \"quantity\": \"1\",\n      \"uom\": \"UNIT\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset(\"bin_order_id\");",
+                  "pm.collectionVariables.unset(\"bin_item_id\");",
+                  "pm.collectionVariables.unset(\"bin_scan_id\");",
+                  "pm.collectionVariables.set(\"bin_scan_request_id\", pm.variables.replaceIn(\"{{$guid}}\"));",
+                  "pm.collectionVariables.set(\"bin_execute_request_id\", pm.variables.replaceIn(\"{{$guid}}\"));",
+                  "pm.collectionVariables.set(\"bin_receive_request_id\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) pm.test(\"Status DRAFT\", function () { pm.expect(pm.response.json().status).to.eql(\"DRAFT\"); });",
+                  "if (pm.response.code === 201) { const o = pm.response.json();",
+                  "pm.collectionVariables.set(\"bin_order_id\", o.id); pm.collectionVariables.set(\"bin_item_id\", o.items[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Web \u2014 Release to mobile",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{bin_order_id}}/release"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status RELEASED\", function () { pm.expect(pm.response.json().status).to.eql(\"RELEASED\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Mobile \u2014 Load order",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{bin_order_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Mobile \u2014 Scan material, quantity and source bin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{bin_order_id}}/scan",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{bin_scan_request_id}}\",\n  \"order_item_id\": \"{{bin_item_id}}\",\n  \"material_code\": \"EP1011\",\n  \"quantity\": \"1\",\n  \"source_bin_code\": \"BIN_05\",\n  \"quant_id\": \"{{source_quant_id}}\",\n  \"serial_numbers\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status IN_PROGRESS\", function () { pm.expect(pm.response.json().status).to.eql(\"IN_PROGRESS\"); });",
+                  "if (pm.response.code === 200) { const o = pm.response.json();",
+                  "pm.collectionVariables.set(\"bin_scan_id\", o.scans[o.scans.length - 1].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Retry source scan \u2014 no duplicate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{bin_order_id}}/scan",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{bin_scan_request_id}}\",\n  \"order_item_id\": \"{{bin_item_id}}\",\n  \"material_code\": \"EP1011\",\n  \"quantity\": \"1\",\n  \"source_bin_code\": \"BIN_05\",\n  \"quant_id\": \"{{source_quant_id}}\",\n  \"serial_numbers\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Exactly one scan\", function () { pm.expect(pm.response.json().scans.length).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Mobile \u2014 Scan destination bin",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{bin_order_id}}/scans/{{bin_scan_id}}/destination",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"destination_bin_code\": \"BIN_03\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 Mobile \u2014 Resume saved progress",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{bin_order_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 Mobile \u2014 Confirm",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{bin_order_id}}/confirm",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{bin_execute_request_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status COMPLETED\", function () { pm.expect(pm.response.json().status).to.eql(\"COMPLETED\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 Retry execution \u2014 no duplicate movement",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{bin_order_id}}/confirm",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{bin_execute_request_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status COMPLETED\", function () { pm.expect(pm.response.json().status).to.eql(\"COMPLETED\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Final \u2014 Verify completed quantities",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{bin_order_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status COMPLETED\", function () { pm.expect(pm.response.json().status).to.eql(\"COMPLETED\"); });",
+                  "if (pm.response.code === 200) pm.test(\"One unit executed; no remaining quantity\", function () { const i = pm.response.json().items[0]; pm.expect(Number(i.executed_quantity)).to.eql(1); pm.expect(Number(i.received_quantity)).to.eql(1); pm.expect(Number(i.remaining_quantity)).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 STORAGE_LOCATION \u2014 BIN_01",
+      "description": "Run requests in order. Uses one unit of EP1011 from BIN_05. Posting changes stock.",
+      "item": [
+        {
+          "name": "01 Web \u2014 Create draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transfer_type\": \"STORAGE_LOCATION\",\n  \"source_warehouse_code\": \"P01-WH01\",\n  \"destination_warehouse_code\": \"P01-WH01\",\n  \"source_storage_location_code\": \"ENP-SL02\",\n  \"destination_storage_location_code\": \"ENP-SL01\",\n  \"remarks\": \"API test \\u2014 STORAGE_LOCATION \\u2014 one unit\",\n  \"items\": [\n    {\n      \"material_code\": \"EP1011\",\n      \"quantity\": \"1\",\n      \"uom\": \"UNIT\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset(\"storage_location_order_id\");",
+                  "pm.collectionVariables.unset(\"storage_location_item_id\");",
+                  "pm.collectionVariables.unset(\"storage_location_scan_id\");",
+                  "pm.collectionVariables.set(\"storage_location_scan_request_id\", pm.variables.replaceIn(\"{{$guid}}\"));",
+                  "pm.collectionVariables.set(\"storage_location_execute_request_id\", pm.variables.replaceIn(\"{{$guid}}\"));",
+                  "pm.collectionVariables.set(\"storage_location_receive_request_id\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) pm.test(\"Status DRAFT\", function () { pm.expect(pm.response.json().status).to.eql(\"DRAFT\"); });",
+                  "if (pm.response.code === 201) { const o = pm.response.json();",
+                  "pm.collectionVariables.set(\"storage_location_order_id\", o.id); pm.collectionVariables.set(\"storage_location_item_id\", o.items[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Web \u2014 Release to mobile",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{storage_location_order_id}}/release"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status RELEASED\", function () { pm.expect(pm.response.json().status).to.eql(\"RELEASED\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Mobile \u2014 Load order",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{storage_location_order_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Mobile \u2014 Scan material, quantity and source bin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{storage_location_order_id}}/scan",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{storage_location_scan_request_id}}\",\n  \"order_item_id\": \"{{storage_location_item_id}}\",\n  \"material_code\": \"EP1011\",\n  \"quantity\": \"1\",\n  \"source_bin_code\": \"BIN_05\",\n  \"quant_id\": \"{{source_quant_id}}\",\n  \"serial_numbers\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status IN_PROGRESS\", function () { pm.expect(pm.response.json().status).to.eql(\"IN_PROGRESS\"); });",
+                  "if (pm.response.code === 200) { const o = pm.response.json();",
+                  "pm.collectionVariables.set(\"storage_location_scan_id\", o.scans[o.scans.length - 1].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Retry source scan \u2014 no duplicate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{storage_location_order_id}}/scan",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{storage_location_scan_request_id}}\",\n  \"order_item_id\": \"{{storage_location_item_id}}\",\n  \"material_code\": \"EP1011\",\n  \"quantity\": \"1\",\n  \"source_bin_code\": \"BIN_05\",\n  \"quant_id\": \"{{source_quant_id}}\",\n  \"serial_numbers\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Exactly one scan\", function () { pm.expect(pm.response.json().scans.length).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Mobile \u2014 Scan destination bin",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{storage_location_order_id}}/scans/{{storage_location_scan_id}}/destination",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"destination_bin_code\": \"BIN_01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 Mobile \u2014 Resume saved progress",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{storage_location_order_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 Mobile \u2014 Confirm",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{storage_location_order_id}}/confirm",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{storage_location_execute_request_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status COMPLETED\", function () { pm.expect(pm.response.json().status).to.eql(\"COMPLETED\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 Retry execution \u2014 no duplicate movement",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{storage_location_order_id}}/confirm",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{storage_location_execute_request_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status COMPLETED\", function () { pm.expect(pm.response.json().status).to.eql(\"COMPLETED\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Final \u2014 Verify completed quantities",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{storage_location_order_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status COMPLETED\", function () { pm.expect(pm.response.json().status).to.eql(\"COMPLETED\"); });",
+                  "if (pm.response.code === 200) pm.test(\"One unit executed; no remaining quantity\", function () { const i = pm.response.json().items[0]; pm.expect(Number(i.executed_quantity)).to.eql(1); pm.expect(Number(i.received_quantity)).to.eql(1); pm.expect(Number(i.remaining_quantity)).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 WAREHOUSE \u2014 BIN_07",
+      "description": "Run requests in order. Uses one unit of EP1011 from BIN_05. Posting changes stock.",
+      "item": [
+        {
+          "name": "01 Web \u2014 Create draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transfer_type\": \"WAREHOUSE\",\n  \"source_warehouse_code\": \"P01-WH01\",\n  \"destination_warehouse_code\": \"P01-WH02\",\n  \"source_storage_location_code\": \"ENP-SL02\",\n  \"destination_storage_location_code\": \"ENP-SL03\",\n  \"remarks\": \"API test \\u2014 WAREHOUSE \\u2014 one unit\",\n  \"items\": [\n    {\n      \"material_code\": \"EP1011\",\n      \"quantity\": \"1\",\n      \"uom\": \"UNIT\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset(\"warehouse_order_id\");",
+                  "pm.collectionVariables.unset(\"warehouse_item_id\");",
+                  "pm.collectionVariables.unset(\"warehouse_scan_id\");",
+                  "pm.collectionVariables.set(\"warehouse_scan_request_id\", pm.variables.replaceIn(\"{{$guid}}\"));",
+                  "pm.collectionVariables.set(\"warehouse_execute_request_id\", pm.variables.replaceIn(\"{{$guid}}\"));",
+                  "pm.collectionVariables.set(\"warehouse_receive_request_id\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) pm.test(\"Status DRAFT\", function () { pm.expect(pm.response.json().status).to.eql(\"DRAFT\"); });",
+                  "if (pm.response.code === 201) { const o = pm.response.json();",
+                  "pm.collectionVariables.set(\"warehouse_order_id\", o.id); pm.collectionVariables.set(\"warehouse_item_id\", o.items[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Web \u2014 Release to mobile",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{warehouse_order_id}}/release"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status RELEASED\", function () { pm.expect(pm.response.json().status).to.eql(\"RELEASED\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Mobile \u2014 Load order",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{warehouse_order_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Mobile \u2014 Scan material, quantity and source bin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{warehouse_order_id}}/scan",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{warehouse_scan_request_id}}\",\n  \"order_item_id\": \"{{warehouse_item_id}}\",\n  \"material_code\": \"EP1011\",\n  \"quantity\": \"1\",\n  \"source_bin_code\": \"BIN_05\",\n  \"quant_id\": \"{{source_quant_id}}\",\n  \"serial_numbers\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status IN_PROGRESS\", function () { pm.expect(pm.response.json().status).to.eql(\"IN_PROGRESS\"); });",
+                  "if (pm.response.code === 200) { const o = pm.response.json();",
+                  "pm.collectionVariables.set(\"warehouse_scan_id\", o.scans[o.scans.length - 1].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Retry source scan \u2014 no duplicate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{warehouse_order_id}}/scan",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{warehouse_scan_request_id}}\",\n  \"order_item_id\": \"{{warehouse_item_id}}\",\n  \"material_code\": \"EP1011\",\n  \"quantity\": \"1\",\n  \"source_bin_code\": \"BIN_05\",\n  \"quant_id\": \"{{source_quant_id}}\",\n  \"serial_numbers\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Exactly one scan\", function () { pm.expect(pm.response.json().scans.length).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Mobile \u2014 Scan destination bin",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{warehouse_order_id}}/scans/{{warehouse_scan_id}}/destination",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"destination_bin_code\": \"BIN_07\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 Mobile \u2014 Resume saved progress",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{warehouse_order_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 Mobile \u2014 Dispatch",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{warehouse_order_id}}/dispatch",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{warehouse_execute_request_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status IN_TRANSIT\", function () { pm.expect(pm.response.json().status).to.eql(\"IN_TRANSIT\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 Retry execution \u2014 no duplicate movement",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{warehouse_order_id}}/dispatch",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{warehouse_execute_request_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status IN_TRANSIT\", function () { pm.expect(pm.response.json().status).to.eql(\"IN_TRANSIT\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10 Destination mobile \u2014 Receive",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{warehouse_order_id}}/receive",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{warehouse_receive_request_id}}\",\n  \"scan_id\": \"{{warehouse_scan_id}}\",\n  \"destination_bin_code\": \"BIN_07\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status COMPLETED\", function () { pm.expect(pm.response.json().status).to.eql(\"COMPLETED\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11 Retry receipt \u2014 no duplicate credit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{warehouse_order_id}}/receive",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{warehouse_receive_request_id}}\",\n  \"scan_id\": \"{{warehouse_scan_id}}\",\n  \"destination_bin_code\": \"BIN_07\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status COMPLETED\", function () { pm.expect(pm.response.json().status).to.eql(\"COMPLETED\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Final \u2014 Verify completed quantities",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{warehouse_order_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status COMPLETED\", function () { pm.expect(pm.response.json().status).to.eql(\"COMPLETED\"); });",
+                  "if (pm.response.code === 200) pm.test(\"One unit executed; no remaining quantity\", function () { const i = pm.response.json().items[0]; pm.expect(Number(i.executed_quantity)).to.eql(1); pm.expect(Number(i.received_quantity)).to.eql(1); pm.expect(Number(i.remaining_quantity)).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 PLANT \u2014 BIN_09",
+      "description": "Run requests in order. Uses one unit of EP1011 from BIN_05. Posting changes stock.",
+      "item": [
+        {
+          "name": "01 Web \u2014 Create draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transfer_type\": \"PLANT\",\n  \"source_warehouse_code\": \"P01-WH01\",\n  \"destination_warehouse_code\": \"P02-WH01\",\n  \"source_storage_location_code\": \"ENP-SL02\",\n  \"destination_storage_location_code\": \"ENP-SL05\",\n  \"remarks\": \"API test \\u2014 PLANT \\u2014 one unit\",\n  \"items\": [\n    {\n      \"material_code\": \"EP1011\",\n      \"quantity\": \"1\",\n      \"uom\": \"UNIT\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset(\"plant_order_id\");",
+                  "pm.collectionVariables.unset(\"plant_item_id\");",
+                  "pm.collectionVariables.unset(\"plant_scan_id\");",
+                  "pm.collectionVariables.set(\"plant_scan_request_id\", pm.variables.replaceIn(\"{{$guid}}\"));",
+                  "pm.collectionVariables.set(\"plant_execute_request_id\", pm.variables.replaceIn(\"{{$guid}}\"));",
+                  "pm.collectionVariables.set(\"plant_receive_request_id\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) pm.test(\"Status DRAFT\", function () { pm.expect(pm.response.json().status).to.eql(\"DRAFT\"); });",
+                  "if (pm.response.code === 201) { const o = pm.response.json();",
+                  "pm.collectionVariables.set(\"plant_order_id\", o.id); pm.collectionVariables.set(\"plant_item_id\", o.items[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Web \u2014 Release to mobile",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{plant_order_id}}/release"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status RELEASED\", function () { pm.expect(pm.response.json().status).to.eql(\"RELEASED\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Mobile \u2014 Load order",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{plant_order_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Mobile \u2014 Scan material, quantity and source bin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{plant_order_id}}/scan",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{plant_scan_request_id}}\",\n  \"order_item_id\": \"{{plant_item_id}}\",\n  \"material_code\": \"EP1011\",\n  \"quantity\": \"1\",\n  \"source_bin_code\": \"BIN_05\",\n  \"quant_id\": \"{{source_quant_id}}\",\n  \"serial_numbers\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status IN_PROGRESS\", function () { pm.expect(pm.response.json().status).to.eql(\"IN_PROGRESS\"); });",
+                  "if (pm.response.code === 200) { const o = pm.response.json();",
+                  "pm.collectionVariables.set(\"plant_scan_id\", o.scans[o.scans.length - 1].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Retry source scan \u2014 no duplicate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{plant_order_id}}/scan",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{plant_scan_request_id}}\",\n  \"order_item_id\": \"{{plant_item_id}}\",\n  \"material_code\": \"EP1011\",\n  \"quantity\": \"1\",\n  \"source_bin_code\": \"BIN_05\",\n  \"quant_id\": \"{{source_quant_id}}\",\n  \"serial_numbers\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Exactly one scan\", function () { pm.expect(pm.response.json().scans.length).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Mobile \u2014 Scan destination bin",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{plant_order_id}}/scans/{{plant_scan_id}}/destination",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"destination_bin_code\": \"BIN_09\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 Mobile \u2014 Resume saved progress",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{plant_order_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 Mobile \u2014 Dispatch",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{plant_order_id}}/dispatch",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{plant_execute_request_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status IN_TRANSIT\", function () { pm.expect(pm.response.json().status).to.eql(\"IN_TRANSIT\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 Retry execution \u2014 no duplicate movement",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{plant_order_id}}/dispatch",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{plant_execute_request_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status IN_TRANSIT\", function () { pm.expect(pm.response.json().status).to.eql(\"IN_TRANSIT\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10 Destination mobile \u2014 Receive",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{plant_order_id}}/receive",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{plant_receive_request_id}}\",\n  \"scan_id\": \"{{plant_scan_id}}\",\n  \"destination_bin_code\": \"BIN_09\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status COMPLETED\", function () { pm.expect(pm.response.json().status).to.eql(\"COMPLETED\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11 Retry receipt \u2014 no duplicate credit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{plant_order_id}}/receive",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{plant_receive_request_id}}\",\n  \"scan_id\": \"{{plant_scan_id}}\",\n  \"destination_bin_code\": \"BIN_09\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status COMPLETED\", function () { pm.expect(pm.response.json().status).to.eql(\"COMPLETED\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Final \u2014 Verify completed quantities",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{plant_order_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status COMPLETED\", function () { pm.expect(pm.response.json().status).to.eql(\"COMPLETED\"); });",
+                  "if (pm.response.code === 200) pm.test(\"One unit executed; no remaining quantity\", function () { const i = pm.response.json().items[0]; pm.expect(Number(i.executed_quantity)).to.eql(1); pm.expect(Number(i.received_quantity)).to.eql(1); pm.expect(Number(i.remaining_quantity)).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Negative validation \u2014 no stock movement",
+      "item": [
+        {
+          "name": "01 Create draft for negative tests",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transfer_type\": \"BIN\",\n  \"source_warehouse_code\": \"P01-WH01\",\n  \"destination_warehouse_code\": \"P01-WH01\",\n  \"source_storage_location_code\": \"ENP-SL02\",\n  \"destination_storage_location_code\": \"ENP-SL02\",\n  \"remarks\": \"API test \\u2014 BIN \\u2014 one unit\",\n  \"items\": [\n    {\n      \"material_code\": \"EP1011\",\n      \"quantity\": \"1\",\n      \"uom\": \"UNIT\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset(\"negative_order_id\");",
+                  "pm.collectionVariables.unset(\"negative_item_id\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) { const o=pm.response.json(); pm.collectionVariables.set(\"negative_order_id\",o.id); pm.collectionVariables.set(\"negative_item_id\",o.items[0].id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Edit draft \u2014 keep planned quantity 1",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{negative_order_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transfer_type\": \"BIN\",\n  \"source_warehouse_code\": \"P01-WH01\",\n  \"destination_warehouse_code\": \"P01-WH01\",\n  \"source_storage_location_code\": \"ENP-SL02\",\n  \"destination_storage_location_code\": \"ENP-SL02\",\n  \"remarks\": \"API test \\u2014 BIN \\u2014 one unit\",\n  \"items\": [\n    {\n      \"material_code\": \"EP1011\",\n      \"quantity\": \"1\",\n      \"uom\": \"UNIT\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.collectionVariables.set(\"negative_item_id\", pm.response.json().items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Release",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{negative_order_id}}/release"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Reject quantity 2 against planned 1",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{negative_order_id}}/scan",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{$guid}}\",\n  \"order_item_id\": \"{{negative_item_id}}\",\n  \"material_code\": \"EP1011\",\n  \"quantity\": \"2\",\n  \"source_bin_code\": \"BIN_05\",\n  \"destination_bin_code\": \"BIN_03\",\n  \"quant_id\": \"{{source_quant_id}}\",\n  \"serial_numbers\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Reject material not on order",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{negative_order_id}}/scan",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{$guid}}\",\n  \"order_item_id\": \"{{negative_item_id}}\",\n  \"material_code\": \"NOT_ON_ORDER\",\n  \"quantity\": \"1\",\n  \"source_bin_code\": \"BIN_05\",\n  \"destination_bin_code\": \"BIN_03\",\n  \"quant_id\": \"{{source_quant_id}}\",\n  \"serial_numbers\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Reject wrong source warehouse bin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{negative_order_id}}/scan",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{$guid}}\",\n  \"order_item_id\": \"{{negative_item_id}}\",\n  \"material_code\": \"EP1011\",\n  \"quantity\": \"1\",\n  \"source_bin_code\": \"BIN_07\",\n  \"destination_bin_code\": \"BIN_03\",\n  \"quant_id\": \"{{source_quant_id}}\",\n  \"serial_numbers\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Reject zero quantity",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{negative_order_id}}/scan",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{$guid}}\",\n  \"order_item_id\": \"{{negative_item_id}}\",\n  \"material_code\": \"EP1011\",\n  \"quantity\": \"0\",\n  \"source_bin_code\": \"BIN_05\",\n  \"destination_bin_code\": \"BIN_03\",\n  \"quant_id\": \"{{source_quant_id}}\",\n  \"serial_numbers\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", function () { pm.response.to.have.status(422); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 Save a valid scan \u2014 stock unchanged",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{negative_order_id}}/scan",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{$guid}}\",\n  \"order_item_id\": \"{{negative_item_id}}\",\n  \"material_code\": \"EP1011\",\n  \"quantity\": \"1\",\n  \"source_bin_code\": \"BIN_05\",\n  \"destination_bin_code\": \"BIN_03\",\n  \"quant_id\": \"{{source_quant_id}}\",\n  \"serial_numbers\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.collectionVariables.set(\"negative_scan_id\", pm.response.json().scans[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 Delete unposted scan \u2014 stock unchanged",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{negative_order_id}}/scans/{{negative_scan_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mobile_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"No pending scans\", function () { pm.expect(pm.response.json().scans.length).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 Cancel unused order \u2014 no stock movement",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders/{{negative_order_id}}/cancel"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Status CANCELLED\", function () { pm.expect(pm.response.json().status).to.eql(\"CANCELLED\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 Reference \u2014 list orders",
+      "item": [
+        {
+          "name": "List released orders",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders?status=RELEASED&limit=20&offset=0"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Plant orders",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/warehouse/transfer-orders?transfer_type=PLANT&limit=20&offset=0"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "source_quant_id",
+      "value": "e7ba3e15-01bd-4212-ad46-f19c5bf43640"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+$kind: http-request
+description: Step 1. Lines waiting to print. Stores document_id and item_id.
+url: '{{baseUrl}}/warehouse/labels/pending-print?limit=200'
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  limit: '200'
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/List Pending Print Items.resources/examples
+order: 1000

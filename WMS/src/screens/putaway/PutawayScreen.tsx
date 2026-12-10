@@ -1,26 +1,61 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  FlatList,
-  StyleSheet,
-  TouchableOpacity,
   ActivityIndicator,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import SearchBar from '../../components/common/SearchBar';
-
-import LabelService from '../../api/labelService';
 import PutawayService from '../../api/putawayService';
+import FilterService from '../../api/filterService';
+import { ListPanel } from '../../components/common/ListPanel';
+import { ListFilterBar } from '../../components/common/ListFilterBar';
 import {
-  buildPutawaySummaries,
-  filterPutawayTasksWithPrintedLabels,
-  getPutawayRemainingQuantity,
-  matchesPutawaySearch,
-  type PutawayDocumentSummary,
-} from '../../utils/putaway-shared';
-import { Colors, Radius, Spacing } from '../../constants';
+  ListViewSettingsModal,
+  extractFilterCode,
+  toIsoDate,
+  type FilterFieldConfig,
+  type ListViewSettings,
+  type SortOption,
+} from '../../components/common/ListViewSettingsModal';
+import { Colors } from '../../constants';
+
+type PutawaySummaryRow = {
+  document_id: string;
+  document_no: string;
+  status: string;
+  supplier_code?: string | null;
+  supplier_name?: string | null;
+  line_count: number;
+};
+
+type PutawaySortBy = 'gr_no' | 'supplier';
+
+const DEFAULT_SETTINGS: ListViewSettings<PutawaySortBy> = {
+  sortOrder: 'asc',
+  sortBy: 'gr_no',
+  material: null,
+  supplier: null,
+  dateFrom: '',
+  dateTo: '',
+};
+
+const SORT_OPTIONS: SortOption<PutawaySortBy>[] = [
+  { value: 'gr_no', label: 'GR No' },
+  { value: 'supplier', label: 'Supplier-Supplier Name' },
+];
+
+const FILTER_FIELDS: FilterFieldConfig[] = [
+  {
+    key: 'supplier',
+    kind: 'suppliers',
+    label: 'Supplier-Supplier Name',
+    placeholder: 'Search supplier...',
+  },
+];
 
 function formatPutawayStatus(status?: string | null) {
   const raw = String(status || '').trim().toUpperCase();
@@ -36,108 +71,170 @@ function formatPutawayStatus(status?: string | null) {
   return status || 'Open';
 }
 
+const PAGE_SIZE = 30;
+
 export default function PutawayScreen({ navigation }: any) {
+  const insets = useSafeAreaInsets();
   const [searchText, setSearchText] = useState('');
-  const [summaries, setSummaries] = useState<PutawayDocumentSummary[]>([]);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [rows, setRows] = useState<PutawaySummaryRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [settings, setSettings] = useState<ListViewSettings<PutawaySortBy>>(DEFAULT_SETTINGS);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const requestIdRef = useRef(0);
+  const offsetRef = useRef(0);
+  const hasMoreRef = useRef(true);
+  const fetchingRef = useRef(false);
+  const hasLoadedOnceRef = useRef(false);
+
+  useEffect(() => {
+    FilterService.prefetchFilters();
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchText.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchText]);
+
+  const buildFilterParams = useCallback(() => {
+    const isCustomSort =
+      settings.sortOrder !== DEFAULT_SETTINGS.sortOrder ||
+      settings.sortBy !== DEFAULT_SETTINGS.sortBy;
+    return {
+      search: debouncedSearch || undefined,
+      supplier_code: extractFilterCode(settings.supplier),
+      date_from: toIsoDate(settings.dateFrom),
+      date_to: toIsoDate(settings.dateTo),
+      sort_by: isCustomSort ? settings.sortBy : undefined,
+      sort_order: isCustomSort ? settings.sortOrder : undefined,
+    };
+  }, [debouncedSearch, settings]);
+
+  const loadPutawayData = useCallback(
+    async (reset = false) => {
+      if (!reset && (fetchingRef.current || !hasMoreRef.current)) {
+        return;
+      }
+
+      fetchingRef.current = true;
+      if (reset) {
+        offsetRef.current = 0;
+        hasMoreRef.current = true;
+        if (!hasLoadedOnceRef.current) {
+          setLoading(true);
+        }
+      } else {
+        setLoadingMore(true);
+      }
+
+      const nextOffset = reset ? 0 : offsetRef.current;
+      const reqId = ++requestIdRef.current;
+
+      try {
+        const list = await PutawayService.getSummary(
+          PAGE_SIZE,
+          nextOffset,
+          buildFilterParams(),
+        );
+        if (reqId !== requestIdRef.current) {
+          return;
+        }
+
+        hasLoadedOnceRef.current = true;
+        hasMoreRef.current = list.length === PAGE_SIZE;
+        offsetRef.current = nextOffset + list.length;
+
+        setRows(current => {
+          const merged = reset ? list : [...current, ...list];
+          const seen = new Set<string>();
+          return merged.filter((row: PutawaySummaryRow) => {
+            const key = String(row.document_id || row.document_no);
+            if (seen.has(key)) {
+              return false;
+            }
+            seen.add(key);
+            return true;
+          });
+        });
+      } catch (error) {
+        console.log('Putaway load error:', error);
+        if (reset) {
+          setRows([]);
+        }
+        hasMoreRef.current = false;
+      } finally {
+        if (reqId === requestIdRef.current) {
+          fetchingRef.current = false;
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [buildFilterParams],
+  );
 
   useFocusEffect(
     useCallback(() => {
-      loadPutawayData();
-    }, []),
+      loadPutawayData(true);
+    }, [loadPutawayData]),
   );
 
-  const loadPutawayData = async () => {
-    try {
-      setLoading(true);
+  const activeFilterCount =
+    (settings.sortOrder !== DEFAULT_SETTINGS.sortOrder ||
+    settings.sortBy !== DEFAULT_SETTINGS.sortBy
+      ? 1
+      : 0) +
+    (settings.supplier ? 1 : 0) +
+    (settings.dateFrom.trim() || settings.dateTo.trim() ? 1 : 0);
 
-      const [tasksResponse, labelsResponse] = await Promise.all([
-        PutawayService.syncTasks(),
-        LabelService.getLabels({ limit: 500 }),
-      ]);
+  const filterActive = activeFilterCount > 0;
 
-      const tasks = Array.isArray(tasksResponse) ? tasksResponse : [];
-      const labels = Array.isArray(labelsResponse) ? labelsResponse : [];
-
-      const printableTasks = filterPutawayTasksWithPrintedLabels(
-        tasks,
-        labels,
-      );
-
-      setSummaries(buildPutawaySummaries(printableTasks));
-    } catch (error) {
-      console.log('Putaway load error:', error);
-      setSummaries([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const filteredSummaries = useMemo(
-    () => summaries.filter(summary => matchesPutawaySearch(summary, searchText)),
-    [summaries, searchText],
+  const openSummary = useCallback(
+    (row: PutawaySummaryRow) => {
+      navigation.navigate('PutawayDetail', {
+        document_id: row.document_id,
+        document_no: row.document_no,
+      });
+    },
+    [navigation],
   );
 
-  const openSummary = (summary: PutawayDocumentSummary) => {
-    const nextTask =
-      summary.tasks.find(task => getPutawayRemainingQuantity(task) > 0) ??
-      summary.tasks[0];
+  const renderItem = useCallback(
+    ({ item }: { item: PutawaySummaryRow }) => {
+      const vendor = [item.supplier_code, item.supplier_name]
+        .map(value => String(value || '').trim())
+        .filter(Boolean)
+        .join(' - ');
 
-    if (!nextTask) {
-      return;
-    }
-
-    navigation.navigate('PutawayDetail', {
-      item: nextTask,
-      summary,
-      tasks: summary.tasks,
-    });
-  };
-
-  const renderItem = ({ item }: { item: PutawayDocumentSummary }) => {
-    const onlyTask = item.totalLines === 1 ? item.tasks[0] : undefined;
-    const lineLabel = `${item.totalLines} ${item.totalLines === 1 ? 'line' : 'lines'}`;
-
-    return (
-      <TouchableOpacity
-        style={styles.card}
-        activeOpacity={0.8}
-        onPress={() => openSummary(item)}>
-        <View style={styles.cardTop}>
-          <Text style={styles.grNumber} numberOfLines={1}>
-            {item.documentNo || '—'}
-          </Text>
-          <View style={styles.statusBadge}>
+      return (
+        <TouchableOpacity
+          style={styles.row}
+          activeOpacity={0.7}
+          onPress={() => openSummary(item)}>
+          <View style={styles.rowTop}>
+            <Text style={styles.grNo}>
+              <Text style={styles.fieldTitle}>GR No: </Text>
+              {item.document_no || '—'}
+            </Text>
             <Text style={styles.statusText}>
               {formatPutawayStatus(item.status)}
             </Text>
           </View>
-        </View>
-
-        {onlyTask?.material_code ? (
-          <Text style={styles.materialCode} numberOfLines={1}>
-            {onlyTask.material_code}
+          <Text style={styles.line}>
+            <Text style={styles.fieldTitle}>Supplier: </Text>
+            {vendor || '—'}
           </Text>
-        ) : null}
-        {onlyTask?.material_name ? (
-          <Text style={styles.materialName} numberOfLines={1}>
-            {onlyTask.material_name}
+          <Text style={styles.line}>
+            <Text style={styles.fieldTitle}>Line Item: </Text>
+            {item.line_count ?? 0}
           </Text>
-        ) : null}
-
-        <View style={styles.metaRow}>
-          <View style={styles.whChip}>
-            <Text style={styles.whChipText} numberOfLines={1}>
-              {item.warehouseCode || '—'}
-            </Text>
-          </View>
-          <Text style={styles.meta} numberOfLines={1}>
-            {lineLabel} · {item.pendingQuantityDisplay} pending
-          </Text>
-        </View>
-      </TouchableOpacity>
-    );
-  };
+        </TouchableOpacity>
+      );
+    },
+    [openSummary],
+  );
 
   if (loading) {
     return (
@@ -148,29 +245,44 @@ export default function PutawayScreen({ navigation }: any) {
   }
 
   return (
-    <View style={styles.container}>
-      <SearchBar
-        placeholder="Search GR, material, plant, or warehouse"
+    <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+      <ListFilterBar
         value={searchText}
         onChangeText={setSearchText}
-        showIcon={false}
-        autoCapitalize="none"
-        containerStyle={styles.searchBar}
+        filterActive={filterActive}
+        filterCount={activeFilterCount}
+        onFilterPress={() => setSettingsOpen(true)}
       />
 
-      <FlatList
-        data={filteredSummaries}
+      <ListPanel
+        data={rows}
         renderItem={renderItem}
-        keyExtractor={item => item.key}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.listContent}
-        ListEmptyComponent={
-          <Text style={styles.emptyText}>
-            {summaries.length
-              ? 'No matching GR documents.'
-              : 'No printed GR documents are waiting for putaway.'}
-          </Text>
+        keyExtractor={item => String(item.document_id || item.document_no)}
+        onEndReached={() => loadPutawayData(false)}
+        ListFooterComponent={
+          loadingMore ? (
+            <ActivityIndicator
+              size="small"
+              color={Colors.primary}
+              style={{ paddingVertical: 12 }}
+            />
+          ) : null
         }
+        emptyText={
+          searchText.trim() || filterActive
+            ? 'No matching GR documents.'
+            : 'No printed GR documents are waiting for putaway.'
+        }
+      />
+
+      <ListViewSettingsModal
+        visible={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        settings={settings}
+        onChange={setSettings}
+        onClearAll={() => setSettings(DEFAULT_SETTINGS)}
+        sortOptions={SORT_OPTIONS}
+        filterFields={FILTER_FIELDS}
       />
     </View>
   );
@@ -179,100 +291,50 @@ export default function PutawayScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.background,
-    paddingHorizontal: Spacing.screenPadding,
-    paddingTop: 12,
+    backgroundColor: '#E7EEF5',
+    paddingHorizontal: 12,
+    paddingTop: 10,
   },
   loaderContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: Colors.background,
+    backgroundColor: '#E7EEF5',
   },
-  searchBar: {
-    marginBottom: 12,
-    height: 42,
-  },
-  listContent: {
-    paddingBottom: 16,
-  },
-  card: {
+  row: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     backgroundColor: Colors.white,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    marginBottom: 8,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
   },
-  cardTop: {
+  rowTop: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
-    alignItems: 'center',
     gap: 8,
   },
-  grNumber: {
+  grNo: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 14,
+    lineHeight: 18,
     fontWeight: '700',
-    color: Colors.text,
-    letterSpacing: 0,
-  },
-  statusBadge: {
-    borderRadius: Radius.round,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    backgroundColor: '#F1F5F9',
+    color: '#1A1A1A',
   },
   statusText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    letterSpacing: 0,
-  },
-  materialCode: {
-    marginTop: 6,
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.text,
-    letterSpacing: 0,
-  },
-  materialName: {
-    marginTop: 2,
+    flexShrink: 0,
+    marginTop: 1,
     fontSize: 12,
-    color: Colors.textSecondary,
-    letterSpacing: 0,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: '#6B7280',
   },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 8,
-  },
-  whChip: {
-    backgroundColor: '#F1F5F9',
-    borderRadius: Radius.round,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    maxWidth: '42%',
-  },
-  whChipText: {
-    fontSize: 11,
+  fieldTitle: {
     fontWeight: '700',
-    color: Colors.textSecondary,
-    letterSpacing: 0,
+    color: '#1A1A1A',
   },
-  meta: {
-    flex: 1,
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '500',
-    letterSpacing: 0,
-  },
-  emptyText: {
-    textAlign: 'center',
-    marginTop: 40,
-    color: Colors.textSecondary,
-    fontSize: 14,
+  line: {
+    marginTop: 3,
+    fontSize: 13,
+    lineHeight: 17,
+    color: '#374151',
   },
 });

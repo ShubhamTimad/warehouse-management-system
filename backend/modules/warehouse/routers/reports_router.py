@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from core.auth import CurrentUser, get_current_user
+from core.pagination import resolve_pagination, set_pagination_headers
 from db.session import get_db
 from modules.platform.bin.model import Bin
 from modules.platform.storage_location.model import StorageLocation
@@ -29,15 +30,13 @@ from modules.warehouse.model import (
 router = APIRouter(prefix="/reports", tags=["warehouse-reports"])
 
 
-@router.get("/stock")
-def get_material_stock_report(
-    current: Annotated[CurrentUser, Depends(get_current_user)],
-    db: Annotated[Session, Depends(get_db)],
-    search: str | None = Query(default=None),
-    warehouse_code: str | None = Query(default=None),
-    bin_code: str | None = Query(default=None),
-):
-    _ = current
+def _build_material_stock_report(
+    db: Session,
+    *,
+    search: str | None = None,
+    warehouse_code: str | None = None,
+    bin_code: str | None = None,
+) -> dict:
     stmt = (
         select(
             InventoryQuant,
@@ -118,8 +117,48 @@ def get_material_stock_report(
             "total_positions": len(report_items),
             "total_available_qty": float(total_available_qty),
         },
+        "total": len(report_items),
         "items": report_items,
     }
+
+
+@router.get("/stock")
+def get_material_stock_report(
+    response: Response,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    search: str | None = Query(default=None),
+    warehouse_code: str | None = Query(default=None),
+    bin_code: str | None = Query(default=None),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int | None = Query(default=None, ge=1, le=5000),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=5000),
+):
+    _ = current
+    payload = _build_material_stock_report(
+        db,
+        search=search,
+        warehouse_code=warehouse_code,
+        bin_code=bin_code,
+    )
+    items = payload["items"]
+    total = len(items)
+    if page is not None or page_size is not None or limit is not None or offset is not None or skip > 0:
+        paging = resolve_pagination(
+            skip=skip,
+            offset=offset,
+            limit=limit or total or 200,
+            page=page,
+            page_size=page_size,
+            max_limit=5000,
+        )
+        payload["items"] = items[paging.offset : paging.offset + paging.limit]
+        set_pagination_headers(response, total=total, offset=paging.offset, limit=paging.limit)
+    else:
+        set_pagination_headers(response, total=total, offset=0, limit=max(1, total))
+    return payload
 
 
 @router.get("/stock/export")
@@ -128,7 +167,8 @@ def export_material_stock_csv(
     db: Annotated[Session, Depends(get_db)],
     search: str | None = Query(default=None),
 ):
-    data = get_material_stock_report(current=current, db=db, search=search)
+    _ = current
+    data = _build_material_stock_report(db, search=search)
     items = data.get("items", [])
 
     output = io.StringIO()
@@ -175,13 +215,11 @@ def export_material_stock_csv(
     )
 
 
-@router.get("/issued")
-def get_issued_material_report(
-    current: Annotated[CurrentUser, Depends(get_current_user)],
-    db: Annotated[Session, Depends(get_db)],
-    search: str | None = Query(default=None),
-):
-    _ = current
+def _build_issued_material_report(
+    db: Session,
+    *,
+    search: str | None = None,
+) -> dict:
     # Query inventory transactions for material issues (ISSUE_CONFIRM, MATERIAL_ISSUE, ISSUE)
     stmt = (
         select(
@@ -261,8 +299,41 @@ def get_issued_material_report(
             "total_issued_records": len(report_items),
             "total_issued_qty": float(total_issued_qty),
         },
+        "total": len(report_items),
         "items": report_items,
     }
+
+
+@router.get("/issued")
+def get_issued_material_report(
+    response: Response,
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    search: str | None = Query(default=None),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int | None = Query(default=None, ge=1, le=5000),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=5000),
+):
+    _ = current
+    payload = _build_issued_material_report(db, search=search)
+    items = payload["items"]
+    total = len(items)
+    if page is not None or page_size is not None or limit is not None or offset is not None or skip > 0:
+        paging = resolve_pagination(
+            skip=skip,
+            offset=offset,
+            limit=limit or total or 200,
+            page=page,
+            page_size=page_size,
+            max_limit=5000,
+        )
+        payload["items"] = items[paging.offset : paging.offset + paging.limit]
+        set_pagination_headers(response, total=total, offset=paging.offset, limit=paging.limit)
+    else:
+        set_pagination_headers(response, total=total, offset=0, limit=max(1, total))
+    return payload
 
 
 @router.get("/issued/export")
@@ -271,7 +342,8 @@ def export_issued_material_csv(
     db: Annotated[Session, Depends(get_db)],
     search: str | None = Query(default=None),
 ):
-    data = get_issued_material_report(current=current, db=db, search=search)
+    _ = current
+    data = _build_issued_material_report(db, search=search)
     items = data.get("items", [])
 
     output = io.StringIO()

@@ -1,0 +1,65 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/reservations/:reservation_id/returns"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: reservation_id
+      value: "{{reservation_id}}"
+      disabled: false
+      description: "(Required) "
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: json
+    content: |-
+      {
+        "to_bin_code": "{{to_bin_code}}",
+        "items": [
+          {
+            "reservation_item_id": "{{reservation_item_id}}",
+            "quantity": "{{quantity}}",
+            "to_bin_code": "{{to_bin_code}}"
+          }
+        ],
+        "remarks": "Return from warehouse reservation {{reservation_id}}"
+      }
+response:
+  statusCode: 422
+  statusText: Unprocessable Entity (WebDAV) (RFC 4918)
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "detail": [
+          {
+            "loc": [
+              "string",
+              "string"
+            ],
+            "msg": "string",
+            "type": "string",
+            "input": {},
+            "ctx": {}
+          },
+          {
+            "loc": [
+              "string",
+              "string"
+            ],
+            "msg": "string",
+            "type": "string",
+            "input": {},
+            "ctx": {}
+          }
+        ]
+      }
+order: 2000

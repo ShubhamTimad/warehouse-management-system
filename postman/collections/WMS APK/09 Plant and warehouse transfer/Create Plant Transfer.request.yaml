@@ -1,0 +1,21 @@
+$kind: http-request
+description: Step 1. Dispatch the transfer. Stores plant_transfer_document_id.
+url: '{{baseUrl}}/warehouse/transfers/plant-to-plant'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"from_bin_code\": \"{{from_bin_code}}\",\n  \"source_warehouse_code\": \"{{warehouse_code}}\",\n  \"destination_plant_code\": \"{{destination_plant_code}}\",\n  \"destination_warehouse_code\": \"{{destination_warehouse_code}}\",\n  \"items\": [\n    {\n      \"material_code\": \"{{material_code}}\",\n      \"quantity\": 1,\n      \"uom\": \"{{uom}}\",\n      \"from_bin_code\": \"{{from_bin_code}}\"\n    }\n  ],\n  \"reference_no\": \"{{reference_no}}\",\n  \"external_reference_no\": \"{{reference_no}}\",\n  \"remark\": \"Plant transfer from mobile app\",\n  \"remarks\": \"Plant transfer from mobile app\"\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Create Plant Transfer.resources/examples
+order: 1000

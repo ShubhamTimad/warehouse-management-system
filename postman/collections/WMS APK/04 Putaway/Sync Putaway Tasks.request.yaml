@@ -1,0 +1,20 @@
+$kind: http-request
+description: Step 1. Create or refresh putaway tasks. The APK sends printed_only true. Stores task_id from the first task.
+url: '{{baseUrl}}/warehouse/putaway/tasks/sync?limit=500&printed_only=true'
+method: POST
+headers:
+  Accept: application/json
+queryParams:
+  limit: '500'
+  printed_only: 'true'
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Sync Putaway Tasks.resources/examples
+order: 1000

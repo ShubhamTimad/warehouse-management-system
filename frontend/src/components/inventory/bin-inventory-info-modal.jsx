@@ -38,9 +38,9 @@ export function BinInventoryInfoModal({ binCode, open, onClose }) {
       inventoryService.getInventoryQuants(500),
       labelService.getLabels(500).catch(() => []),
       api.get("/admin/destination-bins").catch(() => []),
-      api.get("/admin/racks").catch(() => []),
-      api.get("/admin/storage-locations").catch(() => []),
-      api.get("/admin/warehouses").catch(() => []),
+      api.get("/admin/racks?limit=500").catch(() => []),
+      api.get("/admin/storage-locations?limit=500").catch(() => []),
+      api.get("/admin/warehouses?limit=200").catch(() => []),
       api.get("/admin/plants").catch(() => []),
     ])
       .then(([resQuants, resLabels, binsRes, racksRes, slocsRes, whRes, plantsRes]) => {

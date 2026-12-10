@@ -1,0 +1,69 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/inventory-count/documents/:document_id/approve"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: document_id
+      value: "{{pi_document_id}}"
+      disabled: false
+      description: "(Required) "
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: json
+    content: |-
+      {
+        "remarks": "Approved from Postman"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "1a444109-e5ec-94b4-c047-996e5d04496f",
+        "pi_no": "string",
+        "plant_id": 8502,
+        "warehouse_id": "2b2cd52d-9110-6e8c-147f-ed23bdeec614",
+        "status": "string",
+        "freeze_book_qty": true,
+        "created_at": "1951-04-18T14:41:56.524Z",
+        "updated_at": "1973-12-13T08:38:14.180Z",
+        "plant_code": "string",
+        "plant_name": "string",
+        "warehouse_code": "string",
+        "warehouse_name": "string",
+        "count_due_date": "1972-12-11",
+        "created_by_user_id": 9323,
+        "created_by_name": "string",
+        "verified_by_user_id": 5874,
+        "verified_by_name": "string",
+        "approved_by_user_id": 6804,
+        "approved_by_name": "string",
+        "approved_at": "2013-09-17T18:48:09.902Z",
+        "rejected_by_user_id": 2665,
+        "rejected_by_name": "string",
+        "rejected_at": "1989-02-18T02:06:04.362Z",
+        "rejection_reason": "string",
+        "posted_by_user_id": 2285,
+        "posted_by_name": "string",
+        "posted_at": "1995-02-19T03:12:40.448Z",
+        "remarks": "string",
+        "item_count": 0,
+        "counted_item_count": 0,
+        "verified_item_count": 0,
+        "difference_item_count": 0,
+        "recount_required_item_count": 0,
+        "recounted_item_count": 0
+      }
+order: 1000

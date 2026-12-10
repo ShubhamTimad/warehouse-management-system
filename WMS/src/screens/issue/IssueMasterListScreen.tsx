@@ -1,7 +1,6 @@
-import React, { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   RefreshControl,
   StyleSheet,
   Text,
@@ -9,19 +8,45 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-
-import SearchBar from '../../components/common/SearchBar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import IssueService from '../../api/issueService';
+import FilterService from '../../api/filterService';
+import { ListPanel } from '../../components/common/ListPanel';
+import { ListFilterBar } from '../../components/common/ListFilterBar';
+import {
+  ListViewSettingsModal,
+  extractFilterCode,
+  toIsoDate,
+  type ListViewSettings,
+  type SortOption,
+} from '../../components/common/ListViewSettingsModal';
 import type {
   MasterSourceType,
   WarehouseOrder,
   WarehouseReservation,
 } from '../../types/warehouse-masters';
 import { lineOpenQuantity } from '../../utils/issue-return-shared';
-import { Colors, Radius, Spacing } from '../../constants';
+import { Colors } from '../../constants';
 
 type SourceMaster = WarehouseOrder | WarehouseReservation;
+type IssueSortBy = 'reservation_date' | 'reservation_number' | 'material';
+
+const DEFAULT_SETTINGS: ListViewSettings<IssueSortBy> = {
+  sortOrder: 'desc',
+  sortBy: 'reservation_date',
+  material: null,
+  dateFrom: '',
+  dateTo: '',
+};
+
+const SORT_OPTIONS: SortOption<IssueSortBy>[] = [
+  { value: 'reservation_date', label: 'Date' },
+  { value: 'reservation_number', label: 'Reservation No' },
+  { value: 'material', label: 'Material-Material Description' },
+];
+
+const PAGE_SIZE = 30;
 
 function getDisplayNumber(
   sourceType: MasterSourceType,
@@ -39,24 +64,6 @@ function getDisplayDate(
   return sourceType === 'order'
     ? (item as WarehouseOrder).order_date
     : (item as WarehouseReservation).reservation_date;
-}
-
-function formatIssueStatus(status?: string | null) {
-  const raw = String(status || '').trim();
-  if (!raw) {
-    return 'Open';
-  }
-  const upper = raw.toUpperCase();
-  if (upper === 'IN_PROGRESS') {
-    return 'In progress';
-  }
-  if (upper === 'OPEN') {
-    return 'Open';
-  }
-  return raw
-    .replace(/_/g, ' ')
-    .toLowerCase()
-    .replace(/^\w/, char => char.toUpperCase());
 }
 
 function formatListDate(value?: string | null) {
@@ -78,6 +85,7 @@ function formatListDate(value?: string | null) {
 }
 
 export default function IssueMasterListScreen({ navigation, route }: any) {
+  const insets = useSafeAreaInsets();
   const sourceType: MasterSourceType =
     route.params?.sourceType ?? 'reservation';
 
@@ -87,160 +95,201 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
       : 'Issue Against Reservation';
 
   const [searchText, setSearchText] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [items, setItems] = useState<SourceMaster[]>([]);
+  const [totalCount, setTotalCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [settings, setSettings] = useState<ListViewSettings<IssueSortBy>>(DEFAULT_SETTINGS);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const requestIdRef = useRef(0);
+  const offsetRef = useRef(0);
+  const hasMoreRef = useRef(true);
+  const fetchingRef = useRef(false);
+  const hasLoadedOnceRef = useRef(false);
 
   useLayoutEffect(() => {
     navigation.setOptions({ title });
   }, [navigation, title]);
 
-  const loadItems = useCallback(async () => {
-    const rows =
-      sourceType === 'order'
-        ? await IssueService.listOrders(200)
-        : await IssueService.listReservations(200);
+  useEffect(() => {
+    FilterService.prefetchFilters();
+  }, []);
 
-    const filtered = rows
-      .filter(
-        row =>
-          row.process_type === 'ISSUE' &&
-          row.open_item_count > 0 &&
-          row.items.some(item => lineOpenQuantity(item) > 0),
-      )
-      .sort(
-        (left, right) =>
-          Number(right.open_item_count > 0) -
-          Number(left.open_item_count > 0) ||
-          getDisplayDate(sourceType, right).localeCompare(
-            getDisplayDate(sourceType, left),
-          ) ||
-          getDisplayNumber(sourceType, left).localeCompare(
-            getDisplayNumber(sourceType, right),
-          ),
-      );
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchText.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchText]);
 
-    setItems(filtered);
-  }, [sourceType]);
+  const buildFilterParams = useCallback(() => {
+    const isCustomSort =
+      settings.sortOrder !== DEFAULT_SETTINGS.sortOrder ||
+      settings.sortBy !== DEFAULT_SETTINGS.sortBy;
+    return {
+      process_type: 'ISSUE' as const,
+      open_only: true,
+      search: debouncedSearch || undefined,
+      material_code: extractFilterCode(settings.material),
+      date_from: toIsoDate(settings.dateFrom),
+      date_to: toIsoDate(settings.dateTo),
+      sort_by: isCustomSort ? settings.sortBy : undefined,
+      sort_order: isCustomSort ? settings.sortOrder : undefined,
+    };
+  }, [debouncedSearch, settings]);
+
+  const loadPage = useCallback(
+    async (reset = false) => {
+      if (!reset && (fetchingRef.current || !hasMoreRef.current)) {
+        return;
+      }
+
+      fetchingRef.current = true;
+      if (reset) {
+        offsetRef.current = 0;
+        hasMoreRef.current = true;
+        if (!hasLoadedOnceRef.current) {
+          setLoading(true);
+        }
+      } else {
+        setLoadingMore(true);
+      }
+
+      const nextOffset = reset ? 0 : offsetRef.current;
+      const reqId = ++requestIdRef.current;
+
+      try {
+        if (sourceType === 'order') {
+          const rows = await IssueService.listOrders(200);
+          if (reqId !== requestIdRef.current) {
+            return;
+          }
+          const filtered = rows.filter(
+            row =>
+              row.process_type === 'ISSUE' &&
+              row.open_item_count > 0 &&
+              row.items.some(item => lineOpenQuantity(item) > 0),
+          );
+          hasLoadedOnceRef.current = true;
+          hasMoreRef.current = false;
+          offsetRef.current = filtered.length;
+          setItems(filtered);
+          setTotalCount(filtered.length);
+          return;
+        }
+
+        const page = await IssueService.listReservationsPage(
+          PAGE_SIZE,
+          nextOffset,
+          buildFilterParams(),
+        );
+        if (reqId !== requestIdRef.current) {
+          return;
+        }
+
+        hasLoadedOnceRef.current = true;
+        const nextLoaded = nextOffset + page.items.length;
+        offsetRef.current = nextLoaded;
+        hasMoreRef.current =
+          page.items.length === PAGE_SIZE && nextLoaded < page.total;
+        setTotalCount(page.total);
+
+        setItems(current => {
+          const merged = reset ? page.items : [...current, ...page.items];
+          const seen = new Set<string>();
+          return merged.filter(row => {
+            if (seen.has(row.id)) {
+              return false;
+            }
+            seen.add(row.id);
+            return true;
+          });
+        });
+      } catch (error) {
+        console.log('Issue list load error:', error);
+        if (reqId === requestIdRef.current && reset) {
+          setItems([]);
+          setTotalCount(0);
+        }
+        hasMoreRef.current = false;
+      } finally {
+        if (reqId === requestIdRef.current) {
+          fetchingRef.current = false;
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [buildFilterParams, sourceType],
+  );
 
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-
-      (async () => {
-        try {
-          setLoading(true);
-          await loadItems();
-        } catch (error) {
-          console.log('Issue list load error:', error);
-          if (active) {
-            setItems([]);
-          }
-        } finally {
-          if (active) {
-            setLoading(false);
-          }
-        }
-      })();
-
-      return () => {
-        active = false;
-      };
-    }, [loadItems]),
+      loadPage(true);
+    }, [loadPage]),
   );
 
-  const filteredData = useMemo(() => {
-    const normalized = searchText.trim().toLowerCase();
-    if (!normalized) {
-      return items;
-    }
+  const activeFilterCount =
+    (settings.sortOrder !== DEFAULT_SETTINGS.sortOrder ||
+    settings.sortBy !== DEFAULT_SETTINGS.sortBy
+      ? 1
+      : 0) +
+    (settings.material ? 1 : 0) +
+    (settings.dateFrom.trim() || settings.dateTo.trim() ? 1 : 0);
 
-    return items.filter(item => {
-      const number = getDisplayNumber(sourceType, item).toLowerCase();
-      const materials = item.items
-        .map(line => line.material_code)
-        .join(' ')
-        .toLowerCase();
-      return (
-        number.includes(normalized) ||
-        materials.includes(normalized) ||
-        (item.warehouse_code ?? '').toLowerCase().includes(normalized)
-      );
-    });
-  }, [items, searchText, sourceType]);
+  const filterActive = activeFilterCount > 0;
 
   const onRefresh = async () => {
     try {
       setRefreshing(true);
-      await loadItems();
+      await loadPage(true);
     } finally {
       setRefreshing(false);
     }
   };
 
-  const renderItem = ({ item }: { item: SourceMaster }) => {
-    const number = getDisplayNumber(sourceType, item);
-    const openLines = item.items.filter(
-      line => lineOpenQuantity(line) > 0,
-    );
-    const onlyLine = openLines.length === 1 ? openLines[0] : undefined;
-    const lineLabel = `${openLines.length} ${
-      openLines.length === 1 ? 'open line' : 'open lines'
-    }`;
-    const dateLabel = formatListDate(getDisplayDate(sourceType, item));
-    const qtyLabel =
-      onlyLine != null
-        ? `${lineOpenQuantity(onlyLine)} ${onlyLine.uom}`.trim()
-        : '';
+  const openDetail = useCallback(
+    (item: SourceMaster) => {
+      navigation.navigate('IssueMasterDetail', {
+        sourceType,
+        sourceId: item.id,
+        displayNumber: getDisplayNumber(sourceType, item),
+      });
+    },
+    [navigation, sourceType],
+  );
 
-    return (
-      <TouchableOpacity
-        style={styles.card}
-        activeOpacity={0.8}
-        onPress={() =>
-          navigation.navigate('IssueMasterDetail', {
-            sourceType,
-            sourceId: item.id,
-            displayNumber: number,
-          })
-        }>
-        <View style={styles.cardTop}>
-          <Text style={styles.documentNumber} numberOfLines={1}>
-            {number || '—'}
-          </Text>
-          <View style={styles.statusBadge}>
-            <Text style={styles.statusText}>
-              {formatIssueStatus(item.status)}
-            </Text>
+  const renderItem = useCallback(
+    ({ item }: { item: SourceMaster }) => {
+      const number = getDisplayNumber(sourceType, item);
+      const dateLabel = formatListDate(getDisplayDate(sourceType, item));
+      const lineCount =
+        typeof item.open_item_count === 'number'
+          ? item.open_item_count
+          : (item.items ?? []).filter(line => lineOpenQuantity(line) > 0).length;
+
+      return (
+        <TouchableOpacity
+          style={styles.row}
+          activeOpacity={0.7}
+          onPress={() => openDetail(item)}>
+          <View style={styles.rowTop}>
+            <Text style={styles.grNo}>{number || '—'}</Text>
           </View>
-        </View>
-
-        {onlyLine?.material_code ? (
-          <Text style={styles.materialCode} numberOfLines={1}>
-            {onlyLine.material_code}
+          <Text style={styles.line}>
+            <Text style={styles.fieldTitle}>Line Item: </Text>
+            {lineCount}
           </Text>
-        ) : null}
-        {onlyLine?.material_name ? (
-          <Text style={styles.materialName} numberOfLines={1}>
-            {onlyLine.material_name}
+          <Text style={styles.line}>
+            <Text style={styles.fieldTitle}>Date: </Text>
+            {dateLabel || '—'}
           </Text>
-        ) : null}
-
-        <View style={styles.metaRow}>
-          <View style={styles.whChip}>
-            <Text style={styles.whChipText} numberOfLines={1}>
-              {item.warehouse_code || '—'}
-            </Text>
-          </View>
-          <Text style={styles.meta} numberOfLines={1}>
-            {lineLabel}
-            {qtyLabel ? ` · ${qtyLabel}` : ''}
-            {dateLabel ? ` · ${dateLabel}` : ''}
-          </Text>
-        </View>
-      </TouchableOpacity>
-    );
-  };
+        </TouchableOpacity>
+      );
+    },
+    [openDetail, sourceType],
+  );
 
   if (loading) {
     return (
@@ -251,22 +300,40 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
   }
 
   return (
-    <View style={styles.container}>
-      <SearchBar
-        placeholder="Search order, reservation, material, or warehouse"
+    <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+      <ListFilterBar
         value={searchText}
         onChangeText={setSearchText}
-        showIcon={false}
-        autoCapitalize="none"
-        containerStyle={styles.searchBar}
+        filterActive={filterActive}
+        filterCount={activeFilterCount}
+        onFilterPress={() => setSettingsOpen(true)}
       />
 
-      <FlatList
-        data={filteredData}
+      <View style={styles.totalRow}>
+        <Text style={styles.totalText}>Total Items: {totalCount}</Text>
+      </View>
+
+      <ListPanel
+        data={items}
         renderItem={renderItem}
         keyExtractor={item => item.id}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.listContent}
+        onEndReached={() => loadPage(false)}
+        ListFooterComponent={
+          loadingMore ? (
+            <ActivityIndicator
+              size="small"
+              color={Colors.primary}
+              style={{ paddingVertical: 12 }}
+            />
+          ) : null
+        }
+        emptyText={
+          searchText.trim() || filterActive
+            ? `No matching ${sourceType === 'order' ? 'orders' : 'reservations'}.`
+            : `No open ${
+                sourceType === 'order' ? 'orders' : 'reservations'
+              } available for issue.`
+        }
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -274,12 +341,15 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
             tintColor={Colors.primary}
           />
         }
-        ListEmptyComponent={
-          <Text style={styles.emptyText}>
-            No open {sourceType === 'order' ? 'orders' : 'reservations'}{' '}
-            available for issue.
-          </Text>
-        }
+      />
+
+      <ListViewSettingsModal
+        visible={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        settings={settings}
+        onChange={setSettings}
+        onClearAll={() => setSettings(DEFAULT_SETTINGS)}
+        sortOptions={SORT_OPTIONS}
       />
     </View>
   );
@@ -288,100 +358,53 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.background,
-    paddingHorizontal: Spacing.screenPadding,
-    paddingTop: 12,
+    backgroundColor: '#E7EEF5',
+    paddingHorizontal: 12,
+    paddingTop: 10,
   },
   loaderContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: Colors.background,
+    backgroundColor: '#E7EEF5',
   },
-  searchBar: {
-    marginBottom: 12,
-    height: 42,
+  totalRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginBottom: 6,
+    paddingHorizontal: 2,
   },
-  listContent: {
-    paddingBottom: 16,
+  totalText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1A1A1A',
   },
-  card: {
+  row: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     backgroundColor: Colors.white,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    marginBottom: 8,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
   },
-  cardTop: {
+  rowTop: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
-    alignItems: 'center',
     gap: 8,
   },
-  documentNumber: {
+  grNo: {
     flex: 1,
-    fontSize: 15,
-    fontWeight: '700',
-    color: Colors.text,
-    letterSpacing: 0,
-  },
-  statusBadge: {
-    borderRadius: Radius.round,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    backgroundColor: '#F1F5F9',
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    letterSpacing: 0,
-  },
-  materialCode: {
-    marginTop: 6,
     fontSize: 14,
+    lineHeight: 18,
     fontWeight: '700',
-    color: Colors.text,
-    letterSpacing: 0,
+    color: '#1A1A1A',
   },
-  materialName: {
-    marginTop: 2,
-    fontSize: 12,
-    color: Colors.textSecondary,
-    letterSpacing: 0,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 8,
-  },
-  whChip: {
-    backgroundColor: '#F1F5F9',
-    borderRadius: Radius.round,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    maxWidth: '42%',
-  },
-  whChipText: {
-    fontSize: 11,
+  fieldTitle: {
     fontWeight: '700',
-    color: Colors.textSecondary,
-    letterSpacing: 0,
+    color: '#1A1A1A',
   },
-  meta: {
-    flex: 1,
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '500',
-    letterSpacing: 0,
-  },
-  emptyText: {
-    textAlign: 'center',
-    marginTop: 40,
-    color: Colors.textSecondary,
-    fontSize: 14,
+  line: {
+    marginTop: 3,
+    fontSize: 13,
+    lineHeight: 17,
+    color: '#374151',
   },
 });

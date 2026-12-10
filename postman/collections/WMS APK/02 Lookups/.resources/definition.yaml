@@ -1,0 +1,3 @@
+$kind: collection
+description: Reference data shared by the warehouse screens. Run after Auth so later folders receive ids and codes from these responses.
+order: 2000

@@ -70,7 +70,7 @@ export function AdminPanel({
     <div className={cn(adminPanelClass, className)}>
       {title || description || headerActions || onBack ? (
         <div className="app-panel-header">
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-h-8 min-w-0 items-center gap-2">
             {onBack ? <DetailBackButton onClick={onBack} /> : null}
             <div className="min-w-0">
               {title ? <h3 className="app-panel-title">{title}</h3> : null}

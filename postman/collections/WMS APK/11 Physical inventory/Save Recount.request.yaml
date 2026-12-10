@@ -1,0 +1,25 @@
+$kind: http-request
+description: Step 11. Save the recount quantity. The API field is counted_serials. The APK sends recounted_serials, which this model ignores.
+url: '{{baseUrl}}/warehouse/inventory-count/documents/:document_id/recount/save'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: document_id
+  value: '{{pi_document_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"item_id\": \"{{pi_item_id}}\",\n  \"recount_quantity\": 1,\n  \"counted_serials\": []\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Save Recount.resources/examples
+order: 11000

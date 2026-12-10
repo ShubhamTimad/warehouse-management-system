@@ -6,13 +6,25 @@ export const ENDPOINTS = {
 
   LABEL: {
     PENDING_PRINT: "/api/warehouse/labels/pending-print",
+    PENDING_PRINT_SUMMARY: "/api/warehouse/labels/pending-print/summary",
+    PENDING_PRINT_BY_DOCUMENT: (documentId: string) =>
+      `/api/warehouse/labels/pending-print/${documentId}`,
     LIST: "/api/warehouse/labels",
+    LIST_SUMMARY: "/api/warehouse/labels/summary",
+    BY_DOCUMENT: (documentId: string) =>
+      `/api/warehouse/labels/by-document/${documentId}`,
+    MATERIALS: "/api/warehouse/materials",
+    SUPPLIERS: "/api/warehouse/suppliers",
+    FILTERS: "/api/warehouse/filters",
     PRINT: "/api/warehouse/labels/print",
     REPRINT: "/api/warehouse/labels/reprint",
   },
 
   PUTAWAY: {
     PENDING: "/api/warehouse/putaway/pending",
+    SUMMARY: "/api/warehouse/putaway/summary",
+    TASKS_BY_DOCUMENT: (documentId: string) =>
+      `/api/warehouse/putaway/tasks/by-document/${documentId}`,
     SYNC_TASKS: "/api/warehouse/putaway/tasks/sync",
     TASKS: "/api/warehouse/putaway/tasks",
 

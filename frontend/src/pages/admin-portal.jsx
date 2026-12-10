@@ -1,9 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
+import { Mail, Network, ShieldCheck } from "lucide-react";
 import { PageLoader } from "@/components/ui/page-loader";
 import { AdminPage } from "@/components/layout/admin-page";
 import { WmsAdminLayout } from "@/components/layout/wms-admin-layout";
+import {
+  WorkspaceTabs,
+  WorkspaceTabsContent,
+  WorkspaceTabsList,
+  WorkspaceTabsTrigger,
+} from "@/components/layout/list-page-ui";
 import { useAuth } from "@/context/auth-context";
 import {
   createBin,
@@ -56,7 +63,10 @@ import { OverviewSection } from "../features/admin/sections/overview-section";
 import { PermissionsSection } from "../features/admin/sections/permissions-section";
 import { RolesSection } from "../features/admin/sections/roles-section";
 import { SettingsSection } from "../features/admin/sections/settings-section";
+import { EmailSettingsSection } from "../features/admin/sections/email-settings-section";
+import { IntegrationSection } from "../features/admin/sections/integration-section";
 import { UsersSection } from "../features/admin/sections/users-section";
+import { downloadXlsx } from "@/utils/excel-export";
 import {
   EMPTY_BIN_FORM,
   EMPTY_MATERIAL_FORM,
@@ -176,6 +186,9 @@ export function AdminPortalPage({
     scanner_reprint_policy: "KEEP_SAME_CODE",
     rfid_reprint_policy: "REPLACE_WITH_NEW_CODE",
   });
+  const [settingsSubTab, setSettingsSubTab] = useState(
+    searchParams.get("subtab") || "integration",
+  );
 
   const visibleAdminTabs = useMemo(
     () =>
@@ -188,6 +201,7 @@ export function AdminPortalPage({
         "roles",
         "permissions",
         "settings",
+        "integration",
       ].filter((tab) =>
         canAccessAdminTab(
           auth.permissions,
@@ -961,7 +975,7 @@ export function AdminPortalPage({
         type: "error",
         text: "Material code, description, and base unit of measure are required.",
       });
-      return;
+      throw new Error("Validation failed");
     }
 
     setWorking("create-material");
@@ -993,7 +1007,7 @@ export function AdminPortalPage({
         type: "error",
         text: "Description and base unit of measure are required.",
       });
-      return;
+      throw new Error("Validation failed");
     }
 
     setWorking("update-material");
@@ -1057,33 +1071,25 @@ export function AdminPortalPage({
   }
 
   function handleExportMaterials() {
-    const rows = [
-      [
-        "Material Code",
-        "Material Description",
-        "Base Unit of Measure",
-        "Inventory",
-      ],
-      ...materials.map((material) => [
-        material.material_code,
-        material.material_name,
-        material.base_uom,
-        String(inventoryByMaterialCode.get(material.material_code) ?? 0),
-      ]),
+    const headers = [
+      "Material Code",
+      "Material Description",
+      "Base Unit of Measure",
+      "Inventory",
     ];
+    const rows = materials.map((material) => [
+      material.material_code,
+      material.material_name,
+      material.base_uom,
+      String(inventoryByMaterialCode.get(material.material_code) ?? 0),
+    ]);
 
-    const csv = rows
-      .map((row) =>
-        row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","),
-      )
-      .join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "materials.csv";
-    anchor.click();
-    URL.revokeObjectURL(url);
+    downloadXlsx(
+      `materials-${new Date().toISOString().slice(0, 10)}.xlsx`,
+      headers,
+      rows,
+      "Materials",
+    );
   }
 
   function pickUser(user) {
@@ -1520,9 +1526,10 @@ export function AdminPortalPage({
           setMaterialForm={setMaterialForm}
           onOpenMaterial={(material) => void handleOpenMaterial(material)}
           onCloseMaterial={handleCloseMaterial}
-          onCreateMaterial={() => void handleCreateMaterial()}
-          onUpdateMaterial={() => void handleUpdateMaterial()}
+          onCreateMaterial={handleCreateMaterial}
+          onUpdateMaterial={handleUpdateMaterial}
           onExportMaterials={handleExportMaterials}
+          onReloadMaterials={loadAdminData}
         />
       ) : null}
 
@@ -1570,30 +1577,71 @@ export function AdminPortalPage({
       ) : null}
 
       {activeTab === "settings" ? (
-        <SettingsSection
-          working={working}
-          authPolicy={authPolicy}
-          passwordPolicy={passwordPolicy}
-          sessionIdle={sessionIdle}
-          financialYear={financialYear}
-          warehouseCodeSettings={warehouseCodeSettings}
-          warehouses={warehouses}
-          plants={plants}
-          setAuthPolicy={setAuthPolicy}
-          setPasswordPolicy={setPasswordPolicy}
-          setSessionIdle={setSessionIdle}
-          setFinancialYear={setFinancialYear}
-          setWarehouseCodeSettings={setWarehouseCodeSettings}
-          onSaveAuthPolicy={() => void handleSaveAuthPolicy()}
-          onSavePasswordPolicy={() => void handleSavePasswordPolicy()}
-          onSaveSessionIdle={() => void handleSaveSessionIdle()}
-          onSaveFinancialYear={() => void handleSaveFinancialYear()}
-          onSaveWarehouseCodeSettings={() =>
-            void handleSaveWarehouseCodeSettings()
-          }
-          onToggleWarehouseQI={handleToggleWarehouseQI}
-          onToggleWarehouseRfid={handleToggleWarehouseRfid}
-        />
+        <div className="space-y-4">
+          <WorkspaceTabs
+            value={settingsSubTab}
+            onValueChange={setSettingsSubTab}
+            className="w-full"
+          >
+            <WorkspaceTabsList className="bg-slate-100/90 p-1">
+              <WorkspaceTabsTrigger
+                value="integration"
+                className="gap-2 px-4 py-2 font-semibold text-xs data-[state=active]:bg-white data-[state=active]:text-blue-600 data-[state=active]:shadow-2xs cursor-pointer"
+              >
+                <Network className="size-4" />
+                <span>Integration</span>
+              </WorkspaceTabsTrigger>
+              <WorkspaceTabsTrigger
+                value="email"
+                className="gap-2 px-4 py-2 font-semibold text-xs data-[state=active]:bg-white data-[state=active]:text-blue-600 data-[state=active]:shadow-2xs cursor-pointer"
+              >
+                <Mail className="size-4" />
+                <span>Email Configuration</span>
+              </WorkspaceTabsTrigger>
+              <WorkspaceTabsTrigger
+                value="policies"
+                className="gap-2 px-4 py-2 font-semibold text-xs data-[state=active]:bg-white data-[state=active]:text-blue-600 data-[state=active]:shadow-2xs cursor-pointer"
+              >
+                <ShieldCheck className="size-4" />
+                <span>Policies & Security</span>
+              </WorkspaceTabsTrigger>
+            </WorkspaceTabsList>
+
+            <WorkspaceTabsContent value="integration" className="mt-4">
+              <IntegrationSection mode="settings" />
+            </WorkspaceTabsContent>
+
+            <WorkspaceTabsContent value="email" className="mt-4">
+              <EmailSettingsSection userEmail={auth.user?.email || ""} />
+            </WorkspaceTabsContent>
+
+            <WorkspaceTabsContent value="policies" className="mt-4">
+              <SettingsSection
+                working={working}
+                authPolicy={authPolicy}
+                passwordPolicy={passwordPolicy}
+                sessionIdle={sessionIdle}
+                financialYear={financialYear}
+                warehouses={warehouses}
+                plants={plants}
+                setAuthPolicy={setAuthPolicy}
+                setPasswordPolicy={setPasswordPolicy}
+                setSessionIdle={setSessionIdle}
+                setFinancialYear={setFinancialYear}
+                onSaveAuthPolicy={() => void handleSaveAuthPolicy()}
+                onSavePasswordPolicy={() => void handleSavePasswordPolicy()}
+                onSaveSessionIdle={() => void handleSaveSessionIdle()}
+                onSaveFinancialYear={() => void handleSaveFinancialYear()}
+                onToggleWarehouseQI={handleToggleWarehouseQI}
+                onToggleWarehouseRfid={handleToggleWarehouseRfid}
+              />
+            </WorkspaceTabsContent>
+          </WorkspaceTabs>
+        </div>
+      ) : null}
+
+      {activeTab === "integration" ? (
+        <IntegrationSection mode="logs" />
       ) : null}
     </AdminPage>
   );

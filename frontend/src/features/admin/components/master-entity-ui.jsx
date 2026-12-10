@@ -33,15 +33,10 @@ export function MasterEntityToolbar({
           type="search"
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder={searchPlaceholder}
+          placeholder={searchPlaceholder || "Search by available headers..."}
           className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
         />
       </div>
-      <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
-        {filteredCount === totalCount
-          ? `${totalCount} records`
-          : `${filteredCount} / ${totalCount}`}
-      </span>
       <Button type="button" size="sm" className="h-9" onClick={onCreate}>
         <Plus className="size-4" aria-hidden />
         {createLabel}

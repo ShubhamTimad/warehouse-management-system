@@ -1,0 +1,17 @@
+$kind: http-request
+description: Step 8. Profile, permissions, and the plant or warehouse scope used by later calls.
+url: '{{baseUrl}}/me'
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Me.resources/examples
+order: 8000

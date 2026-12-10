@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 
@@ -172,6 +173,137 @@ export function MasterSetupCreateDialog({
   error,
   flash,
 }) {
+  // Auto-select single-option cascading hierarchy dropdowns on create
+  useEffect(() => {
+    if (!activeDialog || mode !== "create") return;
+
+    if (activeDialog === "warehouses") {
+      if (!warehouseForm.plant_id && sortedPlants?.length === 1) {
+        setWarehouseForm((current) => ({
+          ...current,
+          plant_id: String(sortedPlants[0].id),
+        }));
+      }
+      return;
+    }
+
+    if (activeDialog === "storage-locations") {
+      if (!storageLocationForm.plant_id && sortedPlants?.length === 1) {
+        setStorageLocationForm((current) => ({
+          ...current,
+          plant_id: String(sortedPlants[0].id),
+          warehouse_id: "",
+        }));
+      } else if (
+        storageLocationForm.plant_id &&
+        !storageLocationForm.warehouse_id &&
+        storageLocationWarehouses?.length === 1
+      ) {
+        setStorageLocationForm((current) => ({
+          ...current,
+          warehouse_id: storageLocationWarehouses[0].id,
+        }));
+      }
+      return;
+    }
+
+    if (activeDialog === "racks") {
+      if (!rackForm.plant_id && sortedPlants?.length === 1) {
+        setRackForm((current) => ({
+          ...current,
+          plant_id: String(sortedPlants[0].id),
+          warehouse_id: "",
+          storage_location_id: "",
+        }));
+      } else if (
+        rackForm.plant_id &&
+        !rackForm.warehouse_id &&
+        storageLocationWarehouses?.length === 1
+      ) {
+        setRackForm((current) => ({
+          ...current,
+          warehouse_id: storageLocationWarehouses[0].id,
+          storage_location_id: "",
+        }));
+      } else if (
+        rackForm.warehouse_id &&
+        !rackForm.storage_location_id &&
+        storageLocationsForRack?.length === 1
+      ) {
+        setRackForm((current) => ({
+          ...current,
+          storage_location_id: storageLocationsForRack[0].id,
+        }));
+      }
+      return;
+    }
+
+    if (activeDialog === "destination-bins") {
+      if (!binForm.plant_id && sortedPlants?.length === 1) {
+        setBinForm((current) => ({
+          ...current,
+          plant_id: String(sortedPlants[0].id),
+          warehouse_id: "",
+          storage_location_id: "",
+          rack_id: "",
+        }));
+      } else if (
+        binForm.plant_id &&
+        !binForm.warehouse_id &&
+        binWarehouses?.length === 1
+      ) {
+        setBinForm((current) => ({
+          ...current,
+          warehouse_id: binWarehouses[0].id,
+          storage_location_id: "",
+          rack_id: "",
+        }));
+      } else if (
+        binForm.warehouse_id &&
+        !binForm.storage_location_id &&
+        storageLocationsForBin?.length === 1
+      ) {
+        setBinForm((current) => ({
+          ...current,
+          storage_location_id: storageLocationsForBin[0].id,
+          rack_id: "",
+        }));
+      } else if (
+        binForm.storage_location_id &&
+        !binForm.rack_id &&
+        racksForBin?.length === 1
+      ) {
+        setBinForm((current) => ({
+          ...current,
+          rack_id: racksForBin[0].id,
+        }));
+      }
+    }
+  }, [
+    activeDialog,
+    mode,
+    sortedPlants,
+    storageLocationWarehouses,
+    binWarehouses,
+    storageLocationsForRack,
+    storageLocationsForBin,
+    racksForBin,
+    warehouseForm.plant_id,
+    storageLocationForm.plant_id,
+    storageLocationForm.warehouse_id,
+    rackForm.plant_id,
+    rackForm.warehouse_id,
+    rackForm.storage_location_id,
+    binForm.plant_id,
+    binForm.warehouse_id,
+    binForm.storage_location_id,
+    binForm.rack_id,
+    setWarehouseForm,
+    setStorageLocationForm,
+    setRackForm,
+    setBinForm,
+  ]);
+
   if (!activeDialog) {
     return null;
   }

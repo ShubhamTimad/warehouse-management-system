@@ -39,6 +39,8 @@ export function WorkspaceIssueDocumentsSection({
   onViewChange,
   navResetKey,
   warehouseCode ="",
+  initialFromDate = "",
+  initialToDate = "",
 }) {
   const auth = useAuth();
   const permissions = auth.permissions;
@@ -507,14 +509,11 @@ export function WorkspaceIssueDocumentsSection({
     }
   }
 
-  if (loading) {
-    return <PageLoader />;
-  }
-
   if (activePage ==="issue-order") {
     return (
       <IssueAgainstMasterSection
         sourceType="order"
+        loading={loading}
         navResetKey={navResetKey}
         orders={issueWarehouseOrders}
         reservations={issueWarehouseReservations}
@@ -528,6 +527,8 @@ export function WorkspaceIssueDocumentsSection({
         preparingExecution={preparingIssueExecution}
         canIssue={canConfirmTasks}
         warehouseCode={warehouseCode}
+        initialFromDate={initialFromDate}
+        initialToDate={initialToDate}
         onOpenOrder={openIssueOrderDetail}
         onOpenReservation={openIssueReservationDetail}
         onCloseSource={closeIssueOrderDetail}
@@ -544,6 +545,7 @@ export function WorkspaceIssueDocumentsSection({
     return (
       <IssueAgainstMasterSection
         sourceType="reservation"
+        loading={loading}
         navResetKey={navResetKey}
         orders={issueWarehouseOrders}
         reservations={issueWarehouseReservations}
@@ -557,6 +559,8 @@ export function WorkspaceIssueDocumentsSection({
         preparingExecution={preparingIssueExecution}
         canIssue={canConfirmTasks}
         warehouseCode={warehouseCode}
+        initialFromDate={initialFromDate}
+        initialToDate={initialToDate}
         onOpenOrder={openIssueOrderDetail}
         onOpenReservation={openIssueReservationDetail}
         onCloseSource={closeIssueReservationDetail}
@@ -579,6 +583,7 @@ export function WorkspaceIssueDocumentsSection({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>Type</AdminTableHeadCell>
               <AdminTableHeadCell>Document</AdminTableHeadCell>
               <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
@@ -587,13 +592,20 @@ export function WorkspaceIssueDocumentsSection({
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
-            {issueDocuments.length ? (
-              issueDocuments.map((document) => (
+            {loading ? (
+              <AdminTableEmptyRow colSpan={6}>
+                <PageLoader className="min-h-32" />
+              </AdminTableEmptyRow>
+            ) : issueDocuments.length ? (
+              issueDocuments.map((document, idx) => (
                 <AdminTableBodyRow
                   key={document.id}
                   onClick={() => setSelectedIssueDocument(document)}
                   data-state={selectedIssueDocument?.id === document.id ?"selected" : undefined}
                 >
+                  <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell>{document.document_type}</AdminTableCell>
                   <AdminTableCell className="text-sm font-semibold">
                     {document.document_no}
@@ -606,7 +618,7 @@ export function WorkspaceIssueDocumentsSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={5}>
+              <AdminTableEmptyRow colSpan={6}>
                 No issue documents found.
               </AdminTableEmptyRow>
             )}

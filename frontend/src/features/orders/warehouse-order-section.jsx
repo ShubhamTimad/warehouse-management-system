@@ -12,7 +12,8 @@ import { PageLoader } from"@/components/ui/page-loader";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
+  AdminTablePagination,
+} from "@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
   AdminPanel,
@@ -24,7 +25,8 @@ import {
 import { Button } from"@/components/ui/button";
 import { Input } from"@/components/ui/input";
 import { SearchableSelect } from"@/components/ui/searchable-select";
-import { Table, TableBody, TableHeader } from"@/components/ui/table";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { downloadXlsx } from "@/utils/excel-export";
 import { cn, displayLineNo } from"@/lib/utils";
 import {
   formatDate,
@@ -95,15 +97,10 @@ function ListToolbar({
           type="search"
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Search order no., reference, plant, or material"
+          placeholder="Search by Order, Date, Plant, Warehouse, Process, Status..."
           className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
         />
       </div>
-      <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
-        {filteredCount === totalCount
-          ? `${totalCount} records`
-          : `${filteredCount} / ${totalCount}`}
-      </span>
       <div className="flex items-center gap-2">
         <Button
           type="button"
@@ -127,25 +124,16 @@ function ListToolbar({
 }
 
 function downloadCsv(filename, headers, rows) {
-  const escape = (value) => {
-    const text = String(value);
-    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-  };
-  const csv = [headers, ...rows]
-    .map((row) => row.map(escape).join(","))
-    .join("\n");
-  const blob = new Blob([csv], { type:"text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
+  return downloadXlsx(filename, headers, rows);
 }
 
 export function WarehouseOrderSection({
   orders,
+  loading = false,
   formOptions,
+  assignedPlants,
+  assignedWarehouses,
+  activeWarehouseCode = "",
   form,
   selectedOrder,
   detailLoading,
@@ -168,9 +156,15 @@ export function WarehouseOrderSection({
   navResetKey,
 }) {
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [view, setView] = useState("list");
   const [returnBinCode, setReturnBinCode] = useState("WMSD-RET-01");
   const [reservationModalOpen, setReservationModalOpen] = useState(false);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, navResetKey]);
 
   useEffect(() => {
     setView("list");
@@ -195,17 +189,124 @@ export function WarehouseOrderSection({
     [safeOrders, search],
   );
 
+  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
+  const paginatedOrders = useMemo(() => {
+    return filteredOrders.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredOrders, page, pageSize]);
+
+  const scopedPlants = useMemo(() => {
+    if (Array.isArray(assignedPlants) && assignedPlants.length) {
+      return assignedPlants;
+    }
+    return formOptions?.plants ?? [];
+  }, [assignedPlants, formOptions?.plants]);
+
+  const scopedWarehouses = useMemo(() => {
+    if (Array.isArray(assignedWarehouses) && assignedWarehouses.length) {
+      return assignedWarehouses;
+    }
+    return formOptions?.warehouses ?? [];
+  }, [assignedWarehouses, formOptions?.warehouses]);
+
   const warehousesForPlant = useMemo(() => {
-    if (!form?.plant_code) return formOptions?.warehouses ?? [];
-    return (formOptions?.warehouses ?? []).filter(
-      (warehouse) => warehouse.plant_code === form?.plant_code,
+    if (!form?.plant_code) return scopedWarehouses;
+    const normalizedPlant = String(form.plant_code).trim().toUpperCase();
+    return scopedWarehouses.filter(
+      (warehouse) =>
+        String(warehouse.plant_code || "").trim().toUpperCase() === normalizedPlant,
     );
-  }, [form?.plant_code, formOptions?.warehouses]);
+  }, [form?.plant_code, scopedWarehouses]);
+
+  useEffect(() => {
+    if (view !== "create") return;
+    if (form?.plant_code) return;
+
+    const normalizedActiveWh = String(activeWarehouseCode || "").trim().toUpperCase();
+    if (normalizedActiveWh) {
+      const activeWh = scopedWarehouses.find(
+        (w) =>
+          String(w.warehouse_code || w.code || "").trim().toUpperCase() ===
+          normalizedActiveWh,
+      );
+      if (activeWh?.plant_code) {
+        setForm((current) => ({
+          ...current,
+          plant_code: activeWh.plant_code,
+          warehouse_code: activeWh.warehouse_code || activeWh.code || "",
+        }));
+        return;
+      }
+    }
+
+    if (scopedPlants.length === 1 && scopedPlants[0]?.code) {
+      setForm((current) => ({
+        ...current,
+        plant_code: scopedPlants[0].code,
+        warehouse_code: "",
+      }));
+    }
+  }, [view, form?.plant_code, activeWarehouseCode, scopedWarehouses, scopedPlants, setForm]);
+
+  useEffect(() => {
+    if (view !== "create") return;
+    if (!form?.plant_code) return;
+    const normalizedCurrentWh = String(form?.warehouse_code || "").trim().toUpperCase();
+    const currentValid =
+      normalizedCurrentWh &&
+      warehousesForPlant.some(
+        (w) =>
+          String(w.warehouse_code || w.code || "").trim().toUpperCase() ===
+          normalizedCurrentWh,
+      );
+    if (currentValid) return;
+
+    const normalizedActiveWh = String(activeWarehouseCode || "").trim().toUpperCase();
+    if (normalizedActiveWh) {
+      const matchedActive = warehousesForPlant.find(
+        (w) =>
+          String(w.warehouse_code || w.code || "").trim().toUpperCase() ===
+          normalizedActiveWh,
+      );
+      if (matchedActive) {
+        setForm((current) => ({
+          ...current,
+          warehouse_code: matchedActive.warehouse_code || matchedActive.code || "",
+        }));
+        return;
+      }
+    }
+
+    if (warehousesForPlant.length === 1) {
+      const onlyWh = warehousesForPlant[0]?.warehouse_code || warehousesForPlant[0]?.code || "";
+      if (onlyWh) {
+        setForm((current) => ({ ...current, warehouse_code: onlyWh }));
+      }
+    }
+  }, [view, form?.plant_code, form?.warehouse_code, activeWarehouseCode, warehousesForPlant, setForm]);
 
   const materials = useMemo(
     () => formOptions?.materials ?? [],
     [formOptions?.materials],
   );
+
+  useEffect(() => {
+    if (view !== "create" || materials.length !== 1 || !form?.lines) return;
+    const onlyMat = materials[0];
+    if (!onlyMat?.material_code) return;
+    setForm((current) => {
+      if (!current?.lines) return current;
+      let changed = false;
+      const nextLines = current.lines.map((line) => {
+        if (line.material_code?.trim()) return line;
+        changed = true;
+        return {
+          ...line,
+          ...applyMasterMaterialSelection(onlyMat.material_code, materials),
+        };
+      });
+      return changed ? { ...current, lines: nextLines } : current;
+    });
+  }, [view, materials, form?.lines?.length, setForm]);
 
   useEffect(() => {
     if (!materials.length || !form?.lines) {
@@ -267,19 +368,20 @@ export function WarehouseOrderSection({
   }
 
   function exportOrders() {
-    downloadCsv("warehouse-orders.csv",
-      ["Order","Date","Plant","Warehouse","Reference","Status","Lines","Open Line",
-      ],
+    downloadXlsx(
+      "warehouse-orders.xlsx",
+      ["Order No.", "Date", "Plant", "Warehouse", "Reference", "Status", "Lines", "Open Line"],
       filteredOrders.map((order) => [
         order.order_number,
         order.order_date,
-        order.plant_code ??"",
-        order.warehouse_code ??"",
-        order.external_reference_no ??"",
+        order.plant_code ?? "",
+        order.warehouse_code ?? "",
+        order.external_reference_no ?? "",
         order.status,
         order.item_count,
         order.open_item_count,
       ]),
+      "Warehouse Orders",
     );
   }
 
@@ -337,6 +439,8 @@ export function WarehouseOrderSection({
                 </span>
                 <SearchableSelect
                   value={form.plant_code}
+                  disabled={scopedPlants.length === 1}
+                  allowClear={scopedPlants.length !== 1}
                   placeholder="Select plant"
                   searchPlaceholder="Search plant…"
                   onChange={(next) =>
@@ -346,7 +450,7 @@ export function WarehouseOrderSection({
                       warehouse_code:"",
                     }))
                   }
-                  options={(formOptions?.plants ?? []).map((plant) => ({
+                  options={scopedPlants.map((plant) => ({
                     value: plant.code,
                     label: `${plant.code} — ${plant.name}`,
                     searchText: `${plant.code} ${plant.name}`,
@@ -359,15 +463,17 @@ export function WarehouseOrderSection({
                 </span>
                 <SearchableSelect
                   value={form.warehouse_code}
-                  placeholder="Select warehouse"
+                  disabled={!form.plant_code || warehousesForPlant.length === 1}
+                  allowClear={warehousesForPlant.length !== 1}
+                  placeholder={!form.plant_code ? "Select plant first" : "Select warehouse"}
                   searchPlaceholder="Search warehouse…"
                   onChange={(next) =>
                     setForm((c) => ({ ...c, warehouse_code: next }))
                   }
                   options={warehousesForPlant.map((warehouse) => ({
-                    value: warehouse.warehouse_code,
-                    label: warehouse.warehouse_code,
-                    searchText: `${warehouse.warehouse_code} ${warehouse.warehouse_name ||""}`,
+                    value: warehouse.warehouse_code || warehouse.code,
+                    label: warehouse.warehouse_code || warehouse.code,
+                    searchText: `${warehouse.warehouse_code || warehouse.code} ${warehouse.warehouse_name ||""}`,
                   }))}
                 />
               </label>
@@ -840,7 +946,8 @@ export function WarehouseOrderSection({
       <Table>
         <TableHeader>
           <AdminTableHeaderRow>
-            <AdminTableHeadCell>Order</AdminTableHeadCell>
+            <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
+            <AdminTableHeadCell>Order No.</AdminTableHeadCell>
             <AdminTableHeadCell>Date</AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
@@ -856,14 +963,25 @@ export function WarehouseOrderSection({
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
-          {filteredOrders.length ? (
-            filteredOrders.map((order) => {
+          {loading ? (
+            <AdminTableEmptyRow colSpan={10}>
+              <PageLoader className="min-h-32" />
+            </AdminTableEmptyRow>
+          ) : filteredOrders.length ? (
+            paginatedOrders.map((order, idx) => {
               const totalReserved = Number(order.total_reserved_quantity || 0);
               return (
                 <AdminTableBodyRow
                   key={order.id}
                   interactive={false}
                 >
+                  <AdminTableCell
+                    className={cn(
+                      compactCellClass, "w-14 font-mono text-xs text-muted-foreground",
+                    )}
+                  >
+                    {(page - 1) * pageSize + idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell
                     className={cn(
                       compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100",
@@ -932,7 +1050,7 @@ export function WarehouseOrderSection({
               );
             })
           ) : (
-            <AdminTableEmptyRow colSpan={9}>
+            <AdminTableEmptyRow colSpan={10}>
               {safeOrders.length
                 ?"No matching orders."
                 :"No warehouse orders yet."}
@@ -940,6 +1058,14 @@ export function WarehouseOrderSection({
           )}
         </TableBody>
       </Table>
+      <AdminTablePagination
+        page={page}
+        totalPages={totalPages}
+        total={filteredOrders.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={setPageSize}
+      />
     </AdminDataTable>
   );
 

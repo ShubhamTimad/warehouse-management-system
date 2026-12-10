@@ -5,7 +5,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.orm import joinedload, selectinload
 
 from modules.errors import ConflictError, NotFoundError
@@ -16,6 +16,7 @@ from modules.warehouse.model import (
     InventoryTransaction,
     Material,
     StorageUnit,
+    Supplier,
     WarehouseDocument,
     WarehouseDocumentItem,
     WarehouseTask,
@@ -25,7 +26,11 @@ from modules.warehouse.model import (
 )
 from modules.warehouse.orders.sync import apply_issue_pick_to_order
 from modules.warehouse.reservations.sync import apply_issue_pick_to_reservation
-from modules.warehouse.schema import MatchedEntityPublic, WarehouseTaskPublic
+from modules.warehouse.schema import (
+    MatchedEntityPublic,
+    PutawayDocumentSummaryPublic,
+    WarehouseTaskPublic,
+)
 from modules.warehouse.service import (
     ISSUE_DOCUMENT_TYPES,
     PUTAWAY_DOCUMENT_TYPES,
@@ -37,56 +42,232 @@ if TYPE_CHECKING:
     from modules.warehouse.service import WarehouseOpsService
 
 
-def sync_putaway_tasks(
+def list_putaway_summary(
     service: WarehouseOpsService,
     *,
-    assigned_to_user_id: int | None = None,
-    limit: int = 500,
+    search: str | None = None,
+    status_filter: str | None = None,
+    material_code: str | None = None,
+    supplier_code: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    sort_by: str | None = None,
+    sort_order: str | None = None,
+    offset: int = 0,
+    limit: int = 30,
+    permitted_warehouse_ids: set[uuid.UUID] | None = None,
+) -> list[PutawayDocumentSummaryPublic]:
+    if permitted_warehouse_ids is not None and len(permitted_warehouse_ids) == 0:
+        return []
+
+    active_item_ids = select(WarehouseLabel.document_item_id).where(
+        WarehouseLabel.document_item_id.is_not(None),
+        WarehouseLabel.status == "ACTIVE",
+    )
+    in_progress_flag = func.max(
+        case(
+            (
+                or_(
+                    WarehouseTask.status == "IN_PROGRESS",
+                    WarehouseTask.confirmed_qty > 0,
+                ),
+                1,
+            ),
+            else_=0,
+        )
+    )
+    stmt = (
+        select(
+            WarehouseDocument.id.label("document_id"),
+            WarehouseDocument.document_no.label("document_no"),
+            WarehouseDocument.created_at.label("created_at"),
+            Supplier.supplier_code.label("supplier_code"),
+            Supplier.supplier_name.label("supplier_name"),
+            func.count(WarehouseTask.id).label("line_count"),
+            in_progress_flag.label("in_progress_flag"),
+        )
+        .join(WarehouseDocument, WarehouseDocument.id == WarehouseTask.document_id)
+        .outerjoin(Supplier, Supplier.id == WarehouseDocument.supplier_id)
+        .outerjoin(Material, Material.id == WarehouseTask.material_id)
+        .where(
+            WarehouseTask.task_type == "PUTAWAY",
+            WarehouseTask.status.in_(("OPEN", "IN_PROGRESS")),
+            WarehouseTask.planned_qty > WarehouseTask.confirmed_qty,
+            WarehouseTask.document_item_id.in_(active_item_ids),
+        )
+    )
+    if permitted_warehouse_ids is not None:
+        stmt = stmt.where(WarehouseTask.warehouse_id.in_(permitted_warehouse_ids))
+    if status_filter and status_filter.strip().lower() not in {"all", ""}:
+        stmt = stmt.where(WarehouseTask.status == status_filter.strip().upper())
+    if material_code and material_code.strip():
+        stmt = stmt.where(Material.material_code == material_code.strip().upper())
+    if supplier_code and supplier_code.strip():
+        stmt = stmt.where(Supplier.supplier_code == supplier_code.strip().upper())
+    doc_date_expr = func.coalesce(
+        WarehouseDocument.posting_date,
+        WarehouseDocument.document_date,
+        func.date(WarehouseDocument.created_at),
+    )
+    if date_from is not None:
+        stmt = stmt.where(doc_date_expr >= date_from)
+    if date_to is not None:
+        stmt = stmt.where(doc_date_expr <= date_to)
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        stmt = stmt.where(
+            or_(
+                WarehouseDocument.document_no.ilike(term),
+                Supplier.supplier_code.ilike(term),
+                Supplier.supplier_name.ilike(term),
+                Material.material_code.ilike(term),
+                Material.material_name.ilike(term),
+            )
+        )
+
+    stmt = stmt.group_by(
+        WarehouseDocument.id,
+        WarehouseDocument.document_no,
+        WarehouseDocument.created_at,
+        Supplier.supplier_code,
+        Supplier.supplier_name,
+    )
+
+    is_desc = (sort_order or "").strip().lower() == "desc"
+    sort_key = (sort_by or "").strip().lower()
+    if sort_key in {"gr_no", "document_no"}:
+        order_col = WarehouseDocument.document_no.desc() if is_desc else WarehouseDocument.document_no.asc()
+        stmt = stmt.order_by(order_col, WarehouseDocument.created_at.desc())
+    elif sort_key == "supplier":
+        order_col = Supplier.supplier_code.desc() if is_desc else Supplier.supplier_code.asc()
+        stmt = stmt.order_by(order_col, WarehouseDocument.created_at.desc())
+    elif sort_key == "material":
+        order_col = func.min(Material.material_code).desc() if is_desc else func.min(Material.material_code).asc()
+        stmt = stmt.order_by(order_col, WarehouseDocument.created_at.desc())
+    else:
+        stmt = stmt.order_by(WarehouseDocument.created_at.desc())
+
+    rows = service._db.execute(stmt.offset(offset).limit(limit)).all()
+    return [
+        PutawayDocumentSummaryPublic(
+            document_id=row.document_id,
+            document_no=row.document_no,
+            status="IN_PROGRESS" if int(row.in_progress_flag or 0) > 0 else "OPEN",
+            supplier_code=row.supplier_code,
+            supplier_name=row.supplier_name,
+            line_count=int(row.line_count),
+            created_at=row.created_at,
+        )
+        for row in rows
+    ]
+
+
+def list_putaway_tasks_by_document(
+    service: WarehouseOpsService,
+    *,
+    document_id: uuid.UUID,
     permitted_warehouse_ids: set[uuid.UUID] | None = None,
 ) -> list[WarehouseTaskPublic]:
     if permitted_warehouse_ids is not None and len(permitted_warehouse_ids) == 0:
         return []
 
-    doc_stmt = (
-        select(WarehouseDocument)
+    active_item_ids = select(WarehouseLabel.document_item_id).where(
+        WarehouseLabel.document_id == document_id,
+        WarehouseLabel.document_item_id.is_not(None),
+        WarehouseLabel.status == "ACTIVE",
+    )
+    stmt = (
+        select(WarehouseTask)
         .options(
-            joinedload(WarehouseDocument.warehouse),
-            selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.material),
-            selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.batch),
-            selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.storage_unit),
-            selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.from_bin),
+            joinedload(WarehouseTask.document).joinedload(WarehouseDocument.supplier),
+            joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.material),
+            joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.batch),
+            joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.storage_unit),
+            joinedload(WarehouseTask.warehouse),
+            joinedload(WarehouseTask.from_bin),
+            joinedload(WarehouseTask.to_bin),
+            joinedload(WarehouseTask.material),
+            joinedload(WarehouseTask.batch),
+            joinedload(WarehouseTask.storage_unit),
+            selectinload(WarehouseTask.scans),
         )
         .where(
-            WarehouseDocument.document_type.in_(PUTAWAY_DOCUMENT_TYPES),
-            WarehouseDocument.status.in_(("OPEN", "IN_PROGRESS")),
+            WarehouseTask.task_type == "PUTAWAY",
+            WarehouseTask.document_id == document_id,
+            WarehouseTask.status.in_(("OPEN", "IN_PROGRESS")),
+            WarehouseTask.planned_qty > WarehouseTask.confirmed_qty,
+            WarehouseTask.document_item_id.in_(active_item_ids),
         )
-        .order_by(WarehouseDocument.created_at.desc())
-        .limit(limit)
+        .order_by(WarehouseTask.created_at.asc())
     )
     if permitted_warehouse_ids is not None:
-        doc_stmt = doc_stmt.where(WarehouseDocument.warehouse_id.in_(permitted_warehouse_ids))
-    documents = service._db.scalars(doc_stmt).all()
+        stmt = stmt.where(WarehouseTask.warehouse_id.in_(permitted_warehouse_ids))
+    task_rows = service._db.scalars(stmt).all()
+    return [
+        service._serialize_task(
+            task,
+            scans=sorted(
+                (scan for scan in (task.scans or []) if scan.is_valid),
+                key=lambda scan: scan.scanned_at,
+            ),
+        )
+        for task in task_rows
+    ]
 
-    changed = False
-    for document in documents:
-        for item in document.items:
-            if item.status not in {"OPEN", "IN_PROGRESS"}:
-                continue
-            task = service._ensure_putaway_task(
-                document=document,
-                item=item,
-                assigned_to_user_id=assigned_to_user_id,
+
+def sync_putaway_tasks(
+    service: WarehouseOpsService,
+    *,
+    assigned_to_user_id: int | None = None,
+    offset: int = 0,
+    limit: int = 500,
+    permitted_warehouse_ids: set[uuid.UUID] | None = None,
+    printed_only: bool = False,
+) -> list[WarehouseTaskPublic]:
+    if permitted_warehouse_ids is not None and len(permitted_warehouse_ids) == 0:
+        return []
+
+    if offset == 0:
+        doc_stmt = (
+            select(WarehouseDocument)
+            .options(
+                joinedload(WarehouseDocument.warehouse),
+                selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.material),
+                selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.batch),
+                selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.storage_unit),
+                selectinload(WarehouseDocument.items).joinedload(WarehouseDocumentItem.from_bin),
             )
-            if task is not None:
-                changed = True
+            .where(
+                WarehouseDocument.document_type.in_(PUTAWAY_DOCUMENT_TYPES),
+                WarehouseDocument.status.in_(("OPEN", "IN_PROGRESS")),
+            )
+            .order_by(WarehouseDocument.created_at.desc())
+            .limit(limit)
+        )
+        if permitted_warehouse_ids is not None:
+            doc_stmt = doc_stmt.where(WarehouseDocument.warehouse_id.in_(permitted_warehouse_ids))
+        documents = service._db.scalars(doc_stmt).all()
 
-    if changed:
-        service._db.commit()
+        changed = False
+        for document in documents:
+            for item in document.items:
+                if item.status not in {"OPEN", "IN_PROGRESS"}:
+                    continue
+                task = service._ensure_putaway_task(
+                    document=document,
+                    item=item,
+                    assigned_to_user_id=assigned_to_user_id,
+                )
+                if task is not None:
+                    changed = True
+
+        if changed:
+            service._db.commit()
 
     stmt = (
         select(WarehouseTask)
         .options(
-            joinedload(WarehouseTask.document),
+            joinedload(WarehouseTask.document).joinedload(WarehouseDocument.supplier),
             joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.material),
             joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.batch),
             joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.storage_unit),
@@ -100,11 +281,41 @@ def sync_putaway_tasks(
         )
         .where(WarehouseTask.task_type == "PUTAWAY")
         .order_by(WarehouseTask.created_at.desc())
-        .limit(limit)
     )
     if permitted_warehouse_ids is not None:
         stmt = stmt.where(WarehouseTask.warehouse_id.in_(permitted_warehouse_ids))
-    return [service._serialize_task(task) for task in service._db.scalars(stmt).all()]
+    if printed_only:
+        active_item_ids = select(WarehouseLabel.document_item_id).where(
+            WarehouseLabel.document_item_id.is_not(None),
+            WarehouseLabel.status == "ACTIVE",
+        )
+        stmt = stmt.where(
+            WarehouseTask.status.in_(("OPEN", "IN_PROGRESS")),
+            WarehouseTask.planned_qty > WarehouseTask.confirmed_qty,
+            WarehouseTask.document_item_id.in_(active_item_ids),
+        )
+    stmt = stmt.offset(offset).limit(limit)
+    tasks = service._db.scalars(stmt).all()
+    doc_ids = {task.document_id for task in tasks if task.document_id is not None}
+    total_items_by_doc: dict[uuid.UUID, int] = {}
+    if doc_ids:
+        count_rows = service._db.execute(
+            select(WarehouseDocumentItem.document_id, func.count(WarehouseDocumentItem.id))
+            .where(WarehouseDocumentItem.document_id.in_(doc_ids))
+            .group_by(WarehouseDocumentItem.document_id)
+        ).all()
+        total_items_by_doc = {doc_id: int(count) for doc_id, count in count_rows}
+    return [
+        service._serialize_task(
+            task,
+            total_items=total_items_by_doc.get(task.document_id) if task.document_id else None,
+            scans=sorted(
+                (scan for scan in (task.scans or []) if scan.is_valid),
+                key=lambda scan: scan.scanned_at,
+            ),
+        )
+        for task in tasks
+    ]
 
 
 def create_issue_tasks(

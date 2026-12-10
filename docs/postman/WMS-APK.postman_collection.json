@@ -1,0 +1,2315 @@
+{
+  "info": {
+    "name": "WMS APK",
+    "description": "WMS mobile APK flows. Run 01 Auth, then 02 Lookups, then the folder you want to test. See docs/WMS_APK_API.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const body = (() => {",
+          "  try { return pm.response.json(); } catch (e) { return null; }",
+          "})();",
+          "if (!body || typeof body !== 'object') return;",
+          "",
+          "function save(key, value) {",
+          "  if (value === undefined || value === null || value === '') return;",
+          "  const text = String(value);",
+          "  pm.collectionVariables.set(key, text);",
+          "  try { pm.environment.set(key, text); } catch (e) {}",
+          "}",
+          "",
+          "function saveIfEmpty(key, value) {",
+          "  const current = pm.collectionVariables.get(key);",
+          "  if (current !== undefined && current !== null && String(current) !== '') return;",
+          "  save(key, value);",
+          "}",
+          "",
+          "function firstOf(data) {",
+          "  if (Array.isArray(data)) return data[0] || null;",
+          "  if (data && Array.isArray(data.items)) return data.items[0] || null;",
+          "  return null;",
+          "}",
+          "",
+          "const url = String(pm.request.url);",
+          "const path = url.split('?')[0];",
+          "const method = String(pm.request.method || '').toUpperCase();",
+          "",
+          "if (body.access_token) save('access_token', body.access_token);",
+          "if (body.refresh_token) save('refresh_token', body.refresh_token);",
+          "if (body.challenge_token) save('challenge_token', body.challenge_token);",
+          "if (body.setup_token) save('setup_token', body.setup_token);",
+          "",
+          "if (path.endsWith('/me')) {",
+          "  const warehouse = Array.isArray(body.warehouses) ? body.warehouses[0] : null;",
+          "  const plant = Array.isArray(body.plants) ? body.plants[0] : null;",
+          "  if (warehouse) {",
+          "    save('warehouse_id', warehouse.id);",
+          "    save('warehouse_code', warehouse.warehouse_code);",
+          "  }",
+          "  if (plant) {",
+          "    save('plant_id', plant.id);",
+          "    save('plant_code', plant.code);",
+          "  }",
+          "}",
+          "",
+          "const row = firstOf(body);",
+          "if (row && /\\/labels\\/pending-print$/.test(path)) {",
+          "  save('document_id', row.document_id);",
+          "  save('item_id', row.item_id || row.id || row.document_item_id);",
+          "}",
+          "if (row && /\\/labels$/.test(path)) {",
+          "  save('label_no', row.label_no);",
+          "  saveIfEmpty('document_id', row.document_id);",
+          "}",
+          "if (row && /\\/putaway\\/tasks\\/sync$/.test(path)) {",
+          "  save('task_id', row.id || row.task_id);",
+          "}",
+          "if (row && /\\/warehouse\\/orders$/.test(path)) {",
+          "  save('order_id', row.id);",
+          "  const line = Array.isArray(row.items) ? row.items[0] : null;",
+          "  if (line) save('order_item_id', line.id);",
+          "}",
+          "if (row && /\\/warehouse\\/reservations$/.test(path)) {",
+          "  save('reservation_id', row.id);",
+          "  const line = Array.isArray(row.items) ? row.items[0] : null;",
+          "  if (line) save('reservation_item_id', line.id);",
+          "}",
+          "if (row && /\\/issues\\/(orders|reservations)$/.test(path)) {",
+          "  save('issue_document_id', row.id);",
+          "}",
+          "if (row && /\\/warehouse\\/tasks$/.test(path)) {",
+          "  const tasks = Array.isArray(body) ? body : (body.items || []);",
+          "  const pick = tasks.find((task) => task && task.task_type === 'PICK') || row;",
+          "  save('task_id', pick.id);",
+          "  save('source_bin_id', pick.from_bin_id);",
+          "}",
+          "if (row && /\\/inventory\\/quants$/.test(path)) {",
+          "  save('quant_id', row.id);",
+          "  save('material_code', row.material_code);",
+          "  save('from_bin_code', row.bin_code);",
+          "  save('uom', row.uom);",
+          "  saveIfEmpty('batch_code', row.batch_code);",
+          "  saveIfEmpty('source_bin_id', row.bin_id);",
+          "}",
+          "if (row && /\\/empty-bins$/.test(path)) {",
+          "  save('to_bin_code', row.bin_code);",
+          "  save('destination_bin_id', row.bin_id);",
+          "}",
+          "if (row && /\\/admin\\/warehouses$/.test(path)) {",
+          "  save('warehouse_id', row.id);",
+          "  save('warehouse_code', row.warehouse_code || row.code);",
+          "}",
+          "if (row && /\\/admin\\/storage-locations$/.test(path)) {",
+          "  const code = row.storage_location_code || row.code;",
+          "  save('storage_location_code', code);",
+          "  save('source_storage_location_code', code);",
+          "}",
+          "if (row && /\\/admin\\/org-units$/.test(path)) {",
+          "  saveIfEmpty('plant_id', row.id);",
+          "  saveIfEmpty('plant_code', row.code);",
+          "  saveIfEmpty('destination_plant_code', row.code);",
+          "}",
+          "if (row && /\\/physical-scan\\/sessions$/.test(path)) save('session_id', row.id);",
+          "if (row && /\\/inventory-count\\/documents$/.test(path)) save('pi_document_id', row.id);",
+          "if (row && /\\/inventory-count\\/documents\\/[^/]+\\/items$/.test(path)) {",
+          "  save('pi_item_id', row.id);",
+          "  save('bin_code', row.bin_code);",
+          "}",
+          "if (row && /\\/serials$/.test(path)) {",
+          "  saveIfEmpty('serial_number', row.serial_no || row.serial_number);",
+          "}",
+          "",
+          "if (body.id && method === 'GET' && /\\/warehouse\\/orders\\/[^/]+$/.test(path)) {",
+          "  save('order_id', body.id);",
+          "  const line = Array.isArray(body.items) ? body.items[0] : null;",
+          "  if (line) save('order_item_id', line.id);",
+          "}",
+          "if (body.id && method === 'GET' && /\\/warehouse\\/reservations\\/[^/]+$/.test(path)) {",
+          "  save('reservation_id', body.id);",
+          "  const line = Array.isArray(body.items) ? body.items[0] : null;",
+          "  if (line) save('reservation_item_id', line.id);",
+          "}",
+          "if (body.id && method === 'POST' && /\\/physical-scan\\/sessions$/.test(path)) save('session_id', body.id);",
+          "if (body.id && method === 'POST' && /\\/inventory-count\\/documents$/.test(path)) save('pi_document_id', body.id);",
+          "if (body.id && /\\/orders\\/[^/]+\\/issues$/.test(path)) save('issue_document_id', body.id);",
+          "if (body.id && /\\/reservations\\/[^/]+\\/issues$/.test(path)) save('issue_document_id', body.id);",
+          "if (body.id && method === 'POST' && /\\/returns$/.test(path)) save('return_document_id', body.id);",
+          "if (body.id && /storage-location-to-storage-location$/.test(path)) save('storage_transfer_document_id', body.id);",
+          "if (body.id && method === 'POST' && /plant-to-plant$/.test(path) && !path.includes('/confirm')) {",
+          "  save('plant_transfer_document_id', body.id);",
+          "}",
+          "if (body.id && /\\/drafts$/.test(path)) save('draft_id', body.id);",
+          "if (Array.isArray(body) && body[0] && /\\/issues\\/[^/]+\\/tasks$/.test(path)) {",
+          "  save('task_id', body[0].id);",
+          "  save('source_bin_id', body[0].from_bin_id);",
+          "}",
+          "if (body.lines && body.lines.length && /\\/lines$/.test(path)) {",
+          "  save('line_id', body.lines[body.lines.length - 1].id);",
+          "}",
+          "if (body.id && /\\/utils\\/bins\\//.test(path)) {",
+          "  save('bin_id', body.id);",
+          "  save('bin_code', body.bin_code);",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://185.209.229.33:9001",
+      "type": "default"
+    },
+    {
+      "key": "username",
+      "value": "operator",
+      "type": "default"
+    },
+    {
+      "key": "password",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "otp",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "access_token",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "refresh_token",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "challenge_token",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "setup_token",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "warehouse_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "warehouse_code",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "plant_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "plant_code",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "destination_plant_code",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "destination_warehouse_code",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "storage_location_code",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "source_storage_location_code",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "destination_storage_location_code",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "order_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "order_item_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "reservation_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "reservation_item_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "issue_document_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "return_document_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "task_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "document_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "item_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "label_no",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "session_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "line_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "pi_document_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "pi_item_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "storage_transfer_document_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "plant_transfer_document_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "draft_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "quant_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "material_code",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "serial_number",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "uom",
+      "value": "EA",
+      "type": "default"
+    },
+    {
+      "key": "quantity",
+      "value": "1",
+      "type": "default"
+    },
+    {
+      "key": "from_bin_code",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "to_bin_code",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "bin_code",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "bin_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "source_bin_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "destination_bin_id",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "reference_no",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "batch_code",
+      "value": "",
+      "type": "default"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Auth",
+      "description": "Sign in the way the APK should, then keep the access token for every later request. Run this folder first.",
+      "item": [
+        {
+          "name": "01 GET /auth/policy",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/policy",
+            "description": "Optional. Read MFA and captcha policy before showing login.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "02 GET /auth/session-policy",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/session-policy",
+            "description": "Optional. Read the idle timeout that produces 401 session_idle.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "03 POST /login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/login",
+            "description": "APK login. Sends client_type mobile, which requires the mobile.access permission. The current APK omits client_type, so the server treats that sign-in as web.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\",\n  \"client_type\": \"mobile\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "04 POST /auth/mfa/verify",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/mfa/verify",
+            "description": "Run only when login returns mfa_required and setup_required is false. Use the same client_type as login.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challenge_token\": \"{{challenge_token}}\",\n  \"otp\": \"{{otp}}\",\n  \"client_type\": \"mobile\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "05 POST /auth/mfa/setup/init",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/mfa/setup/init",
+            "description": "Run only when login returns setup_required true.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"setup_token\": \"{{setup_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "06 POST /auth/mfa/setup/verify",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/mfa/setup/verify",
+            "description": "Finish first-time MFA enrollment, then call login again.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"setup_token\": \"{{setup_token}}\",\n  \"otp\": \"{{otp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "07 POST /refresh",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/refresh",
+            "description": "Exchange the refresh token after the access token expires.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "08 GET /me",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/me",
+            "description": "Profile, permissions, and the plant or warehouse scope used by later calls."
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Lookups",
+      "description": "Reference data shared by the warehouse screens. Run after Auth so later folders receive ids and codes from these responses.",
+      "item": [
+        {
+          "name": "01 GET /admin/warehouses",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/warehouses?limit=200",
+            "description": "Warehouse list used by physical scan and warehouse transfer."
+          }
+        },
+        {
+          "name": "02 GET /admin/storage-locations",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/storage-locations?limit=200&is_active=true",
+            "description": "Storage locations used by storage-location transfer."
+          }
+        },
+        {
+          "name": "03 GET /admin/org-units",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/org-units?type=PLANT",
+            "description": "Plants. The warehouse-transfer screen also tries GET /org-units, which is not mounted."
+          }
+        },
+        {
+          "name": "04 GET /warehouse/goods-receipts/form-options",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/goods-receipts/form-options",
+            "description": "Plants and warehouses for physical inventory and transfer screens."
+          }
+        },
+        {
+          "name": "05 GET /warehouse/orders/form-options",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/orders/form-options",
+            "description": "Order form options used while preparing a warehouse transfer."
+          }
+        },
+        {
+          "name": "06 GET /warehouse/reservations/form-options",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/reservations/form-options",
+            "description": "Reservation form options used while preparing a warehouse transfer."
+          }
+        },
+        {
+          "name": "07 GET /warehouse/inventory/quants",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/inventory/quants?only_positive=true&limit=50",
+            "description": "On-hand stock. Leave bin_code empty to fill material and source bin from the first row, then set bin_code to narrow a transfer."
+          }
+        },
+        {
+          "name": "08 GET /warehouse/inventory/empty-bins",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/inventory/empty-bins?limit=200",
+            "description": "Destination bins for putaway and bin transfer."
+          }
+        },
+        {
+          "name": "09 GET /warehouse/utils/bins/{bin_code}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/utils/bins/{{{bin_code}}}",
+            "description": "Resolve a scanned bin code to its id."
+          }
+        },
+        {
+          "name": "10 GET /warehouse/serials",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/serials?limit=20",
+            "description": "Serial lookup. Add search={{serial_number}} or bin_code={{from_bin_code}} to match a scan."
+          }
+        },
+        {
+          "name": "11 GET /warehouse/materials",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/materials?limit=20",
+            "description": "Material search. Add search={{material_code}} to match a scan."
+          }
+        },
+        {
+          "name": "12 GET /warehouse/drafts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/drafts",
+            "description": "Drafts saved from the bin-transfer screen."
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Labels",
+      "description": "Print queue, then print, then reprint. Run pending-print before print so document_id and item_id are stored.",
+      "item": [
+        {
+          "name": "01 GET /warehouse/labels/pending-print",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/labels/pending-print?limit=200",
+            "description": "Lines waiting to print. Stores document_id and item_id."
+          }
+        },
+        {
+          "name": "02 POST /warehouse/labels/print",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/labels/print",
+            "description": "Print one pending line. Same body the print screen sends.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"document_id\": \"{{document_id}}\",\n  \"item_ids\": [\n    \"{{item_id}}\"\n  ],\n  \"copies\": 1,\n  \"printer_name\": null,\n  \"label_technology\": \"SCANNER_CODE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "03 GET /warehouse/labels",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/labels?limit=50",
+            "description": "Printed labels. Stores label_no for reprint."
+          }
+        },
+        {
+          "name": "04 POST /warehouse/labels/reprint",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/labels/reprint",
+            "description": "Reprint one label. reason is required.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label_no\": \"{{label_no}}\",\n  \"reason\": \"Damaged Label\",\n  \"copies\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Putaway",
+      "description": "The putaway screen syncs printed goods-receipt lines into tasks, scans a serial, then confirms the destination bin. Run Lookups empty-bins first so destination_bin_id is set.",
+      "item": [
+        {
+          "name": "01 POST /warehouse/putaway/tasks/sync",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/putaway/tasks/sync?limit=500&printed_only=true",
+            "description": "Create or refresh putaway tasks. The APK sends printed_only true. Stores task_id from the first task."
+          }
+        },
+        {
+          "name": "02 GET /warehouse/tasks/{task_id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/tasks/{{{task_id}}}",
+            "description": "Open one putaway task."
+          }
+        },
+        {
+          "name": "03 POST /warehouse/tasks/{task_id}/scan",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/tasks/{{{task_id}}}/scan",
+            "description": "Scan a serial or barcode onto the task.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scan_type\": \"SERIAL_QR\",\n  \"scan_value\": \"{{serial_number}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "04 POST /warehouse/putaway/tasks/{task_id}/confirm",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/putaway/tasks/{{{task_id}}}/confirm",
+            "description": "Confirm putaway into the destination bin.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"destination_bin_id\": \"{{destination_bin_id}}\",\n  \"storage_unit_id\": null,\n  \"confirmed_qty\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "05 POST /warehouse/tasks/{task_id}/unscan",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/tasks/{{{task_id}}}/unscan",
+            "description": "Remove a serial scanned onto the task. Skip this on the happy path.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scan_type\": \"SERIAL_QR\",\n  \"scan_value\": \"{{serial_number}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Issue",
+      "description": "Issue against an order or a reservation, create pick tasks, then confirm the pick. Run list orders or list reservations first. Create only one of the two issue documents unless you mean to test both.",
+      "item": [
+        {
+          "name": "01 GET /warehouse/orders",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/orders?limit=200",
+            "description": "Orders available to issue. Stores order_id."
+          }
+        },
+        {
+          "name": "02 GET /warehouse/orders/{order_id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/orders/{{{order_id}}}",
+            "description": "Order detail, including line ids."
+          }
+        },
+        {
+          "name": "03 GET /warehouse/reservations",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/reservations?limit=200",
+            "description": "Reservations available to issue. Stores reservation_id."
+          }
+        },
+        {
+          "name": "04 GET /warehouse/reservations/{reservation_id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/reservations/{{{reservation_id}}}",
+            "description": "Reservation detail, including line ids."
+          }
+        },
+        {
+          "name": "05 GET /warehouse/issues/orders",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/issues/orders?limit=100",
+            "description": "Open issue documents created from orders."
+          }
+        },
+        {
+          "name": "06 GET /warehouse/issues/reservations",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/issues/reservations?limit=100",
+            "description": "Open issue documents created from reservations."
+          }
+        },
+        {
+          "name": "07 POST /warehouse/orders/{order_id}/issues",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/orders/{{{order_id}}}/issues",
+            "description": "Create an issue document from an order when none is open.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"remarks\": \"Issued from warehouse order {{order_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "08 POST /warehouse/reservations/{reservation_id}/issues",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/reservations/{{{reservation_id}}}/issues",
+            "description": "Create an issue document from a reservation when none is open.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"remarks\": \"Issued from warehouse reservation {{reservation_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "09 POST /warehouse/issues/{document_id}/tasks",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/issues/{{{issue_document_id}}}/tasks",
+            "description": "Create pick tasks for the issue document.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assigned_to_user_id\": null,\n  \"priority\": \"NORMAL\",\n  \"due_at\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "10 GET /warehouse/tasks",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/tasks?limit=200",
+            "description": "Pick tasks. Stores task_id and source_bin_id."
+          }
+        },
+        {
+          "name": "11 GET /warehouse/issues/{document_id}/candidates",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/issues/{{{issue_document_id}}}/candidates?limit=500",
+            "description": "Stock the picker can take for this issue."
+          }
+        },
+        {
+          "name": "12 POST /warehouse/tasks/{task_id}/confirm-pick",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/tasks/{{{task_id}}}/confirm-pick",
+            "description": "Confirm the pick. Add serial_numbers when the material is serial managed.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_bin_id\": \"{{source_bin_id}}\",\n  \"storage_unit_id\": null,\n  \"confirmed_qty\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Return",
+      "description": "Return issued stock to a bin, then confirm the return document. Run the order trio or the reservation trio, not both, unless you intend to post two returns.",
+      "item": [
+        {
+          "name": "01 POST /warehouse/orders/{order_id}/returns",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/orders/{{{order_id}}}/returns",
+            "description": "Create a return against an order line.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to_bin_code\": \"{{to_bin_code}}\",\n  \"items\": [\n    {\n      \"order_item_id\": \"{{order_item_id}}\",\n      \"quantity\": \"{{quantity}}\",\n      \"to_bin_code\": \"{{to_bin_code}}\"\n    }\n  ],\n  \"remarks\": \"Return from warehouse order {{order_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "02 GET /warehouse/returns/orders/{document_id}/items",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/returns/orders/{{{return_document_id}}}/items",
+            "description": "Open lines on the order return document."
+          }
+        },
+        {
+          "name": "03 POST /warehouse/orders/{order_id}/returns/{document_id}/confirm",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/orders/{{{order_id}}}/returns/{{{return_document_id}}}/confirm",
+            "description": "Confirm the order return. item_ids empty confirms every open line.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"item_ids\": [],\n  \"remarks\": \"Confirmed return for order {{order_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "04 POST /warehouse/reservations/{reservation_id}/returns",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/reservations/{{{reservation_id}}}/returns",
+            "description": "Create a return against a reservation line.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to_bin_code\": \"{{to_bin_code}}\",\n  \"items\": [\n    {\n      \"reservation_item_id\": \"{{reservation_item_id}}\",\n      \"quantity\": \"{{quantity}}\",\n      \"to_bin_code\": \"{{to_bin_code}}\"\n    }\n  ],\n  \"remarks\": \"Return from warehouse reservation {{reservation_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "05 GET /warehouse/returns/reservations/{document_id}/items",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/returns/reservations/{{{return_document_id}}}/items",
+            "description": "Open lines on the reservation return document."
+          }
+        },
+        {
+          "name": "06 POST /warehouse/reservations/{reservation_id}/returns/{document_id}/confirm",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/reservations/{{{reservation_id}}}/returns/{{{return_document_id}}}/confirm",
+            "description": "Confirm the reservation return.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"item_ids\": [],\n  \"remarks\": \"Confirmed return for reservation {{reservation_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 Bin transfer",
+      "description": "Move stock from one bin to another. Run Lookups first so from_bin_code, to_bin_code, material_code, and quant_id are filled. These calls post inventory.",
+      "item": [
+        {
+          "name": "01 POST /warehouse/transfers/bin-to-bin/execute",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/transfers/bin-to-bin/execute",
+            "description": "Transfer one quant. Same body the bin-transfer screen sends.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"from_bin_code\": \"{{from_bin_code}}\",\n  \"to_bin_code\": \"{{to_bin_code}}\",\n  \"material_code\": \"{{material_code}}\",\n  \"quantity\": 1,\n  \"uom\": \"{{uom}}\",\n  \"batch_code\": null,\n  \"su_no\": null,\n  \"quant_id\": \"{{quant_id}}\",\n  \"serial_number\": null,\n  \"serial_numbers\": null,\n  \"movement_code\": \"WMSD-311\",\n  \"remarks\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "02 POST /warehouse/transfers/bin-to-bin/batch-execute",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/transfers/bin-to-bin/batch-execute",
+            "description": "Transfer several lines in one posting.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"from_bin_code\": \"{{from_bin_code}}\",\n  \"to_bin_code\": \"{{to_bin_code}}\",\n  \"movement_code\": \"WMSD-311\",\n  \"remarks\": \"Bin transfer from mobile app\",\n  \"items\": [\n    {\n      \"material_code\": \"{{material_code}}\",\n      \"quantity\": 1,\n      \"uom\": \"{{uom}}\",\n      \"quant_id\": \"{{quant_id}}\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "03 POST /warehouse/drafts",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/drafts",
+            "description": "Save an in-progress bin transfer. Does not move stock.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction_type\": \"BIN_TRANSFER\",\n  \"status\": \"DRAFT\",\n  \"source_bin_code\": \"{{from_bin_code}}\",\n  \"destination_bin_code\": \"{{to_bin_code}}\",\n  \"material_code\": \"{{material_code}}\",\n  \"quantity\": 1,\n  \"current_step\": \"SCAN_DESTINATION\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 Storage location transfer",
+      "description": "Create a storage-location transfer, then confirm it. The APK always does both.",
+      "item": [
+        {
+          "name": "01 POST /warehouse/utils/validate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/utils/validate",
+            "description": "Validate a scan before the transfer is posted.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"process_type\": \"STORAGE_LOCATION_TRANSFER\",\n  \"scan_type\": \"BIN\",\n  \"scan_value\": \"{{from_bin_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "02 POST /warehouse/transfers/storage-location-to-storage-location",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/transfers/storage-location-to-storage-location",
+            "description": "Create the transfer document. Stores storage_transfer_document_id.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_storage_location_code\": \"{{source_storage_location_code}}\",\n  \"destination_storage_location_code\": \"{{destination_storage_location_code}}\",\n  \"source_warehouse_code\": \"{{warehouse_code}}\",\n  \"destination_warehouse_code\": \"{{warehouse_code}}\",\n  \"movement_code\": \"WMSD-311\",\n  \"remarks\": \"Storage Location Transfer via Mobile\",\n  \"items\": [\n    {\n      \"material_code\": \"{{material_code}}\",\n      \"quantity\": 1,\n      \"uom\": \"{{uom}}\",\n      \"from_bin_code\": \"{{from_bin_code}}\",\n      \"to_bin_code\": \"{{to_bin_code}}\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "03 POST /warehouse/transfers/storage-location-to-storage-location/{document_id}/confirm",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/transfers/storage-location-to-storage-location/{{{storage_transfer_document_id}}}/confirm",
+            "description": "Confirm the transfer. The APK also sends serial_numbers; this model keeps item_ids and remarks.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"item_ids\": [],\n  \"remarks\": \"Storage Location Transfer completed via Mobile\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 Plant and warehouse transfer",
+      "description": "Dispatch stock to another plant or warehouse. The APK posts the document and does not call confirm. Confirm is here for a document that stays open.",
+      "item": [
+        {
+          "name": "01 POST /warehouse/transfers/plant-to-plant",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/transfers/plant-to-plant",
+            "description": "Dispatch the transfer. Stores plant_transfer_document_id.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"from_bin_code\": \"{{from_bin_code}}\",\n  \"source_warehouse_code\": \"{{warehouse_code}}\",\n  \"destination_plant_code\": \"{{destination_plant_code}}\",\n  \"destination_warehouse_code\": \"{{destination_warehouse_code}}\",\n  \"items\": [\n    {\n      \"material_code\": \"{{material_code}}\",\n      \"quantity\": 1,\n      \"uom\": \"{{uom}}\",\n      \"from_bin_code\": \"{{from_bin_code}}\"\n    }\n  ],\n  \"reference_no\": \"{{reference_no}}\",\n  \"external_reference_no\": \"{{reference_no}}\",\n  \"remark\": \"Plant transfer from mobile app\",\n  \"remarks\": \"Plant transfer from mobile app\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "02 POST /warehouse/transfers/plant-to-plant/{document_id}/confirm",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/transfers/plant-to-plant/{{{plant_transfer_document_id}}}/confirm",
+            "description": "Confirm only when the create response is still open. The APK does not call this.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"item_ids\": [],\n  \"remarks\": \"Confirmed from Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 Physical scan",
+      "description": "Open a scan session, add a line, update it, then complete it. Delete line and delete session discard work; skip them on the happy path.",
+      "item": [
+        {
+          "name": "01 GET /warehouse/physical-scan/sessions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/physical-scan/sessions?limit=50",
+            "description": "Existing scan sessions."
+          }
+        },
+        {
+          "name": "02 POST /warehouse/physical-scan/sessions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/physical-scan/sessions",
+            "description": "Start a session. Stores session_id.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"warehouse_code\": \"{{warehouse_code}}\",\n  \"plant_code\": \"{{plant_code}}\",\n  \"remarks\": \"Physical scan from mobile app\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "03 GET /warehouse/physical-scan/sessions/{session_id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/physical-scan/sessions/{{{session_id}}}",
+            "description": "Session with its lines."
+          }
+        },
+        {
+          "name": "04 POST /warehouse/physical-scan/sessions/{session_id}/lines",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/physical-scan/sessions/{{{session_id}}}/lines",
+            "description": "Add a counted line. Stores line_id.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bin_code\": \"{{bin_code}}\",\n  \"material_code\": \"{{material_code}}\",\n  \"uom\": \"{{uom}}\",\n  \"quantity\": 1,\n  \"serial_number\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "05 PATCH /warehouse/physical-scan/sessions/{session_id}/lines/{line_id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/physical-scan/sessions/{{{session_id}}}/lines/{{{line_id}}}",
+            "description": "Replace the counted quantity on a line.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "06 POST /warehouse/physical-scan/sessions/{session_id}/complete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/physical-scan/sessions/{{{session_id}}}/complete",
+            "description": "Close the session."
+          }
+        },
+        {
+          "name": "07 GET /warehouse/physical-scan/sessions/{session_id}/report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/physical-scan/sessions/{{{session_id}}}/report",
+            "description": "Session report."
+          }
+        },
+        {
+          "name": "08 DELETE /warehouse/physical-scan/sessions/{session_id}/lines/{line_id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/physical-scan/sessions/{{{session_id}}}/lines/{{{line_id}}}",
+            "description": "Remove one line. Skip this if you already completed the session."
+          }
+        },
+        {
+          "name": "09 DELETE /warehouse/physical-scan/sessions/{session_id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/physical-scan/sessions/{{{session_id}}}",
+            "description": "Delete the session. Skip this unless you mean to discard it."
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 Physical inventory",
+      "description": "Count document lifecycle: create, generate book lines, count, recount, submit, approve or reject, then post. Submit uses the live path /submit-approval. The APK currently calls /submit-for-approval, which is not mounted.",
+      "item": [
+        {
+          "name": "01 GET /warehouse/inventory-count/documents",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/inventory-count/documents?limit=50",
+            "description": "Count documents."
+          }
+        },
+        {
+          "name": "02 POST /warehouse/inventory-count/documents",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/inventory-count/documents",
+            "description": "Create a count document. Stores pi_document_id.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"plant_id\": \"{{plant_id}}\",\n  \"warehouse_id\": \"{{warehouse_id}}\",\n  \"freeze_book_qty\": true,\n  \"remarks\": \"Physical inventory from mobile app\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "03 GET /warehouse/inventory-count/documents/{document_id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/inventory-count/documents/{{{pi_document_id}}}",
+            "description": "Count document header."
+          }
+        },
+        {
+          "name": "04 POST /warehouse/inventory-count/documents/{document_id}/generate-items",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/inventory-count/documents/{{{pi_document_id}}}/generate-items",
+            "description": "Build book-quantity lines."
+          }
+        },
+        {
+          "name": "05 POST /warehouse/inventory-count/documents/{document_id}/start-counting",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/inventory-count/documents/{{{pi_document_id}}}/start-counting",
+            "description": "Move the document to counting."
+          }
+        },
+        {
+          "name": "06 GET /warehouse/inventory-count/documents/{document_id}/items",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/inventory-count/documents/{{{pi_document_id}}}/items",
+            "description": "Count lines. Stores pi_item_id."
+          }
+        },
+        {
+          "name": "07 POST /warehouse/inventory-count/documents/{document_id}/save-counts",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/inventory-count/documents/{{{pi_document_id}}}/save-counts",
+            "description": "Save first-count quantities.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"item_id\": \"{{pi_item_id}}\",\n      \"first_physical_quantity\": 1,\n      \"counted_serials\": []\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "08 POST /warehouse/inventory-count/items/{item_id}/count",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/inventory-count/items/{{{pi_item_id}}}/count",
+            "description": "Count a single line.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"counted_qty\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "09 POST /warehouse/inventory-count/documents/{document_id}/recount/scan-bin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/inventory-count/documents/{{{pi_document_id}}}/recount/scan-bin",
+            "description": "Start recount for a bin.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bin_code\": \"{{bin_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "10 POST /warehouse/inventory-count/documents/{document_id}/recount/scan-material",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/inventory-count/documents/{{{pi_document_id}}}/recount/scan-material",
+            "description": "Scan a material during recount.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bin_id\": \"{{destination_bin_id}}\",\n  \"material_code_or_barcode\": \"{{material_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "11 POST /warehouse/inventory-count/documents/{document_id}/recount/save",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/inventory-count/documents/{{{pi_document_id}}}/recount/save",
+            "description": "Save the recount quantity. The API field is counted_serials. The APK sends recounted_serials, which this model ignores.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"item_id\": \"{{pi_item_id}}\",\n  \"recount_quantity\": 1,\n  \"counted_serials\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "12 POST /warehouse/inventory-count/documents/{document_id}/recount/complete-bin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/inventory-count/documents/{{{pi_document_id}}}/recount/complete-bin",
+            "description": "Finish recount for one bin.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bin_id\": \"{{destination_bin_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "13 POST /warehouse/inventory-count/documents/{document_id}/discrepancy",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/inventory-count/documents/{{{pi_document_id}}}/discrepancy",
+            "description": "Record a line that was not on the book list.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bin_id\": \"{{destination_bin_id}}\",\n  \"material_code\": \"{{material_code}}\",\n  \"physical_quantity\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "14 POST /warehouse/inventory-count/documents/{document_id}/submit-approval",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/inventory-count/documents/{{{pi_document_id}}}/submit-approval",
+            "description": "Submit for approval. Live route. The APK calls /submit-for-approval instead, and that path returns 404."
+          }
+        },
+        {
+          "name": "15 POST /warehouse/inventory-count/documents/{document_id}/approve",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/inventory-count/documents/{{{pi_document_id}}}/approve",
+            "description": "Approve the count.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"remarks\": \"Approved from Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "16 POST /warehouse/inventory-count/documents/{document_id}/reject",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/inventory-count/documents/{{{pi_document_id}}}/reject",
+            "description": "Reject the count. The API field is rejection_reason. The APK sends reason.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rejection_reason\": \"Count rejected from Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "17 POST /warehouse/inventory-count/documents/{document_id}/post-adjustment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/warehouse/inventory-count/documents/{{{pi_document_id}}}/post-adjustment",
+            "description": "Post the inventory adjustment. This changes stock. Run it only after approve, and skip it when you rejected.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"remarks\": \"Posted from Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

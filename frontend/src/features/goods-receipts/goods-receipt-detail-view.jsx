@@ -1,8 +1,6 @@
 import { useMemo, useState } from"react";
 import {
   Boxes,
-  ChevronLeft,
-  ChevronRight,
   FileText,
   Pencil,
   Search,
@@ -17,7 +15,7 @@ import {
   AdminTableHeaderRow,
   DetailBackButton,
 } from"@/components/layout/admin-ui";
-import { AdminTableBodyRow } from"@/components/layout/list-page-ui";
+import { AdminTableBodyRow, AdminTablePagination } from"@/components/layout/list-page-ui";
 import { Table, TableBody, TableHeader } from"@/components/ui/table";
 import { cn } from"@/lib/utils";
 import {
@@ -46,7 +44,7 @@ export function GoodsReceiptDetailView({
 }) {
   const [search, setSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
 
   const displayDocumentNo = formatGoodsReceiptDisplayNumber(document?.document_no);
 
@@ -92,7 +90,7 @@ export function GoodsReceiptDetailView({
               <FileText className="size-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold tracking-tight text-foreground">GR Profile</h2>
+              <h2 className="text-lg font-bold tracking-tight text-foreground">GR Details</h2>
               {/* <p className="text-xs text-muted-foreground">Basic information for this goods receipt</p> */}
             </div>
           </div>
@@ -142,7 +140,7 @@ export function GoodsReceiptDetailView({
           {/* Right Column with vertical separator */}
           <div className="space-y-4 md:border-l md:border-border/60 md:pl-8">
             <div className="grid grid-cols-[130px_20px_1fr] items-center">
-              <span className="font-bold text-foreground">PO Number</span>
+              <span className="font-bold text-foreground">PO No.</span>
               <span className="font-bold text-foreground">:</span>
               <span className="font-normal text-foreground">
                 {document.po_no || document.meta_json?.po_no ||"—"}
@@ -172,7 +170,7 @@ export function GoodsReceiptDetailView({
             </div>
 
             <div className="grid grid-cols-[130px_20px_1fr] items-start">
-              <span className="font-bold text-foreground">Remarks</span>
+              <span className="font-bold text-foreground">Remark</span>
               <span className="font-bold text-foreground">:</span>
               <span className="font-normal text-foreground leading-relaxed">
                 {document.remarks?.trim() || (items.length ? `This GR has ${items.length} material${items.length === 1 ?"" :"s"}` :"—")}
@@ -192,7 +190,7 @@ export function GoodsReceiptDetailView({
             </div>
             <div>
               <h2 className="text-base font-bold tracking-tight text-foreground">
-                Line Items
+                Line Item
               </h2>
               {/* <p className="text-xs text-muted-foreground">List of materials received in this GR</p> */}
             </div>
@@ -202,7 +200,7 @@ export function GoodsReceiptDetailView({
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
-              placeholder="Search material, batch no. or line no..."
+              placeholder="Search by Material Code, Material Description, Batch No..."
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -218,7 +216,7 @@ export function GoodsReceiptDetailView({
           <Table>
             <TableHeader>
               <AdminTableHeaderRow>
-                <AdminTableHeadCell className="w-16 pl-6">#</AdminTableHeadCell>
+                <AdminTableHeadCell className="w-16 pl-6">Sr. No.</AdminTableHeadCell>
                 <AdminTableHeadCell>Material Code</AdminTableHeadCell>
                 <AdminTableHeadCell>Material Description</AdminTableHeadCell>
                 <AdminTableHeadCell>Batch No.</AdminTableHeadCell>
@@ -254,60 +252,22 @@ export function GoodsReceiptDetailView({
                 ))
               ) : (
                 <AdminTableEmptyRow colSpan={5}>
-                  {search ?"No matching line items found." :"No line items recorded on this goods receipt."}
+                  {search ?"No matching line item found." :"No line items recorded on this goods receipt."}
                 </AdminTableEmptyRow>
               )}
             </TableBody>
           </Table>
         </div>
 
-        {/* Footer with Item Count & Pagination */}
-        <div className="flex items-center justify-between border-t border-border/60 bg-muted/10 px-5 py-3 text-xs">
-          <div className="font-bold text-foreground">
-            Total Items: {filteredItems.length}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="size-8 rounded-lg border-border/70 cursor-pointer"
-              disabled={currentPage <= 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            >
-              <ChevronLeft className="size-4" />
-            </Button>
-
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
-              <Button
-                key={pageNum}
-                type="button"
-                variant={currentPage === pageNum ?"default" :"outline"}
-                size="sm"
-                className={cn("size-8 p-0 text-xs font-bold rounded-lg cursor-pointer",
-                  currentPage === pageNum
-                    ?"bg-blue-600 text-white hover:bg-blue-700"
-                    :"border-border/70 hover:bg-muted"
-                )}
-                onClick={() => setCurrentPage(pageNum)}
-              >
-                {pageNum}
-              </Button>
-            ))}
-
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="size-8 rounded-lg border-border/70 cursor-pointer"
-              disabled={currentPage >= totalPages}
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-            >
-              <ChevronRight className="size-4" />
-            </Button>
-          </div>
-        </div>
+        {/* Footer with Pagination */}
+        <AdminTablePagination
+          page={currentPage}
+          totalPages={totalPages}
+          total={filteredItems.length}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+        />
       </div>
     </div>
   );

@@ -1,0 +1,58 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/admin/storage-locations?skip=0&limit=200&warehouse_id=c73b5f73-9198-d9c1-5b7e-47e240c57889&is_active=true"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  queryParams:
+    skip: "0"
+    limit: "200"
+    warehouse_id: c73b5f73-9198-d9c1-5b7e-47e240c57889
+    is_active: "true"
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "items": [
+          {
+            "id": "d4e69cfd-4b05-bb50-6bd2-d0f6301e116a",
+            "storage_location_code": "string",
+            "storage_location_name": "string",
+            "description": "string",
+            "warehouse_id": "4da74cb9-9396-58bd-4e4d-6fcf6f7636b7",
+            "is_active": true,
+            "created_at": "1952-07-07T15:16:34.640Z",
+            "updated_at": "1952-12-10T03:00:09.140Z"
+          },
+          {
+            "id": "b5600cca-236e-c60a-24d9-487ed980ddac",
+            "storage_location_code": "string",
+            "storage_location_name": "string",
+            "description": "string",
+            "warehouse_id": "5d74d135-5855-eccb-5abb-458abf9bd780",
+            "is_active": false,
+            "created_at": "1956-07-20T12:25:16.322Z",
+            "updated_at": "1972-05-29T05:27:42.188Z"
+          }
+        ],
+        "total": 4083,
+        "skip": 5514,
+        "limit": 6510
+      }
+order: 1000

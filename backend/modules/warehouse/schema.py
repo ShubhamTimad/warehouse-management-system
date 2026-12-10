@@ -38,6 +38,17 @@ class MaterialPublic(BaseModel):
     shelf_life_days: int | None = None
     reorder_level: Decimal | None = None
     image_url: str | None = None
+    attachment_url: str | None = None
+    attachment_name: str | None = None
+    available_qty: Decimal = Decimal("0")
+    stock_status: str = "Out of Stock"
+
+
+class MaterialStockSummaryPublic(BaseModel):
+    all: int
+    sufficient: int
+    low: int
+    out: int
 
 
 class MaterialGoodsReceiptHistoryPublic(BaseModel):
@@ -123,6 +134,8 @@ class MaterialCreateRequest(BaseModel):
     shelf_life_days: int | None = Field(default=None, ge=0)
     reorder_level: Decimal | None = Field(default=None, ge=0)
     image_url: str | None = Field(default=None, max_length=5_000_000)
+    attachment_url: str | None = Field(default=None, max_length=50_000_000)
+    attachment_name: str | None = Field(default=None, max_length=255)
 
     @field_validator("material_code", "base_uom")
     @classmethod
@@ -164,6 +177,8 @@ class MaterialUpdateRequest(BaseModel):
     shelf_life_days: int | None = Field(default=None, ge=0)
     reorder_level: Decimal | None = Field(default=None, ge=0)
     image_url: str | None = Field(default=None, max_length=5_000_000)
+    attachment_url: str | None = Field(default=None, max_length=50_000_000)
+    attachment_name: str | None = Field(default=None, max_length=255)
 
     @field_validator("base_uom")
     @classmethod
@@ -285,6 +300,37 @@ class StorageUnitPublic(BaseModel):
     updated_at: datetime
 
 
+class FilterOptionPublic(BaseModel):
+    code: str
+    name: str
+
+
+class WarehouseFiltersPublic(BaseModel):
+    materials: list[FilterOptionPublic] = Field(default_factory=list)
+    suppliers: list[FilterOptionPublic] = Field(default_factory=list)
+
+
+class WarehouseLabelSummaryPublic(BaseModel):
+    document_id: uuid.UUID
+    document_no: str
+    last_printed_at: datetime | None = None
+    supplier_code: str | None = None
+    supplier_name: str | None = None
+    printed_items: int
+
+
+class PendingLabelSummaryPublic(BaseModel):
+    document_id: uuid.UUID
+    document_no: str
+    posting_date: date | datetime | None = None
+    document_date: date | datetime | None = None
+    created_at: datetime | None = None
+    supplier_code: str | None = None
+    supplier_name: str | None = None
+    pending_items: int
+    total_items: int
+
+
 class PendingLabelItemPublic(BaseModel):
     document_id: uuid.UUID
     document_no: str
@@ -308,6 +354,11 @@ class PendingLabelItemPublic(BaseModel):
     quantity: Decimal
     open_quantity: Decimal | None = None
     uom: str
+    supplier_code: str | None = None
+    supplier_name: str | None = None
+    movement_code: str | None = None
+    item_text: str | None = None
+    total_items: int | None = None
     printed_labels: int
     status: str
 
@@ -340,6 +391,10 @@ class WarehouseLabelPublic(BaseModel):
     barcode_image_url: str | None = None
     qrcode_image_url: str | None = None
     warehouse_code: str | None = None
+    supplier_code: str | None = None
+    supplier_name: str | None = None
+    movement_code: str | None = None
+    item_text: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
     status: str
@@ -406,6 +461,8 @@ class WarehouseDocumentPublic(BaseModel):
     document_no: str
     document_type: str
     status: str
+    transaction_id: str | None = None
+    transaction_code: str | None = None
     plant_id: int
     plant_code: str | None = None
     plant_name: str | None = None
@@ -1007,6 +1064,7 @@ class BinTransferBatchItemRequest(BaseModel):
     material_code: str = Field(min_length=1, max_length=64)
     quantity: Decimal = Field(gt=0)
     uom: str | None = Field(default=None, min_length=1, max_length=32)
+    from_bin_code: str | None = Field(default=None, max_length=64)
     batch_code: str | None = Field(default=None, max_length=64)
     su_no: str | None = Field(default=None, max_length=64)
     quant_id: uuid.UUID | None = Field(default=None)
@@ -1401,6 +1459,16 @@ class WarehouseTaskCreateRequest(BaseModel):
         return _required_text(value, "priority").upper()
 
 
+class PutawayDocumentSummaryPublic(BaseModel):
+    document_id: uuid.UUID
+    document_no: str
+    status: str
+    supplier_code: str | None = None
+    supplier_name: str | None = None
+    line_count: int
+    created_at: datetime | None = None
+
+
 class WarehouseTaskPublic(BaseModel):
     id: uuid.UUID
     task_no: str
@@ -1410,6 +1478,9 @@ class WarehouseTaskPublic(BaseModel):
     document_no: str | None = None
     document_item_id: uuid.UUID | None = None
     line_no: int | None = None
+    supplier_code: str | None = None
+    supplier_name: str | None = None
+    total_items: int | None = None
     warehouse_id: uuid.UUID | None = None
     warehouse_code: str | None = None
     from_bin_id: uuid.UUID | None = None
@@ -1737,6 +1808,22 @@ class QualityInspectionSubmitRequest(BaseModel):
     rejected_qty: Decimal = Field(ge=0)
     rejection_reason: str | None = Field(default=None, max_length=255)
     rejection_bin_code: str | None = Field(default=None, max_length=64)
+    auto_create_supplier_return: bool = True
+    remarks: str | None = Field(default=None)
+    checklist: list[dict] | None = None
+    certificate_of_analysis: bool = False
+
+
+class QualityInspectionBatchItemRequest(BaseModel):
+    inspection_id: uuid.UUID
+    accepted_qty: Decimal = Field(ge=0)
+    rejected_qty: Decimal = Field(ge=0)
+    rejection_reason: str | None = Field(default=None, max_length=255)
+    rejection_bin_code: str | None = Field(default=None, max_length=64)
+
+
+class QualityInspectionBatchSubmitRequest(BaseModel):
+    items: list[QualityInspectionBatchItemRequest] = Field(min_length=1)
     auto_create_supplier_return: bool = True
     remarks: str | None = Field(default=None)
     checklist: list[dict] | None = None

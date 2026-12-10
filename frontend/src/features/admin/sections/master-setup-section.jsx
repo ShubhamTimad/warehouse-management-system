@@ -1,4 +1,4 @@
-import { useMemo, useState } from"react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Boxes,
   Factory,
@@ -8,16 +8,17 @@ import {
   Trash2,
   Warehouse,
   Truck,
-} from"lucide-react";
-import { KpiCard, KpiGrid } from"@/components/dashboard/dashboard-kpi";
+} from "lucide-react";
+import { KpiCard, KpiGrid } from "@/components/dashboard/dashboard-kpi";
 import {
   AdminDataTable,
   AdminTableBodyRow,
+  AdminTablePagination,
   WorkspaceTabs,
   WorkspaceTabsContent,
   WorkspaceTabsList,
   WorkspaceTabsTrigger,
-} from"@/components/layout/list-page-ui";
+} from "@/components/layout/list-page-ui";
 import {
   AdminStatusBadge,
   AdminTableCell,
@@ -27,6 +28,7 @@ import {
 } from"@/components/layout/admin-ui";
 import { Table, TableBody, TableHeader } from"@/components/ui/table";
 import { Button } from"@/components/ui/button";
+import { PageLoader } from "@/components/ui/page-loader";
 import { SearchableSelect } from"@/components/ui/searchable-select";
 
 import { useAuth } from"@/context/auth-context";
@@ -138,8 +140,14 @@ export function MasterSetupSection({
 
   const [activeTab, setActiveTab] = useState("plants");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [createDialog, setCreateDialog] = useState(null);
   const [qrTarget, setQrTarget] = useState(null);
+
+  useEffect(() => {
+    setPage(1);
+  }, [activeTab, search, binWarehouseFilter]);
 
   const normalizedSearch = search.trim().toLowerCase();
 
@@ -303,6 +311,13 @@ export function MasterSetupSection({
     [normalizedSearch, sortedSuppliers],
   );
 
+  const paginatedPlants = useMemo(() => filteredPlants.slice((page - 1) * pageSize, page * pageSize), [filteredPlants, page, pageSize]);
+  const paginatedWarehouses = useMemo(() => filteredWarehouses.slice((page - 1) * pageSize, page * pageSize), [filteredWarehouses, page, pageSize]);
+  const paginatedStorageLocations = useMemo(() => filteredStorageLocations.slice((page - 1) * pageSize, page * pageSize), [filteredStorageLocations, page, pageSize]);
+  const paginatedRacks = useMemo(() => filteredRacks.slice((page - 1) * pageSize, page * pageSize), [filteredRacks, page, pageSize]);
+  const paginatedBins = useMemo(() => filteredBins.slice((page - 1) * pageSize, page * pageSize), [filteredBins, page, pageSize]);
+  const paginatedSuppliers = useMemo(() => filteredSuppliers.slice((page - 1) * pageSize, page * pageSize), [filteredSuppliers, page, pageSize]);
+
   function openCreateDialog(entity) {
     setMasterFormMode("create");
     setEditingEntityId(null);
@@ -430,48 +445,50 @@ export function MasterSetupSection({
 
   const entityMeta = {
     plants: {
-      title:"Plant",
-      description:"",
-      searchPlaceholder:"Search plant code or name",
-      createLabel:"Create Plant",
+      title: "Plant",
+      description: "",
+      searchPlaceholder: "Search by Code, Name...",
+      createLabel: "Create Plant",
       total: sortedPlants.length,
       filtered: filteredPlants.length,
     },
     warehouses: {
-      title:"Warehouse",
-      description:"",
-      searchPlaceholder:"Search warehouse, plant, or description",
-      createLabel:"Create Warehouse",
+      title: "Warehouse",
+      description: "",
+      searchPlaceholder: "Search by Code, Name, Plant, Description...",
+      createLabel: "Create Warehouse",
       total: sortedWarehouses.length,
       filtered: filteredWarehouses.length,
-    },"storage-locations": {
-      title:"Storage Location",
-      description:"",
-      searchPlaceholder:"Search location, warehouse, or plant",
-      createLabel:"Create Storage Location",
+    },
+    "storage-locations": {
+      title: "Storage Location",
+      description: "",
+      searchPlaceholder: "Search by Code, Name, Warehouse, Plant...",
+      createLabel: "Create Storage Location",
       total: sortedStorageLocations.length,
       filtered: filteredStorageLocations.length,
     },
     racks: {
-      title:"Rack",
-      description:"",
-      searchPlaceholder:"Search rack, location, warehouse, or plant",
-      createLabel:"Create Rack",
+      title: "Rack",
+      description: "",
+      searchPlaceholder: "Search by Rack Code, Rack Name, Storage location, Warehouse, Plant...",
+      createLabel: "Create Rack",
       total: sortedRacks.length,
       filtered: filteredRacks.length,
-    },"destination-bins": {
-      title:"Bin",
-      description:"",
-      searchPlaceholder:"Search bin, rack, location, warehouse, or plant",
-      createLabel:"Create Bin",
+    },
+    "destination-bins": {
+      title: "Bin",
+      description: "",
+      searchPlaceholder: "Search by Bin, Name, Rack, Storage location, Warehouse, Plant...",
+      createLabel: "Create Bin",
       total: sortedBins.length,
       filtered: filteredBins.length,
     },
     suppliers: {
-      title:"Supplier",
-      description:"",
-      searchPlaceholder:"Search supplier code, name, or display",
-      createLabel:"Create Supplier",
+      title: "Supplier",
+      description: "",
+      searchPlaceholder: "Search by Code, Name, Contact...",
+      createLabel: "Create Supplier",
       total: sortedSuppliers.length,
       filtered: filteredSuppliers.length,
     },
@@ -574,6 +591,7 @@ export function MasterSetupSection({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
+                  <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
                   <AdminTableHeadCell>Code</AdminTableHeadCell>
                   <AdminTableHeadCell>Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Created</AdminTableHeadCell>
@@ -582,11 +600,14 @@ export function MasterSetupSection({
               </TableHeader>
               <TableBody>
                 {filteredPlants.length ? (
-                  filteredPlants.map((plant) => (
+                  paginatedPlants.map((plant, idx) => (
                     <AdminTableBodyRow
                       key={plant.id}
                       interactive={false}
                     >
+                      <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
+                        {(page - 1) * pageSize + idx + 1}
+                      </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
                         {plant.code}
                       </AdminTableCell>
@@ -633,7 +654,7 @@ export function MasterSetupSection({
                     </AdminTableBodyRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={4}>
+                  <AdminTableEmptyRow colSpan={5}>
                     {sortedPlants.length
                       ?"No plants match your search."
                       :"No plants created yet."}
@@ -641,6 +662,13 @@ export function MasterSetupSection({
                 )}
               </TableBody>
             </Table>
+            <AdminTablePagination
+              page={page}
+              total={filteredPlants.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
           </AdminDataTable>
         </WorkspaceTabsContent>
 
@@ -662,6 +690,7 @@ export function MasterSetupSection({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
+                  <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
                   <AdminTableHeadCell>Code</AdminTableHeadCell>
                   <AdminTableHeadCell>Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Plant</AdminTableHeadCell>
@@ -674,11 +703,14 @@ export function MasterSetupSection({
               </TableHeader>
               <TableBody>
                 {filteredWarehouses.length ? (
-                  filteredWarehouses.map((warehouse) => (
+                  paginatedWarehouses.map((warehouse, idx) => (
                     <AdminTableBodyRow
                       key={warehouse.id}
                       interactive={false}
                     >
+                      <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
+                        {(page - 1) * pageSize + idx + 1}
+                      </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
                         {warehouse.warehouse_code}
                       </AdminTableCell>
@@ -753,7 +785,7 @@ export function MasterSetupSection({
                     </AdminTableBodyRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={8}>
+                  <AdminTableEmptyRow colSpan={9}>
                     {sortedWarehouses.length
                       ?"No warehouses match your search."
                       :"No warehouses created yet."}
@@ -761,6 +793,13 @@ export function MasterSetupSection({
                 )}
               </TableBody>
             </Table>
+            <AdminTablePagination
+              page={page}
+              total={filteredWarehouses.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
           </AdminDataTable>
         </WorkspaceTabsContent>
 
@@ -784,6 +823,7 @@ export function MasterSetupSection({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
+                  <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
                   <AdminTableHeadCell>Code</AdminTableHeadCell>
                   <AdminTableHeadCell>Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
@@ -798,7 +838,7 @@ export function MasterSetupSection({
               </TableHeader>
               <TableBody>
                 {filteredStorageLocations.length ? (
-                  filteredStorageLocations.map((location) => {
+                  paginatedStorageLocations.map((location, idx) => {
                     const warehouse = warehousesById.get(location.warehouse_id);
                     const plant = warehouse
                       ? plantsById.get(warehouse.plant_id)
@@ -808,6 +848,9 @@ export function MasterSetupSection({
                         key={location.id}
                         interactive={false}
                       >
+                        <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
+                          {(page - 1) * pageSize + idx + 1}
+                        </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
                            {location.storage_location_code}
                         </AdminTableCell>
@@ -878,7 +921,7 @@ export function MasterSetupSection({
                     );
                   })
                 ) : (
-                  <AdminTableEmptyRow colSpan={8}>
+                  <AdminTableEmptyRow colSpan={9}>
                     {sortedStorageLocations.length
                       ?"No storage locations match your search."
                       :"No storage locations created yet."}
@@ -886,6 +929,13 @@ export function MasterSetupSection({
                 )}
               </TableBody>
             </Table>
+            <AdminTablePagination
+              page={page}
+              total={filteredStorageLocations.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
           </AdminDataTable>
         </WorkspaceTabsContent>
 
@@ -909,6 +959,7 @@ export function MasterSetupSection({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
+                  <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
                   <AdminTableHeadCell>Rack Code</AdminTableHeadCell>
                   <AdminTableHeadCell>Rack Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Storage location</AdminTableHeadCell>
@@ -923,7 +974,7 @@ export function MasterSetupSection({
               </TableHeader>
               <TableBody>
                 {filteredRacks.length ? (
-                  filteredRacks.map((rack) => {
+                  paginatedRacks.map((rack, idx) => {
                     const storageLocation = storageLocationsById.get(rack.storage_location_id);
                     const warehouse = storageLocation
                       ? warehousesById.get(storageLocation.warehouse_id)
@@ -936,6 +987,9 @@ export function MasterSetupSection({
                         key={rack.id}
                         interactive={false}
                       >
+                        <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
+                          {(page - 1) * pageSize + idx + 1}
+                        </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
                            {rack.rack_code}
                         </AdminTableCell>
@@ -1014,7 +1068,7 @@ export function MasterSetupSection({
                     );
                   })
                 ) : (
-                  <AdminTableEmptyRow colSpan={8}>
+                  <AdminTableEmptyRow colSpan={9}>
                     {sortedRacks.length
                       ?"No racks match your search."
                       :"No racks created yet."}
@@ -1022,6 +1076,13 @@ export function MasterSetupSection({
                 )}
               </TableBody>
             </Table>
+            <AdminTablePagination
+              page={page}
+              total={filteredRacks.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
           </AdminDataTable>
         </WorkspaceTabsContent>
 
@@ -1061,6 +1122,7 @@ export function MasterSetupSection({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
+                  <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
                   <AdminTableHeadCell>Bin</AdminTableHeadCell>
                   <AdminTableHeadCell>Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Rack</AdminTableHeadCell>
@@ -1075,8 +1137,12 @@ export function MasterSetupSection({
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
-                {filteredBins.length ? (
-                  filteredBins.map((bin) => {
+                {binFilterLoading ? (
+                  <AdminTableEmptyRow colSpan={10}>
+                    <PageLoader className="min-h-32" />
+                  </AdminTableEmptyRow>
+                ) : filteredBins.length ? (
+                  paginatedBins.map((bin, idx) => {
                     const { storageLocation, rack, warehouse, plant } =
                       resolveBinHierarchy(
                         bin,
@@ -1090,6 +1156,9 @@ export function MasterSetupSection({
                         key={bin.id}
                         interactive={false}
                       >
+                        <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
+                          {(page - 1) * pageSize + idx + 1}
+                        </AdminTableCell>
                         <AdminTableCell className={compactCellClass}>
                           {bin.bin_code}
                         </AdminTableCell>
@@ -1173,7 +1242,7 @@ export function MasterSetupSection({
                     );
                   })
                 ) : (
-                  <AdminTableEmptyRow colSpan={9}>
+                  <AdminTableEmptyRow colSpan={10}>
                     {binFilterLoading
                       ?"Loading bins for selected warehouse…"
                       : sortedBins.length
@@ -1185,6 +1254,13 @@ export function MasterSetupSection({
                 )}
               </TableBody>
             </Table>
+            <AdminTablePagination
+              page={page}
+              total={filteredBins.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
           </AdminDataTable>
         </WorkspaceTabsContent>
 
@@ -1206,6 +1282,7 @@ export function MasterSetupSection({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
+                  <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
                   <AdminTableHeadCell>Supplier Code</AdminTableHeadCell>
                   <AdminTableHeadCell>Supplier Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Display Name</AdminTableHeadCell>
@@ -1215,11 +1292,14 @@ export function MasterSetupSection({
               </TableHeader>
               <TableBody>
                 {filteredSuppliers.length ? (
-                  filteredSuppliers.map((supplier) => (
+                  paginatedSuppliers.map((supplier, idx) => (
                     <AdminTableBodyRow
                       key={supplier.id}
                       interactive={false}
                     >
+                      <AdminTableCell className={`${compactCellClass} w-14 font-mono text-xs text-muted-foreground`}>
+                        {(page - 1) * pageSize + idx + 1}
+                      </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
                         <span className="font-medium text-foreground">
                           {supplier.supplier_code}
@@ -1271,7 +1351,7 @@ export function MasterSetupSection({
                     </AdminTableBodyRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={5}>
+                  <AdminTableEmptyRow colSpan={6}>
                     {sortedSuppliers.length
                       ? "No suppliers match your search."
                       : "No suppliers registered yet."}
@@ -1279,6 +1359,13 @@ export function MasterSetupSection({
                 )}
               </TableBody>
             </Table>
+            <AdminTablePagination
+              page={page}
+              total={filteredSuppliers.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
           </AdminDataTable>
         </WorkspaceTabsContent>
       </WorkspaceTabs>

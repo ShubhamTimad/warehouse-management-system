@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from"react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -24,38 +24,41 @@ import {
   Truck,
   Warehouse,
   XCircle,
-} from"lucide-react";
+} from "lucide-react";
 import {
+  downloadXlsx,
   downloadCsv,
   matchesTransferDocumentSearch,
   matchesTransferSourceSearch,
-} from"@/features/transfer/transfer-shared";
-import { TransferListToolbar } from"@/features/transfer/transfer-list-toolbar";
-import { AdminPanel } from"@/components/layout/admin-ui";
+} from "@/features/transfer/transfer-shared";
+import { TransferListToolbar } from "@/features/transfer/transfer-list-toolbar";
+import { TransferInfoGrid, TransferStatusPill } from "@/features/transfer/transfer-document-detail";
+import { AdminPanel } from "@/components/layout/admin-ui";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
+  AdminTablePagination,
+} from "@/components/layout/list-page-ui";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-} from"@/components/layout/admin-ui";
-import { Button } from"@/components/ui/button";
-import { Input } from"@/components/ui/input";
-import { SearchableSelect } from"@/components/ui/searchable-select";
-import { Table, TableBody, TableHeader } from"@/components/ui/table";
-import { ScanPillButton } from"@/components/ui/scan-button";
-import { cn } from"@/lib/utils";
+} from "@/components/layout/admin-ui";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { ScanPillButton } from "@/components/ui/scan-button";
+import { cn } from "@/lib/utils";
 import {
   formatDate,
   formatQuantityWithUom,
-} from"@/pages/workspace/workspace-shared";
-import { toast } from"sonner";
-import { api } from"@/lib/api";
-import { parseScannedQrText } from"@/utils/qr-scan-parser";
-import { scannerAudio } from"@/utils/audio-feedback";
+} from "@/pages/workspace/workspace-shared";
+import { toast } from "sonner";
+import { api } from "@/lib/api";
+import { parseScannedQrText } from "@/utils/qr-scan-parser";
+import { scannerAudio } from "@/utils/audio-feedback";
 function isoDay(value) {
   if (!value) return "";
   if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) {
@@ -95,7 +98,13 @@ export function PlantTransferInboundView({
   const [search, setSearch] = useState("");
   const [fromDate, setFromDate] = useState(initialFromDate || "");
   const [toDate, setToDate] = useState(initialToDate || "");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [stage, setStage] = useState("list"); // 'list' | 'create' | 'receive' | 'detail'
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, fromDate, toDate]);
 
   useEffect(() => {
     if (initialFromDate !== undefined) setFromDate(initialFromDate || "");
@@ -169,12 +178,12 @@ export function PlantTransferInboundView({
 
   useEffect(() => {
     api
-      .get("/org-units?type=PLANT", { auth: true })
+      .get("/org-units?type=PLANT&limit=500", { auth: true })
       .then((res) => {
         const list = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
         if (list.length > 0) setInternalPlants(list);
       })
-      .catch(() => {});
+      .catch(() => { });
 
     api
       .get("/admin/warehouses?limit=200", { auth: true })
@@ -182,7 +191,7 @@ export function PlantTransferInboundView({
         const list = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
         if (list.length > 0) setInternalWarehouses(list);
       })
-      .catch(() => {});
+      .catch(() => { });
 
     api
       .get("/admin/storage-locations?limit=200", { auth: true })
@@ -190,7 +199,7 @@ export function PlantTransferInboundView({
         const list = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
         if (list.length > 0) setInternalStorageLocations(list);
       })
-      .catch(() => {});
+      .catch(() => { });
 
     api
       .get("/warehouse/inventory/quants?only_positive=true&limit=1000", { auth: true })
@@ -198,7 +207,7 @@ export function PlantTransferInboundView({
         const list = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
         if (list.length > 0) setInternalQuants(list);
       })
-      .catch(() => {});
+      .catch(() => { });
 
     api
       .get("/warehouse/inventory/empty-bins?limit=2000", { auth: true })
@@ -206,7 +215,7 @@ export function PlantTransferInboundView({
         const list = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
         if (list.length > 0) setInternalEmptyBins(list);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const combinedEmptyBins = useMemo(() => {
@@ -224,8 +233,8 @@ export function PlantTransferInboundView({
   const sourceWarehouseOptions = useMemo(() => {
     const warehousePlantByCode = new Map();
     const registerPlant = (code, plantCode) => {
-      const wh = String(code ||"").trim().toUpperCase();
-      const plant = String(plantCode ||"").trim().toUpperCase();
+      const wh = String(code || "").trim().toUpperCase();
+      const plant = String(plantCode || "").trim().toUpperCase();
       if (wh && plant && !warehousePlantByCode.has(wh)) {
         warehousePlantByCode.set(wh, plant);
       }
@@ -235,8 +244,8 @@ export function PlantTransferInboundView({
       const plantFromList = (allPlants || []).find(
         (plant) =>
           plant.id === w.plant_id ||
-          String(plant.code || plant.plant_code ||"").trim().toUpperCase() ===
-            String(w.plant_code || w.plant?.code ||"").trim().toUpperCase(),
+          String(plant.code || plant.plant_code || "").trim().toUpperCase() ===
+          String(w.plant_code || w.plant?.code || "").trim().toUpperCase(),
       );
       registerPlant(
         w.warehouse_code || w.code,
@@ -248,7 +257,7 @@ export function PlantTransferInboundView({
     });
 
     const inScope = (code) => {
-      const wh = String(code ||"").trim().toUpperCase();
+      const wh = String(code || "").trim().toUpperCase();
       if (!wh) return false;
       if (allowedWarehouseCodes && !allowedWarehouseCodes.has(wh)) return false;
       if (allowedPlantCodes) {
@@ -261,7 +270,7 @@ export function PlantTransferInboundView({
 
     const map = new Map();
     const addWh = (code, name) => {
-      const c = (code ||"").trim().toUpperCase();
+      const c = (code || "").trim().toUpperCase();
       if (c && inScope(c) && !map.has(c)) {
         map.set(c, { warehouse_code: c, code: c, name: name || c, warehouse_name: name || c });
       }
@@ -287,38 +296,38 @@ export function PlantTransferInboundView({
 
   // Derived Storage Locations strictly for Selected Origin Warehouse
   const sourceStorageLocationOptions = useMemo(() => {
-    const targetWhCode = (selectedSourceWarehouse ||"").trim().toUpperCase();
+    const targetWhCode = (selectedSourceWarehouse || "").trim().toUpperCase();
     if (!targetWhCode) return [];
 
     const allWhs = [...(allWarehouses || []), ...(internalWarehouses || [])];
     const matchedWh = allWhs.find(
-      (w) => (w.warehouse_code || w.code ||"").trim().toUpperCase() === targetWhCode,
+      (w) => (w.warehouse_code || w.code || "").trim().toUpperCase() === targetWhCode,
     );
     const targetWhId = matchedWh?.id ? String(matchedWh.id) : null;
 
     const map = new Map();
     const addSLoc = (code, name) => {
-      const sloc = (code ||"").trim().toUpperCase();
+      const sloc = (code || "").trim().toUpperCase();
       if (sloc && !map.has(sloc)) {
         map.set(sloc, { code: sloc, name: name || sloc });
       }
     };
 
     [...(allStorageLocations || []), ...(internalStorageLocations || [])].forEach((sl) => {
-      const slWhCode = (sl.warehouse_code || sl.warehouse?.warehouse_code ||"").trim().toUpperCase();
+      const slWhCode = (sl.warehouse_code || sl.warehouse?.warehouse_code || "").trim().toUpperCase();
       const slWhId = sl.warehouse_id ? String(sl.warehouse_id) : null;
       const isMatch = (slWhCode && slWhCode === targetWhCode) || (targetWhId && slWhId && slWhId === targetWhId);
       if (isMatch) addSLoc(sl.storage_location_code || sl.code, sl.storage_location_name || sl.name);
     });
 
     [...(plantTransferSourceCandidates || []), ...(internalQuants || [])].forEach((q) => {
-      const qWhCode = (q.warehouse_code ||"").trim().toUpperCase();
-      let qSloc = (q.storage_location_code ||"").trim().toUpperCase();
+      const qWhCode = (q.warehouse_code || "").trim().toUpperCase();
+      let qSloc = (q.storage_location_code || "").trim().toUpperCase();
       if (!qSloc) {
-        if (q.bin_code?.startsWith("BIN-COLD")) qSloc ="SL-COLD";
-        else if (q.bin_code?.startsWith("BIN-FG")) qSloc ="SL-FG";
-        else if (q.bin_code?.startsWith("BIN-RAW")) qSloc ="SL-RAW";
-        else if (q.bin_code?.startsWith("BIN-PKG")) qSloc ="SL-PKG";
+        if (q.bin_code?.startsWith("BIN-COLD")) qSloc = "SL-COLD";
+        else if (q.bin_code?.startsWith("BIN-FG")) qSloc = "SL-FG";
+        else if (q.bin_code?.startsWith("BIN-RAW")) qSloc = "SL-RAW";
+        else if (q.bin_code?.startsWith("BIN-PKG")) qSloc = "SL-PKG";
       }
       if ((!qWhCode || qWhCode === targetWhCode) && qSloc) {
         addSLoc(qSloc, q.storage_location_name || qSloc);
@@ -326,7 +335,7 @@ export function PlantTransferInboundView({
     });
 
     (emptyBins || []).forEach((b) => {
-      const bWhCode = (b.warehouse_code ||"").trim().toUpperCase();
+      const bWhCode = (b.warehouse_code || "").trim().toUpperCase();
       if (bWhCode === targetWhCode && b.storage_location_code) {
         addSLoc(b.storage_location_code, b.storage_location_name || b.storage_location_code);
       }
@@ -339,7 +348,7 @@ export function PlantTransferInboundView({
     const map = new Map();
     const add = (quant) => {
       if (!quant?.bin_code || Number.parseFloat(quant.available_qty || 0) <= 0) return;
-      const key = quant.id || `${quant.bin_code}|${quant.material_code}|${quant.batch_code ||""}|${quant.su_no ||""}`;
+      const key = quant.id || `${quant.bin_code}|${quant.material_code}|${quant.batch_code || ""}|${quant.su_no || ""}`;
       if (!map.has(String(key))) map.set(String(key), quant);
     };
     (plantTransferSourceCandidates || []).forEach(add);
@@ -349,26 +358,26 @@ export function PlantTransferInboundView({
 
   // Derived source bins filtered strictly by WH + SL
   const sourceBinOptions = useMemo(() => {
-    const targetWhCode = (selectedSourceWarehouse ||"").trim().toUpperCase();
-    const targetSLoc = (selectedSourceSLoc ||"").trim().toUpperCase();
+    const targetWhCode = (selectedSourceWarehouse || "").trim().toUpperCase();
+    const targetSLoc = (selectedSourceSLoc || "").trim().toUpperCase();
     if (!targetWhCode) return [];
 
     const binsMap = new Map();
 
     uniquePositiveQuants.forEach((quant) => {
-      const qWh = (quant.warehouse_code ||"").trim().toUpperCase();
-      let qSloc = (quant.storage_location_code ||"").trim().toUpperCase();
+      const qWh = (quant.warehouse_code || "").trim().toUpperCase();
+      let qSloc = (quant.storage_location_code || "").trim().toUpperCase();
       if (!qSloc) {
-        if (quant.bin_code.startsWith("BIN-COLD")) qSloc ="SL-COLD";
-        else if (quant.bin_code.startsWith("BIN-FG")) qSloc ="SL-FG";
-        else if (quant.bin_code.startsWith("BIN-RAW")) qSloc ="SL-RAW";
-        else if (quant.bin_code.startsWith("BIN-PKG")) qSloc ="SL-PKG";
+        if (quant.bin_code.startsWith("BIN-COLD")) qSloc = "SL-COLD";
+        else if (quant.bin_code.startsWith("BIN-FG")) qSloc = "SL-FG";
+        else if (quant.bin_code.startsWith("BIN-RAW")) qSloc = "SL-RAW";
+        else if (quant.bin_code.startsWith("BIN-PKG")) qSloc = "SL-PKG";
       }
 
       if (qWh && targetWhCode && qWh !== targetWhCode) return;
       if (targetSLoc && qSloc && qSloc !== targetSLoc) return;
 
-      const materialCode = (quant.material_code ||"").trim().toUpperCase();
+      const materialCode = (quant.material_code || "").trim().toUpperCase();
       if (!binsMap.has(quant.bin_code)) {
         binsMap.set(quant.bin_code, {
           bin_code: quant.bin_code,
@@ -484,7 +493,7 @@ export function PlantTransferInboundView({
     const filtered = combinedPlants.filter((p) => {
       const targetCode = String(p.plant_code || p.code || "").trim().toUpperCase();
       if (!targetCode) return false;
-      
+
       // Exact match with origin plant
       if (originPlant && targetCode === originPlant) return false;
 
@@ -566,26 +575,26 @@ export function PlantTransferInboundView({
 
   // Warehouses belonging to receiving destination plant
   const receivingDestinationWarehouseOptions = useMemo(() => {
-    const destPlantCode = (receivingDocument?.meta_json?.destination_plant_code ||"PLANT-02").trim().toUpperCase();
+    const destPlantCode = (receivingDocument?.meta_json?.destination_plant_code || "PLANT-02").trim().toUpperCase();
     if (!destPlantCode) return [];
 
     const targetPlant = (allPlants || []).find(
-      (p) => (p.plant_code || p.code ||"").trim().toUpperCase() === destPlantCode,
+      (p) => (p.plant_code || p.code || "").trim().toUpperCase() === destPlantCode,
     );
     const targetPlantId = targetPlant?.id ? String(targetPlant.id) : null;
 
     const allWhs = [...(allWarehouses || []), ...(internalWarehouses || [])];
     const map = new Map();
     allWhs.forEach((wh) => {
-      const whCode = (wh.warehouse_code || wh.code ||"").trim().toUpperCase();
+      const whCode = (wh.warehouse_code || wh.code || "").trim().toUpperCase();
       const whPlantId = wh.plant_id ? String(wh.plant_id) : null;
-      const whPlantCode = (wh.plant_code || wh.plant?.code ||"").trim().toUpperCase();
+      const whPlantCode = (wh.plant_code || wh.plant?.code || "").trim().toUpperCase();
 
       const isMatch =
         (targetPlantId && whPlantId === targetPlantId) ||
         (whPlantCode && whPlantCode === destPlantCode) ||
-        (destPlantCode ==="PLANT-02" && whCode.startsWith("WH-P2")) ||
-        (destPlantCode ==="PLANT-01" && (whCode ==="WH-MAIN" || whCode ==="WH-RAW"));
+        (destPlantCode === "PLANT-02" && whCode.startsWith("WH-P2")) ||
+        (destPlantCode === "PLANT-01" && (whCode === "WH-MAIN" || whCode === "WH-RAW"));
 
       if (isMatch && whCode && !map.has(whCode)) {
         map.set(whCode, {
@@ -595,11 +604,11 @@ export function PlantTransferInboundView({
       }
     });
 
-    if (map.size === 0 && destPlantCode ==="PLANT-02") {
-      map.set("WH-P2-01", { warehouse_code:"WH-P2-01", warehouse_name:"P2 Finished Goods Warehouse" });
-      map.set("WH-P2-02", { warehouse_code:"WH-P2-02", warehouse_name:"P2 Raw Materials Warehouse" });
-      map.set("WH-P2-03", { warehouse_code:"WH-P2-03", warehouse_name:"P2 Packaging & Consumables Warehouse" });
-      map.set("WH-P2-04", { warehouse_code:"WH-P2-04", warehouse_name:"P2 Cold Storage & Speciality Warehouse" });
+    if (map.size === 0 && destPlantCode === "PLANT-02") {
+      map.set("WH-P2-01", { warehouse_code: "WH-P2-01", warehouse_name: "P2 Finished Goods Warehouse" });
+      map.set("WH-P2-02", { warehouse_code: "WH-P2-02", warehouse_name: "P2 Raw Materials Warehouse" });
+      map.set("WH-P2-03", { warehouse_code: "WH-P2-03", warehouse_name: "P2 Packaging & Consumables Warehouse" });
+      map.set("WH-P2-04", { warehouse_code: "WH-P2-04", warehouse_name: "P2 Cold Storage & Speciality Warehouse" });
     }
 
     return Array.from(map.values());
@@ -607,32 +616,32 @@ export function PlantTransferInboundView({
 
   // Derived Storage Locations for Destination Receiving Warehouse
   const receivingDestinationSLocOptions = useMemo(() => {
-    const destWh = (receivingDestinationWarehouse || receivingDocument?.meta_json?.destination_warehouse_code ||"").trim().toUpperCase();
+    const destWh = (receivingDestinationWarehouse || receivingDocument?.meta_json?.destination_warehouse_code || "").trim().toUpperCase();
     if (!destWh) return [];
 
     const map = new Map();
     const addSLoc = (code, name) => {
-      const sloc = (code ||"").trim().toUpperCase();
+      const sloc = (code || "").trim().toUpperCase();
       if (sloc && !map.has(sloc)) {
         map.set(sloc, { code: sloc, name: name || sloc });
       }
     };
 
     [...(allStorageLocations || []), ...(internalStorageLocations || [])].forEach((sl) => {
-      const slWhCode = (sl.warehouse_code || sl.warehouse?.warehouse_code ||"").trim().toUpperCase();
+      const slWhCode = (sl.warehouse_code || sl.warehouse?.warehouse_code || "").trim().toUpperCase();
       if (slWhCode && slWhCode === destWh) {
         addSLoc(sl.storage_location_code || sl.code, sl.storage_location_name || sl.name);
       }
     });
 
     (combinedEmptyBins || []).forEach((b) => {
-      const bWhCode = (b.warehouse_code ||"").trim().toUpperCase();
-      let bSloc = (b.storage_location_code ||"").trim().toUpperCase();
+      const bWhCode = (b.warehouse_code || "").trim().toUpperCase();
+      let bSloc = (b.storage_location_code || "").trim().toUpperCase();
       if (!bSloc) {
-        if (b.bin_code.startsWith("BIN-COLD")) bSloc ="SL-COLD";
-        else if (b.bin_code.startsWith("BIN-FG")) bSloc ="SL-FG";
-        else if (b.bin_code.startsWith("BIN-RAW")) bSloc ="SL-RAW";
-        else if (b.bin_code.startsWith("BIN-PKG")) bSloc ="SL-PKG";
+        if (b.bin_code.startsWith("BIN-COLD")) bSloc = "SL-COLD";
+        else if (b.bin_code.startsWith("BIN-FG")) bSloc = "SL-FG";
+        else if (b.bin_code.startsWith("BIN-RAW")) bSloc = "SL-RAW";
+        else if (b.bin_code.startsWith("BIN-PKG")) bSloc = "SL-PKG";
       }
       if (bWhCode === destWh && bSloc) {
         addSLoc(bSloc, b.storage_location_name || bSloc);
@@ -644,18 +653,18 @@ export function PlantTransferInboundView({
 
   // Filtered empty bins for destination receiving warehouse & SL
   const destinationWarehouseEmptyBins = useMemo(() => {
-    const destWh = (receivingDestinationWarehouse || receivingDocument?.meta_json?.destination_warehouse_code ||"").trim().toUpperCase();
-    const targetSloc = (receivingDestinationSLoc ||"").trim().toUpperCase();
+    const destWh = (receivingDestinationWarehouse || receivingDocument?.meta_json?.destination_warehouse_code || "").trim().toUpperCase();
+    const targetSloc = (receivingDestinationSLoc || "").trim().toUpperCase();
     const safeEmpty = Array.isArray(combinedEmptyBins) ? combinedEmptyBins : [];
 
     return safeEmpty.filter((b) => {
-      const bWh = (b.warehouse_code ||"").trim().toUpperCase();
-      let bSloc = (b.storage_location_code ||"").trim().toUpperCase();
+      const bWh = (b.warehouse_code || "").trim().toUpperCase();
+      let bSloc = (b.storage_location_code || "").trim().toUpperCase();
       if (!bSloc) {
-        if (b.bin_code.startsWith("BIN-COLD")) bSloc ="SL-COLD";
-        else if (b.bin_code.startsWith("BIN-FG")) bSloc ="SL-FG";
-        else if (b.bin_code.startsWith("BIN-RAW")) bSloc ="SL-RAW";
-        else if (b.bin_code.startsWith("BIN-PKG")) bSloc ="SL-PKG";
+        if (b.bin_code.startsWith("BIN-COLD")) bSloc = "SL-COLD";
+        else if (b.bin_code.startsWith("BIN-FG")) bSloc = "SL-FG";
+        else if (b.bin_code.startsWith("BIN-RAW")) bSloc = "SL-RAW";
+        else if (b.bin_code.startsWith("BIN-PKG")) bSloc = "SL-PKG";
       }
       if (destWh && bWh && bWh !== destWh) return false;
       if (targetSloc && bSloc && bSloc !== targetSloc) return false;
@@ -666,10 +675,10 @@ export function PlantTransferInboundView({
   // Filter transfers for main table
   const sortedTransfers = useMemo(() => {
     return [...plantTransfers].sort((left, right) => {
-      const leftDate = left.posting_date ??"";
-      const rightDate = right.posting_date ??"";
+      const leftDate = left.posting_date ?? "";
+      const rightDate = right.posting_date ?? "";
       if (leftDate !== rightDate) return rightDate.localeCompare(leftDate);
-      return (left.document_no ||"").localeCompare(right.document_no ||"");
+      return (left.document_no || "").localeCompare(right.document_no || "");
     });
   }, [plantTransfers]);
 
@@ -687,6 +696,11 @@ export function PlantTransferInboundView({
   const filteredTransfers = useMemo(() => {
     return dateFilteredTransfers.filter((document) => matchesTransferDocumentSearch(document, search));
   }, [search, dateFilteredTransfers]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredTransfers.length / pageSize));
+  const paginatedTransfers = useMemo(() => {
+    return filteredTransfers.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredTransfers, page, pageSize]);
 
   useEffect(() => {
     setSearch("");
@@ -722,12 +736,12 @@ export function PlantTransferInboundView({
     setCreationFeedback(null);
     onStartNewTransfer?.();
     setStage("create");
-    onViewChange?.("create","Dispatch Plant Transfer");
+    onViewChange?.("create", "Dispatch Plant Transfer");
   }
 
   // Load quants and serials for source bin
   async function handleSourceBinSelect(binCode) {
-    const cleanBin = (binCode ||"").trim().toUpperCase();
+    const cleanBin = (binCode || "").trim().toUpperCase();
     if (!cleanBin) return;
 
     setSelectedSourceBin(cleanBin);
@@ -747,13 +761,13 @@ export function PlantTransferInboundView({
 
       const merged = new Map();
       uniquePositiveQuants
-        .filter((quant) => String(quant.bin_code ||"").trim().toUpperCase() === cleanBin)
+        .filter((quant) => String(quant.bin_code || "").trim().toUpperCase() === cleanBin)
         .forEach((quant) => {
-          const key = quant.id || `${quant.material_code}|${quant.batch_code ||""}`;
+          const key = quant.id || `${quant.material_code}|${quant.batch_code || ""}`;
           merged.set(String(key), quant);
         });
       apiQuants.forEach((quant) => {
-        const key = quant.id || `${quant.material_code}|${quant.batch_code ||""}`;
+        const key = quant.id || `${quant.material_code}|${quant.batch_code || ""}`;
         merged.set(String(key), quant);
       });
 
@@ -763,13 +777,13 @@ export function PlantTransferInboundView({
 
       if (quants.length === 0) {
         setCreationFeedback({
-          type:"error",
+          type: "error",
           text: `No positive stock found in Bin ${cleanBin}.`,
         });
       }
     } catch (err) {
       setCreationFeedback({
-        type:"error",
+        type: "error",
         text: err?.message || `Failed to load stock in Bin ${cleanBin}.`,
       });
     } finally {
@@ -831,7 +845,7 @@ export function PlantTransferInboundView({
   }
 
   async function handleSerialScan(rawInput) {
-    const clean = (rawInput ||"").trim().toUpperCase();
+    const clean = (rawInput || "").trim().toUpperCase();
     if (!clean) return;
 
     if (!selectedSourceBin) {
@@ -874,7 +888,7 @@ export function PlantTransferInboundView({
         const match = res.find(
           (s) =>
             (s.serial_no || s.serial_number)?.toUpperCase() === clean &&
-            (s.current_bin_code || s.bin_code ||"").toUpperCase() === selectedSourceBin.trim().toUpperCase(),
+            (s.current_bin_code || s.bin_code || "").toUpperCase() === selectedSourceBin.trim().toUpperCase(),
         );
         if (match) {
           const targetQuant = sourceQuants.find((q) => q.material_code === match.material_code) || serialQuant || sourceQuants[0];
@@ -883,14 +897,14 @@ export function PlantTransferInboundView({
           return;
         }
       }
-    } catch (e) {}
+    } catch (e) { }
 
     scannerAudio.playError();
     toast.error(`Serial / Material '${clean}' not found in ${selectedSourceBin}.`);
   }
 
   async function handleLookupSrLocation(query) {
-    const clean = (query ||"").trim().toUpperCase();
+    const clean = (query || "").trim().toUpperCase();
     if (!clean) return;
 
     setSrLookupLoading(true);
@@ -904,7 +918,7 @@ export function PlantTransferInboundView({
         setSrLookupResult({
           found: true,
           serial_number: found.serial_no || found.serial_number || clean,
-          bin_code: found.current_bin_code || found.bin_code ||"Unknown",
+          bin_code: found.current_bin_code || found.bin_code || "Unknown",
           material_code: found.material_code,
           material_name: found.material_name,
         });
@@ -912,7 +926,7 @@ export function PlantTransferInboundView({
         setSrLookupResult({ found: false, message: `SR No. '${clean}' was not found in any bin.` });
       }
     } catch (err) {
-      setSrLookupResult({ found: false, message:"Lookup query failed." });
+      setSrLookupResult({ found: false, message: "Lookup query failed." });
     } finally {
       setSrLookupLoading(false);
     }
@@ -949,8 +963,8 @@ export function PlantTransferInboundView({
       backToList();
     } catch (err) {
       setCreationFeedback({
-        type:"error",
-        text: err?.message ||"Failed to dispatch plant transfer order.",
+        type: "error",
+        text: err?.message || "Failed to dispatch plant transfer order.",
       });
     }
   }
@@ -960,7 +974,7 @@ export function PlantTransferInboundView({
   // ----------------------------------------------------
   async function startReceivingFlow(document) {
     setReceivingDocument(document);
-    const defaultWh = document.meta_json?.destination_warehouse_code ||"";
+    const defaultWh = document.meta_json?.destination_warehouse_code || "";
     setReceivingDestinationWarehouse(defaultWh);
     setReceivingDestinationSLoc("");
     setDestinationBinInput("");
@@ -975,7 +989,7 @@ export function PlantTransferInboundView({
       if (Array.isArray(items)) {
         setReceivingItems(items);
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   const itemsToVerify = receivingItems.length > 0 ? receivingItems : selectedPlantTransferItems;
@@ -984,21 +998,21 @@ export function PlantTransferInboundView({
   const isFullyVerified = totalReceivingCount > 0 && verifiedCount === totalReceivingCount;
 
   function handleDestinationRescan(rawInput) {
-    const clean = (rawInput ||"").trim().toUpperCase();
+    const clean = (rawInput || "").trim().toUpperCase();
     if (!clean) return;
 
     const unverifiedItem = itemsToVerify.find((item) => {
       if (verificationStatus[item.id]) return false;
-      const mCode = (item.material_code || item.material?.material_code ||"").toUpperCase();
-      const bCode = (item.batch_code || item.batch?.batch_code ||"").toUpperCase();
-      const sNum = (item.serial_number || item.meta_json?.serial_number ||"").toUpperCase();
+      const mCode = (item.material_code || item.material?.material_code || "").toUpperCase();
+      const bCode = (item.batch_code || item.batch?.batch_code || "").toUpperCase();
+      const sNum = (item.serial_number || item.meta_json?.serial_number || "").toUpperCase();
       return clean === mCode || clean === bCode || clean === sNum;
     });
 
     if (unverifiedItem) {
       setVerificationStatus((prev) => ({ ...prev, [unverifiedItem.id]: true }));
       scannerAudio.playSuccess();
-      toast.success(`Verified item: ${unverifiedItem.material_code ||"Material"}`);
+      toast.success(`Verified item: ${unverifiedItem.material_code || "Material"}`);
       setDestinationRescanInput("");
     } else {
       scannerAudio.playError();
@@ -1022,8 +1036,8 @@ export function PlantTransferInboundView({
       backToList();
     } catch (err) {
       setReceivingFeedback({
-        type:"error",
-        text: err?.message ||"Failed to confirm putaway receipt.",
+        type: "error",
+        text: err?.message || "Failed to confirm putaway receipt.",
       });
     }
   }
@@ -1031,7 +1045,7 @@ export function PlantTransferInboundView({
   // ==========================================
   // VIEW: CREATION WIZARD (STEPS 1, 2, 3)
   // ==========================================
-  if (stage ==="create") {
+  if (stage === "create") {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <AdminPanel
@@ -1048,13 +1062,13 @@ export function PlantTransferInboundView({
             {creationFeedback ? (
               <div
                 className={cn("flex items-center justify-between gap-2 text-sm font-semibold p-3 rounded-lg border shadow-xs transition-all",
-                  creationFeedback.type ==="error"
-                    ?"border-destructive/40 bg-destructive/15 text-destructive animate-pulse"
-                    :"border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700/50 dark:bg-emerald-950/40 dark:text-emerald-300",
+                  creationFeedback.type === "error"
+                    ? "border-destructive/40 bg-destructive/15 text-destructive animate-pulse"
+                    : "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700/50 dark:bg-emerald-950/40 dark:text-emerald-300",
                 )}
               >
                 <div className="flex items-center gap-2">
-                  {creationFeedback.type ==="error" ? (
+                  {creationFeedback.type === "error" ? (
                     <XCircle className="h-5 w-5 shrink-0 text-destructive" />
                   ) : (
                     <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
@@ -1076,8 +1090,8 @@ export function PlantTransferInboundView({
               <div
                 className={cn("rounded-md border py-2 px-1 transition-all",
                   !selectedSourceBin
-                    ?"border-primary bg-primary text-primary-foreground shadow-xs"
-                    :"border-border/60 bg-muted/40 text-muted-foreground",
+                    ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                    : "border-border/60 bg-muted/40 text-muted-foreground",
                 )}
               >
                 1. Scan Source Bin
@@ -1085,8 +1099,8 @@ export function PlantTransferInboundView({
               <div
                 className={cn("rounded-md border py-2 px-1 transition-all",
                   selectedSourceBin && !isListLocked
-                    ?"border-primary bg-primary text-primary-foreground shadow-xs"
-                    :"border-border/60 bg-muted/40 text-muted-foreground",
+                    ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                    : "border-border/60 bg-muted/40 text-muted-foreground",
                 )}
               >
                 2. Scan / Add Items ({lockedTransferItems.length})
@@ -1094,8 +1108,8 @@ export function PlantTransferInboundView({
               <div
                 className={cn("rounded-md border py-2 px-1 transition-all",
                   isListLocked
-                    ?"border-primary bg-primary text-primary-foreground shadow-xs"
-                    :"border-border/60 bg-muted/40 text-muted-foreground",
+                    ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                    : "border-border/60 bg-muted/40 text-muted-foreground",
                 )}
               >
                 3. Target Plant & Dispatch
@@ -1138,8 +1152,8 @@ export function PlantTransferInboundView({
                     }}
                     options={sourceWarehouseOptions.map((wh) => ({
                       value: wh.warehouse_code,
-                      label: `${wh.warehouse_code}${wh.warehouse_name ? ` (${wh.warehouse_name})` :""}`,
-                      searchText: `${wh.warehouse_code} ${wh.warehouse_name ||""}`,
+                      label: `${wh.warehouse_code}${wh.warehouse_name ? ` (${wh.warehouse_name})` : ""}`,
+                      searchText: `${wh.warehouse_code} ${wh.warehouse_name || ""}`,
                     }))}
                   />
                 </div>
@@ -1154,8 +1168,8 @@ export function PlantTransferInboundView({
                     disabled={!selectedSourceWarehouse || isListLocked}
                     placeholder={
                       !selectedSourceWarehouse
-                        ?"Select Origin Warehouse first..."
-                        :"-- Choose Storage Location --"
+                        ? "Select Origin Warehouse first..."
+                        : "-- Choose Storage Location --"
                     }
                     searchPlaceholder="Type to search…"
                     onChange={(next) => {
@@ -1166,8 +1180,8 @@ export function PlantTransferInboundView({
                     }}
                     options={sourceStorageLocationOptions.map((sl) => ({
                       value: sl.code,
-                      label: `${sl.code}${sl.name && sl.name !== sl.code ? ` (${sl.name})` :""}`,
-                      searchText: `${sl.code} ${sl.name ||""}`,
+                      label: `${sl.code}${sl.name && sl.name !== sl.code ? ` (${sl.name})` : ""}`,
+                      searchText: `${sl.code} ${sl.name || ""}`,
                     }))}
                   />
                 </div>
@@ -1183,7 +1197,7 @@ export function PlantTransferInboundView({
                       value={selectedSourceBin}
                       onChange={(e) => setSelectedSourceBin(e.target.value.toUpperCase())}
                       onKeyDown={(e) => {
-                        if (e.key ==="Enter" && selectedSourceBin.trim()) {
+                        if (e.key === "Enter" && selectedSourceBin.trim()) {
                           e.preventDefault();
                           handleSourceBinSelect(selectedSourceBin);
                         }
@@ -1203,9 +1217,9 @@ export function PlantTransferInboundView({
                     disabled={sourceQuantsLoading || isListLocked || (!selectedSourceSLoc && sourceBinOptions.length === 0)}
                     placeholder={
                       !selectedSourceSLoc
-                        ?"Select Storage Location to view bins..."
+                        ? "Select Storage Location to view bins..."
                         : sourceBinOptions.length === 0
-                          ?"No active stock in this Storage Location"
+                          ? "No active stock in this Storage Location"
                           : `Select source bin (${sourceBinOptions.length} available)...`
                     }
                     searchPlaceholder="Type to search…"
@@ -1232,7 +1246,7 @@ export function PlantTransferInboundView({
                       value={srLookupQuery}
                       onChange={(e) => setSrLookupQuery(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key ==="Enter") {
+                        if (e.key === "Enter") {
                           e.preventDefault();
                           handleLookupSrLocation(srLookupQuery);
                         }
@@ -1279,9 +1293,9 @@ export function PlantTransferInboundView({
               <section
                 className={cn("rounded-lg border border-border/60 p-3 bg-card shadow-2xs transition-all",
                   isListLocked
-                    ?"flex h-full max-h-[min(36rem,calc(100vh-14rem))] min-h-0 flex-col gap-3"
-                    :"space-y-3",
-                  (!selectedSourceBin || isListLocked) &&"opacity-75",
+                    ? "flex h-full max-h-[min(36rem,calc(100vh-14rem))] min-h-0 flex-col gap-3"
+                    : "space-y-3",
+                  (!selectedSourceBin || isListLocked) && "opacity-75",
                 )}
               >
                 <div className="flex items-center justify-between">
@@ -1311,7 +1325,7 @@ export function PlantTransferInboundView({
                         value={serialScanInput}
                         onChange={(e) => setSerialScanInput(e.target.value)}
                         onKeyDown={(e) => {
-                          if (e.key ==="Enter") {
+                          if (e.key === "Enter") {
                             e.preventDefault();
                             handleSerialScan(serialScanInput);
                           }
@@ -1347,7 +1361,7 @@ export function PlantTransferInboundView({
                       const draftQty = quantDraftQtyMap[quant.id] ?? String(quant.available_qty || 1);
                       return (
                         <div
-                          key={quant.id || `${quant.material_code}-${quant.batch_code ||"nobatch"}`}
+                          key={quant.id || `${quant.material_code}-${quant.batch_code || "nobatch"}`}
                           className="flex flex-col gap-2 rounded-md border border-border/60 p-2.5 bg-background text-xs"
                         >
                           <div className="flex items-center justify-between gap-2">
@@ -1399,7 +1413,7 @@ export function PlantTransferInboundView({
                 ) : null}
                 <div
                   className={cn("space-y-2 pt-2 border-t border-border/60",
-                    isListLocked &&"flex min-h-0 flex-1 flex-col",
+                    isListLocked && "flex min-h-0 flex-1 flex-col",
                   )}
                 >
                   <div className="flex shrink-0 items-center justify-between">
@@ -1410,12 +1424,12 @@ export function PlantTransferInboundView({
                       <Button
                         type="button"
                         size="xs"
-                        variant={isListLocked ?"outline" :"default"}
+                        variant={isListLocked ? "outline" : "default"}
                         onClick={() => setIsListLocked((prev) => !prev)}
                         className="text-xs font-bold gap-1"
                       >
                         <Lock className="h-3 w-3" />
-                        {isListLocked ?"Unlock" :"Lock"}
+                        {isListLocked ? "Unlock" : "Lock"}
                       </Button>
                     )}
                   </div>
@@ -1425,7 +1439,7 @@ export function PlantTransferInboundView({
                   ) : (
                     <div
                       className={cn("space-y-1.5 overflow-y-auto overscroll-contain",
-                        isListLocked ?"min-h-0 flex-1" :"max-h-40",
+                        isListLocked ? "min-h-0 flex-1" : "max-h-40",
                       )}
                     >
                       {lockedTransferItems.map((item) => (
@@ -1463,7 +1477,7 @@ export function PlantTransferInboundView({
               {/* STEP 3: TARGET PLANT & DISPATCH */}
               <section
                 className={cn("space-y-3 rounded-lg border border-border/60 p-3 bg-card shadow-2xs transition-all",
-                  !isListLocked &&"opacity-60",
+                  !isListLocked && "opacity-60",
                 )}
               >
                 <div className="flex items-center justify-between">
@@ -1494,7 +1508,7 @@ export function PlantTransferInboundView({
                     options={availableTargetPlants.map((plant) => ({
                       value: plant.plant_code || plant.code,
                       label: `${plant.plant_code || plant.code} - ${plant.plant_name || plant.name}`,
-                      searchText: `${plant.plant_code || plant.code} ${plant.plant_name || plant.name ||""}`,
+                      searchText: `${plant.plant_code || plant.code} ${plant.plant_name || plant.name || ""}`,
                     }))}
                   />
                 </div>
@@ -1555,16 +1569,16 @@ export function PlantTransferInboundView({
         {cameraScanTarget ? (
           <CameraQrModal
             key={cameraScanTarget}
-            title={cameraScanTarget ==="source-bin" ?"Scan Source Bin QR" :"Scan Serial Barcode (SR No.)"}
+            title={cameraScanTarget === "source-bin" ? "Scan Source Bin QR" : "Scan Serial Barcode (SR No.)"}
             onClose={() => setCameraScanTarget(null)}
             onResult={(val) => {
               const target = cameraScanTarget;
               setCameraScanTarget(null);
               if (!val) return;
-              if (target ==="source-bin") {
-                const parsed = parseScannedQrText(val,"BIN");
+              if (target === "source-bin") {
+                const parsed = parseScannedQrText(val, "BIN");
                 handleSourceBinSelect(parsed);
-              } else if (target ==="source-serial") {
+              } else if (target === "source-serial") {
                 handleSerialScan(val);
               }
             }}
@@ -1577,12 +1591,12 @@ export function PlantTransferInboundView({
   // ==========================================
   // VIEW: RECEIVING / PUTAWAY (STEPS 4, 5, 6)
   // ==========================================
-  if (stage ==="receive" && receivingDocument) {
+  if (stage === "receive" && receivingDocument) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <AdminPanel
           title={`Receive Inbound Transfer: ${receivingDocument.document_no}`}
-          description={`Receiving goods from ${receivingDocument.plant_code ||"Source Plant"} into ${receivingDocument.meta_json?.destination_plant_code ||"Destination Plant"}`}
+          description={`Receiving goods from ${receivingDocument.plant_code || "Source Plant"} into ${receivingDocument.meta_json?.destination_plant_code || "Destination Plant"}`}
           onBack={backToList}
           headerActions={
             <span className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
@@ -1595,13 +1609,13 @@ export function PlantTransferInboundView({
             {receivingFeedback ? (
               <div
                 className={cn("flex items-center justify-between gap-2 text-sm font-semibold p-3 rounded-lg border shadow-xs transition-all",
-                  receivingFeedback.type ==="error"
-                    ?"border-destructive/40 bg-destructive/15 text-destructive animate-pulse"
-                    :"border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700/50 dark:bg-emerald-950/40 dark:text-emerald-300",
+                  receivingFeedback.type === "error"
+                    ? "border-destructive/40 bg-destructive/15 text-destructive animate-pulse"
+                    : "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700/50 dark:bg-emerald-950/40 dark:text-emerald-300",
                 )}
               >
                 <div className="flex items-center gap-2">
-                  {receivingFeedback.type ==="error" ? (
+                  {receivingFeedback.type === "error" ? (
                     <XCircle className="h-5 w-5 shrink-0 text-destructive" />
                   ) : (
                     <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
@@ -1642,7 +1656,7 @@ export function PlantTransferInboundView({
                       Destination Plant (Fixed from Order)
                     </span>
                     <span className="font-bold text-primary text-sm">
-                      {receivingDocument.meta_json?.destination_plant_code ||"PLANT-02"}
+                      {receivingDocument.meta_json?.destination_plant_code || "PLANT-02"}
                     </span>
                   </div>
                   <span className="text-[11px] text-muted-foreground bg-background/80 px-2 py-0.5 rounded border">
@@ -1667,7 +1681,7 @@ export function PlantTransferInboundView({
                     options={receivingDestinationWarehouseOptions.map((wh) => ({
                       value: wh.warehouse_code,
                       label: `${wh.warehouse_code} (${wh.warehouse_name})`,
-                      searchText: `${wh.warehouse_code} ${wh.warehouse_name ||""}`,
+                      searchText: `${wh.warehouse_code} ${wh.warehouse_name || ""}`,
                     }))}
                   />
                 </div>
@@ -1682,8 +1696,8 @@ export function PlantTransferInboundView({
                     disabled={!receivingDestinationWarehouse}
                     placeholder={
                       !receivingDestinationWarehouse
-                        ?"Select Destination Warehouse first..."
-                        :"-- Choose Destination Storage Location --"
+                        ? "Select Destination Warehouse first..."
+                        : "-- Choose Destination Storage Location --"
                     }
                     searchPlaceholder="Type to search…"
                     onChange={(next) => {
@@ -1692,8 +1706,8 @@ export function PlantTransferInboundView({
                     }}
                     options={receivingDestinationSLocOptions.map((sl) => ({
                       value: sl.code,
-                      label: `${sl.code}${sl.name && sl.name !== sl.code ? ` (${sl.name})` :""}`,
-                      searchText: `${sl.code} ${sl.name ||""}`,
+                      label: `${sl.code}${sl.name && sl.name !== sl.code ? ` (${sl.name})` : ""}`,
+                      searchText: `${sl.code} ${sl.name || ""}`,
                     }))}
                   />
                 </div>
@@ -1719,9 +1733,9 @@ export function PlantTransferInboundView({
                     disabled={!receivingDestinationSLoc && destinationWarehouseEmptyBins.length === 0}
                     placeholder={
                       !receivingDestinationSLoc
-                        ?"Select Storage Location to view empty bins..."
+                        ? "Select Storage Location to view empty bins..."
                         : destinationWarehouseEmptyBins.length === 0
-                          ?"No empty bins registered in this Storage Location"
+                          ? "No empty bins registered in this Storage Location"
                           : `Select empty putaway bin (${destinationWarehouseEmptyBins.length} available)...`
                     }
                     searchPlaceholder="Type to search…"
@@ -1732,7 +1746,7 @@ export function PlantTransferInboundView({
                     options={destinationWarehouseEmptyBins.map((bin) => ({
                       value: bin.bin_code,
                       label: `${bin.bin_code} [${bin.storage_location_code || receivingDestinationSLoc}]`,
-                      searchText: `${bin.bin_code} ${bin.storage_location_code ||""}`,
+                      searchText: `${bin.bin_code} ${bin.storage_location_code || ""}`,
                     }))}
                   />
                 </div>
@@ -1748,7 +1762,7 @@ export function PlantTransferInboundView({
                         <Button
                           key={bin.bin_code}
                           type="button"
-                          variant={destinationBinInput === bin.bin_code ?"default" :"outline"}
+                          variant={destinationBinInput === bin.bin_code ? "default" : "outline"}
                           size="xs"
                           className="font-mono text-[11px] h-7 gap-1"
                           onClick={() => {
@@ -1778,7 +1792,7 @@ export function PlantTransferInboundView({
                         <div
                           key={item.id}
                           className={cn("flex items-center justify-between p-2 rounded-md border text-xs",
-                            isVerified ?"border-emerald-400 bg-emerald-50 dark:bg-emerald-950/40" :"border-border bg-background",
+                            isVerified ? "border-emerald-400 bg-emerald-50 dark:bg-emerald-950/40" : "border-border bg-background",
                           )}
                         >
                           <div className="flex items-center gap-1.5">
@@ -1798,7 +1812,7 @@ export function PlantTransferInboundView({
               {/* RIGHT: STEP 5 & 6 - RE-SCAN VERIFY & CONFIRM */}
               <section
                 className={cn("space-y-3 rounded-lg border border-border/60 p-3 bg-card shadow-2xs transition-all",
-                  !destinationBinInput.trim() &&"opacity-50",
+                  !destinationBinInput.trim() && "opacity-50",
                 )}
               >
                 <div className="flex items-center justify-between">
@@ -1819,7 +1833,7 @@ export function PlantTransferInboundView({
                     value={destinationRescanInput}
                     onChange={(e) => setDestinationRescanInput(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key ==="Enter") {
+                      if (e.key === "Enter") {
                         e.preventDefault();
                         handleDestinationRescan(destinationRescanInput);
                       }
@@ -1859,8 +1873,8 @@ export function PlantTransferInboundView({
                     size="lg"
                     className={cn("w-full h-12 text-sm font-bold gap-2 shadow-md transition-all",
                       isFullyVerified && destinationBinInput.trim()
-                        ?"bg-emerald-600 hover:bg-emerald-700 text-white animate-pulse"
-                        :"bg-muted text-muted-foreground",
+                        ? "bg-emerald-600 hover:bg-emerald-700 text-white animate-pulse"
+                        : "bg-muted text-muted-foreground",
                     )}
                     disabled={
                       !destinationBinInput.trim() ||
@@ -1871,10 +1885,10 @@ export function PlantTransferInboundView({
                   >
                     <PackageCheck className="h-5 w-5" />
                     {working
-                      ?"Completing Putaway..."
+                      ? "Completing Putaway..."
                       : isFullyVerified
-                      ? `Complete Verification & Putaway into ${destinationBinInput}`
-                      : `Complete Verification (${verifiedCount}/${totalReceivingCount})`}
+                        ? `Complete Verification & Putaway into ${destinationBinInput}`
+                        : `Complete Verification (${verifiedCount}/${totalReceivingCount})`}
                   </Button>
                 </div>
               </section>
@@ -1887,19 +1901,19 @@ export function PlantTransferInboundView({
           <CameraQrModal
             key={cameraScanTarget}
             title={
-              cameraScanTarget ==="dest-bin"
-                ?"Scan Destination Putaway Bin"
-                :"Scan Material QR or Serial Barcode"
+              cameraScanTarget === "dest-bin"
+                ? "Scan Destination Putaway Bin"
+                : "Scan Material QR or Serial Barcode"
             }
             onClose={() => setCameraScanTarget(null)}
             onResult={(val) => {
               const target = cameraScanTarget;
               setCameraScanTarget(null);
               if (!val) return;
-              if (target ==="dest-bin") {
-                const parsed = parseScannedQrText(val,"BIN");
+              if (target === "dest-bin") {
+                const parsed = parseScannedQrText(val, "BIN");
                 setDestinationBinInput(parsed.toUpperCase());
-              } else if (target ==="dest-serial") {
+              } else if (target === "dest-serial") {
                 handleDestinationRescan(val);
               }
             }}
@@ -1912,7 +1926,68 @@ export function PlantTransferInboundView({
   // ==========================================
   // VIEW: DOCUMENT DETAIL
   // ==========================================
-  if (stage ==="detail" && selectedPlantTransfer) {
+  if (stage === "detail" && selectedPlantTransfer) {
+    const plantMeta = selectedPlantTransfer.meta_json || {};
+    const plantItems = selectedPlantTransferItems || [];
+    const summaryCells = [
+      {
+        key: "doc_no",
+        label: "Transfer No.",
+        content: selectedPlantTransfer.document_no || "—",
+      },
+      {
+        key: "origin_plant",
+        label: "Origin Plant",
+        content: selectedPlantTransfer.plant_code || "—",
+        subtext: selectedPlantTransfer.plant_name || null,
+      },
+      {
+        key: "dest_plant",
+        label: "Destination Plant",
+        content: plantMeta.destination_plant_code || "—",
+        subtext: plantMeta.destination_plant_name || null,
+      },
+      {
+        key: "posting_date",
+        label: "Posting Date",
+        content: formatDate(selectedPlantTransfer.posting_date),
+      },
+      {
+        key: "status",
+        label: "Status",
+        content: <TransferStatusPill status={selectedPlantTransfer.status || "OPEN"} />,
+      },
+      {
+        key: "origin_wh",
+        label: "Origin Warehouse",
+        content: selectedPlantTransfer.warehouse_code || "—",
+      },
+      {
+        key: "dest_wh",
+        label: "Destination Warehouse",
+        content: plantMeta.destination_warehouse_code || "—",
+      },
+      {
+        key: "line_items",
+        label: "Line Items",
+        content: (
+          <span className="tabular-nums">
+            {selectedPlantTransfer.item_count ?? plantItems.length ?? 0}
+          </span>
+        ),
+      },
+      {
+        key: "ref_no",
+        label: "Reference No.",
+        content: selectedPlantTransfer.external_reference_no || "—",
+      },
+      {
+        key: "remarks",
+        label: "Remarks",
+        content: selectedPlantTransfer.remarks || "—",
+      },
+    ];
+
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <AdminPanel
@@ -1920,66 +1995,38 @@ export function PlantTransferInboundView({
           description="Plant-to-plant transfer material details"
           onBack={backToList}
           headerActions={
-            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
-              Transfer Document Details
-            </span>
+            <TransferStatusPill status={selectedPlantTransfer.status || "OPEN"} />
           }
         >
-          <div className="space-y-4 p-4">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-                <span className="text-xs text-muted-foreground">Origin Plant</span>
-                <p className="mt-1 text-sm font-bold">{selectedPlantTransfer.plant_code ||"—"}</p>
-                {selectedPlantTransfer.plant_name ? (
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">{selectedPlantTransfer.plant_name}</p>
-                ) : null}
-              </div>
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-                <span className="text-xs text-muted-foreground">Destination Plant</span>
-                <p className="mt-1 text-sm font-bold">
-                  {selectedPlantTransfer.meta_json?.destination_plant_code ||"—"}
-                </p>
-                {selectedPlantTransfer.meta_json?.destination_plant_name ? (
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    {selectedPlantTransfer.meta_json.destination_plant_name}
-                  </p>
-                ) : null}
-              </div>
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-                <span className="text-xs text-muted-foreground">Posting Date</span>
-                <p className="mt-1 text-sm font-medium">{formatDate(selectedPlantTransfer.posting_date)}</p>
-              </div>
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-                <span className="text-xs text-muted-foreground">Reference No</span>
-                <p className="mt-1 text-sm font-medium">{selectedPlantTransfer.external_reference_no ||"—"}</p>
-              </div>
-            </div>
+          <div className="space-y-5 p-4">
+            <TransferInfoGrid cells={summaryCells} />
 
-            {selectedPlantTransfer.remarks ? (
-              <div className="rounded-lg border border-border/60 bg-muted/10 p-3">
-                <span className="text-xs text-muted-foreground">Remarks</span>
-                <p className="mt-1 text-sm">{selectedPlantTransfer.remarks}</p>
-              </div>
-            ) : null}
-
-            <div className="rounded-lg border border-border/60">
+            <div className="overflow-hidden rounded-xl border border-border/60">
               <Table>
                 <TableHeader>
                   <AdminTableHeaderRow>
                     <AdminTableHeadCell>Material Code</AdminTableHeadCell>
                     <AdminTableHeadCell>Material Description</AdminTableHeadCell>
+                    <AdminTableHeadCell>Origin Plant</AdminTableHeadCell>
+                    <AdminTableHeadCell>Destination Plant</AdminTableHeadCell>
                     <AdminTableHeadCell className="!text-left">Qty</AdminTableHeadCell>
                   </AdminTableHeaderRow>
                 </TableHeader>
                 <TableBody>
-                  {(selectedPlantTransferItems || []).length ? (
-                    selectedPlantTransferItems.map((item) => (
+                  {plantItems.length ? (
+                    plantItems.map((item) => (
                       <AdminTableBodyRow key={item.id} interactive={false}>
                         <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
-                          {item.material_code || item.material?.material_code ||"—"}
+                          {item.material_code || item.material?.material_code || "—"}
                         </AdminTableCell>
                         <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
-                          {item.material_name || item.material?.material_name || item.material_description ||"—"}
+                          {item.material_name || item.material?.material_name || item.material_description || "—"}
+                        </AdminTableCell>
+                        <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+                          {item.from_bin_code || selectedPlantTransfer.plant_code || "—"}
+                        </AdminTableCell>
+                        <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+                          {item.to_bin_code || plantMeta.destination_plant_code || "—"}
                         </AdminTableCell>
                         <AdminTableCell className="py-2.5 !text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                           {formatQuantityWithUom(
@@ -1990,7 +2037,7 @@ export function PlantTransferInboundView({
                       </AdminTableBodyRow>
                     ))
                   ) : (
-                    <AdminTableEmptyRow colSpan={3}>No material lines on this transfer order.</AdminTableEmptyRow>
+                    <AdminTableEmptyRow colSpan={5}>No material lines on this transfer order.</AdminTableEmptyRow>
                   )}
                 </TableBody>
               </Table>
@@ -2001,18 +2048,34 @@ export function PlantTransferInboundView({
     );
   }
 
+  function exportList() {
+    downloadXlsx(
+      "plant-transfers.xlsx",
+      ["Sr. No.", "Transfer No.", "Origin Plant", "Destination Plant", "Posting Date", "Items"],
+      filteredTransfers.map((document, idx) => [
+        idx + 1,
+        document.document_no,
+        document.plant_code || "—",
+        document.meta_json?.destination_plant_code || "—",
+        formatDate(document.posting_date),
+        document.item_count ?? 1,
+      ]),
+      "Plant Transfers",
+    );
+  }
+
   // ==========================================
   // VIEW: MAIN LIST TABLE
   // ==========================================
   return (
     <AdminDataTable className="min-h-[20rem] flex-1">
       <TransferListToolbar
-        placeholder="Search plant transfer by document no, plant, or material..."
+        placeholder="Search by Transfer No., Origin Plant, Destination Plant ..."
         search={search}
         onSearchChange={setSearch}
         filteredCount={filteredTransfers.length}
         totalCount={dateFilteredTransfers.length}
-        onExport={() => downloadCsv(filteredTransfers,"plant-transfers.csv")}
+        onExport={exportList}
         canCreate={canConfirmTasks}
         createLabel="Plant to Plant Transfer"
         onCreate={startCreate}
@@ -2026,66 +2089,78 @@ export function PlantTransferInboundView({
         }}
       />
 
-        <Table>
-          <TableHeader>
-            <AdminTableHeaderRow>
-              <AdminTableHeadCell>Document No</AdminTableHeadCell>
-              <AdminTableHeadCell>Origin Plant</AdminTableHeadCell>
-              <AdminTableHeadCell>Destination Plant</AdminTableHeadCell>
-              <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
-              <AdminTableHeadCell className="!text-left">Items</AdminTableHeadCell>
-              <AdminTableHeadCell>Action</AdminTableHeadCell>
-            </AdminTableHeaderRow>
-          </TableHeader>
-          <TableBody>
-            {filteredTransfers.length === 0 ? (
-              <AdminTableEmptyRow colSpan={6}>
-                <div className="py-8 text-center text-xs text-muted-foreground">
-                  No plant transfer records for your plant.
-                </div>
-              </AdminTableEmptyRow>
-            ) : (
-              filteredTransfers.map((document) => {
-                return (
-                  <AdminTableBodyRow
-                    key={document.id}
-                    interactive={false}
-                  >
-                    <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                      {document.document_no}
-                    </AdminTableCell>
-                    <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                      {document.plant_code ||"—"}
-                    </AdminTableCell>
-                    <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                      {document.meta_json?.destination_plant_code ||"—"}
-                    </AdminTableCell>
-                    <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                      {formatDate(document.posting_date)}
-                    </AdminTableCell>
-                    <AdminTableCell className="!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
-                      {document.item_count ?? 1}
-                    </AdminTableCell>
-                    <AdminTableCell>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        className="h-7 text-xs"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void openDocument(document);
-                        }}
-                      >
-                        Details
-                      </Button>
-                    </AdminTableCell>
-                  </AdminTableBodyRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
+      <Table>
+        <TableHeader>
+          <AdminTableHeaderRow>
+            <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
+            <AdminTableHeadCell>Transfer No.</AdminTableHeadCell>
+            <AdminTableHeadCell>Origin Plant</AdminTableHeadCell>
+            <AdminTableHeadCell>Destination Plant</AdminTableHeadCell>
+            <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
+            <AdminTableHeadCell className="!text-left">Items</AdminTableHeadCell>
+            <AdminTableHeadCell>Action</AdminTableHeadCell>
+          </AdminTableHeaderRow>
+        </TableHeader>
+        <TableBody>
+          {filteredTransfers.length === 0 ? (
+            <AdminTableEmptyRow colSpan={7}>
+              <div className="py-8 text-center text-xs text-muted-foreground">
+                No plant transfer records for your plant.
+              </div>
+            </AdminTableEmptyRow>
+          ) : (
+            paginatedTransfers.map((document, idx) => {
+              return (
+                <AdminTableBodyRow
+                  key={document.id}
+                  interactive={false}
+                >
+                  <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                    {(page - 1) * pageSize + idx + 1}
+                  </AdminTableCell>
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                    {document.document_no}
+                  </AdminTableCell>
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                    {document.plant_code || "—"}
+                  </AdminTableCell>
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                    {document.meta_json?.destination_plant_code || "—"}
+                  </AdminTableCell>
+                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                    {formatDate(document.posting_date)}
+                  </AdminTableCell>
+                  <AdminTableCell className="!text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
+                    {document.item_count ?? 1}
+                  </AdminTableCell>
+                  <AdminTableCell>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="h-7 text-xs"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void openDocument(document);
+                      }}
+                    >
+                      Details
+                    </Button>
+                  </AdminTableCell>
+                </AdminTableBodyRow>
+              );
+            })
+          )}
+        </TableBody>
+      </Table>
+      <AdminTablePagination
+        page={page}
+        totalPages={totalPages}
+        total={filteredTransfers.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={setPageSize}
+      />
     </AdminDataTable>
   );
 }

@@ -18,8 +18,10 @@ import { PdfPreviewDialog } from "@/components/reports/pdf-preview-dialog";
 import { api } from "@/lib/api";
 import { getTodayDateString } from "@/features/goods-receipts/goods-receipt-types";
 import { downloadBlob, renderError } from "@/pages/workspace/workspace-helpers";
+import { downloadXlsx } from "@/utils/excel-export";
 import {
   REPORT_TYPES,
+  getAllFieldsForReport,
   getDefaultSelectedFields,
 } from "./report-field-definitions";
 import { SelectFieldsModal } from "./select-fields-modal";
@@ -323,6 +325,102 @@ export function WarehouseReportsView({
     return `${reportKey}-report-${dateFrom}-to-${dateTo}.pdf`;
   }
 
+  function getExcelFilename(reportKey, dateFrom, dateTo, piNo) {
+    if (reportKey === "pi" && piNo) {
+      return `pi-report-${piNo}.xlsx`;
+    }
+    return `${reportKey}-report-${dateFrom}-to-${dateTo}.xlsx`;
+  }
+
+  function formatExcelCell(value, fieldDef) {
+    if (value === null || value === undefined || value === "") return "";
+    if (fieldDef?.type === "date") {
+      const str = String(value).slice(0, 10);
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str);
+      return match ? `${match[3]}/${match[2]}/${match[1]}` : str;
+    }
+    if (fieldDef?.type === "number") {
+      const num = Number(value);
+      return Number.isFinite(num) ? num : String(value);
+    }
+    return String(value);
+  }
+
+  async function handleGenerateExcel(reportKey, filterConfig) {
+    const { fields, dateFrom, dateTo, isTodayOnly, piNo } = filterConfig;
+    if (!warehouseCode) {
+      toast.error("Select a warehouse first.");
+      return;
+    }
+
+    if (reportKey === "pi") {
+      if (!piNo && !dateFrom) {
+        toast.error("Please select a PI Document to export report.");
+        return;
+      }
+    } else {
+      if (!validateDates(dateFrom, dateTo)) return;
+    }
+
+    const activeKeys =
+      Array.isArray(fields) && fields.length > 0
+        ? fields
+        : getDefaultSelectedFields(reportKey);
+
+    setReportStateMap((prev) => ({
+      ...prev,
+      [reportKey]: {
+        fields: activeKeys,
+        dateFrom,
+        dateTo,
+        isTodayOnly,
+        piNo,
+      },
+    }));
+
+    setLoadingReportKey(reportKey);
+    try {
+      const config = REPORT_TYPES[reportKey];
+      const params = { warehouse_code: warehouseCode, limit: "5000" };
+      if (reportKey === "pi") {
+        if (piNo) {
+          params.pi_no = piNo;
+        } else if (dateFrom && dateTo) {
+          params.from = dateFrom;
+          params.to = dateTo;
+        }
+      } else {
+        params.from = dateFrom;
+        params.to = dateTo;
+      }
+      const query = new URLSearchParams(params);
+      const rowsData = await api.get(`${config.apiPath}?${query.toString()}`, { auth: true });
+      const rowsList = Array.isArray(rowsData) ? rowsData : [];
+
+      const allDefs = getAllFieldsForReport(reportKey);
+      const defMap = new Map(allDefs.map((f) => [f.key, f]));
+      const selectedDefs = activeKeys.map((k) => defMap.get(k)).filter(Boolean);
+
+      const headers = selectedDefs.map((f) => f.label);
+      const excelRows = rowsList.map((row) =>
+        selectedDefs.map((f) => formatExcelCell(row?.[f.key], f)),
+      );
+
+      downloadXlsx(
+        getExcelFilename(reportKey, dateFrom, dateTo, piNo),
+        headers,
+        excelRows,
+        config.title,
+      );
+      toast.success(`${config.title} Excel downloaded.`);
+      setModalReportKey(null);
+    } catch (err) {
+      toast.error(renderError(err, "Failed to generate Excel report"));
+    } finally {
+      setLoadingReportKey(null);
+    }
+  }
+
   async function handleGeneratePdf(reportKey, filterConfig, isDownload) {
     const { fields, dateFrom, dateTo, isTodayOnly, piNo } = filterConfig;
     if (!warehouseCode) {
@@ -434,6 +532,7 @@ export function WarehouseReportsView({
           isLoading={loadingReportKey === modalReportKey}
           onPreviewPdf={(config) => handleGeneratePdf(modalReportKey, config, false)}
           onDownloadPdf={(config) => handleGeneratePdf(modalReportKey, config, true)}
+          onDownloadExcel={(config) => handleGenerateExcel(modalReportKey, config)}
           onApply={(config) => {
             setReportStateMap((prev) => ({
               ...prev,
@@ -459,7 +558,7 @@ export function WarehouseReportsView({
           activePreviewReportKey && previewBlob
             ? () => {
                 const state = reportStateMap[activePreviewReportKey];
-                downloadBlob(previewBlob, getPdfFilename(activePreviewReportKey, state.dateFrom, state.dateTo));
+                downloadBlob(previewBlob, getPdfFilename(activePreviewReportKey, state.dateFrom, state.dateTo, state.piNo));
                 toast.success("PDF report downloaded.");
               }
             : undefined

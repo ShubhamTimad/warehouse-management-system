@@ -1,0 +1,21 @@
+$kind: http-request
+description: Step 1. Transfer one quant. Same body the bin-transfer screen sends.
+url: '{{baseUrl}}/warehouse/transfers/bin-to-bin/execute'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"from_bin_code\": \"{{from_bin_code}}\",\n  \"to_bin_code\": \"{{to_bin_code}}\",\n  \"material_code\": \"{{material_code}}\",\n  \"quantity\": 1,\n  \"uom\": \"{{uom}}\",\n  \"batch_code\": null,\n  \"su_no\": null,\n  \"quant_id\": \"{{quant_id}}\",\n  \"serial_number\": null,\n  \"serial_numbers\": null,\n  \"movement_code\": \"WMSD-311\",\n  \"remarks\": \"\"\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Execute Bin Transfer.resources/examples
+order: 1000

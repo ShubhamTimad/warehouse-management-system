@@ -1,5 +1,9 @@
 import React from 'react';
+import { StyleSheet, View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+
+import { HeaderBackButton } from '../components/ScreenHeader';
+import { Colors } from '../constants';
 
 import LoginScreen from '../screens/auth/LoginScreen';
 import DashboardScreen from '../screens/dashboard/DashboardScreen';
@@ -31,13 +35,25 @@ export default function AppNavigator() {
   return (
     <Stack.Navigator
       initialRouteName="Login"
-      screenOptions={{
+      screenOptions={({ navigation }) => ({
         headerShown: true,
-      }}>
+        headerTitleAlign: 'center',
+        headerShadowVisible: false,
+        headerStyle: styles.header,
+        headerTitleStyle: styles.headerTitle,
+        headerLeftContainerStyle: styles.headerSide,
+        headerRightContainerStyle: styles.headerSide,
+        headerLeft: navigation.canGoBack()
+          ? () => <HeaderBackButton onPress={() => navigation.goBack()} />
+          : undefined,
+        headerRight: navigation.canGoBack()
+          ? () => <View style={styles.headerBalance} />
+          : undefined,
+      })}>
       <Stack.Screen name="Login" component={LoginScreen} />
       <Stack.Screen name="Dashboard" component={DashboardScreen} />
 
-      <Stack.Screen name="Print" component={PrintScreen} options={{ title: 'Label Print' }} />
+      <Stack.Screen name="Print" component={PrintScreen} options={{ title: 'Print Label' }} />
       <Stack.Screen
         name="Reprint"
         component={ReprintScreen}
@@ -128,3 +144,21 @@ export default function AppNavigator() {
 
   );
 }
+
+const styles = StyleSheet.create({
+  header: {
+    backgroundColor: Colors.white,
+  },
+  headerTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  headerSide: {
+    paddingHorizontal: 12,
+  },
+  headerBalance: {
+    width: 32,
+    height: 32,
+  },
+});

@@ -4,7 +4,7 @@ import uuid
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, func, not_, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from modules.errors import ConflictError, NotFoundError
@@ -263,6 +263,11 @@ class WarehouseReservationService:
     def _refresh_status(self, warehouse_reservation: WarehouseReservation) -> None:
         items = list(warehouse_reservation.items)
         if any(Decimal(item.issued_quantity or 0) > Decimal("0") for item in items):
+            if (
+                warehouse_reservation.status == "CLOSED"
+                and all(Decimal(item.open_quantity or 0) <= Decimal("0") for item in items)
+            ):
+                return
             from modules.warehouse.reservations.sync import _close_reservation_after_issue
 
             _close_reservation_after_issue(self._db, warehouse_reservation.id)
@@ -415,22 +420,72 @@ class WarehouseReservationService:
         plant_id: int | None = None,
         warehouse_id: uuid.UUID | None = None,
         status: str | None = None,
+        process_type: str | None = None,
+        open_only: bool = False,
         search: str | None = None,
+        material_code: str | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        sort_by: str | None = None,
+        sort_order: str | None = None,
+        permitted_warehouse_ids: set[uuid.UUID] | None = None,
     ) -> tuple[list[WarehouseReservationPublic], int]:
+        if permitted_warehouse_ids is not None:
+            if not permitted_warehouse_ids:
+                return [], 0
+            if warehouse_id is not None and warehouse_id not in permitted_warehouse_ids:
+                return [], 0
+
         filters = []
         if plant_id is not None:
             filters.append(WarehouseReservation.plant_id == plant_id)
         if warehouse_id is not None:
             filters.append(WarehouseReservation.warehouse_id == warehouse_id)
-        if status is not None:
+        elif permitted_warehouse_ids is not None:
+            filters.append(WarehouseReservation.warehouse_id.in_(permitted_warehouse_ids))
+        if status is not None and status.strip():
             filters.append(WarehouseReservation.status == status.strip().upper())
-        if search:
+        if process_type is not None and process_type.strip():
+            filters.append(WarehouseReservation.process_type == process_type.strip().upper())
+        if open_only:
+            filters.append(WarehouseReservation.status != "CLOSED")
+            filters.append(
+                WarehouseReservation.items.any(WarehouseReservationItem.open_quantity > Decimal("0"))
+            )
+            filters.append(
+                not_(
+                    WarehouseReservation.items.any(
+                        WarehouseReservationItem.issued_quantity > Decimal("0")
+                    )
+                )
+            )
+        if material_code is not None and material_code.strip():
+            normalized_material = normalize_code(material_code)
+            filters.append(
+                WarehouseReservation.items.any(
+                    WarehouseReservationItem.material.has(Material.material_code == normalized_material)
+                )
+            )
+        if date_from is not None:
+            filters.append(WarehouseReservation.reservation_date >= date_from)
+        if date_to is not None:
+            filters.append(WarehouseReservation.reservation_date <= date_to)
+        if search is not None and search.strip():
             normalized = f"%{search.strip()}%"
             filters.append(
                 or_(
                     WarehouseReservation.reservation_number.ilike(normalized),
                     WarehouseReservation.external_reference_no.ilike(normalized),
                     WarehouseReservation.remarks.ilike(normalized),
+                    WarehouseReservation.warehouse.has(Warehouse.warehouse_code.ilike(normalized)),
+                    WarehouseReservation.items.any(
+                        WarehouseReservationItem.material.has(
+                            or_(
+                                Material.material_code.ilike(normalized),
+                                Material.material_name.ilike(normalized),
+                            )
+                        )
+                    ),
                 )
             )
 
@@ -441,17 +496,18 @@ class WarehouseReservationService:
             count_stmt = count_stmt.where(*filters)
             list_stmt = list_stmt.where(*filters)
 
+        order_by_clauses = self._build_list_order_by(sort_by=sort_by, sort_order=sort_order)
+
         total = int(self._db.scalar(count_stmt) or 0)
         warehouse_reservations = self._db.scalars(
-            list_stmt.order_by(
-                WarehouseReservation.created_at.desc(),
-                WarehouseReservation.reservation_number.desc(),
-            )
+            list_stmt.order_by(*order_by_clauses)
             .offset(skip)
             .limit(limit)
         ).all()
         dirty = False
         for row in warehouse_reservations:
+            if row.status == "CLOSED":
+                continue
             previous = row.status
             self._refresh_status(row)
             if row.status != previous:
@@ -459,6 +515,60 @@ class WarehouseReservationService:
         if dirty:
             self._db.commit()
         return [self._serialize_reservation(row) for row in warehouse_reservations], total
+
+    @staticmethod
+    def _build_list_order_by(*, sort_by: str | None, sort_order: str | None):
+        normalized_by = (sort_by or "").strip().lower()
+        normalized_order = (sort_order or "").strip().lower()
+        is_asc = normalized_order == "asc"
+
+        if normalized_by == "material":
+            min_material_subquery = (
+                select(func.min(Material.material_code))
+                .select_from(WarehouseReservationItem)
+                .join(Material, Material.id == WarehouseReservationItem.material_id)
+                .where(WarehouseReservationItem.warehouse_reservation_id == WarehouseReservation.id)
+                .correlate(WarehouseReservation)
+                .scalar_subquery()
+            )
+            primary = min_material_subquery.asc() if is_asc else min_material_subquery.desc()
+            return (
+                primary,
+                WarehouseReservation.reservation_number.asc()
+                if is_asc
+                else WarehouseReservation.reservation_number.desc(),
+            )
+
+        if normalized_by in {"date", "reservation_date"}:
+            primary = (
+                WarehouseReservation.reservation_date.asc()
+                if is_asc
+                else WarehouseReservation.reservation_date.desc()
+            )
+            return (
+                primary,
+                WarehouseReservation.reservation_number.asc()
+                if is_asc
+                else WarehouseReservation.reservation_number.desc(),
+            )
+
+        if normalized_by in {"reservation_number", "number"}:
+            return (
+                WarehouseReservation.reservation_number.asc()
+                if is_asc
+                else WarehouseReservation.reservation_number.desc(),
+            )
+
+        if normalized_order == "asc":
+            return (
+                WarehouseReservation.created_at.asc(),
+                WarehouseReservation.reservation_number.asc(),
+            )
+
+        return (
+            WarehouseReservation.created_at.desc(),
+            WarehouseReservation.reservation_number.desc(),
+        )
 
     def create_issue_from_reservation(
         self,

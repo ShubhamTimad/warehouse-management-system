@@ -1,6 +1,7 @@
 import * as React from "react";
-import { Search, ChevronLeft, ChevronRight, Inbox, Eye } from "lucide-react";
+import { Search, Inbox, Eye } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { AdminTablePagination } from "@/components/layout/list-page-ui";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -120,10 +121,32 @@ export function CommonListView({
   pagination,
   toolbarActions,
   emptyMessage = "No records found",
+  showSrNo = true,
   className,
   tableClassName,
   keyExtractor = (item, idx) => item?.id || item?._id || item?.document_no || idx,
 }) {
+  const effectiveColumns = React.useMemo(() => {
+    if (!showSrNo || columns.some((c) => c.key === "sr_no" || c.key === "srNo" || c.header === "Sr. No.")) {
+      return columns;
+    }
+    return [
+      {
+        key: "sr_no",
+        header: "Sr. No.",
+        width: "56px",
+        headerClassName: "w-14",
+        cellClassName: "w-14 font-mono text-xs text-muted-foreground",
+        render: (_val, _row, idx) => {
+          if (pagination?.page && pagination?.pageSize) {
+            return (pagination.page - 1) * pagination.pageSize + idx + 1;
+          }
+          return idx + 1;
+        },
+      },
+      ...columns,
+    ];
+  }, [columns, showSrNo, pagination]);
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       {/* Search & Actions Toolbar */}
@@ -158,7 +181,7 @@ export function CommonListView({
             {/* Table Header */}
             <thead>
               <tr className="border-b border-slate-200/80 bg-slate-50/90 dark:bg-slate-800/80 dark:border-slate-700">
-                {columns.map((col, cIdx) => (
+                {effectiveColumns.map((col, cIdx) => (
                   <th
                     key={col.key || cIdx}
                     style={col.width ? { width: col.width } : {}}
@@ -179,7 +202,7 @@ export function CommonListView({
               {loading ? (
                 Array.from({ length: 5 }).map((_, rowIdx) => (
                   <tr key={`skel-${rowIdx}`} className="animate-pulse">
-                    {columns.map((col, cIdx) => (
+                    {effectiveColumns.map((col, cIdx) => (
                       <td key={cIdx} className="px-5 py-3.5">
                         <div className="h-4 w-3/4 rounded bg-slate-200 dark:bg-slate-700" />
                       </td>
@@ -196,7 +219,7 @@ export function CommonListView({
                       onRowClick && "cursor-pointer",
                     )}
                   >
-                    {columns.map((col, cIdx) => (
+                    {effectiveColumns.map((col, cIdx) => (
                       <td
                         key={col.key || cIdx}
                         className={cn(
@@ -217,7 +240,7 @@ export function CommonListView({
               ) : (
                 <tr>
                   <td
-                    colSpan={columns.length}
+                    colSpan={effectiveColumns.length}
                     className="px-5 py-12 text-center text-sm font-medium text-slate-500 dark:text-slate-400"
                   >
                     <div className="flex flex-col items-center justify-center gap-2">
@@ -232,39 +255,15 @@ export function CommonListView({
         </div>
 
         {/* Pagination Footer */}
-        {pagination && pagination.totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3 bg-slate-50/40 text-xs font-medium text-slate-600 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
-            <span>
-              Showing {((pagination.page - 1) * (pagination.pageSize || 10)) + 1}–
-              {Math.min(pagination.page * (pagination.pageSize || 10), pagination.total || data.length)} of{" "}
-              {pagination.total || data.length} records
-            </span>
-            <div className="flex items-center gap-1.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7 w-7 p-0 rounded-lg border-slate-200"
-                disabled={pagination.page <= 1}
-                onClick={() => pagination.onPageChange?.(pagination.page - 1)}
-              >
-                <ChevronLeft className="size-3.5" />
-              </Button>
-              <span className="px-2 text-xs font-bold text-slate-800 dark:text-slate-200">
-                {pagination.page} / {pagination.totalPages}
-              </span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7 w-7 p-0 rounded-lg border-slate-200"
-                disabled={pagination.page >= pagination.totalPages}
-                onClick={() => pagination.onPageChange?.(pagination.page + 1)}
-              >
-                <ChevronRight className="size-3.5" />
-              </Button>
-            </div>
-          </div>
+        {pagination ? (
+          <AdminTablePagination
+            page={pagination.page}
+            totalPages={pagination.totalPages}
+            total={pagination.total ?? data.length}
+            pageSize={pagination.pageSize || 10}
+            onPageChange={pagination.onPageChange}
+            onPageSizeChange={pagination.onPageSizeChange}
+          />
         ) : null}
       </div>
     </div>

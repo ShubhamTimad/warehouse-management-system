@@ -1,0 +1,17 @@
+$kind: http-request
+description: Step 5. Order form options used while preparing a warehouse transfer.
+url: '{{baseUrl}}/warehouse/orders/form-options'
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Load Warehouse Order Form Options.resources/examples
+order: 5000

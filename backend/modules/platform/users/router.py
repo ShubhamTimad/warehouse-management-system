@@ -1,6 +1,6 @@
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -9,6 +9,7 @@ from core.permissions import require_permission, require_superuser
 from core.password_policy import PasswordPolicyError
 from db.session import get_db
 from modules.errors import NotFoundError, RbacSafetyError
+from modules.platform.emails.public_url import frontend_base_url
 from modules.platform.users.model import User
 from modules.platform.users.schema import UserCreate, UserPublic, UserUpdate
 from modules.platform.users.service import DuplicateEmailError, DuplicatePhoneError, DuplicateUsernameError, UserService
@@ -30,9 +31,11 @@ def create_user(
     current: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[UserService, Depends(get_user_service)],
     _: Annotated[None, Depends(require_permission("users.create"))],
+    request: Request,
 ) -> User | JSONResponse:
     try:
-        return svc.create_user(payload, actor_user_id=int(current.subject))
+        frontend_base = frontend_base_url(request)
+        return svc.create_user(payload, actor_user_id=int(current.subject), frontend_base=frontend_base)
     except PasswordPolicyError as exc:
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -64,7 +67,7 @@ def list_users(
     svc: Annotated[UserService, Depends(get_user_service)],
     _: Annotated[None, Depends(require_permission("users.view"))],
     skip: int = Query(0, ge=0),
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(default=20, ge=1, le=200),
 ) -> list[User]:
     return svc.list_users(offset=skip, limit=limit)
 
@@ -132,9 +135,11 @@ def resend_welcome_email(
     user_id: int,
     svc: Annotated[UserService, Depends(get_user_service)],
     _: Annotated[None, Depends(require_permission("users.update"))],
+    request: Request,
 ) -> None:
     try:
-        svc.resend_welcome_email(user_id)
+        frontend_base = frontend_base_url(request)
+        svc.resend_welcome_email(user_id, frontend_base=frontend_base)
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ValueError as exc:

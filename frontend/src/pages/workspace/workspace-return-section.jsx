@@ -27,6 +27,8 @@ export function WorkspaceReturnSection({
   navResetKey,
   initialTab = "all",
   warehouseCode = "",
+  initialFromDate = "",
+  initialToDate = "",
 }) {
   const auth = useAuth();
   const permissions = auth.permissions;
@@ -170,14 +172,11 @@ export function WorkspaceReturnSection({
     }
   }
 
-  if (loading) {
-    return <PageLoader />;
-  }
-
   if (activePage ==="return-order") {
     return (
       <ReturnAgainstMasterSection
         sourceType="order"
+        loading={loading}
         navResetKey={navResetKey}
         orders={warehouseOrders}
         reservations={warehouseReservations}
@@ -194,6 +193,8 @@ export function WorkspaceReturnSection({
         onConfirmReturn={handleConfirmOrderReturn}
         onViewChange={onViewChange}
         initialTab={initialTab}
+        initialFromDate={initialFromDate}
+        initialToDate={initialToDate}
       />
     );
   }
@@ -202,6 +203,7 @@ export function WorkspaceReturnSection({
     return (
       <ReturnAgainstMasterSection
         sourceType="reservation"
+        loading={loading}
         navResetKey={navResetKey}
         orders={warehouseOrders}
         reservations={warehouseReservations}
@@ -218,6 +220,8 @@ export function WorkspaceReturnSection({
         onConfirmReturn={handleConfirmReservationReturn}
         onViewChange={onViewChange}
         initialTab={initialTab}
+        initialFromDate={initialFromDate}
+        initialToDate={initialToDate}
       />
     );
   }
@@ -238,14 +242,22 @@ export function WorkspaceReturnSection({
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
+              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>Document</AdminTableHeadCell>
               <AdminTableHeadCell>Status</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
-            {supplierReturns.length ? (
-              supplierReturns.map((document) => (
+            {loading ? (
+              <AdminTableEmptyRow colSpan={3}>
+                <PageLoader className="min-h-32" />
+              </AdminTableEmptyRow>
+            ) : supplierReturns.length ? (
+              supplierReturns.map((document, idx) => (
                 <TableRow key={document.id}>
+                  <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                    {idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell className="font-medium">
                     {document.document_no}
                   </AdminTableCell>
@@ -255,7 +267,7 @@ export function WorkspaceReturnSection({
                 </TableRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={2}>
+              <AdminTableEmptyRow colSpan={3}>
                 No supplier return documents found.
               </AdminTableEmptyRow>
             )}

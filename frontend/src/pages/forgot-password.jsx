@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, CheckCircle2, Mail } from "lucide-react";
+import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { AuthFormShell } from "@/components/auth/auth-form-shell";
 import { AppAuthMarketingLayout } from "@/components/layout/app-auth-marketing-layout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -44,8 +44,8 @@ export function ForgotPasswordPage() {
   return (
     <AppAuthMarketingLayout variant={target}>
       <AuthFormShell
-        title="Forgot Password?"
-        description="Enter your registered email address and we'll send you a link to reset your password."
+        title="Forgot Password"
+        description=""
       >
         {sent ? (
           <div className="space-y-5 text-center">
@@ -64,14 +64,14 @@ export function ForgotPasswordPage() {
 
             <div className="pt-2">
               <Link to={loginRoute}>
-                <Button variant="outline" className="w-full gap-2">
+                <Button variant="outline" className="h-12 w-full gap-2 rounded-[10px]">
                   <ArrowLeft className="size-4" /> Back to Sign In
                 </Button>
               </Link>
             </div>
           </div>
         ) : (
-          <form className="space-y-4" onSubmit={handleSubmit}>
+          <form className="space-y-5" onSubmit={handleSubmit}>
             {error ? (
               <Alert variant="destructive">
                 <AlertDescription>{error}</AlertDescription>
@@ -79,32 +79,37 @@ export function ForgotPasswordPage() {
             ) : null}
 
             <div className="space-y-2">
-              <Label htmlFor="email">Email Address</Label>
-              <div className="relative">
-                <Input
-                  id="email"
-                  type="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="name@company.com"
-                  autoComplete="email"
-                  className="h-11 pl-10"
-                  required
-                />
-                <Mail className="absolute left-3 top-3.5 size-4 text-muted-foreground" />
-              </div>
+              <Label htmlFor="email" className="text-sm font-semibold text-slate-900">
+                Email
+              </Label>
+              <Input
+                id="email"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="Enter your email address"
+                autoComplete="email"
+                className="h-12 rounded-[10px] border-slate-300/90 bg-white px-4 text-sm text-slate-900 shadow-none placeholder:text-slate-400 focus-visible:border-[#1d6bf3] focus-visible:ring-2 focus-visible:ring-[#1d6bf3]/20"
+                required
+              />
             </div>
 
-            <Button type="submit" className="h-11 w-full" disabled={submitting}>
-              {submitting ? "Sending Link..." : "Send Reset Link"}
-            </Button>
+            <div className="pt-1">
+              <Button
+                type="submit"
+                className="h-12 w-full rounded-[10px] bg-[#1d6bf3] hover:bg-[#1557d0] text-white font-semibold shadow-sm text-sm cursor-pointer"
+                disabled={submitting}
+              >
+                {submitting ? "Sending Link..." : "Send Reset Link"}
+              </Button>
+            </div>
 
-            <div className="pt-2 text-center">
+            <div className="pt-1 text-center">
               <Link
                 to={loginRoute}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                className="text-sm font-semibold text-[#1d6bf3] hover:text-[#1557d0] hover:underline"
               >
-                <ArrowLeft className="size-3.5" /> Return to Sign In
+                Back to Sign In
               </Link>
             </div>
           </form>

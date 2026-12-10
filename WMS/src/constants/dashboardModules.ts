@@ -23,14 +23,6 @@ export interface DashboardModule {
 
 export const DASHBOARD_MODULES: DashboardModule[] = [
   {
-    id: 'empty-bin',
-    title: 'Empty Bin',
-    subtitle: 'Find open bins',
-    screen: 'Empty Bin',
-    icon: EmptyBinIcon,
-    accentColor: '#00838F',
-  },
-  {
     id: 'label',
     title: 'Label',
     subtitle: 'Print & reprint',
@@ -61,6 +53,14 @@ export const DASHBOARD_MODULES: DashboardModule[] = [
     screen: 'Issue',
     icon: IssueIcon,
     accentColor: '#ED6C02',
+  },
+  {
+    id: 'empty-bin',
+    title: 'Empty Bin',
+    subtitle: 'Find open bins',
+    screen: 'Empty Bin',
+    icon: EmptyBinIcon,
+    accentColor: '#00838F',
   },
   {
     id: 'physical-inventory',

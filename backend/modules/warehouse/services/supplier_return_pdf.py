@@ -24,6 +24,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from modules.errors import NotFoundError
 from modules.reports.export import _logo_path
@@ -64,7 +65,7 @@ class _NumberedCanvas(canvas.Canvas):
         self.line(36, 32, 559, 32)
 
         # Left: System name
-        self.drawString(36, 20, "TIMAD Warehouse Management System — Supplier Return Order")
+        self.drawString(36, 20, "TiMAD Warehouse Management System — Supplier Return Order")
         # Center: Page number
         self.drawCentredString(297.5, 20, page_str)
         # Right: Generation timestamp
@@ -108,15 +109,22 @@ def build_supplier_return_pdf(
     if doc is None:
         raise NotFoundError(f"Supplier return document {document_id} not found.")
 
-    # Find any linked quality inspection
-    qi = service._db.scalar(
-        select(QualityInspection).where(
-            QualityInspection.supplier_return_document_id == doc.id
-        )
+    # Find all linked quality inspections
+    qis = list(
+        service._db.scalars(
+            select(QualityInspection)
+            .options(
+                selectinload(QualityInspection.document),
+                selectinload(QualityInspection.rejection_bin),
+            )
+            .where(QualityInspection.supplier_return_document_id == doc.id)
+            .order_by(QualityInspection.inspection_no.asc())
+        ).all()
     )
+    qi = qis[0] if qis else None
 
     meta = doc.meta_json or {}
-    qi_doc = qi.document if (qi and qi.document) else None
+    qi_doc = next((q.document for q in qis if q.document is not None), None)
     qi_meta = (qi_doc.meta_json if (qi_doc and isinstance(qi_doc.meta_json, dict)) else {})
 
     po_number = (
@@ -132,10 +140,18 @@ def build_supplier_return_pdf(
         or doc.external_reference_no
         or "—"
     )
-    inspection_no = meta.get("inspection_no") or (qi.inspection_no if qi else None) or "—"
+    all_qi_nos = ", ".join(dict.fromkeys(q.inspection_no for q in qis if q.inspection_no))
+    inspection_no = meta.get("inspection_no") or all_qi_nos or "—"
+    all_reasons = "; ".join(
+        dict.fromkeys(
+            q.rejection_reason.strip()
+            for q in qis
+            if q.rejection_reason and q.rejection_reason.strip()
+        )
+    )
     rejection_reason = (
         meta.get("rejection_reason")
-        or (qi.rejection_reason if qi else None)
+        or all_reasons
         or doc.remarks
         or "Quality Rejection / Specification Failure"
     )
@@ -218,14 +234,14 @@ def build_supplier_return_pdf(
             fontName="Helvetica-Bold",
             fontSize=8,
             leading=10,
-            textColor=colors.HexColor("#475569"),
+            textColor=colors.black,
         ),
         "meta_val": ParagraphStyle(
             "MetaVal",
             fontName="Helvetica",
             fontSize=8,
             leading=10,
-            textColor=colors.HexColor("#0F172A"),
+            textColor=colors.black,
         ),
         "th": ParagraphStyle(
             "TableHead",
@@ -317,10 +333,10 @@ def build_supplier_return_pdf(
     if logo_file is not None:
         logo_img = Image(str(logo_file), width=1.4 * inch, height=0.42 * inch, kind="proportional")
     else:
-        logo_img = Paragraph("<b>TIMAD WMS</b>", styles["title"])
+        logo_img = Paragraph("<b>TiMAD WMS</b>", styles["title"])
 
     company_info = [
-        Paragraph("<b>TIMAD Warehouse Solutions</b>", ParagraphStyle("CName", fontName="Helvetica-Bold", fontSize=9, leading=11, textColor=colors.HexColor("#0F172A"), alignment=TA_RIGHT)),
+        Paragraph("<b>TiMAD Warehouse Solutions</b>", ParagraphStyle("CName", fontName="Helvetica-Bold", fontSize=9, leading=11, textColor=colors.HexColor("#0F172A"), alignment=TA_RIGHT)),
         Paragraph("Industrial Logistics & Materials Division", ParagraphStyle("CSub", fontName="Helvetica", fontSize=7.5, leading=9.5, textColor=colors.HexColor("#64748B"), alignment=TA_RIGHT)),
         Paragraph(f"Plant: {plant_code} | Warehouse: {warehouse_code}", ParagraphStyle("CLoc", fontName="Helvetica", fontSize=7.5, leading=9.5, textColor=colors.HexColor("#64748B"), alignment=TA_RIGHT)),
     ]
@@ -348,15 +364,15 @@ def build_supplier_return_pdf(
 
     # 3. METADATA & TRACEABILITY CARD (2 COLUMNS)
     meta_left = [
-        [Paragraph("Return Document No:", styles["meta_label"]), Paragraph(f"<b>{_safe_text(doc.document_no)}</b>", styles["meta_val"])],
+        [Paragraph("Return Document No:", styles["meta_label"]), Paragraph(_safe_text(doc.document_no), styles["meta_val"])],
         [Paragraph("Return / Posting Date:", styles["meta_label"]), Paragraph(_safe_text(return_date), styles["meta_val"])],
-        [Paragraph("Supplier:", styles["meta_label"]), Paragraph(f"<b>{_safe_text(supplier_display)}</b>", styles["meta_val"])],
+        [Paragraph("Supplier:", styles["meta_label"]), Paragraph(_safe_text(supplier_display), styles["meta_val"])],
         [Paragraph("Reason for Return:", styles["meta_label"]), Paragraph(_safe_text(rejection_reason), styles["meta_val"])],
-        [Paragraph("Status:", styles["meta_label"]), Paragraph("<b>QA Reject</b>", styles["meta_val"])],
+        [Paragraph("Status:", styles["meta_label"]), Paragraph("QA Reject", styles["meta_val"])],
     ]
 
     meta_right = [
-        [Paragraph("PO Number:", styles["meta_label"]), Paragraph(f"<b>{_safe_text(po_number)}</b>", styles["meta_val"])],
+        [Paragraph("PO Number:", styles["meta_label"]), Paragraph(_safe_text(po_number), styles["meta_val"])],
         [Paragraph("GR Document:", styles["meta_label"]), Paragraph(_safe_text(gr_document_no), styles["meta_val"])],
         [Paragraph("Quality Inspection Ref:", styles["meta_label"]), Paragraph(_safe_text(inspection_no), styles["meta_val"])],
         [Paragraph("Plant & Warehouse:", styles["meta_label"]), Paragraph(f"{_safe_text(plant_code)} / {_safe_text(warehouse_code)}", styles["meta_val"])],
@@ -408,7 +424,7 @@ def build_supplier_return_pdf(
     story.append(Paragraph("Return Line Items", styles["section_heading"]))
 
     item_headers = [
-        Paragraph("#", styles["th"]),
+        Paragraph("Sr No.", styles["th"]),
         Paragraph("Material Code", styles["th"]),
         Paragraph("Material Description", styles["th"]),
         Paragraph("Batch / Lot", styles["th"]),
@@ -422,7 +438,7 @@ def build_supplier_return_pdf(
 
     total_return_qty = Decimal("0")
     for idx, item in enumerate(sorted_items, start=1):
-        line_num = str(item.line_no or idx * 10)
+        line_num = str(idx)
         mat_code = item.material.material_code if item.material else "—"
         mat_name = item.material.material_name if item.material else (item.item_text or "—")
         batch_code = item.batch.batch_code if item.batch else (meta.get("batch_code") or "—")
@@ -443,25 +459,27 @@ def build_supplier_return_pdf(
         table_rows.append(row_cells)
 
     # Total row
+    unique_uoms = list(dict.fromkeys(str(it.uom or "EA") for it in sorted_items))
+    total_uom = unique_uoms[0] if len(unique_uoms) == 1 else ""
     summary_cells = [
-        Paragraph(f"<b>TOTAL ({len(sorted_items)} line item{'s' if len(sorted_items) != 1 else ''})</b>", styles["td_mono"]),
+        Paragraph(f"<b>Total {len(sorted_items)} Item{'s' if len(sorted_items) != 1 else ''}</b>", styles["td_mono"]),
         "",
         "",
         "",
         Paragraph(f"<b>{_format_qty(total_return_qty)}</b>", styles["td_mono"]),
-        Paragraph(f"<b>{sorted_items[0].uom if sorted_items else ''}</b>", styles["td_mono"]),
+        Paragraph(f"<b>{total_uom}</b>", styles["td_mono"]),
         "",
     ]
     table_rows.append(summary_cells)
 
     col_w = [
-        available_width * 0.05,  # #
-        available_width * 0.22,  # Material Code
-        available_width * 0.34,  # Description
-        available_width * 0.13,  # Batch
+        available_width * 0.07,  # Sr No.
+        available_width * 0.16,  # Material Code
+        available_width * 0.32,  # Description
+        available_width * 0.19,  # Batch
         available_width * 0.08,  # Qty
-        available_width * 0.06,  # UOM
-        available_width * 0.12,  # Status
+        available_width * 0.07,  # UOM
+        available_width * 0.11,  # Status
     ]
 
     items_table = Table(table_rows, colWidths=col_w, repeatRows=1)
@@ -515,14 +533,13 @@ def build_supplier_return_pdf(
     story.append(Spacer(1, 16))
 
     # 6. SIGNATURE & AUTHORIZATION BLOCK (3 SIGNATURE COLUMNS)
-    sig_w = (available_width - 24) / 3
+    sig_w = available_width / 3
 
     sig_col1 = [
         Paragraph("<b>Prepared / Inspected By</b>", styles["sign_title"]),
         Spacer(1, 24),
         HRFlowable(width="80%", thickness=0.75, color=colors.HexColor("#94A3B8"), spaceAfter=3),
         Paragraph(f"<b>{_safe_text(created_by_name)}</b>", styles["sign_name"]),
-        Paragraph("QA / Warehouse Inspector", styles["sign_name"]),
         Paragraph(f"Date: {_safe_text(return_date)}", styles["sign_name"]),
     ]
 
@@ -531,7 +548,6 @@ def build_supplier_return_pdf(
         Spacer(1, 24),
         HRFlowable(width="80%", thickness=0.75, color=colors.HexColor("#94A3B8"), spaceAfter=3),
         Paragraph(f"<b>{_safe_text(approved_by_name)}</b>", styles["sign_name"]),
-        Paragraph("Warehouse In-Charge / Manager", styles["sign_name"]),
         Paragraph("Date: ____ / ____ / ________", styles["sign_name"]),
     ]
 
@@ -539,7 +555,7 @@ def build_supplier_return_pdf(
         Paragraph("<b>Received By (Vendor / Carrier)</b>", styles["sign_title"]),
         Spacer(1, 24),
         HRFlowable(width="80%", thickness=0.75, color=colors.HexColor("#94A3B8"), spaceAfter=3),
-        Paragraph("Signature & Official Stamp", styles["sign_name"]),
+        Paragraph("<b>Signature & Official Stamp</b>", styles["sign_name"]),
         Paragraph("Date: ____ / ____ / ________", styles["sign_name"]),
     ]
 

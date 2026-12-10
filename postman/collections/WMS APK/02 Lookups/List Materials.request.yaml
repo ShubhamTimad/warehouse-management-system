@@ -1,0 +1,19 @@
+$kind: http-request
+description: Step 11. Material search. Add search={{material_code}} to match a scan.
+url: '{{baseUrl}}/warehouse/materials?limit=20'
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  limit: '20'
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/List Materials.resources/examples
+order: 11000

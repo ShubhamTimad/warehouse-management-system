@@ -9,14 +9,15 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from reportlab.lib import colors
-from sqlalchemy import func, select
-from sqlalchemy.orm import selectinload
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import aliased, joinedload, selectinload
 
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.bin.model import Bin
 from modules.platform.warehouse.model import Warehouse
 from modules.warehouse.model import (
     InventoryQuant,
+    InventoryTransaction,
     Material,
     MaterialBatch,
     MaterialSerial,
@@ -95,13 +96,20 @@ def _parse_assigned_bins(raw: str | None) -> list[str]:
 
 def _serialize_session(session: PhysicalScanSession, *, include_lines: bool = False) -> PhysicalScanSessionPublic:
     lines = list(session.lines or [])
+    assigned_bins = _parse_assigned_bins(getattr(session, "assigned_bins", None))
+    if not assigned_bins:
+        assigned_bins = list(dict.fromkeys(
+            str(line.bin_code).strip().upper()
+            for line in lines
+            if str(line.bin_code or "").strip()
+        ))
     return PhysicalScanSessionPublic(
         id=session.id,
         session_no=session.session_no,
         warehouse_code=session.warehouse_code,
         plant_code=session.plant_code,
         storage_location_code=getattr(session, "storage_location_code", None),
-        assigned_bins=_parse_assigned_bins(getattr(session, "assigned_bins", None)),
+        assigned_bins=assigned_bins,
         status=_normalize_session_status(session.status),
         remarks=session.remarks,
         started_at=session.started_at,
@@ -177,12 +185,14 @@ def list_sessions(
     status_filter: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    offset: int = 0,
     limit: int = 200,
 ) -> list[PhysicalScanSessionPublic]:
     stmt = (
         select(PhysicalScanSession)
         .options(selectinload(PhysicalScanSession.lines))
         .order_by(PhysicalScanSession.started_at.desc())
+        .offset(offset)
         .limit(limit)
     )
     if warehouse_code:
@@ -243,36 +253,95 @@ def add_line(
             f"Allowed bins: {', '.join(allowed_bins)}"
         )
 
-    serial = payload.serial_number
+    mat_code = (payload.material_code or "").strip().upper()
+    serial = (payload.serial_number or "").strip().upper() or None
     material = svc._db.scalar(
-        select(Material).where(Material.material_code == payload.material_code)
+        select(Material).where(func.upper(Material.material_code) == mat_code)
     )
-    if material is not None and material.is_serial_managed:
-        if not serial:
-            raise ConflictError(
-                f"{payload.material_code} is serial-managed — scan SR No before adding"
-            )
+    if material is None:
+        serial_match = svc._db.scalar(
+            select(MaterialSerial)
+            .options(joinedload(MaterialSerial.bin), joinedload(MaterialSerial.warehouse))
+            .where(func.upper(MaterialSerial.serial_number) == mat_code)
+        )
+        if serial_match is not None:
+            actual_bin = (serial_match.bin.bin_code if serial_match.bin else "") or ""
+            actual_wh = (serial_match.warehouse.warehouse_code if serial_match.warehouse else "") or ""
+            serial_status = (serial_match.status or "").strip().upper()
+            if serial_status in ("ISSUED", "CONSUMED", "CANCELLED", "SCRAPPED"):
+                raise ConflictError(
+                    f"SR No. '{mat_code}' has status '{serial_match.status}' and is not in bin '{target_bin}'."
+                )
+            if session.warehouse_code and actual_wh.strip().upper() != session.warehouse_code.strip().upper():
+                raise ConflictError(
+                    f"SR No. '{mat_code}' belongs to warehouse '{actual_wh}', not '{session.warehouse_code}'."
+                )
+            if actual_bin.strip().upper() != target_bin:
+                raise ConflictError(
+                    f"SR No. '{mat_code}' is NOT in bin '{target_bin}'"
+                    + (f" (located in bin '{actual_bin}')" if actual_bin else " (not assigned to any bin)")
+                )
+        raise ConflictError(f"Material '{payload.material_code}' not found in Material Master.")
+
+    canonical_mat_code = material.material_code.strip().upper()
+
+    if material.is_serial_managed and not serial:
+        raise ConflictError(
+            f"{canonical_mat_code} is serial-managed — scan SR No before adding"
+        )
     if serial:
+        mat_serial = svc._db.scalar(
+            select(MaterialSerial)
+            .options(
+                joinedload(MaterialSerial.bin),
+                joinedload(MaterialSerial.warehouse),
+                joinedload(MaterialSerial.material),
+            )
+            .where(func.upper(MaterialSerial.serial_number) == serial)
+        )
+        if mat_serial is None:
+            raise ConflictError(
+                f"SR No. '{serial}' does not exist in system records for bin '{target_bin}'."
+            )
+        if mat_serial.material_id != material.id:
+            actual_mat = mat_serial.material.material_code if mat_serial.material else "another material"
+            raise ConflictError(
+                f"SR No. '{serial}' belongs to material '{actual_mat}', not '{canonical_mat_code}'."
+            )
+        actual_wh = (mat_serial.warehouse.warehouse_code if mat_serial.warehouse else "") or ""
+        if session.warehouse_code and actual_wh.strip().upper() != session.warehouse_code.strip().upper():
+            raise ConflictError(
+                f"SR No. '{serial}' belongs to warehouse '{actual_wh}', not '{session.warehouse_code}'."
+            )
+        serial_status = (mat_serial.status or "").strip().upper()
+        if serial_status in ("ISSUED", "CONSUMED", "CANCELLED", "SCRAPPED"):
+            raise ConflictError(
+                f"SR No. '{serial}' has status '{mat_serial.status}' and is not in bin '{target_bin}'."
+            )
+        actual_bin = (mat_serial.bin.bin_code if mat_serial.bin else "") or ""
+        if actual_bin.strip().upper() != target_bin:
+            raise ConflictError(
+                f"SR No. '{serial}' is NOT in bin '{target_bin}'"
+                + (f" (located in bin '{actual_bin}')" if actual_bin else " (not stored in any bin)")
+            )
         duplicate = next(
             (
                 line
                 for line in (session.lines or [])
-                if (line.serial_number or "").upper() == serial
-                and line.bin_code == payload.bin_code
-                and line.material_code == payload.material_code
+                if (line.serial_number or "").strip().upper() == serial
             ),
             None,
         )
         if duplicate:
-            raise ConflictError(f"Serial {serial} is already in this session for {payload.material_code}")
+            raise ConflictError(f"SR No. '{serial}' is already counted in this session.")
     else:
         # Batch / non-serial: one row per bin + material — extra scans add to qty.
         existing = next(
             (
                 line
                 for line in (session.lines or [])
-                if line.bin_code == payload.bin_code
-                and line.material_code == payload.material_code
+                if (line.bin_code or "").strip().upper() == target_bin
+                and (line.material_code or "").strip().upper() == canonical_mat_code
                 and not (line.serial_number or "").strip()
             ),
             None,
@@ -282,10 +351,10 @@ def add_line(
             existing.quantity = Decimal(existing.quantity or 0) + Decimal(delta)
             existing.scanned_at = _utcnow()
             existing.scanned_by_user_id = actor_user_id
-            if payload.material_name:
-                existing.material_name = payload.material_name
-            if payload.uom:
-                existing.uom = payload.uom
+            if payload.material_name or material.material_name:
+                existing.material_name = payload.material_name or material.material_name
+            if payload.uom or material.base_uom:
+                existing.uom = payload.uom or material.base_uom
             session.updated_at = _utcnow()
             svc._db.commit()
             return get_session(svc, session_id)
@@ -293,10 +362,10 @@ def add_line(
     line = PhysicalScanLine(
         id=uuid.uuid4(),
         session_id=session.id,
-        bin_code=payload.bin_code,
-        material_code=payload.material_code,
-        material_name=payload.material_name,
-        uom=payload.uom or "EA",
+        bin_code=target_bin,
+        material_code=canonical_mat_code,
+        material_name=payload.material_name or material.material_name,
+        uom=payload.uom or material.base_uom or "EA",
         quantity=payload.quantity if payload.quantity is not None else Decimal("1"),
         serial_number=serial,
         scanned_at=_utcnow(),
@@ -417,58 +486,34 @@ def delete_session(svc: WarehouseOpsService, session_id: uuid.UUID) -> dict:
     }
 
 
+def _load_session_for_report(svc: WarehouseOpsService, session_id: uuid.UUID) -> PhysicalScanSession:
+    session = svc._db.scalar(
+        select(PhysicalScanSession)
+        .options(
+            selectinload(PhysicalScanSession.created_by),
+            selectinload(PhysicalScanSession.lines).joinedload(PhysicalScanLine.scanned_by),
+        )
+        .where(PhysicalScanSession.id == session_id)
+    )
+    if not session:
+        raise NotFoundError("Physical scan session not found")
+    return session
+
+
 def build_report_csv(svc: WarehouseOpsService, session_id: uuid.UUID) -> tuple[str, str]:
-    session = get_session(svc, session_id)
+    from modules.warehouse.services.ops_reports import (
+        PI_COLUMN_DEFS,
+        PI_DEFAULT_KEYS,
+        build_physical_scan_report_rows,
+    )
+
+    session = _load_session_for_report(svc, session_id)
+    report_rows = build_physical_scan_report_rows(svc, [session])
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow(
-        [
-            "Sr No",
-            "Session No",
-            "Warehouse",
-            "Plant",
-            "Status",
-            "Bin",
-            "Material",
-            "Material Name",
-            "System",
-            "Counted",
-            "Diff",
-            "UOM",
-            "Verified At",
-        ]
-    )
-    qty_by_key, _serial_keys = _system_qty_for_scan_lines(
-        svc,
-        warehouse_code=session.warehouse_code,
-        lines=session.lines,
-    )
-    serial_system_by_key = _serial_system_qty_by_bin_material(
-        svc,
-        warehouse_code=session.warehouse_code,
-        lines=session.lines,
-    )
-    for index, row in enumerate(
-        _aggregate_scan_report_rows(session.lines, qty_by_key, serial_system_by_key),
-        start=1,
-    ):
-        writer.writerow(
-            [
-                index,
-                session.session_no,
-                session.warehouse_code,
-                session.plant_code or "",
-                session.status,
-                row["bin_code"],
-                row["material_code"],
-                row["material_name"],
-                _format_qty(row["system_qty"]),
-                _format_qty(row["counted"]),
-                _format_diff(row["diff"]),
-                row["uom"],
-                _format_report_datetime(row["verified_at"]),
-            ]
-        )
+    writer.writerow([PI_COLUMN_DEFS[k][0] for k in PI_DEFAULT_KEYS])
+    for row in report_rows:
+        writer.writerow([PI_COLUMN_DEFS[k][1](row) for k in PI_DEFAULT_KEYS])
     filename = f"{session.session_no}-report.csv"
     return filename, buffer.getvalue()
 
@@ -737,6 +782,85 @@ def _batch_codes_for_scan_lines(
                 resolved[key] = f"{current}, {batch}"
         else:
             resolved[key] = batch
+
+    # Fallback 1: check any InventoryQuant in the same bin (e.g. stock zeroed/moved after count)
+    requested_keys = {
+        (
+            str(line.bin_code or "").strip().upper(),
+            str(line.material_code or "").strip().upper(),
+        )
+        for line in batch_lines
+        if line.bin_code and line.material_code
+    }
+    missing_keys = requested_keys - set(resolved.keys())
+    if missing_keys:
+        missing_bins = {b for b, _ in missing_keys}
+        missing_mats = {m for _, m in missing_keys}
+        any_quant_stmt = (
+            select(Bin.bin_code, Material.material_code, MaterialBatch.batch_code)
+            .select_from(InventoryQuant)
+            .join(Material, InventoryQuant.material_id == Material.id)
+            .join(MaterialBatch, InventoryQuant.batch_id == MaterialBatch.id)
+            .join(Bin, InventoryQuant.bin_id == Bin.id)
+            .join(Warehouse, InventoryQuant.warehouse_id == Warehouse.id)
+            .where(
+                func.upper(Material.material_code).in_(missing_mats),
+                func.upper(Bin.bin_code).in_(missing_bins),
+                MaterialBatch.batch_code.is_not(None),
+            )
+            .order_by(InventoryQuant.updated_at.desc())
+        )
+        if warehouse:
+            any_quant_stmt = any_quant_stmt.where(func.upper(Warehouse.warehouse_code) == warehouse)
+        for bin_code, material_code, batch_code in svc._db.execute(any_quant_stmt).all():
+            batch = str(batch_code or "").strip()
+            key = (str(bin_code or "").strip().upper(), str(material_code or "").strip().upper())
+            if batch and key in missing_keys and key not in resolved:
+                resolved[key] = batch
+
+    # Fallback 2: check latest InventoryTransaction involving that bin and material
+    still_missing = requested_keys - set(resolved.keys())
+    if still_missing:
+        missing_bins = {b for b, _ in still_missing}
+        missing_mats = {m for _, m in still_missing}
+        to_bin = aliased(Bin)
+        from_bin = aliased(Bin)
+        txn_stmt = (
+            select(
+                to_bin.bin_code,
+                from_bin.bin_code,
+                Material.material_code,
+                MaterialBatch.batch_code,
+            )
+            .select_from(InventoryTransaction)
+            .join(Material, InventoryTransaction.material_id == Material.id)
+            .join(MaterialBatch, InventoryTransaction.batch_id == MaterialBatch.id)
+            .join(Warehouse, InventoryTransaction.warehouse_id == Warehouse.id)
+            .outerjoin(to_bin, InventoryTransaction.to_bin_id == to_bin.id)
+            .outerjoin(from_bin, InventoryTransaction.from_bin_id == from_bin.id)
+            .where(
+                func.upper(Material.material_code).in_(missing_mats),
+                MaterialBatch.batch_code.is_not(None),
+                or_(
+                    func.upper(to_bin.bin_code).in_(missing_bins),
+                    func.upper(from_bin.bin_code).in_(missing_bins),
+                ),
+            )
+            .order_by(InventoryTransaction.posting_date.desc(), InventoryTransaction.created_at.desc())
+        )
+        if warehouse:
+            txn_stmt = txn_stmt.where(func.upper(Warehouse.warehouse_code) == warehouse)
+        for to_code, from_code, material_code, batch_code in svc._db.execute(txn_stmt).all():
+            batch = str(batch_code or "").strip()
+            mat_key = str(material_code or "").strip().upper()
+            if not batch or not mat_key:
+                continue
+            for cand_bin in (to_code, from_code):
+                bin_key = str(cand_bin or "").strip().upper()
+                key = (bin_key, mat_key)
+                if bin_key and key in still_missing and key not in resolved:
+                    resolved[key] = batch
+
     return resolved
 
 
@@ -806,6 +930,9 @@ def _system_qty_for_scan_lines(
                 func.upper(MaterialSerial.serial_number).in_(serials),
                 func.upper(Material.material_code).in_(material_codes),
                 func.upper(Bin.bin_code).in_(bin_codes),
+                func.coalesce(func.upper(MaterialSerial.status), "STORED").notin_(
+                    ("ISSUED", "CONSUMED", "CANCELLED", "SCRAPPED")
+                ),
             )
         )
         if warehouse:
@@ -838,6 +965,9 @@ def _serial_system_qty_by_bin_material(
         .where(
             func.upper(Material.material_code).in_(material_codes),
             func.upper(Bin.bin_code).in_(bin_codes),
+            func.coalesce(func.upper(MaterialSerial.status), "STORED").notin_(
+                ("ISSUED", "CONSUMED", "CANCELLED", "SCRAPPED")
+            ),
         )
         .group_by(Bin.bin_code, Material.material_code)
     )
@@ -908,60 +1038,30 @@ def _line_system_and_diff(line, qty_by_key: dict[tuple[str, str], Decimal], seri
 
 
 def build_report_pdf(svc: WarehouseOpsService, session_id: uuid.UUID) -> tuple[str, bytes]:
-    session = get_session(svc, session_id)
-    qty_by_key, _serial_keys = _system_qty_for_scan_lines(
-        svc,
-        warehouse_code=session.warehouse_code,
-        lines=session.lines,
+    from modules.warehouse.services.ops_reports import (
+        PI_COLUMN_DEFS,
+        PI_DEFAULT_KEYS,
+        build_physical_scan_report_rows,
     )
-    serial_system_by_key = _serial_system_qty_by_bin_material(
-        svc,
-        warehouse_code=session.warehouse_code,
-        lines=session.lines,
-    )
-    headers = [
-        "Sr No",
-        "Bin",
-        "Material",
-        "Material Name",
-        "System",
-        "Counted",
-        "Diff",
-        "UOM",
-        "Verified At",
-    ]
-    rows = []
-    for index, row in enumerate(
-        _aggregate_scan_report_rows(session.lines, qty_by_key, serial_system_by_key),
-        start=1,
-    ):
-        rows.append(
-            [
-                str(index),
-                row["bin_code"],
-                row["material_code"],
-                row["material_name"],
-                _format_qty(row["system_qty"]),
-                _format_qty(row["counted"]),
-                _format_diff(row["diff"]),
-                row["uom"],
-                _format_report_datetime(row["verified_at"]),
-            ]
-        )
+
+    session = _load_session_for_report(svc, session_id)
+    report_rows = build_physical_scan_report_rows(svc, [session])
+    headers = [PI_COLUMN_DEFS[k][0] for k in PI_DEFAULT_KEYS]
+    rows = [[PI_COLUMN_DEFS[k][1](row) for k in PI_DEFAULT_KEYS] for row in report_rows]
     document = ReportDocument(
         title="Physical Inventory Report",
         subtitle="",
-        title_line=session.session_no,
         title_size=12,
         headers=headers,
         rows=rows,
         summary=(
-            ("Session", session.session_no),
             ("Warehouse", session.warehouse_code),
+            ("PI Document", session.session_no),
             ("Status", session.status),
         ),
-        header_fill=colors.HexColor("#DBEAFE"),
-        header_text=colors.HexColor("#1E3A8A"),
+        summary_count=str(len(rows)),
+        header_fill=colors.HexColor("#1E3A8A"),
+        header_text=colors.white,
         center_title=True,
     )
     return f"{session.session_no}-report.pdf", _pdf_bytes(document)
@@ -1001,6 +1101,8 @@ def build_date_compare_pdf(
             ("To", result.date_to.isoformat()),
             ("Counts", str(len(result.sessions))),
         ),
+        header_fill=colors.HexColor("#1E3A8A"),
+        header_text=colors.white,
         center_title=True,
     )
     filename = f"pi-compare-{result.date_from.isoformat()}-to-{result.date_to.isoformat()}.pdf"

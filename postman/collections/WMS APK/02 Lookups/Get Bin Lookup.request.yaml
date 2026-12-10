@@ -1,0 +1,21 @@
+$kind: http-request
+description: Step 9. Resolve a scanned bin code to its id.
+url: '{{baseUrl}}/warehouse/utils/bins/:bin_code'
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+- key: bin_code
+  value: '{{bin_code}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Get Bin Lookup.resources/examples
+order: 9000

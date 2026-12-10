@@ -1,0 +1,62 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/admin/warehouses?skip=0&limit=200&plant_id=1263&is_active=true"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  queryParams:
+    skip: "0"
+    limit: "200"
+    plant_id: "1263"
+    is_active: "true"
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "items": [
+          {
+            "id": "70d3a5c8-00bd-6817-6062-0f2591bbc0c5",
+            "warehouse_code": "string",
+            "warehouse_name": "string",
+            "description": "string",
+            "plant_id": 2328,
+            "is_active": true,
+            "created_at": "1987-08-18T01:27:28.538Z",
+            "updated_at": "2026-08-17T09:46:48.700Z",
+            "is_quality_inspection_enabled": false,
+            "is_rfid_enabled": false
+          },
+          {
+            "id": "52467c5e-be3d-8505-b323-dc34513e86e3",
+            "warehouse_code": "string",
+            "warehouse_name": "string",
+            "description": "string",
+            "plant_id": 1965,
+            "is_active": false,
+            "created_at": "1956-05-01T18:21:31.640Z",
+            "updated_at": "2011-09-07T05:30:48.357Z",
+            "is_quality_inspection_enabled": false,
+            "is_rfid_enabled": false
+          }
+        ],
+        "total": 5556,
+        "skip": 5540,
+        "limit": 3795
+      }
+order: 1000

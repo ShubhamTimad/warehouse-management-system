@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { AdminPage } from "@/components/layout/admin-page";
@@ -40,9 +40,12 @@ import {
 import { EMPTY_MATERIAL_FORM } from "@/features/admin/types";
 import {
   createMaterial,
+  downloadMaterialExport,
+  loadMaterialDetail,
   loadMaterialGoodsReceiptHistory,
   loadMaterialInventoryQuants,
   loadMaterialMovementHistory,
+  loadMaterialStockSummary,
   loadMaterials,
   updateMaterial,
 } from "@/features/materials/material-api";
@@ -57,6 +60,7 @@ import { WorkspaceIssueDocumentsSection } from "./workspace/workspace-issue-sect
 import { WorkspaceReturnSection } from "./workspace/workspace-return-section";
 import { WorkspacePhysicalSection } from "./workspace/workspace-physical-section";
 import { WarehouseReportsView } from "@/features/reports/warehouse-reports-view";
+import { WarehouseMapView } from "@/features/warehouse-map/warehouse-map-view";
 import { countPutawayDocumentsByStatus } from "@/features/inbound/inbound-shared";
 import {
   countBinTransferDocumentsByStatus,
@@ -64,6 +68,7 @@ import {
   transferMatchesActiveWarehouse,
 } from "@/features/transfer/transfer-shared";
 
+import { downloadXlsx } from "@/utils/excel-export";
 import {
   formatQuantityWithUom,
   normalizeUomForForm,
@@ -87,6 +92,8 @@ const WORKSPACE_PAGE_KEYS = [
   "label-print",
   "reprint",
   "putaway",
+  "warehouse-map",
+  "map",
   "stock-view",
   "empty-bins",
   "empty-bin",
@@ -116,6 +123,7 @@ const WORKSPACE_PAGE_KEYS = [
   "admin-roles",
   "admin-permissions",
   "admin-settings",
+  "admin-integration",
 ];
 
 const HIDDEN_WEB_UI_WORKSPACE_PAGES = [
@@ -164,6 +172,18 @@ const WORKSPACE_PAGE_META = {
     title: "Putaway",
     description:
       "Open the GR list, review the GR lines, and confirm bin allocation for the selected material line.",
+  },
+  "warehouse-map": {
+    groupKey: "map",
+    title: "Warehouse Map",
+    description:
+      "Interactive 2D warehouse floor map, rack elevations, and bin designer.",
+  },
+  map: {
+    groupKey: "map",
+    title: "Warehouse Map",
+    description:
+      "Interactive 2D warehouse floor map, rack elevations, and bin designer.",
   },
   "stock-view": {
     groupKey: "stock",
@@ -287,7 +307,7 @@ const WORKSPACE_PAGE_META = {
   },
   reports: {
     groupKey: "reports",
-    title: "Reports",
+    title: "Report",
     description: "Goods receipt, issue against reservation, and physical inventory reports.",
   },
   "physical-documents": {
@@ -334,6 +354,12 @@ const WORKSPACE_PAGE_META = {
     title: "Setting",
     description:
       "Manage authentication, password policy, session, and warehouse code settings.",
+  },
+  "admin-integration": {
+    groupKey: "masters",
+    title: "System Integration",
+    description:
+      "Configure API endpoints, credentials, and inspect inbound and outbound integration traffic.",
   },
 };
 
@@ -411,6 +437,8 @@ export function WarehouseWorkspacePage() {
   const [loading, setLoading] = useState(false);
   const [overviewReady, setOverviewReady] = useState(false);
   const overviewLoadSeq = useRef(0);
+  const overviewScope = useRef(null);
+  const overviewContext = useRef({ page: "", warehouseCode: "" });
   const [working, setWorking] = useState(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileShell, setIsMobileShell] = useState(false);
@@ -419,6 +447,7 @@ export function WarehouseWorkspacePage() {
 
   // Goods Receipt State
   const [goodsReceipts, setGoodsReceipts] = useState([]);
+  const [goodsReceiptsLoading, setGoodsReceiptsLoading] = useState(false);
   const [selectedGoodsReceipt, setSelectedGoodsReceipt] = useState(null);
   const [goodsReceiptItems, setGoodsReceiptItems] = useState([]);
   const [selectedGoodsReceiptItem, setSelectedGoodsReceiptItem] = useState(null);
@@ -450,9 +479,25 @@ export function WarehouseWorkspacePage() {
   const [returnOrders, setReturnOrders] = useState([]);
   const [returnReservations, setReturnReservations] = useState([]);
   const [supplierReturns, setSupplierReturns] = useState([]);
+  const [navResetKey, setNavResetKey] = useState(0);
 
   // Materials State
+  const parseMaterialTabParam = useCallback((tab) => {
+    const raw = String(tab || "ALL").trim().toUpperCase();
+    if (raw === "OUT" || raw === "OUT_OF_STOCK" || raw.includes("OUT")) return "OUT";
+    if (raw === "LOW" || raw === "LOW_STOCK" || raw.includes("LOW")) return "LOW";
+    if (raw === "SUFFICIENT" || raw === "SUFFICIENT_STOCK" || raw.includes("SUFFICIENT")) return "SUFFICIENT";
+    return "ALL";
+  }, []);
+
   const [materials, setMaterials] = useState([]);
+  const [materialMasterItems, setMaterialMasterItems] = useState([]);
+  const [materialMasterSummary, setMaterialMasterSummary] = useState(null);
+  const [materialMasterLoading, setMaterialMasterLoading] = useState(false);
+  const [materialMasterFilter, setMaterialMasterFilter] = useState(() => ({
+    stockStatus: parseMaterialTabParam(searchParams.get("tab")),
+    search: "",
+  }));
   const [selectedMaterial, setSelectedMaterial] = useState(null);
   const [selectedMaterialQuants, setSelectedMaterialQuants] = useState([]);
   const [selectedMaterialGoodsReceipts, setSelectedMaterialGoodsReceipts] = useState([]);
@@ -477,6 +522,7 @@ export function WarehouseWorkspacePage() {
 
   // Orders / Reservations State
   const [warehouseOrders, setWarehouseOrders] = useState([]);
+  const [warehouseOrdersLoading, setWarehouseOrdersLoading] = useState(false);
   const [selectedWarehouseOrder, setSelectedWarehouseOrder] = useState(null);
   const [warehouseOrderFormOptions, setWarehouseOrderFormOptions] = useState(null);
   const [warehouseOrderForm, setWarehouseOrderForm] = useState(createEmptyWarehouseOrderForm());
@@ -485,6 +531,7 @@ export function WarehouseWorkspacePage() {
   const [warehouseOrderDetailTitle, setWarehouseOrderDetailTitle] = useState(null);
 
   const [warehouseReservations, setWarehouseReservations] = useState([]);
+  const [warehouseReservationsLoading, setWarehouseReservationsLoading] = useState(false);
   const [selectedWarehouseReservation, setSelectedWarehouseReservation] = useState(null);
   const [warehouseReservationFormOptions, setWarehouseReservationFormOptions] = useState(null);
   const [warehouseReservationForm, setWarehouseReservationForm] = useState(createEmptyWarehouseReservationForm());
@@ -564,83 +611,40 @@ export function WarehouseWorkspacePage() {
     return [];
   }
 
+  const [overviewSummary, setOverviewSummary] = useState(null);
+  const [overviewError, setOverviewError] = useState("");
+  const [warehouseCatalogReady, setWarehouseCatalogReady] = useState(false);
   async function prefetchOverview(warehouseCode) {
-    const seq = ++overviewLoadSeq.current;
-    setOverviewReady(false);
     const wh = String(warehouseCode || "").trim().toUpperCase();
+    // An action finishing after navigation must use the current page and must
+    // not replace a new warehouse's counts with its old warehouse's response.
+    if (wh !== overviewContext.current.warehouseCode) return;
+    const includeCharts = overviewContext.current.page === "overview";
+    const seq = ++overviewLoadSeq.current;
+    setOverviewError("");
     try {
-      const results = await Promise.allSettled([
-        api.get("/warehouse/goods-receipts/form-options", { auth: true }),
-        api.get("/warehouse/goods-receipts?limit=50", { auth: true }),
-        api.get("/warehouse/tasks?limit=50", { auth: true }),
-        api.get("/warehouse/labels/pending-print?limit=50", { auth: true }),
-        api.get("/warehouse/labels?limit=100", { auth: true }),
-        api.get("/warehouse/orders?limit=50", { auth: true }),
-        api.get("/warehouse/reservations?limit=200", { auth: true }),
-        api.get("/warehouse/issues/orders?limit=50", { auth: true }),
-        api.get("/warehouse/issues/reservations?limit=50", { auth: true }),
-        api.get("/warehouse/returns/orders?limit=50", { auth: true }),
-        api.get("/warehouse/returns/reservations?limit=50", { auth: true }),
-        api.get("/warehouse/supplier-returns?limit=50", { auth: true }),
-        api.get("/warehouse/materials?limit=500", { auth: true }),
-        api.post("/warehouse/putaway/tasks/sync?limit=200", {}, { auth: true }),
-        api.get("/warehouse/tasks?task_type=PUTAWAY&status=COMPLETED&limit=200", { auth: true }),
-        transferService.getBinTransfers(200).catch(() => []),
-        transferService.getStorageLocationTransfers(200).catch(() => []),
-        transferService.getPlantTransfers(100).catch(() => []),
-        inventoryService.getInventoryQuants({
-          limit: 2000,
-          only_positive: false,
-          ...(wh ? { warehouse_code: wh } : {}),
-        }),
-        inventoryService.getEmptyBins({
-          limit: 2000,
-          ...(wh ? { warehouse_code: wh } : {}),
-        }),
-      ]);
+      const query = new URLSearchParams();
+      if (wh) query.set("warehouse_code", wh);
+      query.set("include_charts", String(includeCharts));
+      const summary = await api.get(`/dashboard/overview?${query}`, { auth: true, dedupe: true });
       if (seq !== overviewLoadSeq.current) return;
-
-      const val = (idx) => (results[idx].status === "fulfilled" ? results[idx].value : null);
-      if (val(0)) setGoodsReceiptFormOptions(val(0));
-      if (val(1)) setGoodsReceipts(val(1));
-      if (val(2)) setTasks(val(2));
-      if (val(3)) setPendingPrintItems(val(3));
-      if (val(4)) setLabels(val(4));
-      if (val(5)) setWarehouseOrders(asList(val(5)));
-      if (val(6)) setWarehouseReservations(asList(val(6)));
-      if (val(7)) setIssueOrders(val(7));
-      if (val(8)) setIssueReservations(val(8));
-      if (val(9)) setReturnOrders(val(9));
-      if (val(10)) setReturnReservations(val(10));
-      if (val(11)) setSupplierReturns(val(11));
-      if (val(12)) setMaterials(asList(val(12)));
-
-      const openPutawayRows = asList(val(13));
-      const closedPutawayRows = asList(val(14));
-      const byId = new Map();
-      [...openPutawayRows, ...closedPutawayRows].forEach((task) => {
-        if (task?.id) byId.set(String(task.id), task);
-      });
-      setPutawayDashboardTasks(Array.from(byId.values()));
-
-      const transferRows = val(15);
-      setBinTransferDocuments(Array.isArray(transferRows) ? transferRows : asList(transferRows));
-      const slRows = val(16);
-      setSlTransferDocuments(Array.isArray(slRows) ? slRows : asList(slRows));
-      const whRows = Array.isArray(val(17)) ? val(17) : asList(val(17));
-      setWhTransferDocuments(whRows.filter((doc) => isWarehouseTransferDocument(doc)));
-      setPlantTransferDocuments(whRows.filter((doc) => !isWarehouseTransferDocument(doc)));
-
-      const quantsRes = val(18);
-      const emptyBinsRes = val(19);
-      setInventoryQuants(asList(quantsRes));
-      setEmptyBins(Array.isArray(emptyBinsRes) ? emptyBinsRes : asList(emptyBinsRes));
+      setOverviewSummary(summary);
     } catch (e) {
-      console.error("Dashboard prefetch error", e);
+      if (seq === overviewLoadSeq.current) setOverviewError(renderError(e, "Unable to load dashboard"));
     } finally {
       if (seq === overviewLoadSeq.current) setOverviewReady(true);
     }
   }
+
+  // Shared header needs only warehouse/plant choices, not all receipt form masters.
+  useEffect(() => {
+    let alive = true;
+    api.get("/dashboard/catalog", { auth: true, dedupe: true }).then(catalog => {
+      if (alive) setGoodsReceiptFormOptions(current => ({ ...current, ...catalog }));
+    }).catch(e => console.error("Unable to load warehouse choices", e))
+      .finally(() => { if (alive) setWarehouseCatalogReady(true); });
+    return () => { alive = false; };
+  }, []);
 
   async function loadWarehouseDashboardInventory(warehouseCode) {
     const wh = String(warehouseCode || "").trim().toUpperCase();
@@ -714,7 +718,7 @@ export function WarehouseWorkspacePage() {
     activePage = "admin-masters";
   }
 
-  if (isWarehouseUser && isWorkspaceAdminEmbedPage(activePage)) {
+  if (!isAdminUser && isWorkspaceAdminEmbedPage(activePage)) {
     activePage = "overview";
   }
 
@@ -728,16 +732,41 @@ export function WarehouseWorkspacePage() {
   const workspacePlantName = titleCaseWords(workspaceOrgUnit);
 
   const [activeWarehouseCode, setActiveWarehouseCode] = useState(
-    () => localStorage.getItem("wms_active_warehouse") || auth.user?.warehouse_code || ""
+    () => localStorage.getItem("wms_active_warehouse") || auth.user?.warehouse_code || auth.user?.warehouses?.[0]?.warehouse_code || ""
   );
+  overviewContext.current = { page: activePage, warehouseCode: String(activeWarehouseCode || "").trim().toUpperCase() };
 
   async function loadInitialData() {
-    await prefetchOverview(activeWarehouseCode);
+    if (activePage === "overview") return prefetchOverview(activeWarehouseCode);
+    if (activePage === "goods-receipts") {
+      setGoodsReceiptsLoading(true);
+      try {
+        setGoodsReceipts(asList(await api.get("/warehouse/goods-receipts?limit=50", { auth: true })));
+      } finally {
+        setGoodsReceiptsLoading(false);
+      }
+    } else if (["warehouse-orders", "warehouse-order"].includes(activePage)) {
+      setWarehouseOrdersLoading(true);
+      try {
+        setWarehouseOrders(asList(await api.get("/warehouse/orders?limit=50", { auth: true })));
+      } finally {
+        setWarehouseOrdersLoading(false);
+      }
+    } else if (["warehouse-reservations", "warehouse-reservation"].includes(activePage)) {
+      setWarehouseReservationsLoading(true);
+      try {
+        setWarehouseReservations(asList(await api.get("/warehouse/reservations?limit=200", { auth: true })));
+      } finally {
+        setWarehouseReservationsLoading(false);
+      }
+    }
   }
 
+  useEffect(() => () => { overviewLoadSeq.current += 1; }, []);
+
   useEffect(() => {
-    void prefetchOverview(activeWarehouseCode);
-  }, [activeWarehouseCode]);
+    if (activePage !== "overview") void loadInitialData().catch(e => console.error("Page data load failed", e));
+  }, [activePage, activeWarehouseCode]);
 
   const dashboardWarehouseScope = useMemo(
     () =>
@@ -1001,6 +1030,25 @@ export function WarehouseWorkspacePage() {
     return list;
   }, [auth.user, goodsReceiptFormOptions?.warehouses]);
 
+  // With no saved selection, let the existing catalog effect choose a warehouse
+  // before requesting an all-warehouse summary/queue that would be discarded.
+  const warehouseScopeReady = Boolean(activeWarehouseCode) ||
+    (warehouseCatalogReady && !assignedWarehouses.length);
+
+  useEffect(() => {
+    if (!warehouseScopeReady) return;
+    const scopeChanged = overviewScope.current !== activeWarehouseCode;
+    overviewScope.current = activeWarehouseCode;
+    if (scopeChanged) {
+      overviewLoadSeq.current += 1;
+      setOverviewSummary(null);
+      setOverviewReady(false);
+    }
+    if (!isAdminOnly && (scopeChanged || activePage === "overview" || !overviewSummary)) {
+      void prefetchOverview(activeWarehouseCode);
+    }
+  }, [activePage, activeWarehouseCode, isAdminOnly, warehouseScopeReady]);
+
   const isQiEnabledForActiveWarehouse = useMemo(() => {
     const active = String(
       activeWarehouseCode || auth.user?.warehouse_code || "",
@@ -1079,10 +1127,10 @@ export function WarehouseWorkspacePage() {
       return fromCatalog.length
         ? fromCatalog
         : profile.plants.map((plant) => ({
-            id: plant.id,
-            code: plant.code,
-            name: plant.name,
-          }));
+          id: plant.id,
+          code: plant.code,
+          name: plant.name,
+        }));
     }
     return catalog;
   }, [auth.user, goodsReceiptFormOptions?.plants]);
@@ -1121,21 +1169,74 @@ export function WarehouseWorkspacePage() {
     toast.success(`Active working warehouse set to ${whCode}`);
   }
 
-  // Load Material Master List
+  // Sync URL tab into backend filter when navigating to Material Master
+  useEffect(() => {
+    if (activePage !== "material-master") return;
+    const nextStatus = parseMaterialTabParam(searchParams.get("tab"));
+    setMaterialMasterFilter((prev) => {
+      if (prev.stockStatus === nextStatus && prev.search === "") return prev;
+      setMaterialMasterItems([]);
+      setMaterialMasterLoading(true);
+      return { stockStatus: nextStatus, search: "" };
+    });
+  }, [activePage, searchParams, navResetKey, parseMaterialTabParam]);
+
+  const handleMaterialFilterChange = useCallback(({ stockStatus, search }) => {
+    setMaterialMasterFilter((prev) => {
+      if (prev.stockStatus === stockStatus && prev.search === search) return prev;
+      if (prev.stockStatus !== stockStatus) {
+        setMaterialMasterItems([]);
+      }
+      setMaterialMasterLoading(true);
+      return { stockStatus, search };
+    });
+  }, []);
+
+  const materialRequestIdRef = useRef(0);
+  const lastMaterialSummaryScopeRef = useRef(null);
+  const loadMaterialData = useCallback(async (overrideFilter = null, { forceSummary = false } = {}) => {
+    const activeFilter = overrideFilter ?? materialMasterFilter;
+    const requestId = ++materialRequestIdRef.current;
+    const summaryScope = String(activeWarehouseCode || "").trim().toUpperCase() || "__ALL__";
+    const shouldFetchSummary = forceSummary || lastMaterialSummaryScopeRef.current !== summaryScope;
+
+    setMaterialMasterLoading(true);
+    try {
+      const [filteredRows, summary] = await Promise.all([
+        loadMaterials(activeFilter.search, {
+          warehouseCode: activeWarehouseCode,
+          stockStatus: activeFilter.stockStatus,
+          includeAttachments: false,
+        }),
+        shouldFetchSummary
+          ? loadMaterialStockSummary({ warehouseCode: activeWarehouseCode })
+          : Promise.resolve(null),
+      ]);
+      if (requestId !== materialRequestIdRef.current) return;
+      setMaterialMasterItems(Array.isArray(filteredRows) ? filteredRows : []);
+      if (shouldFetchSummary && summary) {
+        lastMaterialSummaryScopeRef.current = summaryScope;
+        setMaterialMasterSummary(summary);
+      }
+      if (!activeFilter.search && (!activeFilter.stockStatus || activeFilter.stockStatus === "ALL")) {
+        setMaterials(Array.isArray(filteredRows) ? filteredRows : []);
+      }
+    } catch (err) {
+      if (requestId !== materialRequestIdRef.current) return;
+      toast.error(renderError(err, "Failed to load materials."));
+    } finally {
+      if (requestId === materialRequestIdRef.current) {
+        setMaterialMasterLoading(false);
+      }
+    }
+  }, [activeWarehouseCode, materialMasterFilter]);
+
+  // Load Material Master List from backend when active page, warehouse, or filter changes
   useEffect(() => {
     if (activePage === "material-master") {
       void loadMaterialData();
     }
-  }, [activePage]);
-
-  async function loadMaterialData() {
-    try {
-      const response = await loadMaterials();
-      setMaterials(response);
-    } catch (err) {
-      toast.error(renderError(err, "Failed to load materials."));
-    }
-  }
+  }, [activePage, loadMaterialData]);
 
   // Materials Handlers
   async function handleOpenMaterial(material) {
@@ -1145,11 +1246,15 @@ export function WarehouseWorkspacePage() {
     setSelectedMaterial(material);
 
     try {
-      const [quants, grHistory, moveHistory] = await Promise.all([
+      const [fullMaterial, quants, grHistory, moveHistory] = await Promise.all([
+        loadMaterialDetail(material.material_code, { warehouseCode: activeWarehouseCode }).catch(() => null),
         loadMaterialInventoryQuants(material.material_code),
         loadMaterialGoodsReceiptHistory(material.material_code),
         loadMaterialMovementHistory(material.material_code),
       ]);
+      if (fullMaterial) {
+        setSelectedMaterial(fullMaterial);
+      }
       setSelectedMaterialQuants(quants);
       setSelectedMaterialGoodsReceipts(grHistory);
       setSelectedMaterialMovementHistory(moveHistory);
@@ -1170,15 +1275,25 @@ export function WarehouseWorkspacePage() {
   }
 
   async function handleCreateMaterial() {
+    if (
+      !materialForm.material_code?.trim() ||
+      !materialForm.material_name?.trim() ||
+      !materialForm.base_uom?.trim()
+    ) {
+      toast.error("Material code, description, and unit of measure are required.");
+      throw new Error("Validation failed");
+    }
+
     setWorking("material-create");
     try {
       const saved = await createMaterial(materialForm);
       toast.success(`${saved.material_code} created successfully.`);
-      await loadMaterialData();
+      await loadMaterialData(null, { forceSummary: true });
       handleCloseMaterial();
       setMaterialMasterView("list");
     } catch (caught) {
       toast.error(renderError(caught, "Unable to create material."));
+      throw caught;
     } finally {
       setWorking(null);
     }
@@ -1186,6 +1301,14 @@ export function WarehouseWorkspacePage() {
 
   async function handleUpdateMaterial() {
     if (!selectedMaterial) return;
+    if (
+      !materialForm.material_name?.trim() ||
+      !materialForm.base_uom?.trim()
+    ) {
+      toast.error("Material description and unit of measure are required.");
+      throw new Error("Validation failed");
+    }
+
     setWorking("material-update");
     try {
       const saved = await updateMaterial(
@@ -1193,20 +1316,30 @@ export function WarehouseWorkspacePage() {
         materialForm,
       );
       toast.success(`${saved.material_code} updated successfully.`);
-      await loadMaterialData();
+      await loadMaterialData(null, { forceSummary: true });
       handleCloseMaterial();
       setMaterialMasterView("list");
     } catch (caught) {
       toast.error(renderError(caught, "Unable to update material."));
+      throw caught;
     } finally {
       setWorking(null);
     }
   }
 
-  function handleExportMaterials() {
-    // Basic CSV download
-    const csvContent = materials.map((m) => `${m.material_code},${m.material_name},${m.base_uom}`).join("\n");
-    downloadBlob(new Blob([csvContent], { type: "text/csv" }), "materials.csv");
+  async function handleExportMaterials() {
+    try {
+      const blob = await downloadMaterialExport();
+      downloadBlob(blob, `materials-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch {
+      // Basic XLSX fallback
+      downloadXlsx(
+        `materials-${new Date().toISOString().slice(0, 10)}.xlsx`,
+        ["Material Code", "Material Description", "Base Unit of Measure"],
+        materials.map((m) => [m.material_code, m.material_name, m.base_uom]),
+        "Materials",
+      );
+    }
   }
 
   // Goods Receipt Handlers
@@ -1263,10 +1396,16 @@ export function WarehouseWorkspacePage() {
   }
 
   function updateGoodsReceiptForm(field, value) {
-    setGoodsReceiptForm((current) => ({
-      ...current,
-      [field]: value,
-    }));
+    setGoodsReceiptForm((current) => {
+      const next = {
+        ...current,
+        [field]: value,
+      };
+      if (field === "plant_code" && value !== current.plant_code) {
+        next.warehouse_code = "";
+      }
+      return next;
+    });
   }
 
   const goodsReceiptMaterialMap = useMemo(
@@ -1294,9 +1433,12 @@ export function WarehouseWorkspacePage() {
           nextItem.material_code = normalizedCode;
           const matchedMaterial = goodsReceiptMaterialMap.get(normalizedCode);
           if (matchedMaterial) {
+            const masterUom = String(
+              matchedMaterial.base_uom ?? matchedMaterial.uom ?? "",
+            ).trim();
             nextItem.material_name = matchedMaterial.material_name ?? matchedMaterial.name ?? "";
             nextItem.material_description = matchedMaterial.material_description ?? matchedMaterial.description ?? "";
-            nextItem.base_uom = matchedMaterial.base_uom ?? matchedMaterial.uom ?? "UNIT";
+            nextItem.base_uom = masterUom;
             nextItem.material_group = matchedMaterial.material_group ?? "";
             nextItem.is_batch_managed = Boolean(
               matchedMaterial.is_batch_managed ||
@@ -1308,7 +1450,7 @@ export function WarehouseWorkspacePage() {
               matchedMaterial.tracking_type === "SERIAL" ||
               matchedMaterial.tracking_type === "SERIAL_MANAGED"
             );
-            nextItem.uom = matchedMaterial.base_uom === "EA" || matchedMaterial.base_uom === "UNIT" ? "UNIT" : matchedMaterial.base_uom;
+            nextItem.uom = masterUom ? normalizeUomForForm(masterUom) : "";
             if (nextItem.is_serial_managed) {
               nextItem.batch_code = "";
               nextItem.is_batch_managed = false;
@@ -1392,6 +1534,10 @@ export function WarehouseWorkspacePage() {
         toast.error(`Valid quantity is required for Line ${idx + 1} (${item.material_code}).`);
         return;
       }
+      if (!(item.uom || item.base_uom)?.trim()) {
+        toast.error(`Unit of Measure is required for Line ${idx + 1} (${item.material_code}).`);
+        return;
+      }
       if (item.item_text && item.item_text.trim().length > 500) {
         toast.error(`Description on Line ${idx + 1} cannot exceed 500 characters.`);
         return;
@@ -1414,7 +1560,7 @@ export function WarehouseWorkspacePage() {
     setWorking(isEditing ? "goods-receipt-update" : "goods-receipt-create");
     try {
       const payload = {
-        document_no: goodsReceiptForm.document_no.trim() || null,
+        document_no: isEditing ? (goodsReceiptForm.document_no?.trim() || null) : null,
         posting_date: goodsReceiptForm.posting_date,
         document_date: goodsReceiptForm.document_date,
         plant_code: goodsReceiptForm.plant_code,
@@ -1433,8 +1579,11 @@ export function WarehouseWorkspacePage() {
           is_batch_managed: Boolean(item.is_batch_managed),
           is_serial_managed: Boolean(item.is_serial_managed),
           quantity: item.quantity,
-          uom: resolveGoodsReceiptLineUom(item.uom, item.base_uom),
-          pack_type: item.pack_type ? item.pack_type.trim().toUpperCase() : "CASE",
+          uom: resolveGoodsReceiptLineUom(
+            item.uom || item.base_uom || "UNIT",
+            item.base_uom || "",
+          ),
+          pack_type: item.pack_type ? item.pack_type.trim().toUpperCase() : null,
           unit_per_pack: item.unit_per_pack ? Number(item.unit_per_pack) : null,
           batch_code: item.batch_code ? item.batch_code.trim().toUpperCase() : null,
           manufacturing_date: item.manufacturing_date || null,
@@ -1509,13 +1658,17 @@ export function WarehouseWorkspacePage() {
       const failed = Number(result?.summary?.failed_count || 0);
       const succeeded = Number(result?.summary?.success_count || 0);
       if (failed > 0) {
+        const firstError = result?.errors?.[0]?.message;
         toast.error(
-          `${failed} row${failed === 1 ? "" : "s"} failed. The error file marks those columns in red.`,
+          firstError
+            ? `Import failed: ${firstError}${result.errors.length > 1 ? ` (+${result.errors.length - 1} more)` : ""}`
+            : `${failed} row${failed === 1 ? "" : "s"} failed. The error file marks those columns in red.`,
+          { duration: 8000 }
         );
       } else {
         toast.success(
           succeeded
-            ? `${succeeded} goods receipt row${succeeded === 1 ? "" : "s"} imported.`
+            ? `${succeeded} goods receipt row${succeeded === 1 ? "" : "s"} imported successfully.`
             : "No rows were imported.",
         );
       }
@@ -1541,10 +1694,12 @@ export function WarehouseWorkspacePage() {
 
   function startWarehouseOrderCreate() {
     setWarehouseOrderForm(createEmptyWarehouseOrderForm());
+    void loadWarehouseDashboardInventory(activeWarehouseCode);
     void loadWarehouseOrderFormOptions();
   }
 
   async function openWarehouseOrderDetail(order) {
+    void loadWarehouseDashboardInventory(activeWarehouseCode);
     setWarehouseOrderDetailLoading(true);
     try {
       const detail = await api.get(`/warehouse/orders/${order.id}`, { auth: true });
@@ -1641,28 +1796,30 @@ export function WarehouseWorkspacePage() {
         : "";
     const warehousesForPlant = plantCode
       ? assignedWarehouses.filter(
-          (warehouse) =>
-            String(warehouse.plant_code || "").trim().toUpperCase() ===
-            plantCode.toUpperCase(),
-        )
+        (warehouse) =>
+          String(warehouse.plant_code || "").trim().toUpperCase() ===
+          plantCode.toUpperCase(),
+      )
       : [];
     const warehouseCode =
       warehousesForPlant.length === 1
         ? String(
-            warehousesForPlant[0].warehouse_code ||
-              warehousesForPlant[0].code ||
-              "",
-          ).trim()
+          warehousesForPlant[0].warehouse_code ||
+          warehousesForPlant[0].code ||
+          "",
+        ).trim()
         : "";
     setWarehouseReservationForm({
       ...createEmptyWarehouseReservationForm(),
       plant_code: plantCode,
       warehouse_code: warehouseCode,
     });
+    void loadWarehouseDashboardInventory(activeWarehouseCode);
     void loadWarehouseReservationFormOptions();
   }
 
   async function openWarehouseReservationDetail(res) {
+    void loadWarehouseDashboardInventory(activeWarehouseCode);
     setWarehouseReservationDetailLoading(true);
     try {
       const detail = await api.get(`/warehouse/reservations/${res.id}`, { auth: true });
@@ -1733,8 +1890,8 @@ export function WarehouseWorkspacePage() {
 
   // Navigation shell controller
   const adminSidebarNavItems = useMemo(
-    () => (isWarehouseUser ? [] : getVisibleAdminNavItems(auth.permissions, isSuperAdmin, auth.user)),
-    [auth.permissions, isSuperAdmin, isWarehouseUser, auth.user],
+    () => (!isAdminUser ? [] : getVisibleAdminNavItems(auth.permissions, isSuperAdmin, auth.user)),
+    [auth.permissions, isSuperAdmin, isAdminUser, auth.user],
   );
 
   const sidebarOperationItems = useMemo(() => {
@@ -1746,7 +1903,7 @@ export function WarehouseWorkspacePage() {
         hint: "Goods received documents",
         pageKey: "goods-receipts",
         visible: canViewLabels,
-        badge: Array.isArray(scopedGoodsReceipts) ? scopedGoodsReceipts.length : 0,
+        badge: overviewSummary?.goods_receipts_count ?? scopedGoodsReceipts.length,
       },
       {
         key: "material-master",
@@ -1754,17 +1911,24 @@ export function WarehouseWorkspacePage() {
         hint: "Material details & inventory",
         pageKey: "material-master",
         visible: canViewMaterials,
-        badge: Array.isArray(materials) ? materials.length : 0,
+        badge: overviewSummary?.materials_count ?? materials.length,
       },
+      // {
+      //   key: "warehouse-map",
+      //   label: "Warehouse Map",
+      //   hint: "2D floor plan & rack/bin designer",
+      //   pageKey: "warehouse-map",
+      //   visible: canViewInventory || canViewTasks,
+      // },
       {
         key: "reports",
-        label: "Reports",
+        label: "Report",
         hint: "GR, issued, and physical inventory reports",
         pageKey: "reports",
         visible: canViewReports,
       },
     ].filter(i => i.visible);
-  }, [isAdminOnly, canViewLabels, canViewMaterials, canViewReports, Array.isArray(scopedGoodsReceipts) ? scopedGoodsReceipts.length : 0, Array.isArray(materials) ? materials.length : 0]);
+  }, [overviewSummary, isAdminOnly, canViewLabels, canViewMaterials, canViewReports, Array.isArray(scopedGoodsReceipts) ? scopedGoodsReceipts.length : 0, Array.isArray(materials) ? materials.length : 0]);
 
   const sidebarSections = useMemo(() => {
     if (isAdminOnly) return [];
@@ -1779,17 +1943,18 @@ export function WarehouseWorkspacePage() {
             pageKey: "quality-inspection",
             visible: Boolean(canViewTasks && (isSuperAdmin || isQiEnabledForActiveWarehouse)),
           },
-          { key: "label-print", label: "Label Print", pageKey: "label-print", visible: canViewLabels, badge: scopedPendingPrintCount },
+          { key: "label-print", label: "Label Print", pageKey: "label-print", visible: canViewLabels, badge: overviewSummary?.pending_print_count ?? scopedPendingPrintCount },
           { key: "reprint", label: "Label Reprint", pageKey: "reprint", visible: canViewLabels },
-          { key: "putaway", label: "Putaway", pageKey: "putaway", visible: canViewTasks, badge: openPutawayTasksCount },
+          { key: "putaway", label: "Putaway", pageKey: "putaway", visible: canViewTasks, badge: overviewSummary?.pending_putaway_count ?? openPutawayTasksCount },
         ].filter(i => i.visible),
       },
       {
         key: "inventory",
         label: "Inventory",
         items: [
+          // { key: "warehouse-map", label: "Warehouse Map", pageKey: "warehouse-map", visible: canViewInventory || canViewTasks },
           { key: "stock-view", label: "Bin Stock", pageKey: "stock-view", visible: canViewInventory },
-          { key: "empty-bins", label: "Empty Bin", pageKey: "empty-bins", visible: canViewInventory, badge: Array.isArray(scopedEmptyBins) ? scopedEmptyBins.length : 0 },
+          { key: "empty-bins", label: "Empty Bin", pageKey: "empty-bins", visible: canViewInventory, badge: overviewSummary?.empty_bin_count ?? scopedEmptyBins.length },
           { key: "physical-inventory", label: "Physical Inventory", pageKey: "physical-inventory", visible: canViewPhysicalInventory },
         ].filter(i => i.visible),
       },
@@ -1798,7 +1963,7 @@ export function WarehouseWorkspacePage() {
         label: "Transfers",
         items: [
           { key: "bin-transfer", label: "Bin-to-Bin Transfer", pageKey: "bin-transfer", visible: canViewTasks },
-          { key: "storage-location-transfer", label: "SL-to-SL Transfer", pageKey: "storage-location-transfer", visible: canViewTasks },
+          // { key: "storage-location-transfer", label: "SL-to-SL Transfer", pageKey: "storage-location-transfer", visible: canViewTasks },
           { key: "warehouse-transfer", label: "WH-to-WH Transfer", pageKey: "warehouse-transfer", visible: canViewTasks },
           { key: "plant-transfer", label: "Plant-to-Plant Transfer", pageKey: "plant-transfer", visible: canViewTasks },
           {
@@ -1814,7 +1979,7 @@ export function WarehouseWorkspacePage() {
         label: "Issue & Return",
         items: [
           { key: "warehouse-order", label: "Material Order", pageKey: "warehouse-orders", visible: false, badge: Array.isArray(warehouseOrders) ? warehouseOrders.length : 0 },
-          { key: "warehouse-reservation", label: "Material Reservation", pageKey: "warehouse-reservations", visible: canViewTasks, badge: Array.isArray(warehouseReservations) ? warehouseReservations.length : 0 },
+          { key: "warehouse-reservation", label: "Material Reservation", pageKey: "warehouse-reservations", visible: canViewTasks, badge: overviewSummary?.reservations_count ?? warehouseReservations.length },
           { key: "issue-order", label: "Issue Against Order", pageKey: "issue-order", visible: false },
           { key: "issue-reservation", label: "Issue Against Reservation", pageKey: "issue-reservation", visible: canViewTasks },
           { key: "return-order", label: "Return Against Order", pageKey: "return-order", visible: false },
@@ -1823,6 +1988,7 @@ export function WarehouseWorkspacePage() {
       },
     ].filter(s => Array.isArray(s?.items) && s.items.length > 0);
   }, [
+    overviewSummary,
     isAdminOnly,
     canViewLabels,
     canViewTasks,
@@ -1841,58 +2007,37 @@ export function WarehouseWorkspacePage() {
 
   const workspacePageTitle = useMemo(() => {
     if (activePage === "overview") return "Dashboard";
-    if (activePage === "material-master") {
-      if (materialMasterView === "create") return "Create Material";
-      if (materialMasterView === "edit" && selectedMaterial) return `Edit ${selectedMaterial.material_code}`;
-      if (materialMasterView === "detail" && selectedMaterial) return selectedMaterial.material_name;
-    }
-    if (activePage === "goods-receipts") {
-      if (goodsReceiptView === "create") return "Create Goods Receipt (GRN)";
-      if (goodsReceiptView === "edit") return goodsReceiptForm.document_no ? `Edit ${goodsReceiptForm.document_no}` : "Edit Goods Receipt (GRN)";
-      if (goodsReceiptView === "detail" && selectedGoodsReceipt) return selectedGoodsReceipt.document_no;
-      return "Goods Receipt (GRN)";
-    }
-    if (activePage === "stock-view") {
-      if (stockSectionView === "detail" && selectedStockBinCode) return selectedStockBinCode;
-      return "Bin Stock";
-    }
+    if (activePage === "material-master") return "Material Master";
+    if (activePage === "goods-receipts") return "Goods Receipt (GRN)";
+    if (activePage === "quality-inspection") return "Quality Inspection";
+    if (activePage === "warehouse-map" || activePage === "map") return "Warehouse Map";
+    if (activePage === "stock-view") return "Bin Stock";
     if (activePage === "empty-bin" || activePage === "empty-bins") return "Empty Bin";
-    if (activePage === "label-print") {
-      if (inboundSectionView === "detail" && inboundDetailTitle) return inboundDetailTitle;
-      return "Label Print";
-    }
-    if (activePage === "reprint") {
-      if (inboundSectionView === "detail" && inboundDetailTitle) return inboundDetailTitle;
-      return "Label Reprint";
-    }
-    if (activePage === "putaway") {
-      if (inboundSectionView === "detail" && inboundDetailTitle) return inboundDetailTitle;
-      return "Putaway";
-    }
+    if (activePage === "label-print") return "Label Print";
+    if (activePage === "reprint") return "Label Reprint";
+    if (activePage === "putaway") return "Putaway";
     if (activePage === "bin-transfer") return "Bin-to-Bin Transfer";
     if (activePage === "storage-location-transfer") return "SL-to-SL Transfer";
     if (activePage === "warehouse-transfer") return "WH-to-WH Transfer";
     if (activePage === "transfer-order") return "Transfer Order";
     if (activePage === "plant-transfer") return "Plant-to-Plant Transfer";
-    if (activePage === "warehouse-orders" || activePage === "warehouse-order") {
-      if (warehouseOrderView === "detail" && warehouseOrderDetailTitle) return warehouseOrderDetailTitle;
-      if (warehouseOrderView === "create") return "Create Order";
-      return "Material Order";
-    }
-    if (activePage === "warehouse-reservations" || activePage === "warehouse-reservation") {
-      if (warehouseReservationView === "detail" && warehouseReservationDetailTitle) return warehouseReservationDetailTitle;
-      if (warehouseReservationView === "create") return "Create Reservation";
-      return "Material Reservation";
-    }
+    if (activePage === "warehouse-orders" || activePage === "warehouse-order") return "Material Order";
+    if (activePage === "warehouse-reservations" || activePage === "warehouse-reservation") return "Material Reservation";
     if (activePage === "issue-order") return "Issue Against Order";
     if (activePage === "issue-reservation") return "Issue Against Reservation";
     if (activePage === "return-order") return "Return Against Order";
     if (activePage === "return-reservation") return "Return Against Reservation";
-    if (activePage === "reports") return "Reports";
+    if (activePage === "supplier-return") return "Supplier Return";
+    if (activePage === "reports") return "Report";
+    if (activePage === "physical-inventory") return "Physical Inventory";
+    if (activePage === "admin-masters") return "Master Setup";
+    if (activePage === "admin-users") return "User";
+    if (activePage === "admin-roles") return "Role";
+    if (activePage === "admin-permissions") return "Permission";
+    if (activePage === "admin-settings") return "Setting";
+    if (activePage === "admin-integration") return "System Integration";
     return activePageMeta?.title ?? "Warehouse WMS";
-  }, [activePage, activePageMeta, materialMasterView, selectedMaterial, goodsReceiptView, selectedGoodsReceipt, goodsReceiptForm.document_no, stockSectionView, selectedStockBinCode, inboundSectionView, inboundDetailTitle, warehouseOrderView, warehouseOrderDetailTitle, warehouseReservationView, warehouseReservationDetailTitle]);
-
-  const [navResetKey, setNavResetKey] = useState(0);
+  }, [activePage, activePageMeta]);
 
   function openWorkspacePage(pageKey, options = {}) {
     if (isMobileShell) setIsMobileSidebarOpen(false);
@@ -1926,6 +2071,12 @@ export function WarehouseWorkspacePage() {
       nextParams.set("to", options.toDate);
     } else {
       nextParams.delete("to");
+    }
+    if (pageKey === "material-master") {
+      const nextStatus = parseMaterialTabParam(options.tab);
+      setMaterialMasterItems([]);
+      setMaterialMasterLoading(true);
+      setMaterialMasterFilter({ stockStatus: nextStatus, search: "" });
     }
     if (pageKey === "overview") nextParams.delete("page");
     else nextParams.set("page", pageKey);
@@ -1974,7 +2125,9 @@ export function WarehouseWorkspacePage() {
 
         {activePage === "overview" ? (
           <WorkspaceOverviewSection
-            loading={!overviewReady}
+            loading={!overviewReady || (!overviewError && overviewSummary?.includes_charts === false)}
+            dashboardSummary={overviewSummary}
+            error={overviewError}
             canViewInventory={canViewInventory}
             emptyBins={scopedEmptyBins}
             goodsReceipts={scopedGoodsReceipts}
@@ -2015,6 +2168,7 @@ export function WarehouseWorkspacePage() {
         {activePage === "goods-receipts" ? (
           <GoodsReceiptListSection
             embedded
+            loading={goodsReceiptsLoading}
             working={working}
             goodsReceipts={scopedGoodsReceipts}
             goodsReceiptItems={goodsReceiptItems}
@@ -2024,9 +2178,10 @@ export function WarehouseWorkspacePage() {
             form={goodsReceiptForm}
             formLoadingOptions={working === "goods-receipt-form-options"}
             plants={assignedPlants}
-            warehouses={assignedWarehouses.filter(w => !goodsReceiptForm.plant_code || w.plant_code === goodsReceiptForm.plant_code)}
+            warehouses={assignedWarehouses}
             suppliers={goodsReceiptFormOptions?.suppliers ?? []}
             materials={goodsReceiptFormOptions?.materials ?? []}
+            activeWarehouseCode={activeWarehouseCode}
             getMatchedMaterial={(code) => goodsReceiptMaterialMap.get(code)}
             importFile={goodsReceiptImportFile}
             importInputKey={goodsReceiptImportInputKey}
@@ -2057,6 +2212,7 @@ export function WarehouseWorkspacePage() {
           <WorkspaceInboundSection
             activePage={activePage}
             activeWarehouseCode={activeWarehouseCode}
+            warehouseReady={warehouseScopeReady}
             isQiEnabled={isQiEnabledForActiveWarehouse}
             navResetKey={navResetKey}
             initialFromDate={searchParams.get("from") || ""}
@@ -2067,6 +2223,7 @@ export function WarehouseWorkspacePage() {
             }}
             onCloseDocument={handleCloseGoodsReceipt}
             draftId={searchParams.get("draft")}
+            onOperationsChanged={() => void prefetchOverview(activeWarehouseCode)}
             onDraftsChange={() => void refreshWorkspaceDrafts()}
             onNavigateToBinStock={handleNavigateToBinStock}
             onNavigateToPage={openWorkspacePage}
@@ -2083,6 +2240,17 @@ export function WarehouseWorkspacePage() {
               setStockSectionView(view);
               setSelectedStockBinCode(selectedBin?.binCode ?? null);
             }}
+          />
+        ) : null}
+
+        {activePage === "warehouse-map" || activePage === "map" || activeTab === "map" ? (
+          <WarehouseMapView
+            activeWarehouseCode={activeWarehouseCode}
+            availableWarehouses={assignedWarehouses}
+            inventoryQuants={scopedInventoryQuants}
+            emptyBins={scopedEmptyBins}
+            canManageRacks={canConfirmTasks || isSuperAdmin}
+            onNavigateToBinStock={handleNavigateToBinStock}
           />
         ) : null}
 
@@ -2107,9 +2275,13 @@ export function WarehouseWorkspacePage() {
         {activeTab === "orders" ? (
           <WarehouseOrderSection
             embedded
+            loading={warehouseOrdersLoading}
             navResetKey={navResetKey}
             orders={scopedWarehouseOrders}
             formOptions={warehouseOrderFormOptions}
+            assignedPlants={assignedPlants}
+            assignedWarehouses={assignedWarehouses}
+            activeWarehouseCode={activeWarehouseCode}
             form={warehouseOrderForm}
             selectedOrder={selectedWarehouseOrder}
             detailLoading={warehouseOrderDetailLoading}
@@ -2131,11 +2303,13 @@ export function WarehouseWorkspacePage() {
         {activeTab === "reservations" ? (
           <WarehouseReservationSection
             embedded
+            loading={warehouseReservationsLoading}
             navResetKey={navResetKey}
             reservations={warehouseReservations}
             formOptions={warehouseReservationFormOptions}
             assignedPlants={assignedPlants}
             assignedWarehouses={assignedWarehouses}
+            activeWarehouseCode={activeWarehouseCode}
             form={warehouseReservationForm}
             selectedReservation={selectedWarehouseReservation}
             detailLoading={warehouseReservationDetailLoading}
@@ -2160,6 +2334,8 @@ export function WarehouseWorkspacePage() {
             activePage={activePage}
             navResetKey={navResetKey}
             warehouseCode={activeWarehouseCode}
+            initialFromDate={searchParams.get("from") || ""}
+            initialToDate={searchParams.get("to") || ""}
             onViewChange={(view, title) => {
               if (activePage === "issue-order") {
                 setIssueOrderView(view);
@@ -2178,6 +2354,8 @@ export function WarehouseWorkspacePage() {
             navResetKey={navResetKey}
             initialTab={searchParams.get("tab") || "all"}
             warehouseCode={activeWarehouseCode}
+            initialFromDate={searchParams.get("from") || ""}
+            initialToDate={searchParams.get("to") || ""}
           />
         ) : null}
 
@@ -2211,8 +2389,13 @@ export function WarehouseWorkspacePage() {
           <MaterialMasterSection
             key={`material-master-${materialMasterResetKey}`}
             embedded
+            initialTab={searchParams.get("tab") || "ALL"}
+            navResetKey={navResetKey}
+            listLoading={materialMasterLoading}
             working={working}
-            materials={materials}
+            materials={materialMasterItems}
+            stockSummary={materialMasterSummary}
+            onFilterChange={handleMaterialFilterChange}
             inventoryByMaterialCode={inventoryByMaterialCodeForActiveWh}
             materialForm={materialForm}
             emptyMaterialForm={EMPTY_MATERIAL_FORM}
@@ -2227,9 +2410,10 @@ export function WarehouseWorkspacePage() {
             setMaterialForm={setMaterialForm}
             onOpenMaterial={(material) => void handleOpenMaterial(material)}
             onCloseMaterial={handleCloseMaterial}
-            onCreateMaterial={() => void handleCreateMaterial()}
-            onUpdateMaterial={() => void handleUpdateMaterial()}
+            onCreateMaterial={handleCreateMaterial}
+            onUpdateMaterial={handleUpdateMaterial}
             onExportMaterials={handleExportMaterials}
+            onReloadMaterials={() => void loadMaterialData(null, { forceSummary: true })}
             onViewChange={setMaterialMasterView}
           />
         ) : null}

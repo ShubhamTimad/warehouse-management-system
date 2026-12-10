@@ -1,0 +1,112 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/inventory-count/documents/:document_id/generate-items"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: document_id
+      value: "{{pi_document_id}}"
+      disabled: false
+      description: "(Required) "
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "id": "14d935d1-bfe1-beff-b0ab-d0fce33c07b4",
+          "document_id": "15d5c184-0603-c3b1-ea70-d4235913660b",
+          "pi_no": "string",
+          "bin_id": "8ad9eea7-f9db-ac8e-2540-733225a1c7bf",
+          "bin_code": "string",
+          "material_id": "9c9eedbd-6a92-9868-da10-3a0521de1919",
+          "material_code": "string",
+          "material_name": "string",
+          "book_qty": "+000000085623856.024387336",
+          "system_quantity": "00000000006402106",
+          "uom": "string",
+          "batch_id": "f23a4cbb-b49b-2b10-f2b1-c69b526d97a9",
+          "batch_code": "string",
+          "storage_unit_id": "6d272009-0ed8-22f2-4080-f50baefcbc49",
+          "su_no": "string",
+          "first_physical_quantity": "00000009504",
+          "recount_quantity": "84971.76",
+          "final_physical_quantity": "-00001459.6600055",
+          "difference": "+002785756366.",
+          "counted_qty": "000000000071572944.829",
+          "variance_qty": "-0000075382472338478193",
+          "barcode": "string",
+          "recount_required": false,
+          "recount_status": "NONE",
+          "is_discrepancy": false,
+          "is_serial_managed": false,
+          "is_batch_managed": false,
+          "count_status": "OPEN",
+          "counted_by_user_id": 5654,
+          "counted_by_name": "string",
+          "counted_at": "1996-01-09T07:55:51.972Z",
+          "recounted_by_user_id": 1435,
+          "recounted_by_name": "string",
+          "recounted_at": "1992-11-03T14:25:04.631Z",
+          "verified_by_user_id": 8022,
+          "verified_by_name": "string",
+          "verified_at": "1987-11-04T04:17:47.755Z",
+          "remarks": "string"
+        },
+        {
+          "id": "f5d2fb21-f7c8-7fee-7b39-3eb7eb56d5d4",
+          "document_id": "51883f85-dcd6-bc17-a393-8e35f6083df2",
+          "pi_no": "string",
+          "bin_id": "217d2a8f-a1de-b2a8-bcb1-772196c982f7",
+          "bin_code": "string",
+          "material_id": "33214a78-296c-a6e9-dd49-26374cee65a8",
+          "material_code": "string",
+          "material_name": "string",
+          "book_qty": "0472",
+          "system_quantity": "-0004.056837",
+          "uom": "string",
+          "batch_id": "d0cd5294-5d22-abe1-bccd-6910f5280076",
+          "batch_code": "string",
+          "storage_unit_id": "6d2a45f9-a96a-dfcf-383e-7b777e3b4c2a",
+          "su_no": "string",
+          "first_physical_quantity": "00000000474983370993",
+          "recount_quantity": "-0000000771.430076827",
+          "final_physical_quantity": "+012708439.6049393905",
+          "difference": "-00000003224136660908307",
+          "counted_qty": "+0043504146892953971",
+          "variance_qty": "+067978199.2",
+          "barcode": "string",
+          "recount_required": false,
+          "recount_status": "NONE",
+          "is_discrepancy": false,
+          "is_serial_managed": false,
+          "is_batch_managed": false,
+          "count_status": "OPEN",
+          "counted_by_user_id": 8814,
+          "counted_by_name": "string",
+          "counted_at": "1999-08-23T07:02:58.006Z",
+          "recounted_by_user_id": 8247,
+          "recounted_by_name": "string",
+          "recounted_at": "2011-08-27T12:14:23.702Z",
+          "verified_by_user_id": 7511,
+          "verified_by_name": "string",
+          "verified_at": "1993-06-19T11:01:53.636Z",
+          "remarks": "string"
+        }
+      ]
+order: 1000

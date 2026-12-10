@@ -1,183 +1,293 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  FlatList,
-  TouchableOpacity,
-  StyleSheet,
   ActivityIndicator,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
-
 import { useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import SearchBar from '../../components/common/SearchBar';
 import LabelService from '../../api/labelService';
-import { formatLabelQuantity } from '../../utils/label-print';
-import { Colors, Radius, Spacing } from '../../constants';
+import FilterService from '../../api/filterService';
+import { ListFilterBar } from '../../components/common/ListFilterBar';
+import { ListPanel } from '../../components/common/ListPanel';
+import {
+  ListViewSettingsModal,
+  extractFilterCode,
+  toIsoDate,
+  type FilterFieldConfig,
+  type ListViewSettings,
+  type SortOption,
+} from '../../components/common/ListViewSettingsModal';
+import { Colors } from '../../constants';
 
-function getItemTimestamp(item: any): number | null {
-  const dateStr =
-    item?.created_at ??
-    item?.document_date ??
-    item?.posting_date ??
-    item?.gr_date ??
-    item?.date ??
-    item?.updated_at;
+type PrintSortBy = 'gr_no' | 'supplier';
 
-  if (!dateStr) {
-    return null;
+const DEFAULT_SETTINGS: ListViewSettings<PrintSortBy> = {
+  sortOrder: 'asc',
+  sortBy: 'gr_no',
+  material: null,
+  supplier: null,
+  dateFrom: '',
+  dateTo: '',
+};
+
+const SORT_OPTIONS: SortOption<PrintSortBy>[] = [
+  { value: 'gr_no', label: 'GR No' },
+  { value: 'supplier', label: 'Supplier-Supplier Name' },
+];
+
+const FILTER_FIELDS: FilterFieldConfig[] = [
+  {
+    key: 'supplier',
+    kind: 'suppliers',
+    label: 'Supplier-Supplier Name',
+    placeholder: 'Search supplier...',
+  },
+];
+
+function formatListDate(value?: string | null) {
+  if (!value) {
+    return '';
   }
 
-  const time = new Date(dateStr).getTime();
-  return Number.isNaN(time) ? null : time;
-}
-
-function compareItemsDescending(left: any, right: any): number {
-  const leftTime = getItemTimestamp(left);
-  const rightTime = getItemTimestamp(right);
-
-  if (leftTime !== null && rightTime !== null) {
-    if (rightTime !== leftTime) {
-      return rightTime - leftTime;
-    }
-  } else if (leftTime !== null) {
-    return -1;
-  } else if (rightTime !== null) {
-    return 1;
+  const raw = String(value).trim();
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) {
+    return `${iso[3]}.${iso[2]}.${iso[1]}`;
   }
 
-  const leftDoc = String(left?.document_no ?? '');
-  const rightDoc = String(right?.document_no ?? '');
-  return rightDoc.localeCompare(leftDoc, undefined, {
-    numeric: true,
-    sensitivity: 'base',
-  });
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) {
+    return raw;
+  }
+
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  return `${day}.${month}.${date.getFullYear()}`;
 }
+
+function formatSupplier(item: any) {
+  const code = String(item.supplier_code || '').trim();
+  const name = String(item.supplier_name || '').trim();
+  if (code && name) {
+    return `${code} - ${name}`;
+  }
+  return code || name || '—';
+}
+
+const PAGE_SIZE = 30;
 
 export default function PrintScreen({ navigation }: any) {
+  const insets = useSafeAreaInsets();
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [settings, setSettings] = useState<ListViewSettings<PrintSortBy>>(DEFAULT_SETTINGS);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const requestIdRef = useRef(0);
+  const offsetRef = useRef(0);
+  const hasMoreRef = useRef(true);
+  const fetchingRef = useRef(false);
+  const hasLoadedOnceRef = useRef(false);
+
+  useEffect(() => {
+    FilterService.prefetchFilters();
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const buildFilterParams = useCallback(() => {
+    const isCustomSort =
+      settings.sortOrder !== DEFAULT_SETTINGS.sortOrder ||
+      settings.sortBy !== DEFAULT_SETTINGS.sortBy;
+    return {
+      search: debouncedSearch || undefined,
+      supplier_code: extractFilterCode(settings.supplier),
+      date_from: toIsoDate(settings.dateFrom),
+      date_to: toIsoDate(settings.dateTo),
+      sort_by: isCustomSort ? settings.sortBy : undefined,
+      sort_order: isCustomSort ? settings.sortOrder : undefined,
+    };
+  }, [debouncedSearch, settings]);
+
+  const loadPendingPrint = useCallback(
+    async (reset = false) => {
+      if (!reset && (fetchingRef.current || !hasMoreRef.current)) {
+        return;
+      }
+
+      fetchingRef.current = true;
+      if (reset) {
+        offsetRef.current = 0;
+        hasMoreRef.current = true;
+        if (!hasLoadedOnceRef.current) {
+          setLoading(true);
+        }
+      } else {
+        setLoadingMore(true);
+      }
+
+      const nextOffset = reset ? 0 : offsetRef.current;
+      const reqId = ++requestIdRef.current;
+
+      try {
+        const response = await LabelService.getPendingPrintSummary(
+          PAGE_SIZE,
+          nextOffset,
+          buildFilterParams(),
+        );
+        if (reqId !== requestIdRef.current) {
+          return;
+        }
+        const list = Array.isArray(response) ? response : [];
+
+        hasLoadedOnceRef.current = true;
+        hasMoreRef.current = list.length === PAGE_SIZE;
+        offsetRef.current = nextOffset + list.length;
+
+        setData(current => {
+          const merged = reset ? list : [...current, ...list];
+          const seen = new Set<string>();
+          return merged.filter(item => {
+            const key = String(item.document_id || item.document_no);
+            if (seen.has(key)) {
+              return false;
+            }
+            seen.add(key);
+            return true;
+          });
+        });
+      } catch (error) {
+        console.log('Pending Print Error:', error);
+        if (reset) {
+          setData([]);
+        }
+        hasMoreRef.current = false;
+      } finally {
+        if (reqId === requestIdRef.current) {
+          fetchingRef.current = false;
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [buildFilterParams],
+  );
 
   useFocusEffect(
     useCallback(() => {
-      loadPendingPrint();
-    }, []),
+      loadPendingPrint(true);
+    }, [loadPendingPrint]),
   );
 
-  const loadPendingPrint = async () => {
-    try {
-      setLoading(true);
+  const activeFilterCount =
+    (settings.sortOrder !== DEFAULT_SETTINGS.sortOrder ||
+    settings.sortBy !== DEFAULT_SETTINGS.sortBy
+      ? 1
+      : 0) +
+    (settings.supplier ? 1 : 0) +
+    (settings.dateFrom.trim() || settings.dateTo.trim() ? 1 : 0);
 
-      const response = await LabelService.getPendingPrint();
+  const filterActive = activeFilterCount > 0;
 
-      console.log('Pending Print Response:', response);
+  const renderItem = useCallback(
+    ({ item }: any) => {
+      const dateLabel = formatListDate(
+        item.posting_date || item.document_date || item.created_at,
+      );
+      const supplier = formatSupplier(item);
 
-      const list = Array.isArray(response) ? response : [];
-      const sorted = [...list].sort(compareItemsDescending);
-
-      setData(sorted);
-    } catch (error) {
-      console.log('Pending Print Error:', error);
-      setData([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const filteredData = data.filter(
-    item =>
-      item.document_no
-        ?.toLowerCase()
-        .includes(search.toLowerCase()) ||
-      item.material_code
-        ?.toLowerCase()
-        .includes(search.toLowerCase()) ||
-      item.material_name
-        ?.toLowerCase()
-        .includes(search.toLowerCase()) ||
-      item.su_no
-        ?.toLowerCase()
-        .includes(search.toLowerCase()),
-  );
-
-  const renderItem = ({ item }: any) => {
-    const serialManaged = Boolean(
-      item.serial_number || item.serial_no || item.is_serial_managed,
-    );
-    const trackingValue = serialManaged
-      ? item.serial_number || item.serial_no || 'Serial'
-      : item.batch_code || 'Standard';
-    const qtyLabel = formatLabelQuantity(
-      item.open_quantity ?? item.quantity,
-      item.uom || '',
-    );
-
-    return (
-      <TouchableOpacity
-        style={styles.card}
-        activeOpacity={0.8}
-        onPress={() => navigation.navigate('PrintDetail', { item })}>
-        <View style={styles.cardTop}>
-          <Text style={styles.piNo} numberOfLines={1}>
-            {item.document_no || '—'}
-          </Text>
-          <View style={styles.statusBadge}>
-            <Text style={styles.statusText}>{item.status || 'Pending'}</Text>
-          </View>
-        </View>
-
-        <Text style={styles.materialCode} numberOfLines={1}>
-          {item.material_code || '—'}
-        </Text>
-        {item.material_name ? (
-          <Text style={styles.materialName} numberOfLines={1}>
-            {item.material_name}
-          </Text>
-        ) : null}
-
-        <View style={styles.metaRow}>
-          <View style={styles.whChip}>
-            <Text style={styles.whChipText} numberOfLines={1}>
-              {trackingValue}
+      return (
+        <TouchableOpacity
+          style={styles.row}
+          activeOpacity={0.7}
+          onPress={() =>
+            navigation.navigate('PrintDetail', {
+              document_id: item.document_id,
+              document_no: item.document_no,
+            })
+          }>
+          <View style={styles.rowTop}>
+            <Text style={styles.grNo}>
+              <Text style={styles.fieldTitle}>GR NO: </Text>
+              {item.document_no || '—'}
             </Text>
+            {dateLabel ? <Text style={styles.date}>{dateLabel}</Text> : null}
           </View>
-          <Text style={styles.meta} numberOfLines={1}>
-            Line {item.line_no ?? '—'} · {qtyLabel}
-            {item.su_no ? ` · ${item.su_no}` : ''}
+          <Text style={styles.line}>
+            <Text style={styles.fieldTitle}>Supplier: </Text>
+            {supplier}
           </Text>
-        </View>
-      </TouchableOpacity>
-    );
-  };
+          <Text style={styles.line}>
+            <Text style={styles.fieldTitle}>Pending Items: </Text>
+            {item.pending_items ?? 0}
+          </Text>
+          <Text style={styles.line}>
+            <Text style={styles.fieldTitle}>Total Items: </Text>
+            {item.total_items ?? item.pending_items ?? 0}
+          </Text>
+        </TouchableOpacity>
+      );
+    },
+    [navigation],
+  );
 
   if (loading) {
     return (
       <View style={styles.loaderContainer}>
-        <ActivityIndicator size="large" color="#1976D2" />
+        <ActivityIndicator size="large" color={Colors.primary} />
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <SearchBar
-        placeholder="Search GR, material, or SU"
+    <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+      <ListFilterBar
         value={search}
         onChangeText={setSearch}
-        showIcon={false}
-        containerStyle={styles.searchBar}
+        filterActive={filterActive}
+        filterCount={activeFilterCount}
+        onFilterPress={() => setSettingsOpen(true)}
       />
 
-      <FlatList
-        data={filteredData}
-        keyExtractor={item => String(item.item_id || item.id || item.document_no)}
+      <ListPanel
+        data={data}
         renderItem={renderItem}
-        contentContainerStyle={styles.listContent}
-        showsVerticalScrollIndicator={false}
-        ListEmptyComponent={
-          <Text style={styles.emptyText}>No pending labels found.</Text>
+        keyExtractor={item => String(item.document_id || item.document_no)}
+        onEndReached={() => loadPendingPrint(false)}
+        ListFooterComponent={
+          loadingMore ? (
+            <ActivityIndicator
+              size="small"
+              color={Colors.primary}
+              style={{ paddingVertical: 12 }}
+            />
+          ) : null
         }
+        emptyText={
+          search.trim() || filterActive
+            ? 'No matching goods receipts.'
+            : 'No pending labels found.'
+        }
+      />
+
+      <ListViewSettingsModal
+        visible={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        settings={settings}
+        onChange={setSettings}
+        onClearAll={() => setSettings(DEFAULT_SETTINGS)}
+        sortOptions={SORT_OPTIONS}
+        filterFields={FILTER_FIELDS}
       />
     </View>
   );
@@ -186,100 +296,49 @@ export default function PrintScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.background,
-    paddingHorizontal: Spacing.screenPadding,
-    paddingTop: 12,
+    backgroundColor: '#E7EEF5',
+    paddingHorizontal: 12,
+    paddingTop: 10,
   },
   loaderContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: Colors.background,
+    backgroundColor: '#E7EEF5',
   },
-  searchBar: {
-    marginBottom: 12,
-    height: 42,
-  },
-  listContent: {
-    paddingBottom: 16,
-  },
-  card: {
+  row: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     backgroundColor: Colors.white,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    marginBottom: 8,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
   },
-  cardTop: {
+  rowTop: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
-    alignItems: 'center',
     gap: 8,
   },
-  piNo: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: Colors.text,
+  grNo: {
     flex: 1,
-    letterSpacing: 0,
-  },
-  statusBadge: {
-    borderRadius: Radius.round,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    backgroundColor: '#F1F5F9',
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    letterSpacing: 0,
-  },
-  materialCode: {
-    marginTop: 6,
     fontSize: 14,
+    lineHeight: 18,
     fontWeight: '700',
-    color: Colors.text,
-    letterSpacing: 0,
+    color: '#1A1A1A',
   },
-  materialName: {
-    marginTop: 2,
+  date: {
+    flexShrink: 0,
+    marginTop: 1,
     fontSize: 12,
-    color: Colors.textSecondary,
-    letterSpacing: 0,
+    lineHeight: 18,
+    color: '#6B7280',
   },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 8,
-  },
-  whChip: {
-    backgroundColor: '#F1F5F9',
-    borderRadius: Radius.round,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    maxWidth: '42%',
-  },
-  whChipText: {
-    fontSize: 11,
+  fieldTitle: {
     fontWeight: '700',
-    color: Colors.textSecondary,
-    letterSpacing: 0,
+    color: '#1A1A1A',
   },
-  meta: {
-    flex: 1,
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '500',
-    letterSpacing: 0,
-  },
-  emptyText: {
-    textAlign: 'center',
-    marginTop: 40,
-    color: Colors.textSecondary,
-    fontSize: 14,
+  line: {
+    marginTop: 3,
+    fontSize: 13,
+    lineHeight: 17,
+    color: '#374151',
   },
 });

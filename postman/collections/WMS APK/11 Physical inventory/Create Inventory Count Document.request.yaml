@@ -1,0 +1,21 @@
+$kind: http-request
+description: Step 2. Create a count document. Stores pi_document_id.
+url: '{{baseUrl}}/warehouse/inventory-count/documents'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"plant_id\": \"{{plant_id}}\",\n  \"warehouse_id\": \"{{warehouse_id}}\",\n  \"freeze_book_qty\": true,\n  \"remarks\": \"Physical inventory from mobile app\"\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Create Inventory Count Document.resources/examples
+order: 2000

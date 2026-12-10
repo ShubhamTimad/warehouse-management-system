@@ -50,8 +50,8 @@ def _pdf(
         headers=headers,
         rows=rows,
         summary=summary,
-        header_fill=colors.HexColor("#DBEAFE"),
-        header_text=colors.HexColor("#1E3A8A"),
+        header_fill=colors.HexColor("#1E3A8A"),
+        header_text=colors.white,
         center_title=True,
         summary_count=summary_count,
     )
@@ -449,17 +449,17 @@ def build_issued_reservation_report_pdf(
     return f"issued-report-{date_from.isoformat()}-to-{date_to.isoformat()}.pdf", content
 
 
-PI_DEFAULT_KEYS = ["pi_no", "count_date", "material_code", "material_name", "batch_no", "book_qty", "counted_qty", "difference_qty", "uom", "bin_code", "status"]
+PI_DEFAULT_KEYS = ["pi_no", "count_date", "bin_code", "material_code", "material_name", "batch_no", "book_qty", "counted_qty", "difference_qty", "uom", "status", "verified_by"]
 
 PI_COLUMN_DEFS: dict[str, tuple[str, Callable[[PhysicalInventoryReportRowPublic], str]]] = {
-    "pi_no": ("Document No", lambda r: r.pi_no or ""),
+    "pi_no": ("Document No.", lambda r: r.pi_no or ""),
     "count_date": ("Count Date", lambda r: _fmt_date(r.count_date)),
     "document_date": ("Doc Date", lambda r: _fmt_date(r.document_date)),
     "line_no": ("Item", lambda r: str(r.line_no)),
     "material_code": ("Material Code", lambda r: r.material_code or ""),
-    "material_name": ("Material Name", lambda r: r.material_name or ""),
-    "batch_no": ("Batch No", lambda r: r.batch_no or ""),
-    "book_qty": ("Book Qty", lambda r: str(r.book_qty)),
+    "material_name": ("Material Description", lambda r: r.material_name or ""),
+    "batch_no": ("SR. No. / Batch No.", lambda r: r.batch_no or ""),
+    "book_qty": ("System Qty", lambda r: str(r.book_qty)),
     "counted_qty": ("Counted Qty", lambda r: str(r.counted_qty) if r.counted_qty is not None else "—"),
     "difference_qty": ("Variance", lambda r: str(r.difference_qty) if r.difference_qty is not None else "—"),
     "uom": ("UOM", lambda r: r.uom or ""),
@@ -472,6 +472,149 @@ PI_COLUMN_DEFS: dict[str, tuple[str, Callable[[PhysicalInventoryReportRowPublic]
     "verified_by": ("Verified By", lambda r: r.verified_by or ""),
     "remarks": ("Remarks", lambda r: r.remarks or ""),
 }
+
+
+def _user_display_name(user) -> str | None:
+    if user is None:
+        return None
+    name = (getattr(user, "full_name", None) or getattr(user, "username", None) or "").strip()
+    return name or None
+
+
+def build_physical_scan_report_rows(
+    svc: WarehouseOpsService,
+    sessions: list[PhysicalScanSession],
+) -> list[PhysicalInventoryReportRowPublic]:
+    """Build grouped PI report rows (per session, bin, material) for PhysicalScanSession records."""
+    from modules.warehouse.services.physical_scan import (
+        _batch_codes_for_scan_lines,
+        _serial_system_qty_by_bin_material,
+        _system_qty_for_scan_lines,
+    )
+
+    rows: list[PhysicalInventoryReportRowPublic] = []
+    idx = 1
+    for session in sessions:
+        lines = session.lines or []
+        session_user = _user_display_name(getattr(session, "created_by", None))
+        if not lines:
+            rows.append(
+                PhysicalInventoryReportRowPublic(
+                    pi_no=session.session_no,
+                    count_date=session.started_at.date() if session.started_at else None,
+                    document_date=session.started_at.date() if session.started_at else None,
+                    line_no=idx,
+                    material_code="—",
+                    material_name="No lines counted",
+                    batch_no=None,
+                    book_qty=Decimal("0"),
+                    counted_qty=Decimal("0"),
+                    difference_qty=Decimal("0"),
+                    uom="—",
+                    bin_code=None,
+                    storage_location=None,
+                    plant=session.plant_code,
+                    warehouse=session.warehouse_code,
+                    status=session.status,
+                    counted_by=session_user,
+                    verified_by=session_user,
+                    remarks=session.remarks,
+                )
+            )
+            idx += 1
+            continue
+
+        batch_by_key = _batch_codes_for_scan_lines(
+            svc,
+            warehouse_code=session.warehouse_code,
+            lines=lines,
+        )
+        qty_by_key, _serial_keys = _system_qty_for_scan_lines(
+            svc,
+            warehouse_code=session.warehouse_code,
+            lines=lines,
+        )
+        serial_system_by_key = _serial_system_qty_by_bin_material(
+            svc,
+            warehouse_code=session.warehouse_code,
+            lines=lines,
+        )
+        grouped_lines: dict[tuple[str, str], dict] = {}
+        for line in lines:
+            bin_code = str(line.bin_code or "").strip()
+            mat_code = str(line.material_code or "").strip()
+            bin_key = bin_code.upper()
+            mat_key = mat_code.upper()
+            key = (bin_key, mat_key)
+            qty_val = Decimal(str(line.quantity or 0))
+            sn = (line.serial_number or "").strip()
+            line_user = _user_display_name(getattr(line, "scanned_by", None))
+
+            group = grouped_lines.get(key)
+            if group is None:
+                group = {
+                    "bin_code": bin_code or line.bin_code,
+                    "material_code": mat_code or "—",
+                    "material_name": line.material_name or mat_code,
+                    "uom": line.uom or "EA",
+                    "total_qty": Decimal("0"),
+                    "serials": [],
+                    "scanned_at": line.scanned_at,
+                    "actor_name": line_user,
+                }
+                grouped_lines[key] = group
+
+            group["total_qty"] += qty_val
+            if sn and sn not in group["serials"]:
+                group["serials"].append(sn)
+            if not group["material_name"] and line.material_name:
+                group["material_name"] = line.material_name
+            if line.scanned_at and (group["scanned_at"] is None or line.scanned_at > group["scanned_at"]):
+                group["scanned_at"] = line.scanned_at
+                if line_user:
+                    group["actor_name"] = line_user
+            elif not group["actor_name"] and line_user:
+                group["actor_name"] = line_user
+
+        for key, group in grouped_lines.items():
+            serial_or_batch = (
+                ", ".join(group["serials"])
+                if group["serials"]
+                else (batch_by_key.get(key) or None)
+            )
+            total_qty = group["total_qty"]
+            if group["serials"]:
+                system_qty = serial_system_by_key.get(key, qty_by_key.get(key, Decimal("0")))
+            else:
+                system_qty = qty_by_key.get(key, Decimal("0"))
+            diff_qty = total_qty - system_qty
+            scanned_at = group["scanned_at"]
+            actor_name = group["actor_name"] or session_user
+            rows.append(
+                PhysicalInventoryReportRowPublic(
+                    pi_no=session.session_no,
+                    count_date=scanned_at.date() if scanned_at else (session.started_at.date() if session.started_at else None),
+                    document_date=session.started_at.date() if session.started_at else None,
+                    line_no=idx,
+                    material_code=group["material_code"],
+                    material_name=group["material_name"],
+                    batch_no=serial_or_batch,
+                    book_qty=system_qty,
+                    counted_qty=total_qty,
+                    difference_qty=diff_qty,
+                    uom=group["uom"],
+                    bin_code=group["bin_code"],
+                    storage_location=None,
+                    plant=session.plant_code,
+                    warehouse=session.warehouse_code,
+                    status=session.status,
+                    counted_by=actor_name,
+                    verified_by=actor_name,
+                    remarks=session.remarks,
+                )
+            )
+            idx += 1
+    return rows
 
 
 def list_physical_inventory_report(
@@ -566,7 +709,10 @@ def list_physical_inventory_report(
         # Fallback to physical_scan_sessions (the active physical inventory workflow)
         scan_stmt = (
             select(PhysicalScanSession)
-            .options(selectinload(PhysicalScanSession.lines))
+            .options(
+                selectinload(PhysicalScanSession.created_by),
+                selectinload(PhysicalScanSession.lines).joinedload(PhysicalScanLine.scanned_by),
+            )
             .where(func.upper(PhysicalScanSession.warehouse_code) == warehouse)
         )
         if pi_no:
@@ -580,60 +726,7 @@ def list_physical_inventory_report(
 
         scan_stmt = scan_stmt.order_by(PhysicalScanSession.started_at.desc())
         sessions = svc._db.scalars(scan_stmt).unique().all()
-        idx = 1
-        for session in sessions:
-            lines = session.lines or []
-            if not lines:
-                rows.append(
-                    PhysicalInventoryReportRowPublic(
-                        pi_no=session.session_no,
-                        count_date=session.started_at.date() if session.started_at else None,
-                        document_date=session.started_at.date() if session.started_at else None,
-                        line_no=idx,
-                        material_code="—",
-                        material_name="No lines counted",
-                        batch_no=None,
-                        book_qty=Decimal("0"),
-                        counted_qty=Decimal("0"),
-                        difference_qty=Decimal("0"),
-                        uom="—",
-                        bin_code=None,
-                        storage_location=None,
-                        plant=session.plant_code,
-                        warehouse=session.warehouse_code,
-                        status=session.status,
-                        counted_by=None,
-                        verified_by=None,
-                        remarks=session.remarks,
-                    )
-                )
-                idx += 1
-            for line in lines:
-                qty_val = Decimal(str(line.quantity or 0))
-                rows.append(
-                    PhysicalInventoryReportRowPublic(
-                        pi_no=session.session_no,
-                        count_date=line.scanned_at.date() if line.scanned_at else (session.started_at.date() if session.started_at else None),
-                        document_date=session.started_at.date() if session.started_at else None,
-                        line_no=idx,
-                        material_code=line.material_code or "—",
-                        material_name=line.material_name or line.material_code,
-                        batch_no=line.serial_number,
-                        book_qty=Decimal("0"),
-                        counted_qty=qty_val,
-                        difference_qty=qty_val,
-                        uom=line.uom or "EA",
-                        bin_code=line.bin_code,
-                        storage_location=None,
-                        plant=session.plant_code,
-                        warehouse=session.warehouse_code,
-                        status=session.status,
-                        counted_by=None,
-                        verified_by=None,
-                        remarks=session.remarks,
-                    )
-                )
-                idx += 1
+        rows.extend(build_physical_scan_report_rows(svc, sessions))
     return rows
 
 

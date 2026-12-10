@@ -13,6 +13,9 @@ from modules.platform.rack.schema import (
     RackListResponse,
     RackResponse,
     RackUpdate,
+    RackWithBinsGenerateRequest,
+    RackWithBinsGenerateResponse,
+    WarehouseMapLayoutSaveRequest,
 )
 from modules.platform.rack.service import (
     RackService,
@@ -57,6 +60,77 @@ def create_rack(
         raise _translate_rack_error(exc) from exc
 
 
+@router.post(
+    "/generate-with-bins",
+    response_model=RackWithBinsGenerateResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[
+        Depends(
+            require_any_permission(
+                "racks.create",
+                "rack.create",
+                "masters.create",
+                "masters.manage",
+                "racks.view",
+                "rack.view",
+            )
+        )
+    ],
+)
+def generate_rack_with_bins(
+    payload: RackWithBinsGenerateRequest,
+    svc: Annotated[RackService, Depends(get_rack_service)],
+) -> dict[str, object]:
+    try:
+        return svc.create_rack_with_bins(payload)
+    except (ConflictError, NotFoundError) as exc:
+        raise _translate_rack_error(exc) from exc
+
+
+@router.get(
+    "/layout/{warehouse_id}",
+    dependencies=[
+        Depends(
+            require_any_permission(
+                "racks.view",
+                "rack.view",
+                "masters.view",
+                "warehouse_ops.inventory.view",
+                "warehouse_ops.labels.view",
+            )
+        )
+    ],
+)
+def get_warehouse_map_layout(
+    warehouse_id: str,
+    svc: Annotated[RackService, Depends(get_rack_service)],
+) -> dict[str, object]:
+    return svc.get_warehouse_map_layout(warehouse_id)
+
+
+@router.post(
+    "/layout/{warehouse_id}",
+    dependencies=[
+        Depends(
+            require_any_permission(
+                "racks.create",
+                "rack.create",
+                "masters.create",
+                "masters.manage",
+                "racks.view",
+                "rack.view",
+            )
+        )
+    ],
+)
+def save_warehouse_map_layout(
+    warehouse_id: str,
+    payload: WarehouseMapLayoutSaveRequest,
+    svc: Annotated[RackService, Depends(get_rack_service)],
+) -> dict[str, object]:
+    return svc.save_warehouse_map_layout(warehouse_id, payload.layout_data)
+
+
 @router.get(
     "",
     response_model=RackListResponse,
@@ -78,7 +152,7 @@ def create_rack(
 def list_racks(
     svc: Annotated[RackService, Depends(get_rack_service)],
     skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=200, ge=1, le=5000),
+    limit: int = Query(default=20, ge=1, le=5000),
     storage_location_id: uuid.UUID | None = Query(default=None),
     warehouse_id: uuid.UUID | None = Query(default=None),
     is_active: bool | None = Query(default=None),

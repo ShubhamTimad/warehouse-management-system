@@ -1,5 +1,10 @@
 import * as React from"react";
-import { ChevronLeft, ChevronRight } from"lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+} from "lucide-react";
 
 import { AdminPanel, AdminTableEmptyRow } from"@/components/layout/admin-ui";
 import { Button } from"@/components/ui/button";
@@ -121,53 +126,117 @@ export function AdminTableBodyRow({
 }
 
 export function AdminTablePagination({
-  page,
+  page = 1,
   totalPages,
-  total,
-  pageSize,
+  total = 0,
+  pageSize = 10,
   onPageChange,
-  itemLabel ="items",
+  onPageSizeChange,
+  pageSizeOptions = [10, 25, 50, 100],
+  itemLabel = "records",
   loading = false,
+  className,
 }) {
-  if (totalPages <= 1 && total <= pageSize) return null;
+  const calculatedTotalPages =
+    totalPages ?? Math.max(1, Math.ceil(total / pageSize));
+  if (!loading && total === 0) return null;
 
-  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
-  const to = Math.min(page * pageSize, total);
+  const safePage = Math.min(Math.max(1, page), Math.max(1, calculatedTotalPages));
+  const from = total === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const to = Math.min(safePage * pageSize, total);
+  const sizeOptions = Array.from(new Set([...pageSizeOptions, pageSize])).sort(
+    (left, right) => left - right,
+  );
 
   return (
-    <div className="app-list-pagination">
-      <span>
-        {loading
-          ?"Loading…"
-          : total === 0
-            ? `No ${itemLabel}`
-            : `Showing ${from}–${to} of ${total} ${itemLabel}`}
-      </span>
-      <div className="flex items-center gap-1">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-8 gap-1 px-2.5"
-          disabled={loading || page <= 1}
-          onClick={() => onPageChange(Math.max(1, page - 1))}
-        >
-          <ChevronLeft className="size-4" aria-hidden />
-          Previous
-        </Button>
-        <span className="min-w-[5.5rem] px-2 text-center tabular-nums">
-          Page {page} / {totalPages}
+    <div
+      className={cn(
+        "flex flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground",
+        className,
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        {onPageSizeChange ? (
+          <>
+            <span>Rows per page:</span>
+            <select
+              value={pageSize}
+              onChange={(event) => {
+                onPageSizeChange(Number(event.target.value));
+                onPageChange?.(1);
+              }}
+              aria-label="Rows per page"
+              className="h-7 rounded-md border border-border/60 bg-background px-2 text-xs font-medium text-foreground focus:outline-none cursor-pointer"
+            >
+              {sizeOptions.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </>
+        ) : null}
+        <span className={cn("font-medium text-foreground", onPageSizeChange && "ml-1")}>
+          {loading
+            ? "Loading…"
+            : total === 0
+              ? `No ${itemLabel}`
+              : `Showing ${from}–${to} of ${total}`}
+        </span>
+      </div>
+
+      <div className="flex items-center gap-1.5">
+        <span className="mr-2 tabular-nums">
+          Page <strong className="text-foreground">{safePage}</strong> of{" "}
+          <strong className="text-foreground">{calculatedTotalPages}</strong>
         </span>
         <Button
           type="button"
           variant="outline"
-          size="sm"
-          className="h-8 gap-1 px-2.5"
-          disabled={loading || page >= totalPages}
-          onClick={() => onPageChange(page + 1)}
+          size="icon"
+          className="size-7 rounded-full"
+          disabled={loading || safePage <= 1}
+          onClick={() => onPageChange?.(1)}
+          title="First page"
+          aria-label="First page"
         >
-          Next
-          <ChevronRight className="size-4" aria-hidden />
+          <ChevronsLeft className="size-3.5" aria-hidden />
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="size-7 rounded-full"
+          disabled={loading || safePage <= 1}
+          onClick={() => onPageChange?.(Math.max(1, safePage - 1))}
+          title="Previous page"
+          aria-label="Previous page"
+        >
+          <ChevronLeft className="size-3.5" aria-hidden />
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="size-7 rounded-full"
+          disabled={loading || safePage >= calculatedTotalPages}
+          onClick={() => onPageChange?.(Math.min(calculatedTotalPages, safePage + 1))}
+          title="Next page"
+          aria-label="Next page"
+        >
+          <ChevronRight className="size-3.5" aria-hidden />
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="size-7 rounded-full"
+          disabled={loading || safePage >= calculatedTotalPages}
+          onClick={() => onPageChange?.(calculatedTotalPages)}
+          title="Last page"
+          aria-label="Last page"
+        >
+          <ChevronsRight className="size-3.5" aria-hidden />
         </Button>
       </div>
     </div>

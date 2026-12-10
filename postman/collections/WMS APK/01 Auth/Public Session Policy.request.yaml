@@ -1,0 +1,18 @@
+$kind: http-request
+description: 'Step 2. Optional. Read the idle timeout that produces 401 session_idle.
+
+
+  Idle timeout for client auto sign-out (minutes, org-wide).'
+url: '{{baseUrl}}/auth/session-policy'
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+settings: {}
+examples: ./.resources/Public Session Policy.resources/examples
+order: 2000
+auth:
+  type: noauth

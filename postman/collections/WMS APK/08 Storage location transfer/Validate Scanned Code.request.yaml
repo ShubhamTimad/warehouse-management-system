@@ -1,0 +1,21 @@
+$kind: http-request
+description: Step 1. Validate a scan before the transfer is posted.
+url: '{{baseUrl}}/warehouse/utils/validate'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"process_type\": \"STORAGE_LOCATION_TRANSFER\",\n  \"scan_type\": \"BIN\",\n  \"scan_value\": \"{{from_bin_code}}\"\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Validate Scanned Code.resources/examples
+order: 1000

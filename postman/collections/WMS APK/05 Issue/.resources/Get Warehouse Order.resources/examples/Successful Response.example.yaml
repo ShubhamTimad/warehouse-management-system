@@ -1,0 +1,100 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/orders/:order_id"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: order_id
+      value: "{{order_id}}"
+      disabled: false
+      description: "(Required) "
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "516b295e-a6d5-cabb-d0f5-9c9686326d61",
+        "order_number": "string",
+        "order_date": "2021-02-02",
+        "plant_id": 9644,
+        "process_type": "RETURN",
+        "status": "string",
+        "source_system": "string",
+        "is_active": true,
+        "created_at": "1965-12-23T13:33:32.285Z",
+        "updated_at": "2010-07-09T07:47:19.603Z",
+        "transaction_id": "string",
+        "transaction_code": "string",
+        "plant_code": "string",
+        "plant_name": "string",
+        "warehouse_id": "34074d1f-ba4c-1008-4eca-0f315f217d98",
+        "warehouse_code": "string",
+        "warehouse_name": "string",
+        "external_reference_no": "string",
+        "remarks": "string",
+        "item_count": 0,
+        "open_item_count": 0,
+        "total_reserved_quantity": "0",
+        "items": [
+          {
+            "id": "fa29b8e3-8db8-49e6-5b9e-62cc5a4c7787",
+            "line_no": 5364,
+            "material_id": "97f7a0fd-1012-8fe5-77ff-ed5d58ea5c5c",
+            "material_code": "string",
+            "material_name": "string",
+            "base_uom": "string",
+            "is_batch_managed": false,
+            "is_serial_managed": false,
+            "quantity": "+000000000298.986",
+            "issued_quantity": "0000958919.69233629",
+            "returned_quantity": "-00000003627389",
+            "open_quantity": "00005511",
+            "uom": "string",
+            "material_description": "string",
+            "material_group": "string",
+            "reserved_quantity": "0",
+            "net_issued_quantity": "0",
+            "available_for_reissue_quantity": "0",
+            "item_text": "string",
+            "updated_at": "2008-12-25T15:30:50.096Z"
+          },
+          {
+            "id": "88dd6017-7c05-d114-1866-ef556d41a890",
+            "line_no": 5498,
+            "material_id": "134ed128-e708-c874-5d9c-9f459498bff6",
+            "material_code": "string",
+            "material_name": "string",
+            "base_uom": "string",
+            "is_batch_managed": true,
+            "is_serial_managed": true,
+            "quantity": "+00001812754",
+            "issued_quantity": "0188387.8",
+            "returned_quantity": "0000000000120707871550",
+            "open_quantity": "000000007507984380",
+            "uom": "string",
+            "material_description": "string",
+            "material_group": "string",
+            "reserved_quantity": "0",
+            "net_issued_quantity": "0",
+            "available_for_reissue_quantity": "0",
+            "item_text": "string",
+            "updated_at": "1949-12-08T12:06:58.744Z"
+          }
+        ]
+      }
+order: 1000

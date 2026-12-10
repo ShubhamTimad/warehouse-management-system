@@ -1,0 +1,124 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/warehouse/physical-scan/sessions?warehouse_code=string&status=string&from=2020-06-15&to=2020-06-15&limit=50"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  queryParams:
+    warehouse_code: string
+    status: string
+    from: 2020-06-15
+    to: 2020-06-15
+    limit: "50"
+  pathVariables:
+    - key: baseUrl
+      value: "{{baseUrl}}"
+      description: APK host from WMS/src/api/config.ts. No trailing slash.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "id": "fc269578-0f0d-d68e-92c3-ecd3f3f1f556",
+          "session_no": "string",
+          "warehouse_code": "string",
+          "status": "string",
+          "started_at": "1956-02-14T10:09:12.767Z",
+          "created_at": "2017-04-30T09:30:59.324Z",
+          "updated_at": "2012-02-27T15:10:00.653Z",
+          "plant_code": "string",
+          "storage_location_code": "string",
+          "assigned_bins": [
+            "string",
+            "string"
+          ],
+          "remarks": "string",
+          "completed_at": "1956-07-31T11:49:27.121Z",
+          "created_by_user_id": 4600,
+          "line_count": 0,
+          "lines": [
+            {
+              "id": "5c33c92a-81c3-8b1f-3669-ad3e6e8a67d6",
+              "session_id": "e3538fe6-28ad-4bae-6de9-9bc91c155d13",
+              "bin_code": "string",
+              "material_code": "string",
+              "uom": "string",
+              "quantity": "00004440262.",
+              "scanned_at": "1969-08-22T11:02:58.629Z",
+              "material_name": "string",
+              "serial_number": "string",
+              "scanned_by_user_id": 8334
+            },
+            {
+              "id": "e6d69f4c-c002-b74f-315a-796fc9e3d52c",
+              "session_id": "277eaaac-4174-ab3c-9f7c-48247fd6634a",
+              "bin_code": "string",
+              "material_code": "string",
+              "uom": "string",
+              "quantity": "+00009415326",
+              "scanned_at": "1995-09-20T08:40:59.482Z",
+              "material_name": "string",
+              "serial_number": "string",
+              "scanned_by_user_id": 874
+            }
+          ]
+        },
+        {
+          "id": "beee0d58-162f-4a35-c833-71285bfc4aa4",
+          "session_no": "string",
+          "warehouse_code": "string",
+          "status": "string",
+          "started_at": "2011-10-12T10:25:09.479Z",
+          "created_at": "1981-09-03T00:52:20.038Z",
+          "updated_at": "1978-01-21T11:55:05.966Z",
+          "plant_code": "string",
+          "storage_location_code": "string",
+          "assigned_bins": [
+            "string",
+            "string"
+          ],
+          "remarks": "string",
+          "completed_at": "1990-08-24T05:44:08.225Z",
+          "created_by_user_id": 152,
+          "line_count": 0,
+          "lines": [
+            {
+              "id": "a566da76-3ac8-092e-e7d9-e463069b9402",
+              "session_id": "cd4478d5-1849-d7da-272a-d6000fb9d9c6",
+              "bin_code": "string",
+              "material_code": "string",
+              "uom": "string",
+              "quantity": "-00048151.6759",
+              "scanned_at": "1947-10-19T03:10:48.934Z",
+              "material_name": "string",
+              "serial_number": "string",
+              "scanned_by_user_id": 1648
+            },
+            {
+              "id": "a6396d4f-b69e-966a-24d3-85ce3ea2349c",
+              "session_id": "e4c0bd45-a548-a3ff-849b-80ccc33fcacc",
+              "bin_code": "string",
+              "material_code": "string",
+              "uom": "string",
+              "quantity": "-000002762503.375",
+              "scanned_at": "2008-12-30T14:57:41.516Z",
+              "material_name": "string",
+              "serial_number": "string",
+              "scanned_by_user_id": 5238
+            }
+          ]
+        }
+      ]
+order: 1000

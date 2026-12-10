@@ -264,7 +264,7 @@ export function LabelPreviewModal({
               <div className="text-[11px] uppercase font-bold text-black tracking-wider mb-1">
                 MATERIAL CODE
               </div>
-              <div className="text-xl font-normal text-black truncate">
+              <div className="text-lg font-normal text-black truncate">
                 {target.materialCode}
               </div>
             </div>
@@ -483,7 +483,7 @@ export function LabelPreviewModal({
               <div className="text-[11px] uppercase font-bold text-black tracking-wider mb-1">
                 MATERIAL CODE
               </div>
-              <div className="text-xl font-normal text-black truncate">
+              <div className="text-lg font-normal text-black truncate">
                 {target.materialCode}
               </div>
             </div>
@@ -598,7 +598,7 @@ export function LabelPreviewModal({
                 <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
                   MATERIAL CODE
                 </div>
-                <div className="text-xl  text-black truncate leading-tight">
+                <div className="text-lg  text-black truncate leading-tight">
                   {target.materialCode}
                 </div>
               </div>
@@ -632,7 +632,7 @@ export function LabelPreviewModal({
               <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
                 MATERIAL CODE
               </div>
-              <div className="text-xl  text-black truncate mb-1.5">
+              <div className="text-lg  text-black truncate mb-1.5">
                 {target.materialCode}
               </div>
 
@@ -647,15 +647,8 @@ export function LabelPreviewModal({
 
           <div className="grid grid-cols-2">
             <div className="border-r-2 border-black p-3.5">
-              <div className="flex items-center justify-between gap-1 mb-0.5">
-                <span className="text-[10px] uppercase font-bold text-black tracking-wider">
-                  {target.serialNumber ? "SERIAL NO." : "BATCH"}
-                </span>
-                {target.packageRef ? (
-                  <span className="rounded bg-black/10 px-1.5 py-0.2 text-[10px] font-bold text-black font-mono">
-                    {target.packageRef}
-                  </span>
-                ) : null}
+              <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
+                {target.serialNumber ? "SERIAL NO." : "BATCH"}
               </div>
               <div className="text-sm font-bold text-black font-mono truncate">
                 {target.serialNumber || target.batchCode || "-"}
@@ -692,7 +685,7 @@ export function LabelPreviewModal({
                 MATERIAL CODE
               </div>
 
-              <div className="text-xl font-normal text-black truncate">
+              <div className="text-lg font-normal text-black truncate">
                 {target.materialCode}
               </div>
             </div>
@@ -733,15 +726,8 @@ export function LabelPreviewModal({
 
         <div className="grid grid-cols-[160px_1fr_1fr]">
           <div className="border-r-2 border-black p-4">
-            <div className="flex items-center justify-between gap-1 mb-1">
-              <span className="text-[11px] uppercase font-bold text-black tracking-wider">
-                {target.serialNumber ? "SERIAL NO." : "BATCH"}
-              </span>
-              {target.packageRef ? (
-                <span className="rounded bg-black/10 px-1.5 py-0.5 text-[10px] font-bold text-black font-mono">
-                  {target.packageRef}
-                </span>
-              ) : null}
+            <div className="text-[11px] uppercase font-bold text-black tracking-wider mb-1">
+              {target.serialNumber ? "SERIAL NO." : "BATCH"}
             </div>
 
             <div className="text-lg font-normal text-black font-mono">
@@ -794,20 +780,12 @@ export function LabelPreviewModal({
             <h3 id="label-preview-title">
               {labelPreviewAction === "reprint"
                 ? "Label Reprint Preview"
-                : isPackagingMulti
-                  ? `Packaging Labels Preview (${totalItemsCount} ${packTypeLabel} Labels)`
-                  : isSerialMulti
-                    ? `Serial Labels Preview (${totalItemsCount} Unit Labels)`
-                    : "Label Preview"}
+                : "Label Preview"}
             </h3>
             <p className="muted-copy">
               {labelPreviewAction === "reprint"
                 ? "Review the label and send it to the printer after saving the reprint."
-                : isPackagingMulti
-                  ? `Generating ${totalItemsCount} ${packTypeLabel} labels (${currentTarget.quantity} ${currentTarget.uom || "PCS"} per ${packTypeLabel}). Previewing ${activeUnitIndex + 1} of ${totalItemsCount}.`
-                  : isSerialMulti
-                    ? `Generating ${totalItemsCount} unit QR labels (1 label per item). Preview unit ${activeUnitIndex + 1} of ${totalItemsCount}.`
-                    : "Receipt-style preview before final print."}
+                : "Receipt-style preview before final print."}
             </p>
           </div>
           <div className="action-row modal-actions">
@@ -835,14 +813,12 @@ export function LabelPreviewModal({
               {labelPreviewAction === "reprint"
                 ? working === "reprint-label"
                   ? "Reprinting..."
-                  : "Reprint label"
+                  : "Reprint Label"
                 : working === "print-labels"
                   ? "Printing..."
-                  : isPackagingMulti
-                    ? `Print All ${totalItemsCount} ${packTypeLabel} Labels`
-                    : isSerialMulti
-                      ? `Print All ${totalItemsCount} Labels`
-                      : "Print label"}
+                  : hasMultipleItems
+                    ? "Print All"
+                    : "Print Label"}
             </button>
           </div>
         </div>
@@ -906,66 +882,6 @@ export function LabelPreviewModal({
             </div>
           </div>
         </div>
-
-        {hasMultipleItems ? (
-          <div className="flex items-center justify-between border-b border-border/50 bg-muted/20 px-6 py-2 text-xs font-medium text-foreground">
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1 rounded-lg border border-border bg-background p-0.5">
-                <button
-                  type="button"
-                  className={`rounded px-2.5 py-1 text-xs font-semibold transition-colors ${viewMode === "all"
-                    ? "bg-blue-600 text-white shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  onClick={() => setViewMode("all")}
-                >
-                  Show All {totalItemsCount} {isPackagingMulti ? `${packTypeLabel} Labels` : "Labels"}
-                </button>
-                <button
-                  type="button"
-                  className={`rounded px-2.5 py-1 text-xs font-semibold transition-colors ${viewMode === "single"
-                    ? "bg-blue-600 text-white shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  onClick={() => setViewMode("single")}
-                >
-                  Single {isPackagingMulti ? packTypeLabel : "Unit"} View
-                </button>
-              </div>
-
-              {viewMode === "single" ? (
-                <span className="inline-flex items-center rounded-full bg-blue-500/10 px-2 py-0.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
-                  {isPackagingMulti ? `${packTypeLabel} ${activeUnitIndex + 1} of ${totalItemsCount}` : `Serial Unit ${activeUnitIndex + 1} of ${totalItemsCount}`}
-                </span>
-              ) : null}
-            </div>
-
-            {viewMode === "single" ? (
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  className="inline-flex h-7 items-center gap-1 rounded border border-border bg-background px-2 text-xs font-medium hover:bg-muted disabled:opacity-40"
-                  onClick={() => setActiveUnitIndex((prev) => Math.max(0, prev - 1))}
-                  disabled={activeUnitIndex === 0}
-                >
-                  <ChevronLeft className="size-3.5" /> Prev {isPackagingMulti ? packTypeLabel : "Unit"}
-                </button>
-                <button
-                  type="button"
-                  className="inline-flex h-7 items-center gap-1 rounded border border-border bg-background px-2 text-xs font-medium hover:bg-muted disabled:opacity-40"
-                  onClick={() => setActiveUnitIndex((prev) => Math.min(totalItemsCount - 1, prev + 1))}
-                  disabled={activeUnitIndex === totalItemsCount - 1}
-                >
-                  Next {isPackagingMulti ? packTypeLabel : "Unit"} <ChevronRight className="size-3.5" />
-                </button>
-              </div>
-            ) : (
-              <span className="font-mono text-xs text-muted-foreground">
-                Displaying all {totalItemsCount} {isPackagingMulti ? `${packTypeLabel.toLowerCase()} packaging QR labels` : "serial unit QR labels"}
-              </span>
-            )}
-          </div>
-        ) : null}
 
         <div className="label-preview-print-area">
           {previewTargets.map((target, index) => renderLabelSheet(target, index))}

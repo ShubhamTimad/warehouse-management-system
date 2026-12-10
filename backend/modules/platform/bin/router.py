@@ -73,7 +73,15 @@ def create_bin(
     ],
     _: Annotated[
         None,
-        Depends(require_permission("bin.create")),
+        Depends(
+            require_any_permission(
+                "bin.create",
+                "bins.create",
+                "masters.create",
+                "masters.manage",
+                "racks.create",
+            )
+        ),
     ],
 ) -> Bin:
     try:
@@ -108,7 +116,7 @@ def list_bins(
         ),
     ],
     skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=50, ge=1, le=5000),
+    limit: int = Query(default=20, ge=1, le=5000),
     storage_location_id: uuid.UUID | None = Query(default=None),
     warehouse_id: uuid.UUID | None = Query(default=None),
     is_active: bool | None = Query(default=None),

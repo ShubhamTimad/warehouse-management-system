@@ -14,12 +14,15 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { ScreenHeader } from '../../components/ScreenHeader';
+import { ConfirmActionButton } from '../../components/common/ConfirmActionButton';
+import { DetailFieldRow, DetailValue } from '../../components/common/DetailFieldRow';
+import { DetailSheet } from '../../components/common/DetailSheet';
 import { WarehouseLabelCard } from '../../components/label/WarehouseLabelCard';
 import LabelService from '../../api/labelService';
 import { Colors, Radius } from '../../constants';
 import {
   buildLabelQrPayload,
-  formatLabelQuantity,
   formatLabelSizeLabel,
   isItemSerialManaged,
   LABEL_SIZE_OPTIONS,
@@ -28,41 +31,97 @@ import {
   type LabelSizeKey,
 } from '../../utils/label-print';
 
-function formatPrintStatus(status?: string | null) {
-  const raw = String(status || '').trim();
-  if (!raw) {
-    return 'Pending';
+type CodeFormatKey = 'SCANNER_CODE' | 'RFID';
+
+const CODE_FORMAT_OPTIONS: { key: CodeFormatKey; label: string }[] = [
+  { key: 'SCANNER_CODE', label: 'Barcode / QR' },
+  { key: 'RFID', label: 'RFID' },
+];
+
+function formatGrLabel(item: any) {
+  return `GR NO: ${item?.document_no || '—'}`;
+}
+
+function materialLabelFor(item: any) {
+  return [item?.material_code, item?.material_name]
+    .map((value: unknown) => String(value || '').trim())
+    .filter(Boolean)
+    .join(' - ');
+}
+
+function formatPlainQty(value: unknown, uom?: string) {
+  const num = typeof value === 'number' ? value : Number(value);
+  let text = '—';
+  if (Number.isFinite(num)) {
+    text = Number.isInteger(num) ? String(num) : String(Number(num.toFixed(3)));
+  } else if (value != null && String(value).trim()) {
+    text = String(value);
   }
-  const upper = raw.toUpperCase();
-  if (upper === 'PRINTED') {
-    return 'Printed';
-  }
-  if (upper === 'PENDING') {
-    return 'Pending';
-  }
-  return raw
-    .replace(/_/g, ' ')
-    .toLowerCase()
-    .replace(/^\w/, char => char.toUpperCase());
+  return uom ? `${text} ${uom}` : text;
 }
 
 export default function PrintDetailScreen({
   navigation,
   route,
 }: any) {
-  const { item: initialItem } = route.params;
+  const initialItem = route.params?.item;
+  const documentId = route.params?.document_id || initialItem?.document_id;
+  const documentNo = route.params?.document_no || initialItem?.document_no;
+  const [lines, setLines] = useState<any[]>(() => {
+    const supplied = Array.isArray(route.params?.lines) ? route.params.lines : [];
+    return supplied.length ? supplied : initialItem ? [initialItem] : [];
+  });
 
-  const [item, setItem] = useState(initialItem);
+  const [item, setItem] = useState(() => lines[0] ?? initialItem ?? null);
+  const [loadingDetail, setLoadingDetail] = useState(() => lines.length === 0 && Boolean(documentId));
   const [labelSize, setLabelSize] = useState<LabelSizeKey>('large');
+  const [codeFormat, setCodeFormat] = useState<CodeFormatKey>('SCANNER_CODE');
   const [labelCount, setLabelCount] = useState('1');
   const [printerName, setPrinterName] = useState('');
+  const [lineItemsOpen, setLineItemsOpen] = useState(false);
+  const [lineItemSearch, setLineItemSearch] = useState('');
   const [sizePickerOpen, setSizePickerOpen] = useState(false);
+  const [formatPickerOpen, setFormatPickerOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
 
   useLayoutEffect(() => {
     navigation.setOptions({ headerShown: false });
   }, [navigation]);
+
+  useEffect(() => {
+    if (lines.length > 0 || !documentId) {
+      return;
+    }
+    let active = true;
+    setLoadingDetail(true);
+    LabelService.getPendingPrintByDocument(String(documentId))
+      .then(fetched => {
+        if (!active) {
+          return;
+        }
+        const sorted = [...fetched].sort(
+          (left, right) => Number(left.line_no || 0) - Number(right.line_no || 0),
+        );
+        setLines(sorted);
+        setItem(sorted[0] ?? null);
+      })
+      .catch(error => {
+        console.log('Print detail load error:', error);
+        if (active) {
+          Alert.alert('Error', 'Unable to load pending items for this GR.');
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoadingDetail(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [documentId, lines.length]);
 
   useEffect(() => {
     Promise.all([
@@ -83,27 +142,41 @@ export default function PrintDetailScreen({
     await AsyncStorage.setItem(LABEL_SIZE_STORAGE_KEY, size);
   };
 
-  const qrPayload = useMemo(() => buildLabelQrPayload(item), [item]);
-  const quantityLabel = formatLabelQuantity(
-    item.open_quantity ?? item.quantity,
-    item.uom,
-  );
+  const qrPayload = useMemo(() => (item ? buildLabelQrPayload(item) : ''), [item]);
+  const quantityLabel = item
+    ? formatPlainQty(item.open_quantity ?? item.quantity, item.uom)
+    : '—';
   const copyCount = Math.max(1, Number(labelCount) || 1);
-  const serialManaged = Boolean(
-    item.serial_number || item.serial_no || item.is_serial_managed,
+  const materialLabel = materialLabelFor(item);
+  const selectedLineIndex = Math.max(
+    0,
+    lines.findIndex(line => line.item_id === item?.item_id),
   );
-  const trackingLabel = serialManaged
-    ? 'Serial'
-    : item.batch_code
-      ? 'Batch'
-      : 'Standard';
-  const trackingValue = serialManaged
-    ? item.serial_number || item.serial_no || '—'
-    : item.batch_code || '—';
+  const selectedLineLabel = `${selectedLineIndex + 1}. ${materialLabel || 'Material'}`;
+  const codeFormatLabel =
+    CODE_FORMAT_OPTIONS.find(option => option.key === codeFormat)?.label ||
+    'Barcode / QR';
 
-  const handlePrinted = async (copies: number) => {
-    const nextPrintedCount = (item.printed_labels ?? 0) + copies;
+  const filteredLines = useMemo(() => {
+    const query = lineItemSearch.trim().toLowerCase();
+    return lines
+      .map((line: any, index: number) => ({ line, index }))
+      .filter(({ line, index }) => {
+        if (!query) {
+          return true;
+        }
+        const label = `${index + 1}. ${materialLabelFor(line)}`.toLowerCase();
+        return label.includes(query);
+      });
+  }, [lines, lineItemSearch]);
 
+  const selectMaterial = (line: any) => {
+    setItem(line);
+    setLineItemSearch('');
+    setLineItemsOpen(false);
+  };
+
+  const handlePrinted = async () => {
     if (printerName.trim()) {
       await AsyncStorage.setItem(
         PRINTER_NAME_STORAGE_KEY,
@@ -111,15 +184,26 @@ export default function PrintDetailScreen({
       );
     }
 
-    setItem((current: typeof item) => ({
-      ...current,
-      printed_labels: nextPrintedCount,
-      status: 'PRINTED',
-    }));
+    const remaining = lines.filter(line => line.item_id !== item?.item_id);
+    setLines(remaining);
+
+    if (remaining.length > 0) {
+      const next = remaining[0];
+      setItem(next);
+      setLabelCount('1');
+
+      Alert.alert(
+        'Success',
+        `Label printed successfully. ${remaining.length} ${
+          remaining.length === 1 ? 'material' : 'materials'
+        } remaining in this GR.`,
+      );
+      return;
+    }
 
     Alert.alert(
       'Success',
-      'Label printed successfully. The line has moved out of the print queue.',
+      'Label printed successfully. All materials in this GR are printed.',
       [
         {
           text: 'OK',
@@ -141,9 +225,9 @@ export default function PrintDetailScreen({
         item_ids: [item.item_id],
         copies: copyCount,
         printer_name: printerName.trim() || null,
-        label_technology: 'SCANNER_CODE',
+        label_technology: codeFormat,
       });
-      await handlePrinted(copyCount);
+      await handlePrinted();
     } catch (error: any) {
       const message =
         typeof error?.response?.data?.detail === 'string'
@@ -155,102 +239,97 @@ export default function PrintDetailScreen({
     }
   };
 
+  if (loadingDetail) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <ScreenHeader title="Print Label" onBack={() => navigation.goBack()} />
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!item) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <ScreenHeader title="Print Label" onBack={() => navigation.goBack()} />
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+          <Text style={{ color: Colors.textSecondary, fontSize: 14 }}>
+            {documentNo
+              ? `No pending items found for ${documentNo}.`
+              : 'No pending items found.'}
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          accessibilityRole="button"
-          accessibilityLabel="Back">
-          <Text style={styles.backArrow}>←</Text>
-        </TouchableOpacity>
-        <View style={styles.headerCopy}>
-          <Text style={styles.headerTitle}>Print</Text>
-        </View>
-      </View>
+      <ScreenHeader title="Print Label" onBack={() => navigation.goBack()} />
 
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.contentContainer}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-        <View style={styles.sheet}>
+        <DetailSheet>
+          <Text style={styles.grTitle}>{formatGrLabel(item)}</Text>
 
-          <Text style={styles.materialCode} numberOfLines={1}>
-            {item.material_code || '—'}
-          </Text>
-          {item.material_name ? (
-            <Text style={styles.materialDesc} numberOfLines={2}>
-              {item.material_name}
-            </Text>
-          ) : null}
-
-          <View style={styles.metaRow}>
-            <View style={styles.metaChip}>
-              <Text style={styles.metaChipLabel}>{trackingLabel}</Text>
-              <Text style={styles.metaChipValue} numberOfLines={1}>
-                {trackingValue}
-              </Text>
-            </View>
-            <View style={[styles.metaChip, styles.metaChipAccent]}>
-              <Text style={styles.metaChipLabel}>Quantity</Text>
-              <Text style={[styles.metaChipValue, styles.primaryHighlight]}>
-                {quantityLabel}
-              </Text>
-            </View>
-          </View>
-
-          <Text style={styles.helperText}>
-            Line {item.line_no ?? '—'}
-            {item.su_no ? ` · ${item.su_no}` : ''}
-            {` · ${item.printed_labels ?? 0} printed`}
-          </Text>
-
-          <View style={styles.field}>
-            <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Copy</Text>
-            </View>
-            <TextInput
-              style={styles.textInput}
-              keyboardType="numeric"
-              value={labelCount}
-              onChangeText={setLabelCount}
-              placeholder="Enter number of labels"
-              placeholderTextColor={Colors.placeholder}
-              maxLength={4}
-            />
-          </View>
-
-          <View style={styles.field}>
-            <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Printer Name</Text>
-            </View>
-            <TextInput
-              style={styles.textInput}
-              value={printerName}
-              onChangeText={setPrinterName}
-              placeholder="Optional printer mapping"
-              placeholderTextColor={Colors.placeholder}
-              autoCapitalize="none"
-            />
-          </View>
-
-          <View style={styles.field}>
-            <View style={styles.fieldHeader}>
-              <Text style={styles.fieldLabel}>Label Size</Text>
-            </View>
+          <DetailFieldRow label={`Line Item (${lines.length})`} compact>
             <TouchableOpacity
-              style={styles.selectButton}
+              style={styles.sizeSelect}
+              onPress={() => setLineItemsOpen(true)}
+              activeOpacity={0.85}>
+              <Text style={styles.sizeSelectText} numberOfLines={1}>
+                {selectedLineLabel}
+              </Text>
+              <Text style={styles.selectChevron}>▾</Text>
+            </TouchableOpacity>
+          </DetailFieldRow>
+
+          <DetailFieldRow label="Material" compact>
+            <DetailValue compact>{materialLabel || '—'}</DetailValue>
+          </DetailFieldRow>
+
+          <DetailFieldRow label="Received Quantity" compact>
+            <DetailValue compact>{quantityLabel}</DetailValue>
+          </DetailFieldRow>
+
+          <DetailFieldRow label="Label Size" compact>
+            <TouchableOpacity
+              style={styles.sizeSelect}
               onPress={() => setSizePickerOpen(true)}
               activeOpacity={0.85}>
-              <Text style={styles.selectButtonText} numberOfLines={1}>
+              <Text style={styles.sizeSelectText} numberOfLines={1}>
                 {formatLabelSizeLabel(labelSize)}
               </Text>
               <Text style={styles.selectChevron}>▾</Text>
             </TouchableOpacity>
-          </View>
+          </DetailFieldRow>
+
+          <DetailFieldRow label="Code Format" compact>
+            <TouchableOpacity
+              style={styles.sizeSelect}
+              onPress={() => setFormatPickerOpen(true)}
+              activeOpacity={0.85}>
+              <Text style={styles.sizeSelectText} numberOfLines={1}>
+                {codeFormatLabel}
+              </Text>
+              <Text style={styles.selectChevron}>▾</Text>
+            </TouchableOpacity>
+          </DetailFieldRow>
+
+          <DetailFieldRow label="Label Count" compact>
+            <TextInput
+              style={styles.countInput}
+              keyboardType="numeric"
+              value={labelCount}
+              onChangeText={setLabelCount}
+              maxLength={4}
+            />
+          </DetailFieldRow>
 
           <View style={styles.buttonRow}>
             <TouchableOpacity
@@ -259,22 +338,114 @@ export default function PrintDetailScreen({
               onPress={() => setPreviewOpen(true)}>
               <Text style={styles.previewBtnText}>Print Preview</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.confirmBtn, printing && styles.btnDisabled]}
-              activeOpacity={0.8}
-              disabled={printing}
-              onPress={handlePrint}>
-              {printing ? (
-                <ActivityIndicator color={Colors.white} size="small" />
-              ) : (
-                <Text style={styles.confirmBtnText}>
-                  {copyCount > 1 ? `Print ${copyCount} labels` : 'Print Label'}
-                </Text>
-              )}
-            </TouchableOpacity>
+            <ConfirmActionButton
+              inline
+              title={copyCount > 1 ? `Print ${copyCount} labels` : 'Print Label'}
+              onPress={handlePrint}
+              loading={printing}
+            />
           </View>
-        </View>
+        </DetailSheet>
       </ScrollView>
+
+      <Modal
+        visible={lineItemsOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLineItemsOpen(false)}>
+        <Pressable
+          style={styles.pickerOverlay}
+          onPress={() => setLineItemsOpen(false)}>
+          <Pressable style={styles.pickerSheet} onPress={() => { }}>
+            <Text style={styles.pickerTitle}>
+              Select line item ({lines.length})
+            </Text>
+            <View style={styles.lineItemSearchWrap}>
+              <TextInput
+                value={lineItemSearch}
+                onChangeText={setLineItemSearch}
+                placeholder="Search line item..."
+                placeholderTextColor="#9CA3AF"
+                style={styles.lineItemSearchInput}
+                autoCorrect={false}
+              />
+              {lineItemSearch ? (
+                <TouchableOpacity
+                  onPress={() => setLineItemSearch('')}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <Text style={styles.lineItemSearchClear}>✕</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+            <ScrollView
+              style={styles.materialList}
+              keyboardShouldPersistTaps="handled">
+              {filteredLines.length ? (
+                filteredLines.map(({ line, index }) => {
+                  const selected = line.item_id === item?.item_id;
+                  return (
+                    <TouchableOpacity
+                      key={String(line.item_id || line.line_no || index)}
+                      style={[
+                        styles.pickerOption,
+                        selected && styles.pickerOptionSelected,
+                      ]}
+                      onPress={() => selectMaterial(line)}>
+                      <Text
+                        style={[
+                          styles.pickerOptionText,
+                          selected && styles.pickerOptionTextSelected,
+                        ]}
+                        numberOfLines={2}>
+                        {`${index + 1}. ${materialLabelFor(line) || 'Material'}`}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })
+              ) : (
+                <Text style={styles.lineItemEmpty}>No matching line items</Text>
+              )}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal
+        visible={formatPickerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setFormatPickerOpen(false)}>
+        <Pressable
+          style={styles.pickerOverlay}
+          onPress={() => setFormatPickerOpen(false)}>
+          <Pressable style={styles.pickerSheet} onPress={() => { }}>
+            <Text style={styles.pickerTitle}>Select code format</Text>
+            {CODE_FORMAT_OPTIONS.map(option => {
+              const selected = codeFormat === option.key;
+              return (
+                <TouchableOpacity
+                  key={option.key}
+                  style={[
+                    styles.pickerOption,
+                    selected && styles.pickerOptionSelected,
+                  ]}
+                  onPress={() => {
+                    setCodeFormat(option.key);
+                    setFormatPickerOpen(false);
+                  }}>
+                  <Text
+                    style={[
+                      styles.pickerOptionText,
+                      selected && styles.pickerOptionTextSelected,
+                    ]}>
+                    {option.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       <Modal
         visible={sizePickerOpen}
@@ -410,14 +581,118 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 16,
   },
-  sheet: {
-    backgroundColor: Colors.white,
-    borderRadius: Radius.md,
+  grTitle: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '700',
+    color: '#1A1A1A',
+    marginBottom: 8,
+  },
+  lineItemBlock: {
+    marginBottom: 10,
     borderWidth: 1,
     borderColor: Colors.border,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.white,
+    overflow: 'hidden',
+  },
+  lineItemHeader: {
+    height: 38,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F8FAFC',
+  },
+  lineItemHeaderText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  lineItemList: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
+  },
+  lineItemSearchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+    paddingHorizontal: 10,
+    height: 38,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.white,
+  },
+  lineItemSearchInput: {
+    flex: 1,
+    fontSize: 13,
+    color: Colors.text,
+    paddingVertical: 0,
+  },
+  lineItemSearchClear: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    paddingLeft: 6,
+  },
+  lineItemScroll: {
+    maxHeight: 200,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
+  },
+  lineItemEmpty: {
+    paddingVertical: 14,
+    textAlign: 'center',
+    fontSize: 13,
+    color: Colors.textSecondary,
+  },
+  lineItemOption: {
     paddingHorizontal: 12,
-    paddingTop: 12,
-    paddingBottom: 12,
+    paddingVertical: 9,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.border,
+  },
+  lineItemOptionSelected: {
+    backgroundColor: '#E3F2FD',
+  },
+  lineItemOptionText: {
+    fontSize: 13,
+    color: Colors.text,
+  },
+  lineItemOptionTextSelected: {
+    fontWeight: '700',
+    color: Colors.primary,
+  },
+  sizeSelect: {
+    flex: 1,
+    height: 36,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: Colors.white,
+  },
+  sizeSelectText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  countInput: {
+    width: 72,
+    height: 36,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 0,
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.text,
+    backgroundColor: Colors.white,
   },
   field: {
     marginTop: 10,
@@ -589,23 +864,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0,
   },
-  confirmBtn: {
-    flex: 1,
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.sm,
-    height: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  btnDisabled: {
-    opacity: 0.7,
-  },
-  confirmBtnText: {
-    color: Colors.white,
-    fontSize: 14,
-    fontWeight: '700',
-    letterSpacing: 0,
-  },
   pickerOverlay: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.45)',
@@ -618,6 +876,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 28,
+  },
+  materialList: {
+    maxHeight: 210,
   },
   pickerTitle: {
     fontSize: 15,

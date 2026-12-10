@@ -1,0 +1,21 @@
+$kind: http-request
+description: Step 2. Create the transfer document. Stores storage_transfer_document_id.
+url: '{{baseUrl}}/warehouse/transfers/storage-location-to-storage-location'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"source_storage_location_code\": \"{{source_storage_location_code}}\",\n  \"destination_storage_location_code\": \"{{destination_storage_location_code}}\",\n  \"source_warehouse_code\": \"{{warehouse_code}}\",\n  \"destination_warehouse_code\": \"{{warehouse_code}}\",\n  \"movement_code\": \"WMSD-311\",\n  \"remarks\": \"Storage Location Transfer via Mobile\",\n  \"items\": [\n    {\n      \"material_code\": \"{{material_code}}\",\n      \"quantity\": 1,\n      \"uom\": \"{{uom}}\",\n      \"from_bin_code\": \"{{from_bin_code}}\",\n      \"to_bin_code\": \"{{to_bin_code}}\"\n    }\n  ]\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Create Storage Location Transfer.resources/examples
+order: 2000

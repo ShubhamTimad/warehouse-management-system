@@ -8,7 +8,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from openpyxl import Workbook
-from openpyxl.styles import Font
+from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT
@@ -18,6 +18,7 @@ from reportlab.lib.units import inch
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 BRAND_RED = colors.HexColor("#E1242A")
+BRAND_NAVY = colors.HexColor("#1E3A8A")
 ROW_ALT = colors.HexColor("#F8FAFC")
 def _logo_path() -> Path | None:
     """Docker copies backend/assets only. Local dev also has frontend/public."""
@@ -89,7 +90,7 @@ def _clean_pdf_text(value: str) -> str:
 
 
 def _logo_image():
-    """Official TIMAD logo bundled in the backend image."""
+    """Official TiMAD logo bundled in the backend image."""
     logo_path = _logo_path()
     if logo_path is not None:
         return Image(str(logo_path), width=1.35 * inch, height=0.42 * inch, kind="proportional")
@@ -99,7 +100,7 @@ def _logo_image():
         fontSize=14,
         textColor=BRAND_RED,
     )
-    return Paragraph("TIMAD", fallback)
+    return Paragraph("TiMAD", fallback)
 
 
 def _pdf_styles() -> dict[str, ParagraphStyle]:
@@ -304,7 +305,7 @@ def _pdf_data_table(
     available_width: float,
 ) -> Table:
     col_widths = _column_widths(document.headers, document.rows, available_width)
-    header_fill = document.header_fill or BRAND_RED
+    header_fill = document.header_fill or BRAND_NAVY
     header_text = document.header_text or colors.white
     header_style = ParagraphStyle(
         "ReportHeaderCellColored",
@@ -343,7 +344,7 @@ def _draw_page_frame(canvas, doc) -> None:
     canvas.line(PDF_MARGIN, 28, doc.pagesize[0] - PDF_MARGIN, 28)
     canvas.setFont("Helvetica", 8)
     canvas.setFillColor(colors.HexColor("#6B7280"))
-    canvas.drawString(PDF_MARGIN, 16, "TIMAD — Confidential")
+    canvas.drawString(PDF_MARGIN, 16, "TiMAD — Confidential")
     canvas.drawRightString(doc.pagesize[0] - PDF_MARGIN, 16, f"Page {canvas.getPageNumber()}")
     canvas.restoreState()
 
@@ -368,8 +369,11 @@ def build_xlsx(document: ReportDocument) -> bytes:
     ws.append([])
     ws.append(document.headers)
     header_row = ws.max_row
+    xlsx_header_fill = PatternFill("solid", fgColor="1E3A8A")
+    xlsx_header_font = Font(bold=True, color="FFFFFF")
     for cell in ws[header_row]:
-        cell.font = Font(bold=True)
+        cell.font = xlsx_header_font
+        cell.fill = xlsx_header_fill
 
     for row in document.rows:
         ws.append([_safe_cell(v) for v in row])

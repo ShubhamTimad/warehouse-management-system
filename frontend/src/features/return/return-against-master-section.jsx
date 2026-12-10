@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState } from"react";
 import { ChevronRight, ClipboardList, History, Search } from"lucide-react";
 import { useAuth } from"@/context/auth-context";
-import { AuditLogTimeline } from"@/components/common/audit-log-timeline";
+import {
+  AuditLogTimeline,
+  sortAuditEventsNewestFirst,
+} from"@/components/common/audit-log-timeline";
 import { PageLoader } from"@/components/ui/page-loader";
 import {
   AdminDataTable,
   AdminTableBodyRow,
-} from"@/components/layout/list-page-ui";
+  AdminTablePagination,
+} from "@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
   AdminTableCell,
@@ -46,8 +50,41 @@ function DetailRow({ label, value, labelWidth ="w-36 sm:w-44" }) {
   );
 }
 
+function getReservationIsoDate(reservation) {
+  if (!reservation) return "";
+  const raw = reservation.reservation_date || reservation.created_at || reservation.date;
+  if (!raw) return "";
+  if (typeof raw === "string" && /^\d{4}-\d{2}-\d{2}/.test(raw)) {
+    return raw.slice(0, 10);
+  }
+  try {
+    const d = new Date(raw);
+    if (!isNaN(d.getTime())) {
+      return d.toISOString().slice(0, 10);
+    }
+  } catch {}
+  return "";
+}
+
+function getOrderIsoDate(order) {
+  if (!order) return "";
+  const raw = order.order_date || order.created_at || order.date;
+  if (!raw) return "";
+  if (typeof raw === "string" && /^\d{4}-\d{2}-\d{2}/.test(raw)) {
+    return raw.slice(0, 10);
+  }
+  try {
+    const d = new Date(raw);
+    if (!isNaN(d.getTime())) {
+      return d.toISOString().slice(0, 10);
+    }
+  } catch {}
+  return "";
+}
+
 export function ReturnAgainstMasterSection({
   sourceType,
+  loading = false,
   orders = [],
   reservations = [],
   emptyBins = [],
@@ -64,14 +101,29 @@ export function ReturnAgainstMasterSection({
   navResetKey,
   initialTab = "all",
   warehouseCode = "",
+  initialFromDate = "",
+  initialToDate = "",
 }) {
   const auth = useAuth();
   const operatorName =
     auth?.user?.full_name || auth?.user?.username || "System Operator";
 
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [view, setView] = useState("list");
   const [tabFilter, setTabFilter] = useState(initialTab || "all");
+  const [fromDate, setFromDate] = useState(initialFromDate || "");
+  const [toDate, setToDate] = useState(initialToDate || "");
+
+  useEffect(() => {
+    setFromDate(initialFromDate || "");
+    setToDate(initialToDate || "");
+  }, [initialFromDate, initialToDate, navResetKey]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, tabFilter, sourceType, navResetKey, fromDate, toDate]);
 
   useEffect(() => {
     setView("list");
@@ -85,9 +137,17 @@ export function ReturnAgainstMasterSection({
   const tabCounts = useMemo(() => {
     const list = sourceType === "order" ? orders : reservations;
     const returnable = (Array.isArray(list) ? list : []).filter((item) => {
-      return Array.isArray(item?.items)
+      const hasIssued = Array.isArray(item?.items)
         ? item.items.some((i) => Number(i.issued_quantity ?? 0) > 0)
         : true;
+      if (!hasIssued) return false;
+      if (fromDate || toDate) {
+        const d = sourceType === "order" ? getOrderIsoDate(item) : getReservationIsoDate(item);
+        if (!d) return false;
+        if (fromDate && d < fromDate) return false;
+        if (toDate && d > toDate) return false;
+      }
+      return true;
     });
 
     let closedCount = 0;
@@ -111,7 +171,7 @@ export function ReturnAgainstMasterSection({
       closed: closedCount,
       return: returnCount,
     };
-  }, [orders, reservations, sourceType]);
+  }, [orders, reservations, sourceType, fromDate, toDate]);
 
   const returnableOrders = useMemo(() => {
     const normalized = search.trim().toLowerCase();
@@ -121,6 +181,13 @@ export function ReturnAgainstMasterSection({
           ? order.items.some((item) => Number(item.issued_quantity ?? 0) > 0)
           : true;
         if (!hasIssued) return false;
+
+        if (fromDate || toDate) {
+          const ordDate = getOrderIsoDate(order);
+          if (!ordDate) return false;
+          if (fromDate && ordDate < fromDate) return false;
+          if (toDate && ordDate > toDate) return false;
+        }
 
         const status = String(returnSourceStatus(order) || "").toUpperCase();
         const rawStatus = String(order?.status || "").toUpperCase();
@@ -151,7 +218,7 @@ export function ReturnAgainstMasterSection({
       .sort((left, right) =>
         left.order_number.localeCompare(right.order_number),
       );
-  }, [orders, search, tabFilter]);
+  }, [orders, search, tabFilter, fromDate, toDate]);
 
   const returnableReservations = useMemo(() => {
     const normalized = search.trim().toLowerCase();
@@ -161,6 +228,13 @@ export function ReturnAgainstMasterSection({
           ? res.items.some((item) => Number(item.issued_quantity ?? 0) > 0)
           : true;
         if (!hasIssued) return false;
+
+        if (fromDate || toDate) {
+          const resDate = getReservationIsoDate(res);
+          if (!resDate) return false;
+          if (fromDate && resDate < fromDate) return false;
+          if (toDate && resDate > toDate) return false;
+        }
 
         const status = String(returnSourceStatus(res) || "").toUpperCase();
         const rawStatus = String(res?.status || "").toUpperCase();
@@ -196,7 +270,14 @@ export function ReturnAgainstMasterSection({
           String(left?.reservation_number ?? ""),
         );
       });
-  }, [reservations, search, tabFilter]);
+  }, [reservations, search, tabFilter, fromDate, toDate]);
+
+  const currentList =
+    sourceType === "order" ? returnableOrders : returnableReservations;
+  const totalPages = Math.max(1, Math.ceil(currentList.length / pageSize));
+  const paginatedList = useMemo(() => {
+    return currentList.slice((page - 1) * pageSize, page * pageSize);
+  }, [currentList, page, pageSize]);
 
   useEffect(() => {
     if (view ==="detail") {
@@ -255,6 +336,7 @@ export function ReturnAgainstMasterSection({
       id:"doc-created",
       title: `${docTypeLabel} Scheduled & Open for Issue`,
       display_time: formatDateTime(selectedSource.created_at || sourceDate),
+      sortTime: selectedSource.created_at || sourceDate,
       actor_name: creatorName,
       fields: [
         { label:"Document", value: sourceNumber },
@@ -401,15 +483,16 @@ export function ReturnAgainstMasterSection({
       const sourceBin = resolveSourceBinCode(item);
 
       if (issuedQty > 0) {
+        const rawIssuedAt =
+          item.issued_at ||
+          item.updated_at ||
+          selectedSource.updated_at ||
+          selectedSource.created_at;
         auditEvents.push({
           id: `item-issued-${item.id || idx}`,
           title: `Stock Picked & Issued (${matCode})`,
-          display_time: formatDateTime(
-            item.issued_at ||
-              item.updated_at ||
-              selectedSource.updated_at ||
-              selectedSource.created_at,
-          ),
+          display_time: formatDateTime(rawIssuedAt),
+          sortTime: rawIssuedAt,
           actor_name: operatorName,
           fields: [
             {
@@ -437,13 +520,14 @@ export function ReturnAgainstMasterSection({
       // 3. Return Putaway from Floor back into Bin
       if (returnedQty > 0) {
         const destBin = resolveDestinationBinCode(item);
+        const rawReturnedAt =
+          item.returned_at || item.updated_at || selectedSource.updated_at;
 
         auditEvents.push({
           id: `item-returned-${item.id || idx}`,
           title: `Return Putaway Confirmed (${matCode})`,
-          display_time: formatDateTime(
-            item.returned_at || item.updated_at || selectedSource.updated_at,
-          ),
+          display_time: formatDateTime(rawReturnedAt),
+          sortTime: rawReturnedAt,
           actor_name: operatorName,
           fields: [
             {
@@ -474,12 +558,13 @@ export function ReturnAgainstMasterSection({
       selectedSource.returns.forEach((retDoc, rIdx) => {
         const retItems = Array.isArray(retDoc.items) ? retDoc.items : [];
         retItems.forEach((rItem, iIdx) => {
+          const rawRetDocAt =
+            rItem.created_at || retDoc.created_at || selectedSource.updated_at;
           auditEvents.push({
             id: `ret-doc-${retDoc.id || rIdx}-${rItem.id || iIdx}`,
             title: `Return Putaway Voucher (${rItem.material_code ||"Material"})`,
-            display_time: formatDateTime(
-              rItem.created_at || retDoc.created_at || selectedSource.updated_at,
-            ),
+            display_time: formatDateTime(rawRetDocAt),
+            sortTime: rawRetDocAt,
             actor_name: retDoc.created_by_name || operatorName,
             fields: [
               {
@@ -512,14 +597,15 @@ export function ReturnAgainstMasterSection({
       normalizeStatus(selectedSource.status) ==="COMPLETED";
 
     if (isClosed) {
+      const rawClosedAt =
+        selectedSource.completed_at ||
+        selectedSource.updated_at ||
+        selectedSource.created_at;
       auditEvents.push({
         id:"doc-closed",
         title: `${docTypeLabel} Closed`,
-        display_time: formatDateTime(
-          selectedSource.completed_at ||
-            selectedSource.updated_at ||
-            selectedSource.created_at,
-        ),
+        display_time: formatDateTime(rawClosedAt),
+        sortTime: rawClosedAt,
         actor_name: operatorName,
         fields: [{ label:"Status", value:"CLOSED" }],
         description: `All material issuance and return operations for ${sourceNumber} have been finalized and recorded.`,
@@ -657,7 +743,7 @@ export function ReturnAgainstMasterSection({
             <div className="flex items-center gap-2.5">
               <History className="size-5 text-primary" aria-hidden />
               <h2 className="text-base font-bold tracking-tight text-foreground">
-                {docTypeLabel} Return & Issue Audit Log
+                Audit Trail
               </h2>
             </div>
             <span className="text-xs font-medium text-muted-foreground">
@@ -667,7 +753,7 @@ export function ReturnAgainstMasterSection({
 
           <div className="pt-2">
             <AuditLogTimeline
-              items={auditEvents}
+              items={sortAuditEventsNewestFirst(auditEvents)}
               emptyText="No return or issue audit records found."
             />
           </div>
@@ -727,7 +813,7 @@ export function ReturnAgainstMasterSection({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 border-b border-border/60 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-4 py-3">
         <div className="relative min-w-[14rem] flex-1">
           <Search
             className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground/70"
@@ -745,16 +831,48 @@ export function ReturnAgainstMasterSection({
             className="pl-9"
           />
         </div>
-        <span className="text-xs font-medium text-muted-foreground">
-          {listCount} available for return
-        </span>
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span>From</span>
+            <Input
+              type="date"
+              value={fromDate || ""}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="h-9 w-36 text-xs bg-background"
+            />
+          </div>
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span>To</span>
+            <Input
+              type="date"
+              value={toDate || ""}
+              min={fromDate || undefined}
+              onChange={(e) => setToDate(e.target.value)}
+              className="h-9 w-36 text-xs bg-background"
+            />
+          </div>
+          {(fromDate || toDate) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setFromDate("");
+                setToDate("");
+              }}
+              className="h-9 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              Clear
+            </Button>
+          )}
+        </div>
       </div>
 
       <Table>
         <TableHeader>
           <AdminTableHeaderRow>
+            <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
             <AdminTableHeadCell>
-              {sourceType === "order" ? "Order" : "Reservation"}
+              {sourceType === "order" ? "Order No." : "Reservation No."}
             </AdminTableHeadCell>
             <AdminTableHeadCell>
               {sourceType === "reservation" ? "Date & Time" : "Date"}
@@ -766,13 +884,20 @@ export function ReturnAgainstMasterSection({
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
-          {sourceType === "order" ? (
+          {loading ? (
+            <AdminTableEmptyRow colSpan={7}>
+              <PageLoader className="min-h-32" />
+            </AdminTableEmptyRow>
+          ) : sourceType === "order" ? (
             returnableOrders.length ? (
-              returnableOrders.map((order) => (
+              paginatedList.map((order, idx) => (
                 <AdminTableBodyRow
                   key={order.id}
                   interactive={false}
                 >
+                  <AdminTableCell className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
+                    {(page - 1) * pageSize + idx + 1}
+                  </AdminTableCell>
                   <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {order.order_number}
                   </AdminTableCell>
@@ -806,7 +931,7 @@ export function ReturnAgainstMasterSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={6}>
+              <AdminTableEmptyRow colSpan={7}>
                 {tabFilter === "closed"
                   ? "No closed orders found."
                   : tabFilter === "return"
@@ -815,11 +940,14 @@ export function ReturnAgainstMasterSection({
               </AdminTableEmptyRow>
             )
           ) : returnableReservations.length ? (
-            returnableReservations.map((res) => (
+            paginatedList.map((res, idx) => (
               <AdminTableBodyRow
                 key={res.id}
                 interactive={false}
               >
+                <AdminTableCell className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
+                  {(page - 1) * pageSize + idx + 1}
+                </AdminTableCell>
                 <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {res.reservation_number}
                 </AdminTableCell>
@@ -856,7 +984,7 @@ export function ReturnAgainstMasterSection({
               </AdminTableBodyRow>
             ))
           ) : (
-            <AdminTableEmptyRow colSpan={6}>
+            <AdminTableEmptyRow colSpan={7}>
               {tabFilter === "closed"
                 ? "No closed reservations found."
                 : tabFilter === "return"
@@ -866,6 +994,14 @@ export function ReturnAgainstMasterSection({
           )}
         </TableBody>
       </Table>
+      <AdminTablePagination
+        page={page}
+        totalPages={totalPages}
+        total={currentList.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={setPageSize}
+      />
     </AdminDataTable>
   );
 }

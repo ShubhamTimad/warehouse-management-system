@@ -12,7 +12,11 @@ from db.session import get_db
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.bin.model import Bin
 from modules.platform.rack.model import Rack
-from modules.platform.rack.schema import RackCreate, RackUpdate
+from modules.platform.rack.schema import (
+    RackCreate,
+    RackUpdate,
+    RackWithBinsGenerateRequest,
+)
 from modules.platform.storage_location.model import StorageLocation
 from modules.platform.warehouse.model import Warehouse
 
@@ -197,6 +201,113 @@ class RackService:
         except IntegrityError as exc:
             self._db.rollback()
             raise ConflictError("Could not delete rack because other records still reference it.") from exc
+
+
+    def create_rack_with_bins(
+        self,
+        data: RackWithBinsGenerateRequest,
+    ) -> dict[str, object]:
+        self._get_storage_location(data.storage_location_id)
+        self._ensure_unique_code_in_storage_location(
+            data.storage_location_id,
+            data.rack_code,
+        )
+        rack = Rack(
+            rack_code=data.rack_code,
+            rack_name=data.rack_name,
+            description=data.description,
+            storage_location_id=data.storage_location_id,
+            is_active=True,
+        )
+        self._db.add(rack)
+        self._db.flush()
+
+        levels = data.levels if data.levels else ["A", "B", "C", "D"]
+        bays = max(1, min(data.bays_per_level, 50))
+        created_bins: list[Bin] = []
+
+        for level in levels:
+            lvl_clean = str(level).strip().upper()
+            if not lvl_clean:
+                continue
+            for bay in range(1, bays + 1):
+                if data.bin_naming_pattern and "{level}" in data.bin_naming_pattern:
+                    b_code = (
+                        data.bin_naming_pattern
+                        .replace("{rack_code}", data.rack_code)
+                        .replace("{level}", lvl_clean)
+                        .replace("{bay}", f"{bay:02d}")
+                    ).upper()
+                else:
+                    b_code = f"BIN-{data.rack_code}-{lvl_clean}{bay:02d}".upper()
+
+                b_name = f"Bin {lvl_clean}{bay:02d} ({data.rack_code})"
+
+                existing_bin = self._db.scalar(
+                    select(Bin.id).where(
+                        Bin.storage_location_id == data.storage_location_id,
+                        func.upper(Bin.bin_code) == b_code,
+                    )
+                )
+                if existing_bin is not None:
+                    self._db.rollback()
+                    raise ConflictError(f"Bin with code '{b_code}' already exists in this storage location.")
+
+                bin_obj = Bin(
+                    bin_code=b_code,
+                    bin_name=b_name,
+                    description=f"Storage bin level {lvl_clean} position {bay:02d} on rack {data.rack_code}.",
+                    storage_location_id=data.storage_location_id,
+                    rack_id=rack.id,
+                    is_active=True,
+                )
+                self._db.add(bin_obj)
+                created_bins.append(bin_obj)
+
+        try:
+            self._db.commit()
+        except IntegrityError as exc:
+            self._db.rollback()
+            raise ConflictError("Failed to generate rack and bins due to a conflict.") from exc
+
+        self._db.refresh(rack)
+        for b in created_bins:
+            self._db.refresh(b)
+
+        reloaded_rack = self.get_rack(rack.id)
+        return {
+            "rack": reloaded_rack,
+            "bins": created_bins,
+            "total_bins_created": len(created_bins),
+        }
+
+    def get_warehouse_map_layout(self, warehouse_id: str) -> dict[str, object]:
+        import json
+        from modules.platform.settings.lookup import get_setting
+
+        key = f"warehouse_map_layout_{warehouse_id}"
+        raw = get_setting(self._db, key)
+        if not raw:
+            return {"racks": {}, "gridSettings": {}}
+        try:
+            return json.loads(raw)
+        except Exception:
+            return {"racks": {}, "gridSettings": {}}
+
+    def save_warehouse_map_layout(self, warehouse_id: str, layout_data: dict[str, object]) -> dict[str, object]:
+        import json
+        from modules.platform.settings.model import Setting
+
+        key = f"warehouse_map_layout_{warehouse_id}"
+        val = json.dumps(layout_data)
+        row = self._db.scalar(select(Setting).where(Setting.key == key))
+        if row is None:
+            row = Setting(key=key, value=val)
+            self._db.add(row)
+        else:
+            row.value = val
+        self._db.commit()
+        return layout_data
 
 
 def get_rack_service(db: Session = Depends(get_db)) -> RackService:

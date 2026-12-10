@@ -1,0 +1,21 @@
+$kind: http-request
+description: Step 2. Order detail, including line ids.
+url: '{{baseUrl}}/warehouse/orders/:order_id'
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+- key: order_id
+  value: '{{order_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Get Warehouse Order.resources/examples
+order: 2000

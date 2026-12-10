@@ -1,0 +1,25 @@
+$kind: http-request
+description: Step 17. Post the inventory adjustment. This changes stock. Run it only after approve, and skip it when you rejected.
+url: '{{baseUrl}}/warehouse/inventory-count/documents/:document_id/post-adjustment'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: document_id
+  value: '{{pi_document_id}}'
+  disabled: false
+  description: '(Required) '
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"remarks\": \"Posted from Postman\"\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Post Stock Adjustment.resources/examples
+order: 17000

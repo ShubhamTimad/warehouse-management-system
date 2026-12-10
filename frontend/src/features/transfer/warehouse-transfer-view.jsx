@@ -14,12 +14,18 @@ import {
   XCircle,
 } from"lucide-react";
 import {
+  downloadXlsx,
   downloadCsv,
   matchesTransferDocumentSearch,
-} from"@/features/transfer/transfer-shared";
+} from "@/features/transfer/transfer-shared";
 import { TransferListToolbar } from"@/features/transfer/transfer-list-toolbar";
+import { TransferInfoGrid, TransferStatusPill } from "@/features/transfer/transfer-document-detail";
 import { AdminPanel } from"@/components/layout/admin-ui";
-import { AdminDataTable, AdminTableBodyRow } from"@/components/layout/list-page-ui";
+import {
+  AdminDataTable,
+  AdminTableBodyRow,
+  AdminTablePagination,
+} from "@/components/layout/list-page-ui";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
@@ -104,8 +110,14 @@ export function WarehouseTransferInboundView({
   const [search, setSearch] = useState("");
   const [fromDate, setFromDate] = useState(initialFromDate || "");
   const [toDate, setToDate] = useState(initialToDate || "");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [transferTypeTab, setTransferTypeTab] = useState("warehouse"); // 'warehouse' | 'plant'
   const [stage, setStage] = useState("list"); // 'list' | 'create' | 'detail'
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, fromDate, toDate, transferTypeTab]);
 
   useEffect(() => {
     if (initialFromDate !== undefined) setFromDate(initialFromDate || "");
@@ -170,7 +182,7 @@ export function WarehouseTransferInboundView({
 
   useEffect(() => {
     api
-      .get("/org-units?type=PLANT", { auth: true })
+      .get("/org-units?type=PLANT&limit=500", { auth: true })
       .then((res) => {
         const list = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
         if (list.length > 0) setInternalPlants(list);
@@ -607,6 +619,11 @@ export function WarehouseTransferInboundView({
     return dateFilteredTransfers.filter((document) => matchesTransferDocumentSearch(document, search));
   }, [search, dateFilteredTransfers]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredTransfers.length / pageSize));
+  const paginatedTransfers = useMemo(() => {
+    return filteredTransfers.slice((page - 1) * pageSize, page * pageSize);
+  }, [filteredTransfers, page, pageSize]);
+
   // ----------------------------------------------------
   // Creation Flow Handlers
   // ----------------------------------------------------
@@ -664,7 +681,7 @@ export function WarehouseTransferInboundView({
         api.get(`/warehouse/inventory/quants?bin_code=${encodeURIComponent(cleanBin)}&only_positive=true&limit=200`, {
           auth: true,
         }),
-        api.get(`/warehouse/serials?bin_code=${encodeURIComponent(cleanBin)}`, { auth: true }).catch(() => []),
+        api.get(`/warehouse/serials?bin_code=${encodeURIComponent(cleanBin)}&limit=500`, { auth: true }).catch(() => []),
       ]);
 
       setSourceQuants(quants || []);
@@ -924,16 +941,18 @@ export function WarehouseTransferInboundView({
   }
 
   function exportList() {
-    downloadCsv("warehouse-transfers.csv",
-      ["Document","Status","Origin Warehouse","Dest Warehouse","Posting date","Items"],
+    downloadXlsx(
+      "warehouse-transfers.xlsx",
+      ["Transfer No.", "Status", "Origin Warehouse", "Dest Warehouse", "Posting Date", "Items"],
       filteredTransfers.map((document) => [
         document.document_no,
         document.status,
-        document.warehouse_code ??"",
-        document.meta_json?.destination_warehouse_code ??"",
+        document.warehouse_code ?? "",
+        document.meta_json?.destination_warehouse_code ?? "",
         formatDate(document.posting_date),
         document.item_count,
       ]),
+      "Warehouse Transfers",
     );
   }
 
@@ -1515,6 +1534,75 @@ export function WarehouseTransferInboundView({
   // DETAIL VIEW
   // ==========================================
   if (stage ==="detail" && selectedWarehouseTransfer) {
+    const whMeta = selectedWarehouseTransfer.meta_json || {};
+    const plantDoc = isPlantTransferDocument(selectedWarehouseTransfer);
+    const originHeader = plantDoc ? "Origin Plant" : "Origin Warehouse";
+    const destHeader = plantDoc ? "Destination Plant" : "Destination Warehouse";
+    const originFallback = plantDoc
+      ? selectedWarehouseTransfer.plant_code
+      : selectedWarehouseTransfer.warehouse_code;
+    const destFallback = plantDoc
+      ? whMeta.destination_plant_code
+      : whMeta.destination_warehouse_code;
+    const summaryCells = [
+      {
+        key: "doc_no",
+        label: "Transfer No.",
+        content: selectedWarehouseTransfer.document_no || "—",
+      },
+      {
+        key: "origin_wh",
+        label: "Origin Warehouse",
+        content: selectedWarehouseTransfer.warehouse_code || "WH-MAIN",
+        subtext: selectedWarehouseTransfer.warehouse_name || null,
+      },
+      {
+        key: "dest_wh",
+        label: "Destination Warehouse",
+        content: whMeta.destination_warehouse_code || "WH-DEST",
+        subtext: whMeta.destination_warehouse_name || null,
+      },
+      {
+        key: "posting_date",
+        label: "Posting Date",
+        content: formatDate(selectedWarehouseTransfer.posting_date),
+      },
+      {
+        key: "status",
+        label: "Status",
+        content: <TransferStatusPill status={selectedWarehouseTransfer.status || "OPEN"} />,
+      },
+      {
+        key: "origin_plant",
+        label: "Origin Plant",
+        content: selectedWarehouseTransfer.plant_code || "—",
+      },
+      {
+        key: "dest_plant",
+        label: "Destination Plant",
+        content: whMeta.destination_plant_code || "—",
+      },
+      {
+        key: "line_items",
+        label: "Line Items",
+        content: (
+          <span className="tabular-nums">
+            {selectedWarehouseTransfer.item_count ?? selectedWarehouseTransferItems.length ?? 0}
+          </span>
+        ),
+      },
+      {
+        key: "ref_no",
+        label: "Reference No.",
+        content: selectedWarehouseTransfer.external_reference_no || "—",
+      },
+      {
+        key: "remarks",
+        label: "Remarks",
+        content: selectedWarehouseTransfer.remarks || "—",
+      },
+    ];
+
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <AdminPanel
@@ -1522,49 +1610,17 @@ export function WarehouseTransferInboundView({
           description="Warehouse-to-warehouse transfer material details"
           onBack={backToList}
         >
-          <div className="space-y-4 p-4">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-                <span className="text-xs text-muted-foreground">Origin Warehouse</span>
-                <p className="mt-1 text-sm font-bold">{selectedWarehouseTransfer.warehouse_code ||"WH-MAIN"}</p>
-                {selectedWarehouseTransfer.warehouse_name ? (
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">{selectedWarehouseTransfer.warehouse_name}</p>
-                ) : null}
-              </div>
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-                <span className="text-xs text-muted-foreground">Destination Warehouse</span>
-                <p className="mt-1 text-sm font-bold">
-                  {selectedWarehouseTransfer.meta_json?.destination_warehouse_code ||"WH-DEST"}
-                </p>
-                {selectedWarehouseTransfer.meta_json?.destination_warehouse_name ? (
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    {selectedWarehouseTransfer.meta_json.destination_warehouse_name}
-                  </p>
-                ) : null}
-              </div>
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-                <span className="text-xs text-muted-foreground">Posting Date</span>
-                <p className="mt-1 text-sm font-medium">{formatDate(selectedWarehouseTransfer.posting_date)}</p>
-              </div>
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-                <span className="text-xs text-muted-foreground">Reference No</span>
-                <p className="mt-1 text-sm font-medium">{selectedWarehouseTransfer.external_reference_no ||"—"}</p>
-              </div>
-            </div>
+          <div className="space-y-5 p-4">
+            <TransferInfoGrid cells={summaryCells} />
 
-            {selectedWarehouseTransfer.remarks ? (
-              <div className="rounded-lg border border-border/60 bg-muted/10 p-3">
-                <span className="text-xs text-muted-foreground">Remarks</span>
-                <p className="mt-1 text-sm">{selectedWarehouseTransfer.remarks}</p>
-              </div>
-            ) : null}
-
-            <div className="rounded-lg border border-border/60">
+            <div className="overflow-hidden rounded-xl border border-border/60">
               <Table>
                 <TableHeader>
                   <AdminTableHeaderRow>
                     <AdminTableHeadCell>Material Code</AdminTableHeadCell>
                     <AdminTableHeadCell>Material Description</AdminTableHeadCell>
+                    <AdminTableHeadCell>{originHeader}</AdminTableHeadCell>
+                    <AdminTableHeadCell>{destHeader}</AdminTableHeadCell>
                     <AdminTableHeadCell className="!text-left">Qty</AdminTableHeadCell>
                   </AdminTableHeaderRow>
                 </TableHeader>
@@ -1573,10 +1629,16 @@ export function WarehouseTransferInboundView({
                     selectedWarehouseTransferItems.map((item) => (
                       <AdminTableBodyRow key={item.id} interactive={false}>
                         <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
-                          {item.material_code || item.material?.material_code ||"—"}
+                          {item.material_code || item.material?.material_code || "—"}
                         </AdminTableCell>
                         <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
-                          {item.material_name || item.material?.material_name || item.material_description ||"—"}
+                          {item.material_name || item.material?.material_name || item.material_description || "—"}
+                        </AdminTableCell>
+                        <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+                          {item.from_bin_code || originFallback || "—"}
+                        </AdminTableCell>
+                        <AdminTableCell className="py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+                          {item.to_bin_code || destFallback || "—"}
                         </AdminTableCell>
                         <AdminTableCell className="py-2.5 !text-left text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                           {formatQuantityWithUom(
@@ -1587,7 +1649,7 @@ export function WarehouseTransferInboundView({
                       </AdminTableBodyRow>
                     ))
                   ) : (
-                    <AdminTableEmptyRow colSpan={3}>No material lines on this transfer order.</AdminTableEmptyRow>
+                    <AdminTableEmptyRow colSpan={5}>No material lines on this transfer order.</AdminTableEmptyRow>
                   )}
                 </TableBody>
               </Table>
@@ -1606,7 +1668,7 @@ export function WarehouseTransferInboundView({
       <TransferListToolbar
         search={search}
         onSearchChange={setSearch}
-        placeholder="Search transfer doc #, warehouse, reference..."
+        placeholder="Search by Transfer No., Origin Warehouse, Destination Warehouse ..."
         filteredCount={filteredTransfers.length}
         totalCount={dateFilteredTransfers.length}
         onExport={exportList}
@@ -1652,7 +1714,8 @@ export function WarehouseTransferInboundView({
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
-                  <AdminTableHeadCell>Document No</AdminTableHeadCell>
+                  <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
+                  <AdminTableHeadCell>Transfer No.</AdminTableHeadCell>
                   <AdminTableHeadCell>
                     {showTransferTypeTabs && transferTypeTab ==="plant" ?"Origin Plant" :"Origin Warehouse"}
                   </AdminTableHeadCell>
@@ -1666,7 +1729,7 @@ export function WarehouseTransferInboundView({
               </TableHeader>
               <TableBody>
                 {filteredTransfers.length === 0 ? (
-                  <AdminTableEmptyRow colSpan={6}>
+                  <AdminTableEmptyRow colSpan={7}>
                     <div className="py-8 text-center text-xs text-muted-foreground">
                       {showTransferTypeTabs
                         ? transferTypeTab ==="plant"
@@ -1676,7 +1739,7 @@ export function WarehouseTransferInboundView({
                     </div>
                   </AdminTableEmptyRow>
                 ) : (
-                  filteredTransfers.map((document) => {
+                  paginatedTransfers.map((document, idx) => {
                     const plantDoc = isPlantTransferDocument(document);
                     const fromCode = plantDoc
                       ? document.plant_code ||"—"
@@ -1690,6 +1753,9 @@ export function WarehouseTransferInboundView({
                         key={document.id}
                         interactive={false}
                       >
+                        <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
+                          {(page - 1) * pageSize + idx + 1}
+                        </AdminTableCell>
                         <AdminTableCell>
                           {document.document_no}
                         </AdminTableCell>
@@ -1725,6 +1791,14 @@ export function WarehouseTransferInboundView({
                 )}
               </TableBody>
             </Table>
+            <AdminTablePagination
+              page={page}
+              totalPages={totalPages}
+              total={filteredTransfers.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
     </AdminDataTable>
   );
 }

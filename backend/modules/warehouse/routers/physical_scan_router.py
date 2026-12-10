@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response, status
 from core.auth import CurrentUser, get_current_user
+from core.pagination import resolve_pagination, set_pagination_headers
 from core.permissions import require_permission
 from modules.warehouse.routers.common import get_actor_user_id, get_warehouse_ops_service, translate_warehouse_error
 from modules.warehouse.schema import (
@@ -41,23 +42,32 @@ def create_physical_scan_session(
 
 @router.get("/sessions", response_model=list[PhysicalScanSessionPublic])
 def list_physical_scan_sessions(
+    response: Response,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.physical_inventory.view"))],
     warehouse_code: str | None = Query(default=None),
     status_filter: str | None = Query(default=None, alias="status"),
     date_from: date | None = Query(default=None, alias="from"),
     date_to: date | None = Query(default=None, alias="to"),
-    limit: int = Query(default=200, ge=1, le=500),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=20, ge=1, le=500),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=500),
 ) -> list[PhysicalScanSessionPublic]:
     try:
-        return physical_scan.list_sessions(
+        paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=500)
+        rows = physical_scan.list_sessions(
             svc,
             warehouse_code=warehouse_code,
             status_filter=status_filter,
             date_from=date_from,
             date_to=date_to,
-            limit=limit,
+            offset=paging.offset,
+            limit=paging.limit,
         )
+        set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+        return rows
     except Exception as exc:
         raise translate_warehouse_error(exc) from exc
 

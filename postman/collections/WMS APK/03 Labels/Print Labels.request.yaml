@@ -1,0 +1,21 @@
+$kind: http-request
+description: Step 2. Print one pending line. Same body the print screen sends.
+url: '{{baseUrl}}/warehouse/labels/print'
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+- key: baseUrl
+  value: '{{baseUrl}}'
+  description: APK host from WMS/src/api/config.ts. No trailing slash.
+body:
+  type: json
+  content: "{\n  \"document_id\": \"{{document_id}}\",\n  \"item_ids\": [\n    \"{{item_id}}\"\n  ],\n  \"copies\": 1,\n  \"printer_name\": null,\n  \"label_technology\": \"SCANNER_CODE\"\n}"
+auth:
+  type: bearer
+  credentials:
+    token: '{{access_token}}'
+settings: {}
+examples: ./.resources/Print Labels.resources/examples
+order: 2000

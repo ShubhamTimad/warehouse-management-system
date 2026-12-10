@@ -1,9 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from core.auth import CurrentUser, get_current_user
+from core.pagination import resolve_pagination, set_pagination_headers
 from core.permissions import require_permission
 from db.session import get_db
 from modules.platform.approvals.inbox_service import ApprovalInboxService
@@ -33,12 +34,22 @@ def get_inbox(db: Session = Depends(get_db)) -> ApprovalInboxService:
 
 @router.get("/my-tasks", response_model=list[MyApprovalTaskItem])
 def my_tasks(
+    response: Response,
     current: Annotated[CurrentUser, Depends(get_current_user)],
     inbox: Annotated[ApprovalInboxService, Depends(get_inbox)],
     _: Annotated[None, Depends(require_permission("approval.view"))],
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=20, ge=1, le=500),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=500),
 ) -> list[MyApprovalTaskItem]:
+    paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=500)
     rows = inbox.get_my_tasks_enriched(user_id=int(current.subject))
-    return [MyApprovalTaskItem.model_validate(r) for r in rows]
+    total = len(rows)
+    set_pagination_headers(response, total=total, offset=paging.offset, limit=paging.limit)
+    sliced = rows[paging.offset : paging.offset + paging.limit]
+    return [MyApprovalTaskItem.model_validate(r) for r in sliced]
 
 
 @router.get("/requests/{request_id}", response_model=ApprovalRequestPublic)

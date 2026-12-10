@@ -3,9 +3,10 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from core.auth import CurrentUser, get_current_user
+from core.pagination import resolve_pagination, set_pagination_headers
 from core.permissions import (
     get_user_permitted_warehouse_ids,
     require_permission,
@@ -60,6 +61,7 @@ def _validate_plant_transfer_view_access(
 
 @router.get("/transfers/bin-to-bin", response_model=list[WarehouseDocumentPublic])
 def list_bin_transfers(
+    response: Response,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     current: Annotated[CurrentUser, Depends(get_current_user)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
@@ -69,10 +71,15 @@ def list_bin_transfers(
     document_no: str | None = Query(default=None),
     external_reference_no: str | None = Query(default=None),
     material_code: str | None = Query(default=None),
-    limit: int = Query(default=200, ge=1, le=500),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=20, ge=1, le=500),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=500),
 ) -> list[WarehouseDocumentPublic]:
+    paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=500)
     permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
-    return svc.list_documents(
+    rows = svc.list_documents(
         document_types=BIN_TRANSFER_DOCUMENT_TYPES,
         status_filter=status_filter,
         plant_id=plant_id,
@@ -80,9 +87,12 @@ def list_bin_transfers(
         document_no=document_no,
         external_reference_no=external_reference_no,
         material_code=material_code,
-        limit=limit,
+        offset=paging.offset,
+        limit=paging.limit,
         permitted_warehouse_ids=permitted,
     )
+    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+    return rows
 
 
 @router.get("/transfers/bin-to-bin/{document_id}", response_model=WarehouseDocumentPublic)
@@ -174,6 +184,7 @@ def confirm_bin_transfer(
 
 @router.get("/transfers/storage-location-to-storage-location", response_model=list[WarehouseDocumentPublic])
 def list_storage_location_transfers(
+    response: Response,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     current: Annotated[CurrentUser, Depends(get_current_user)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
@@ -183,10 +194,15 @@ def list_storage_location_transfers(
     document_no: str | None = Query(default=None),
     external_reference_no: str | None = Query(default=None),
     material_code: str | None = Query(default=None),
-    limit: int = Query(default=200, ge=1, le=500),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=20, ge=1, le=500),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=500),
 ) -> list[WarehouseDocumentPublic]:
+    paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=500)
     permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
-    return svc.list_documents(
+    rows = svc.list_documents(
         document_types=STORAGE_LOCATION_TRANSFER_DOCUMENT_TYPES,
         status_filter=status_filter,
         plant_id=plant_id,
@@ -194,9 +210,12 @@ def list_storage_location_transfers(
         document_no=document_no,
         external_reference_no=external_reference_no,
         material_code=material_code,
-        limit=limit,
+        offset=paging.offset,
+        limit=paging.limit,
         permitted_warehouse_ids=permitted,
     )
+    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+    return rows
 
 
 @router.get(
@@ -284,6 +303,7 @@ def confirm_storage_location_transfer(
 
 @router.get("/transfers/plant-to-plant", response_model=list[WarehouseDocumentPublic])
 def list_plant_transfers(
+    response: Response,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     current: Annotated[CurrentUser, Depends(get_current_user)],
     _: Annotated[None, Depends(require_permission("warehouse_ops.tasks.view"))],
@@ -293,10 +313,15 @@ def list_plant_transfers(
     document_no: str | None = Query(default=None),
     external_reference_no: str | None = Query(default=None),
     material_code: str | None = Query(default=None),
-    limit: int = Query(default=200, ge=1, le=500),
+    skip: int = Query(default=0, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=20, ge=1, le=500),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=500),
 ) -> list[WarehouseDocumentPublic]:
+    paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=500)
     permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
-    return svc.list_documents(
+    rows = svc.list_documents(
         document_types=PLANT_TRANSFER_DOCUMENT_TYPES,
         status_filter=status_filter,
         plant_id=plant_id,
@@ -304,9 +329,12 @@ def list_plant_transfers(
         document_no=document_no,
         external_reference_no=external_reference_no,
         material_code=material_code,
-        limit=limit,
+        offset=paging.offset,
+        limit=paging.limit,
         permitted_warehouse_ids=permitted,
     )
+    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+    return rows
 
 
 @router.get("/transfers/plant-to-plant/{document_id}", response_model=WarehouseDocumentPublic)

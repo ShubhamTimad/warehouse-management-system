@@ -1,3 +1,5 @@
+import { PlantTransferOrdersView } from "@/features/transfer/plant-transfer-orders-view";
+import { TransferOrdersView } from "@/features/transfer/transfer-orders-view";
 import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/auth-context";
@@ -29,7 +31,7 @@ function normalizePlantCode(raw) {
   return s;
 }
 
-export function WorkspaceTransferSection({
+function LegacyWorkspaceTransferSection({
   activePage,
   activeWarehouseCode = "",
   onViewChange,
@@ -164,50 +166,50 @@ export function WorkspaceTransferSection({
           console.error("Failed to load storage-location transfers", err);
           return [];
         }),
-        api.get("/org-units?type=PLANT", { auth: true }).catch(() => []),
+        api.get("/org-units?type=PLANT&limit=500", { auth: true }).catch(() => []),
       ]);
       const safeQuants = Array.isArray(quants)
         ? quants
         : Array.isArray(quants?.items)
-        ? quants.items
-        : Array.isArray(quants?.data)
-        ? quants.data
-        : [];
+          ? quants.items
+          : Array.isArray(quants?.data)
+            ? quants.data
+            : [];
       const safeEmpty = Array.isArray(empty)
         ? empty
         : Array.isArray(empty?.items)
-        ? empty.items
-        : Array.isArray(empty?.data)
-        ? empty.data
-        : [];
+          ? empty.items
+          : Array.isArray(empty?.data)
+            ? empty.data
+            : [];
       const safePlants = Array.isArray(plantsRes)
         ? plantsRes
         : Array.isArray(plantsRes?.items)
-        ? plantsRes.items
-        : Array.isArray(plantsRes?.data)
-        ? plantsRes.data
-        : [];
+          ? plantsRes.items
+          : Array.isArray(plantsRes?.data)
+            ? plantsRes.data
+            : [];
       const safeWhTransfers = Array.isArray(whTransfersRes)
         ? whTransfersRes
         : Array.isArray(whTransfersRes?.items)
-        ? whTransfersRes.items
-        : Array.isArray(whTransfersRes?.data)
-        ? whTransfersRes.data
-        : safePlants;
+          ? whTransfersRes.items
+          : Array.isArray(whTransfersRes?.data)
+            ? whTransfersRes.data
+            : safePlants;
       const safeBinTransfers = Array.isArray(binTransfersRes)
         ? binTransfersRes
         : Array.isArray(binTransfersRes?.items)
-        ? binTransfersRes.items
-        : Array.isArray(binTransfersRes?.data)
-        ? binTransfersRes.data
-        : [];
+          ? binTransfersRes.items
+          : Array.isArray(binTransfersRes?.data)
+            ? binTransfersRes.data
+            : [];
       const safeSlTransfers = Array.isArray(slTransfersRes)
         ? slTransfersRes
         : Array.isArray(slTransfersRes?.items)
-        ? slTransfersRes.items
-        : Array.isArray(slTransfersRes?.data)
-        ? slTransfersRes.data
-        : [];
+          ? slTransfersRes.items
+          : Array.isArray(slTransfersRes?.data)
+            ? slTransfersRes.data
+            : [];
 
       setInventoryQuants(safeQuants);
       setEmptyBins(safeEmpty);
@@ -218,12 +220,12 @@ export function WorkspaceTransferSection({
       const whList = Array.isArray(warehousesRes?.items)
         ? warehousesRes.items
         : Array.isArray(warehousesRes)
-        ? warehousesRes
-        : Array.isArray(grOptionsRes?.warehouses)
-        ? grOptionsRes.warehouses
-        : [];
+          ? warehousesRes
+          : Array.isArray(grOptionsRes?.warehouses)
+            ? grOptionsRes.warehouses
+            : [];
       setAllWarehouses(whList);
-      
+
       const plantsMap = new Map();
       const isTestPlant = (code, name) => {
         const c = String(code || "").trim().toUpperCase();
@@ -268,10 +270,10 @@ export function WorkspaceTransferSection({
       const safeRows = Array.isArray(rows)
         ? rows
         : Array.isArray(rows?.items)
-        ? rows.items
-        : Array.isArray(rows?.data)
-        ? rows.data
-        : [];
+          ? rows.items
+          : Array.isArray(rows?.data)
+            ? rows.data
+            : [];
       setBinTransfers(safeRows);
     } catch (err) {
       console.error(err);
@@ -288,10 +290,10 @@ export function WorkspaceTransferSection({
       const safeRows = Array.isArray(rows)
         ? rows
         : Array.isArray(rows?.items)
-        ? rows.items
-        : Array.isArray(rows?.data)
-        ? rows.data
-        : [];
+          ? rows.items
+          : Array.isArray(rows?.data)
+            ? rows.data
+            : [];
       setStorageLocationTransfers(safeRows);
     } catch (err) {
       toast.error(renderError(err, "Failed to refresh storage-location transfers"));
@@ -375,7 +377,7 @@ export function WorkspaceTransferSection({
         (plant) =>
           plant.id === warehouse.plant_id ||
           String(plant.code || "").trim().toUpperCase() ===
-            String(warehouse.plant_code || "").trim().toUpperCase(),
+          String(warehouse.plant_code || "").trim().toUpperCase(),
       );
       map.set(String(warehouse.id), {
         warehouse_code: String(warehouse.warehouse_code || warehouse.code || "")
@@ -747,7 +749,7 @@ export function WorkspaceTransferSection({
           `/warehouse/inventory/quants?bin_code=${encodeURIComponent(normalizedBinCode)}&only_positive=true&limit=200`,
           { auth: true }
         ),
-        api.get(`/warehouse/serials?bin_code=${encodeURIComponent(normalizedBinCode)}`, { auth: true }).catch(() => []),
+        api.get(`/warehouse/serials?bin_code=${encodeURIComponent(normalizedBinCode)}&limit=500`, { auth: true }).catch(() => []),
       ]);
 
       if (assignedWarehouseCode && Array.isArray(quants) && quants.length) {
@@ -792,7 +794,7 @@ export function WorkspaceTransferSection({
     setBinTransferAvailableSerials([]);
 
     if (quant.material_code) {
-      api.get(`/warehouse/labels?material_code=${encodeURIComponent(quant.material_code)}`, { auth: true })
+      api.get(`/warehouse/labels?material_code=${encodeURIComponent(quant.material_code)}&limit=500`, { auth: true })
         .then((labels) => {
           const serials = new Set();
           (labels || []).forEach((lbl) => {
@@ -1357,7 +1359,7 @@ export function WorkspaceTransferSection({
           `/warehouse/inventory/quants?bin_code=${encodeURIComponent(normalizedBinCode)}&only_positive=true&limit=200`,
           { auth: true }
         ),
-        api.get(`/warehouse/serials?bin_code=${encodeURIComponent(normalizedBinCode)}`, { auth: true }).catch(() => []),
+        api.get(`/warehouse/serials?bin_code=${encodeURIComponent(normalizedBinCode)}&limit=500`, { auth: true }).catch(() => []),
         resolveTransferBin(normalizedBinCode).catch(() => null),
       ]);
       const sloc = String(
@@ -1525,16 +1527,16 @@ export function WorkspaceTransferSection({
       const transferItems = overridePayload?.items && overridePayload.items.length > 0
         ? overridePayload.items
         : [
-            {
-              material_code: quant.material_code,
-              quantity: Number(normalizedQuantity),
-              uom: quant.uom,
-              from_bin_code: normalizedFromBin,
-              to_bin_code: normalizedToBin,
-              batch_code: quant.batch_code ?? undefined,
-              su_no: quant.su_no ?? undefined,
-            },
-          ];
+          {
+            material_code: quant.material_code,
+            quantity: Number(normalizedQuantity),
+            uom: quant.uom,
+            from_bin_code: normalizedFromBin,
+            to_bin_code: normalizedToBin,
+            batch_code: quant.batch_code ?? undefined,
+            su_no: quant.su_no ?? undefined,
+          },
+        ];
 
       const result = await transferService.executeStorageLocationTransfer({
         source_storage_location_code: fromSLoc,
@@ -1618,22 +1620,22 @@ export function WorkspaceTransferSection({
       const items =
         Array.isArray(payload.items) && payload.items.length > 0
           ? payload.items.map((i) => ({
-              material_code: i.material_code,
-              quantity: Number(i.quantity),
-              uom: i.uom,
-              from_bin_code: i.from_bin_code || payload.from_bin_code,
-              batch_code: i.batch_code || undefined,
-              serial_number: i.serial_number || undefined,
-            }))
+            material_code: i.material_code,
+            quantity: Number(i.quantity),
+            uom: i.uom,
+            from_bin_code: i.from_bin_code || payload.from_bin_code,
+            batch_code: i.batch_code || undefined,
+            serial_number: i.serial_number || undefined,
+          }))
           : [
-              {
-                material_code: payload.material_code,
-                quantity: Number(payload.quantity),
-                uom: payload.uom,
-                from_bin_code: payload.from_bin_code,
-                batch_code: payload.batch_code || undefined,
-              },
-            ];
+            {
+              material_code: payload.material_code,
+              quantity: Number(payload.quantity),
+              uom: payload.uom,
+              from_bin_code: payload.from_bin_code,
+              batch_code: payload.batch_code || undefined,
+            },
+          ];
 
       await transferService.createPlantTransfer({
         source_warehouse_code: payload.source_warehouse_code,
@@ -1724,14 +1726,14 @@ export function WorkspaceTransferSection({
         payload.items && payload.items.length > 0
           ? payload.items
           : [
-              {
-                material_code: payload.material_code,
-                quantity: payload.quantity,
-                uom: payload.uom,
-                batch_code: payload.batch_code,
-                from_bin_code: payload.from_bin_code,
-              },
-            ];
+            {
+              material_code: payload.material_code,
+              quantity: payload.quantity,
+              uom: payload.uom,
+              batch_code: payload.batch_code,
+              from_bin_code: payload.from_bin_code,
+            },
+          ];
 
       await transferService.createPlantTransfer({
         from_bin_code: payload.from_bin_code,
@@ -2054,4 +2056,14 @@ export function WorkspaceTransferSection({
       ) : null}
     </div>
   );
+}
+
+export function WorkspaceTransferSection(props) {
+  if (!props.draftId && props.activePage === "plant-transfer") {
+    return <PlantTransferOrdersView key={`plant-transfer-${props.activeWarehouseCode}-${props.navResetKey}`} {...props} />;
+  }
+  if (!props.draftId && ["bin-transfer", "storage-location-transfer", "warehouse-transfer", "transfer-order"].includes(props.activePage)) {
+    return <TransferOrdersView key={`${props.activePage}-${props.activeWarehouseCode}-${props.navResetKey}`} {...props} />;
+  }
+  return <LegacyWorkspaceTransferSection {...props} />;
 }

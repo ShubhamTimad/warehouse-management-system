@@ -14,7 +14,13 @@ from modules.warehouse.label_settings import (
     normalize_label_technology,
     normalize_reprint_policy,
 )
-from modules.warehouse.model import Material, QualityInspection, WarehouseLabel
+from modules.warehouse.model import (
+    Material,
+    QualityInspection,
+    WarehouseDocument,
+    WarehouseDocumentItem,
+    WarehouseLabel,
+)
 from modules.warehouse.schema import WarehouseLabelPublic
 from modules.warehouse.service import InvalidWarehouseOperationError, _utcnow
 
@@ -52,8 +58,9 @@ def _load_labels(
     stmt = (
         select(WarehouseLabel)
         .options(
-            joinedload(WarehouseLabel.document),
-            joinedload(WarehouseLabel.document_item),
+            joinedload(WarehouseLabel.document).joinedload(WarehouseDocument.supplier),
+            joinedload(WarehouseLabel.document).joinedload(WarehouseDocument.warehouse),
+            joinedload(WarehouseLabel.document_item).joinedload(WarehouseDocumentItem.movement_type),
             joinedload(WarehouseLabel.storage_unit),
             joinedload(WarehouseLabel.material),
             joinedload(WarehouseLabel.batch),
@@ -61,7 +68,7 @@ def _load_labels(
         .where(WarehouseLabel.id.in_(label_ids))
         .order_by(WarehouseLabel.created_at.asc())
     )
-    return [service._serialize_label(label) for label in service._db.scalars(stmt).all()]
+    return [service._serialize_label(label) for label in service._db.scalars(stmt).unique().all()]
 
 
 def _resolve_label_technology(

@@ -10,26 +10,7 @@ export function canAccessAdmin(permissions = [], isSuperuser = false, user = nul
   if (isSuperuser || user?.is_superuser || user?.is_superadmin) return true;
 
   const roleType = getUserRoleType(user || { permissions, is_superuser: isSuperuser });
-  if (roleType === "SUPERADMIN" || roleType === "ADMIN") {
-    return true;
-  }
-
-  const safePermissions = Array.isArray(permissions) ? permissions : (user?.permissions || []);
-  const ADMIN_PERMISSION_PREFIXES = [
-    "users.",
-    "roles.",
-    "permissions.",
-    "settings.",
-    "audit.",
-    "org_units.",
-    "approval_workflows.",
-    "features.",
-    "dashboard.",
-  ];
-
-  return safePermissions.some((p) =>
-    ADMIN_PERMISSION_PREFIXES.some((prefix) => p.startsWith(prefix))
-  );
+  return roleType === "SUPERADMIN" || roleType === "ADMIN";
 }
 
 export function getUserRoleType(user) {

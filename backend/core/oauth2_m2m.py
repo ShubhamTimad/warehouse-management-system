@@ -33,8 +33,12 @@ CLIENT_STORE: dict[str, dict[str, Any]] = {
         "scopes": [
             "warehouse.goods_receipt.create",
             "warehouse.inventory.read",
+            "warehouse.stock.read",
+            "warehouse.stock.sync",
             "warehouse.orders.create",
             "warehouse.orders.read",
+            "warehouse.transfers.create",
+            "warehouse.transfers.read",
         ],
     },
     "sap_cpi_middleware": {
@@ -42,8 +46,13 @@ CLIENT_STORE: dict[str, dict[str, Any]] = {
         "client_name": "SAP Integration Suite (Cloud Integration)",
         "scopes": [
             "warehouse.goods_receipt.create",
+            "warehouse.inventory.read",
+            "warehouse.stock.read",
+            "warehouse.stock.sync",
             "warehouse.orders.create",
             "warehouse.orders.read",
+            "warehouse.transfers.create",
+            "warehouse.transfers.read",
         ],
     },
 }
@@ -175,6 +184,36 @@ def require_oauth_scope(required_scope: str):
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Forbidden: Token lacks required scope '{required_scope}'",
                 headers={"WWW-Authenticate": f"Bearer error=\"insufficient_scope\", scope=\"{required_scope}\""},
+            )
+
+        return token_payload
+
+    return scope_validator
+
+
+def require_oauth_any_scope(*required_scopes: str):
+    """
+    FastAPI dependency factory enforcing that incoming request carries a valid
+    OAuth 2.0 Bearer token containing at least one of the required scopes.
+    """
+    def scope_validator(
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(oauth2_bearer)],
+    ) -> OAuthTokenPayload:
+        if credentials is None or not credentials.credentials:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Missing Bearer access token in Authorization header",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+        token_payload = decode_and_validate_m2m_token(credentials.credentials)
+
+        if not any(s in token_payload.scope for s in required_scopes):
+            expected = " or ".join(f"'{s}'" for s in required_scopes)
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Forbidden: Token lacks required scope ({expected})",
+                headers={"WWW-Authenticate": f"Bearer error=\"insufficient_scope\", scope=\"{' '.join(required_scopes)}\""},
             )
 
         return token_payload
