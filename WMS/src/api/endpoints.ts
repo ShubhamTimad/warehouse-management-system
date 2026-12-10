@@ -20,6 +20,8 @@ export const ENDPOINTS = {
     FILTERS: "/api/warehouse/filters",
     PRINT: "/api/warehouse/labels/print",
     REPRINT: "/api/warehouse/labels/reprint",
+    BARCODE_SVG: (labelNo: string) =>
+      `/api/warehouse/labels/${encodeURIComponent(labelNo)}/barcode.svg`,
   },
 
   PUTAWAY: {
@@ -55,6 +57,7 @@ export const ENDPOINTS = {
     BIN_LOOKUP: (binCode: string) =>
       `/api/warehouse/utils/bins/${binCode}`,
     VALIDATE_SCAN: "/api/warehouse/utils/validate",
+    BARCODE_SVG: "/api/warehouse/utils/barcode.svg",
   },
 
   BIN_TRANSFER: {

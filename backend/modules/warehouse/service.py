@@ -1511,6 +1511,22 @@ class WarehouseOpsService:
             qi_by_item_id = {row.document_item_id: row for row in qi_rows}
 
         base_seq: int | None = None
+        today_prefix = f"LBL-{timestamp.strftime('%Y%m%d')}-"
+        existing_lbl_count = (
+            self._db.scalar(
+                select(func.count(WarehouseLabel.id)).where(
+                    WarehouseLabel.label_no.like(f"{today_prefix}%")
+                )
+            )
+            or 0
+        )
+        lbl_seq = existing_lbl_count + 1
+
+        def _next_preview_label_no() -> str:
+            nonlocal lbl_seq
+            val = f"{today_prefix}{lbl_seq:04d}"
+            lbl_seq += 1
+            return val
 
         for item in sorted(document.items, key=lambda row: row.line_no or 0):
             material = item.material
@@ -1546,6 +1562,7 @@ class WarehouseOpsService:
                             pack_type=None,
                             label_index=unit_idx,
                             label_total=unit_count,
+                            barcode_value=_next_preview_label_no(),
                             qrcode_value=build_label_qr_text(
                                 material_code=material.material_code,
                                 material_name=material.material_name,
@@ -1581,6 +1598,7 @@ class WarehouseOpsService:
                         pack_type=pack_type,
                         label_index=pack_index,
                         label_total=len(pack_quantities),
+                        barcode_value=_next_preview_label_no(),
                         qrcode_value=build_label_qr_text(
                             material_code=material.material_code,
                             material_name=material.material_name,

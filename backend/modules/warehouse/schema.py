@@ -381,6 +381,7 @@ class PendingLabelPreviewPublic(BaseModel):
     pack_type: str | None = None
     label_index: int
     label_total: int
+    barcode_value: str | None = None
     qrcode_value: str
 
 

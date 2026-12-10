@@ -24,6 +24,7 @@ type LabelPreviewCarouselProps = {
   batchCode?: string | null;
   suNo?: string | null;
   qrPayload?: string;
+  codeFormat?: 'QR_CODE' | 'BARCODE' | 'RFID';
   isSerialManaged: boolean;
   labelSize: LabelSizeKey;
   metaText: string;
@@ -39,6 +40,7 @@ export function LabelPreviewCarousel({
   batchCode,
   suNo,
   qrPayload,
+  codeFormat = 'QR_CODE',
   isSerialManaged,
   labelSize,
   metaText,
@@ -101,6 +103,9 @@ export function LabelPreviewCarousel({
                 batchCode={batchCode}
                 suNo={suNo}
                 qrPayload={entry.qrPayload || qrPayload || ''}
+                barcodeValue={entry.barcodeValue}
+                labelNo={entry.labelNo}
+                codeFormat={codeFormat}
                 isSerialManaged={isSerialManaged}
                 labelSize={labelSize}
               />

@@ -33,10 +33,11 @@ import {
   type PreviewLabelItem,
 } from '../../utils/label-print';
 
-type CodeFormatKey = 'SCANNER_CODE' | 'RFID';
+type CodeFormatKey = 'QR_CODE' | 'BARCODE' | 'RFID';
 
 const CODE_FORMAT_OPTIONS: { key: CodeFormatKey; label: string }[] = [
-  { key: 'SCANNER_CODE', label: 'Barcode / QR' },
+  { key: 'QR_CODE', label: 'QR Code' },
+  { key: 'BARCODE', label: 'Barcode' },
   { key: 'RFID', label: 'RFID' },
 ];
 
@@ -77,7 +78,7 @@ export default function PrintDetailScreen({
   const [item, setItem] = useState(() => lines[0] ?? initialItem ?? null);
   const [loadingDetail, setLoadingDetail] = useState(() => lines.length === 0 && Boolean(documentId));
   const [labelSize, setLabelSize] = useState<LabelSizeKey>('large');
-  const [codeFormat, setCodeFormat] = useState<CodeFormatKey>('SCANNER_CODE');
+  const [codeFormat, setCodeFormat] = useState<CodeFormatKey>('QR_CODE');
   const [printerName, setPrinterName] = useState('');
   const [lineItemsOpen, setLineItemsOpen] = useState(false);
   const [lineItemSearch, setLineItemSearch] = useState('');
@@ -202,7 +203,7 @@ export default function PrintDetailScreen({
   const selectedLineLabel = `${selectedLineIndex + 1}. ${materialLabel || 'Material'}`;
   const codeFormatLabel =
     CODE_FORMAT_OPTIONS.find(option => option.key === codeFormat)?.label ||
-    'Barcode / QR';
+    'QR Code';
 
   const filteredLines = useMemo(() => {
     const query = lineItemSearch.trim().toLowerCase();
@@ -271,7 +272,7 @@ export default function PrintDetailScreen({
         item_ids: [item.item_id],
         copies: copyCount,
         printer_name: printerName.trim() || null,
-        label_technology: codeFormat,
+        label_technology: codeFormat === 'RFID' ? 'RFID' : 'SCANNER_CODE',
       });
       await handlePrinted();
     } catch (error: any) {
@@ -557,6 +558,7 @@ export default function PrintDetailScreen({
                 serialNumber={item.serial_number || item.serial_no}
                 batchCode={item.batch_code}
                 suNo={item.su_no}
+                codeFormat={codeFormat}
                 isSerialManaged={isItemSerialManaged(item)}
                 labelSize={labelSize}
                 metaText={`${formatLabelSizeLabel(labelSize)} · ${previewLabels.length} ${previewLabels.length === 1 ? 'label' : 'labels'}`}
