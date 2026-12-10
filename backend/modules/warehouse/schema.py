@@ -354,6 +354,9 @@ class PendingLabelItemPublic(BaseModel):
     quantity: Decimal
     open_quantity: Decimal | None = None
     uom: str
+    pack_type: str | None = None
+    unit_per_pack: Decimal | None = None
+    label_count: int = 1
     supplier_code: str | None = None
     supplier_name: str | None = None
     movement_code: str | None = None
@@ -381,6 +384,9 @@ class WarehouseLabelPublic(BaseModel):
     is_serial_managed: bool = False
     quantity: Decimal
     uom: str
+    pack_type: str | None = None
+    unit_per_pack: Decimal | None = None
+    label_count: int = 1
     print_count: int
     last_printed_at: datetime | None = None
     last_reprint_reason: str | None = None
