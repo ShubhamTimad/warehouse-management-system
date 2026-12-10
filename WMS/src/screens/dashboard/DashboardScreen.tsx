@@ -41,10 +41,7 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
 
         <View style={styles.content}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Warehouse Modules</Text>
-            <Text style={styles.sectionSubtitle}>
-              Select a process to continue
-            </Text>
+            <Text style={styles.sectionTitle}>Warehouse Operation</Text>
           </View>
 
           <FlatList
@@ -88,23 +85,17 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     marginTop: -8,
     paddingHorizontal: Spacing.screenPadding,
-    paddingTop: 24,
+    paddingTop: 20,
   },
 
   sectionHeader: {
-    marginBottom: 18,
+    marginBottom: 14,
   },
 
   sectionTitle: {
     fontSize: 20,
     fontWeight: '700',
     color: Colors.text,
-  },
-
-  sectionSubtitle: {
-    marginTop: 4,
-    fontSize: 13,
-    color: Colors.textSecondary,
   },
 
   row: {

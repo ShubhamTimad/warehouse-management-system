@@ -427,7 +427,7 @@ export default function PrintDetailScreen({
           onPress={() => setLineItemsOpen(false)}>
           <Pressable style={styles.pickerSheet} onPress={() => { }}>
             <Text style={styles.pickerTitle}>
-              Select line item ({lines.length})
+              Select Line Item ({lines.length})
             </Text>
             <View style={styles.lineItemSearchWrap}>
               <TextInput
@@ -488,7 +488,7 @@ export default function PrintDetailScreen({
           style={styles.pickerOverlay}
           onPress={() => setFormatPickerOpen(false)}>
           <Pressable style={styles.pickerSheet} onPress={() => { }}>
-            <Text style={styles.pickerTitle}>Select code format</Text>
+            <Text style={styles.pickerTitle}>Select Code Format</Text>
             {CODE_FORMAT_OPTIONS.map(option => {
               const selected = codeFormat === option.key;
               return (
@@ -525,7 +525,7 @@ export default function PrintDetailScreen({
           style={styles.pickerOverlay}
           onPress={() => setSizePickerOpen(false)}>
           <Pressable style={styles.pickerSheet} onPress={() => { }}>
-            <Text style={styles.pickerTitle}>Select size</Text>
+            <Text style={styles.pickerTitle}>Select Size</Text>
             {LABEL_SIZE_OPTIONS.map(option => {
               const selected = labelSize === option.key;
               return (
@@ -585,7 +585,7 @@ export default function PrintDetailScreen({
                 codeFormat={codeFormat}
                 isSerialManaged={isItemSerialManaged(item)}
                 labelSize={labelSize}
-                metaText={`${formatLabelSizeLabel(labelSize)} · ${copyCount} ${copyCount === 1 ? 'label' : 'labels'}`}
+                metaText={`${formatLabelSizeLabel(labelSize)} · ${copyCount} ${copyCount === 1 ? 'Label' : 'Labels'}`}
               />
             )}
           </View>

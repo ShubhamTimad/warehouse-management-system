@@ -30,6 +30,9 @@ type PutawaySummaryRow = {
   supplier_code?: string | null;
   supplier_name?: string | null;
   line_count: number;
+  posting_date?: string | null;
+  document_date?: string | null;
+  created_at?: string | null;
 };
 
 type PutawaySortBy = 'gr_no' | 'supplier';
@@ -39,6 +42,7 @@ const DEFAULT_SETTINGS: ListViewSettings<PutawaySortBy> = {
   sortBy: 'gr_no',
   material: null,
   supplier: null,
+  status: null,
   dateFrom: '',
   dateTo: '',
 };
@@ -55,7 +59,37 @@ const FILTER_FIELDS: FilterFieldConfig[] = [
     label: 'Supplier-Supplier Name',
     placeholder: 'Search Supplier...',
   },
+  {
+    key: 'status',
+    label: 'Status',
+    placeholder: 'Select status...',
+    options: [
+      { value: 'OPEN', label: 'Open' },
+      { value: 'IN_PROGRESS', label: 'In Progress' },
+    ],
+  },
 ];
+
+function formatListDate(value?: string | null) {
+  if (!value) {
+    return '';
+  }
+
+  const raw = String(value).trim();
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) {
+    return `${iso[3]}/${iso[2]}/${iso[1]}`;
+  }
+
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) {
+    return raw;
+  }
+
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  return `${day}/${month}/${date.getFullYear()}`;
+}
 
 function formatPutawayStatus(status?: string | null) {
   const raw = String(status || '').trim().toUpperCase();
@@ -63,7 +97,7 @@ function formatPutawayStatus(status?: string | null) {
     return 'Open';
   }
   if (raw === 'IN_PROGRESS') {
-    return 'In progress';
+    return 'In Progress';
   }
   if (raw === 'CLOSED' || raw === 'COMPLETED' || raw === 'CONFIRMED') {
     return 'Closed';
@@ -102,6 +136,7 @@ export default function PutawayScreen({ navigation }: any) {
     return {
       search: debouncedSearch || undefined,
       supplier_code: extractFilterCode(settings.supplier),
+      status: settings.status || undefined,
       date_from: toIsoDate(settings.dateFrom),
       date_to: toIsoDate(settings.dateTo),
       sort_by: settings.sortBy,
@@ -184,6 +219,7 @@ export default function PutawayScreen({ navigation }: any) {
       ? 1
       : 0) +
     (settings.supplier ? 1 : 0) +
+    (settings.status ? 1 : 0) +
     (settings.dateFrom.trim() || settings.dateTo.trim() ? 1 : 0);
 
   const filterActive = activeFilterCount > 0;
@@ -200,6 +236,9 @@ export default function PutawayScreen({ navigation }: any) {
 
   const renderItem = useCallback(
     ({ item }: { item: PutawaySummaryRow }) => {
+      const dateLabel = formatListDate(
+        item.posting_date || item.document_date || item.created_at,
+      );
       const vendor = [item.supplier_code, item.supplier_name]
         .map(value => String(value || '').trim())
         .filter(Boolean)
@@ -215,9 +254,7 @@ export default function PutawayScreen({ navigation }: any) {
               <Text style={styles.fieldTitle}>GR No: </Text>
               {item.document_no || '—'}
             </Text>
-            <Text style={styles.statusText}>
-              {formatPutawayStatus(item.status)}
-            </Text>
+            {dateLabel ? <Text style={styles.date}>{dateLabel}</Text> : null}
           </View>
           <Text style={styles.line}>
             <Text style={styles.fieldTitle}>Supplier: </Text>
@@ -226,6 +263,10 @@ export default function PutawayScreen({ navigation }: any) {
           <Text style={styles.line}>
             <Text style={styles.fieldTitle}>Line Item: </Text>
             {item.line_count ?? 0}
+          </Text>
+          <Text style={styles.line}>
+            <Text style={styles.fieldTitle}>Status: </Text>
+            {formatPutawayStatus(item.status)}
           </Text>
         </TouchableOpacity>
       );
@@ -267,7 +308,7 @@ export default function PutawayScreen({ navigation }: any) {
         }
         emptyText={
           searchText.trim() || filterActive
-            ? 'No matching GR documents.'
+            ? 'No Data Found'
             : 'No printed GR documents are waiting for putaway.'
         }
       />
@@ -315,6 +356,13 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontWeight: '700',
     color: '#1A1A1A',
+  },
+  date: {
+    flexShrink: 0,
+    marginTop: 1,
+    fontSize: 12,
+    lineHeight: 18,
+    color: '#6B7280',
   },
   statusText: {
     flexShrink: 0,

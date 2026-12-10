@@ -223,7 +223,7 @@ export default function ReprintScreen({ navigation }: any) {
             {supplier}
           </Text>
           <Text style={styles.line}>
-            <Text style={styles.fieldTitle}>Printed Items: </Text>
+            <Text style={styles.fieldTitle}>Printed Item: </Text>
             {item.printed_items ?? 0}
           </Text>
         </TouchableOpacity>
@@ -266,7 +266,7 @@ export default function ReprintScreen({ navigation }: any) {
         }
         emptyText={
           search.trim() || filterActive
-            ? 'No matching printed labels.'
+            ? 'No Data Found'
             : 'No printed labels are available for reprint.'
         }
       />

@@ -225,11 +225,11 @@ export default function PrintScreen({ navigation }: any) {
             {supplier}
           </Text>
           <Text style={styles.line}>
-            <Text style={styles.fieldTitle}>Pending Items: </Text>
+            <Text style={styles.fieldTitle}>Pending Item: </Text>
             {item.pending_items ?? 0}
           </Text>
           <Text style={styles.line}>
-            <Text style={styles.fieldTitle}>Total Items: </Text>
+            <Text style={styles.fieldTitle}>Total Item: </Text>
             {item.total_items ?? item.pending_items ?? 0}
           </Text>
         </TouchableOpacity>
@@ -272,7 +272,7 @@ export default function PrintScreen({ navigation }: any) {
         }
         emptyText={
           search.trim() || filterActive
-            ? 'No matching goods receipts.'
+            ? 'No Data Found'
             : 'No pending labels found.'
         }
       />

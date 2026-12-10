@@ -25,7 +25,7 @@ export const DASHBOARD_MODULES: DashboardModule[] = [
   {
     id: 'label',
     title: 'Label',
-    subtitle: 'Print & reprint',
+    subtitle: 'Print & Reprint',
     screen: 'Label',
     icon: LabelIcon,
     accentColor: '#1565C0',
@@ -33,7 +33,7 @@ export const DASHBOARD_MODULES: DashboardModule[] = [
   {
     id: 'putaway',
     title: 'Putaway',
-    subtitle: 'Store received stock',
+    subtitle: 'Received Stock',
     screen: 'Putaway',
     icon: PutawayIcon,
     accentColor: '#2E7D32',
@@ -41,7 +41,7 @@ export const DASHBOARD_MODULES: DashboardModule[] = [
   {
     id: 'transfer',
     title: 'Transfer',
-    subtitle: 'Move stock',
+    subtitle: 'Move Stock',
     screen: 'Transfer',
     icon: TransferIcon,
     accentColor: '#6A1B9A',
@@ -49,7 +49,7 @@ export const DASHBOARD_MODULES: DashboardModule[] = [
   {
     id: 'issue',
     title: 'Issue',
-    subtitle: 'Issue & returns',
+    subtitle: 'Issue & Returns',
     screen: 'Issue',
     icon: IssueIcon,
     accentColor: '#ED6C02',
@@ -57,7 +57,7 @@ export const DASHBOARD_MODULES: DashboardModule[] = [
   {
     id: 'empty-bin',
     title: 'Empty Bin',
-    subtitle: 'Find open bins',
+    subtitle: 'Open Bins',
     screen: 'Empty Bin',
     icon: EmptyBinIcon,
     accentColor: '#00838F',
@@ -65,7 +65,7 @@ export const DASHBOARD_MODULES: DashboardModule[] = [
   {
     id: 'physical-inventory',
     title: 'Physical Inventory',
-    subtitle: 'Count stock',
+    subtitle: 'Count Stock',
     screen: 'Physical Inventory',
     icon: InventoryIcon,
     accentColor: '#C62828',

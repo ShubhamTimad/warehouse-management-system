@@ -1,5 +1,6 @@
 import React, {useMemo, useState} from 'react';
 import {
+  Alert,
   Modal,
   Platform,
   Pressable,
@@ -158,13 +159,26 @@ const DashboardHeader: React.FC<Props> = ({
 
   function handleLogout() {
     closeMenu();
-    // Defer so the Modal can unmount before navigation reset runs.
+    // Defer so the Modal can unmount before showing the confirmation prompt.
     setTimeout(() => {
-      try {
-        onLogout();
-      } catch (error) {
-        console.log('Logout failed:', error);
-      }
+      Alert.alert(
+        'Confirm Logout',
+        'Are you sure you want to log out?',
+        [
+          {text: 'Cancel', style: 'cancel'},
+          {
+            text: 'Logout',
+            style: 'destructive',
+            onPress: () => {
+              try {
+                onLogout();
+              } catch (error) {
+                console.log('Logout failed:', error);
+              }
+            },
+          },
+        ],
+      );
     }, 0);
   }
 
@@ -254,7 +268,6 @@ const DashboardHeader: React.FC<Props> = ({
                       icon={<WarehouseIcon />}
                       label="Mapped WH:"
                       value={warehouseCode}
-                      valueColor="#2563EB"
                     />
                   </>
                 ) : null}

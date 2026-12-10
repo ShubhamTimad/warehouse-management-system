@@ -347,7 +347,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
         setIsMaterialValidated(true);
         Alert.alert(
           '✓ Material Validated',
-          toAlertString(res.message, 'Material / Batch verified successfully.'),
+          `Material ${activeTask.material_code} validated successfully.`,
         );
       } else {
         setIsMaterialValidated(false);
@@ -667,9 +667,6 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
               style={[
                 styles.textInput,
                 styles.textInputActive,
-                trackingType !== 'SERIAL' &&
-                  isMaterialValidated &&
-                  styles.textInputVerified,
               ]}
               value={materialScanInput}
               onChangeText={
@@ -689,9 +686,9 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
               }}
               placeholder={
                 trackingType === 'SERIAL'
-                  ? 'Scan Serial'
+                  ? 'Scan Serial No.'
                   : trackingType === 'BATCH'
-                    ? 'Scan Batch'
+                    ? 'Material Scan'
                     : 'Batch / Serial / Material'
               }
               placeholderTextColor={Colors.placeholder}
@@ -723,7 +720,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
                 activeOpacity={0.7}
                 onPress={() => setSerialsExpanded(prev => !prev)}>
                 <Text style={styles.serialListTitle}>
-                  Scanned serials ({scannedSerials.length})
+                  Scanned Serial ({scannedSerials.length})
                 </Text>
                 <Text style={styles.serialListArrow}>
                   {serialsExpanded ? '▲' : '▼'}
@@ -777,11 +774,11 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
             <RfidTextField
               style={styles.noMarginField}
               showLabel={false}
+              showClear={false}
               neutral
               compact
               value={binInput}
               placeholder="Bin Scan"
-              validated={isBinValidated}
               onChangeText={onBinInputChange}
               onScan={handleValidateBin}
               right={
@@ -834,7 +831,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
               style={styles.pickerSearchInput}
               value={lineSearch}
               onChangeText={setLineSearch}
-              placeholder="Search line, material code or description..."
+              placeholder="Search material code or description..."
               placeholderTextColor={Colors.placeholder}
               autoCorrect={false}
             />
@@ -903,13 +900,13 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
         rows={
           putawaySuccess
             ? [
-                { label: 'Document', value: String(putawaySuccess.documentNo ?? '') },
-                { label: 'Material', value: String(putawaySuccess.materialCode ?? '') },
+                { label: 'GR NO', value: String(putawaySuccess.documentNo ?? '') },
+                { label: 'Material Code', value: String(putawaySuccess.materialCode ?? '') },
                 ...(putawaySuccess.materialName
-                  ? [{ label: 'Name', value: String(putawaySuccess.materialName), numberOfLines: 1 }]
+                  ? [{ label: 'Material Description', value: String(putawaySuccess.materialName), numberOfLines: 1 }]
                   : []),
                 { label: 'Quantity', value: String(putawaySuccess.qty ?? '') },
-                { label: 'Destination', value: String(putawaySuccess.binCode ?? '') },
+                { label: 'Destination Bin', value: String(putawaySuccess.binCode ?? '') },
               ]
             : []
         }
@@ -1272,7 +1269,7 @@ const styles = StyleSheet.create({
   chipRemoveText: {
     fontSize: 16,
     fontWeight: '700',
-    color: Colors.danger,
+    color: Colors.textSecondary,
     lineHeight: 16,
   },
   qtyRow: {

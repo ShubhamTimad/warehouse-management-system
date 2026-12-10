@@ -20,6 +20,7 @@ export type ListViewSettings<TSortBy extends string = string> = {
   sortBy: TSortBy;
   material: string | null;
   supplier?: string | null;
+  status?: string | null;
   dateFrom: string;
   dateTo: string;
 };
@@ -30,10 +31,11 @@ export type SortOption<TSortBy extends string = string> = {
 };
 
 export type FilterFieldConfig = {
-  key: 'material' | 'supplier';
-  kind: FilterKind;
+  key: 'material' | 'supplier' | 'status';
+  kind?: FilterKind;
   label: string;
   placeholder: string;
+  options?: { value: string; label: string }[];
 };
 
 type ListViewSettingsModalProps<TSortBy extends string> = {
@@ -104,7 +106,7 @@ export function ListViewSettingsModal<TSortBy extends string>({
   ],
 }: ListViewSettingsModalProps<TSortBy>) {
   const [settingsTab, setSettingsTab] = useState<'sort' | 'filter' | 'date'>('sort');
-  const [filterField, setFilterField] = useState<'material' | 'supplier' | null>(null);
+  const [filterField, setFilterField] = useState<'material' | 'supplier' | 'status' | null>(null);
   const [visibleMonth, setVisibleMonth] = useState(() => new Date());
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
 
@@ -243,7 +245,15 @@ export function ListViewSettingsModal<TSortBy extends string>({
                 <Text style={styles.sectionLabel}>Filter By</Text>
                 {filterFields.map(field => {
                   const currentValue =
-                    field.key === 'material' ? settings.material : (settings.supplier ?? null);
+                    field.key === 'material'
+                      ? settings.material
+                      : field.key === 'status'
+                        ? (settings.status ?? null)
+                        : (settings.supplier ?? null);
+                  const displayValue =
+                    currentValue && field.options
+                      ? field.options.find(opt => opt.value === currentValue)?.label || currentValue
+                      : currentValue;
                   const isSingleField = filterFields.length === 1;
                   const isExpanded = isSingleField || filterField === field.key;
                   return (
@@ -257,19 +267,40 @@ export function ListViewSettingsModal<TSortBy extends string>({
                           }
                         }}>
                         <Text style={styles.filterRowText}>{field.label}</Text>
-                        {currentValue ? (
-                          <Text style={styles.filterRowValue}>{currentValue}</Text>
+                        {displayValue ? (
+                          <Text style={styles.filterRowValue}>{displayValue}</Text>
                         ) : null}
                       </TouchableOpacity>
                       {isExpanded ? (
-                        <ValueList
-                          kind={field.kind}
-                          selected={currentValue}
-                          placeholder={field.placeholder}
-                          onSelect={value =>
-                            onChange(current => ({ ...current, [field.key]: value }))
-                          }
-                        />
+                        field.options ? (
+                          <View style={{ marginTop: 4, marginBottom: 4 }}>
+                            {field.options.map(option => {
+                              const selected = currentValue === option.value;
+                              return (
+                                <SettingsRadio
+                                  key={option.value}
+                                  label={option.label}
+                                  selected={selected}
+                                  onPress={() =>
+                                    onChange(current => ({
+                                      ...current,
+                                      [field.key]: selected ? null : option.value,
+                                    }))
+                                  }
+                                />
+                              );
+                            })}
+                          </View>
+                        ) : field.kind ? (
+                          <ValueList
+                            kind={field.kind}
+                            selected={currentValue}
+                            placeholder={field.placeholder}
+                            onSelect={value =>
+                              onChange(current => ({ ...current, [field.key]: value }))
+                            }
+                          />
+                        ) : null
                       ) : null}
                     </React.Fragment>
                   );
@@ -299,7 +330,7 @@ export function ListViewSettingsModal<TSortBy extends string>({
                         }))
                       }
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                      <Text style={styles.clearDateText}>Clear</Text>
+                      <Text style={styles.clearDateText}>✕</Text>
                     </TouchableOpacity>
                   ) : null}
                 </View>
@@ -837,7 +868,7 @@ const styles = StyleSheet.create({
     fontWeight: '400',
   },
   clearDateText: {
-    fontSize: 12,
+    fontSize: 15,
     fontWeight: '700',
     color: '#DC2626',
   },
