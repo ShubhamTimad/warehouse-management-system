@@ -217,12 +217,14 @@ export function matchesLabelSearch(
     .includes(normalized);
 }
 
-/** One slide in the label preview carousel. QR text and serial come from the backend. */
+/** One slide in the label preview carousel. QR text, barcode and serial come from the backend. */
 export type PreviewLabelItem = {
   key: string;
   labelRef: string;
   quantity: number | string;
   serialNumber?: string | null;
+  barcodeValue?: string | null;
+  labelNo?: string | null;
   qrPayload: string;
 };
 
@@ -240,6 +242,7 @@ export type PendingPrintPreviewEntry = {
   pack_type?: string | null;
   label_index: number;
   label_total: number;
+  barcode_value?: string | null;
   qrcode_value: string;
 };
 
@@ -250,6 +253,7 @@ export function previewEntryToSlide(entry: PendingPrintPreviewEntry): PreviewLab
     labelRef: `${unit} ${entry.label_index} of ${entry.label_total}`,
     quantity: entry.quantity,
     serialNumber: entry.serial_number ?? null,
+    barcodeValue: entry.barcode_value ?? null,
     qrPayload: entry.qrcode_value,
   };
 }

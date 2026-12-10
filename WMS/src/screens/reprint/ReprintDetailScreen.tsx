@@ -34,16 +34,17 @@ import {
   type WarehouseLabelItem,
 } from '../../utils/label-print';
 
-type CodeFormatKey = 'SCANNER_CODE' | 'RFID';
+type CodeFormatKey = 'QR_CODE' | 'BARCODE' | 'RFID';
 
 const CODE_FORMAT_OPTIONS: { key: CodeFormatKey; label: string }[] = [
-  { key: 'SCANNER_CODE', label: 'Barcode / QR' },
+  { key: 'QR_CODE', label: 'QR Code' },
+  { key: 'BARCODE', label: 'Barcode' },
   { key: 'RFID', label: 'RFID' },
 ];
 
 function resolveCodeFormat(item: any): CodeFormatKey {
   const tech = String(item?.label_technology || '').toUpperCase();
-  return tech === 'RFID' ? 'RFID' : 'SCANNER_CODE';
+  return tech === 'RFID' ? 'RFID' : 'QR_CODE';
 }
 
 function formatGrLabel(item: any) {
@@ -169,22 +170,38 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
   const quantityLabel = label ? formatPlainQty(label.quantity, label.uom) : '—';
   const packageTypeLabel = String(label?.pack_type || '').trim() || '—';
   const copyCount = Math.max(1, Number(label?.label_count) || 1);
-  // A reprint is one stored label record, so the preview shows that record's backend QR once.
-  const previewLabels = useMemo<PreviewLabelItem[]>(
-    () =>
-      label
-        ? [
-            {
-              key: `reprint-${label.id}`,
-              labelRef: 'Label 1 of 1',
-              quantity: label.quantity,
-              serialNumber: label.serial_number || label.serial_no || null,
-              qrPayload,
-            },
-          ]
-        : [],
-    [label, qrPayload],
-  );
+  const previewLabels = useMemo<PreviewLabelItem[]>(() => {
+    if (!label) {
+      return [];
+    }
+    const unit =
+      label.pack_type && !isItemSerialManaged(label) ? label.pack_type : 'Label';
+    const siblingLabels = label.document_item_id
+      ? lines.filter(line => line.document_item_id === label.document_item_id)
+      : [label];
+
+    if (siblingLabels.length > 1) {
+      return siblingLabels.map((entry, index) => ({
+        key: `reprint-${entry.id}`,
+        labelRef: `${unit} ${index + 1} of ${siblingLabels.length}`,
+        quantity: entry.quantity,
+        serialNumber: entry.serial_number || entry.serial_no || null,
+        barcodeValue: entry.barcode_value || entry.label_no,
+        labelNo: entry.label_no,
+        qrPayload: buildLabelQrPayloadFromLabel(entry),
+      }));
+    }
+
+    return Array.from({ length: copyCount }, (_, index) => ({
+      key: `reprint-${label.id}-${index + 1}`,
+      labelRef: `${unit} ${index + 1} of ${copyCount}`,
+      quantity: label.quantity,
+      serialNumber: label.serial_number || label.serial_no || null,
+      barcodeValue: label.barcode_value || label.label_no,
+      labelNo: label.label_no,
+      qrPayload,
+    }));
+  }, [label, lines, copyCount, qrPayload]);
   const effectiveReason =
     reprintReason === 'Other' ? otherReason.trim() : reprintReason.trim();
   const canSubmit = effectiveReason.length > 0;
@@ -196,7 +213,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
   const selectedLineLabel = `${selectedLineIndex + 1}. ${materialLabel || 'Material'}`;
   const codeFormatLabel =
     CODE_FORMAT_OPTIONS.find(option => option.key === codeFormat)?.label ||
-    'Barcode / QR';
+    'QR Code';
 
   const filteredLines = useMemo(() => {
     const query = lineItemSearch.trim().toLowerCase();
@@ -643,9 +660,10 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
               batchCode={label.batch_code}
               suNo={label.su_no}
               qrPayload={qrPayload}
+              codeFormat={codeFormat}
               isSerialManaged={isItemSerialManaged(label)}
               labelSize={labelSize}
-                metaText={`${formatLabelSizeLabel(labelSize)} · 1 label${effectiveReason ? ` · ${effectiveReason}` : ''}`}
+                metaText={`${formatLabelSizeLabel(labelSize)} · ${previewLabels.length} ${previewLabels.length === 1 ? 'label' : 'labels'}${effectiveReason ? ` · ${effectiveReason}` : ''}`}
             />
           </View>
         </View>

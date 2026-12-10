@@ -54,6 +54,43 @@ class LabelService {
     return Array.isArray(response.data) ? response.data : [];
   }
 
+  private barcodeSvgCache = new Map<string, string>();
+
+  async getLabelBarcodeSvg(labelNo: string): Promise<string> {
+    const cacheKey = `label:${labelNo}`;
+    const cached = this.barcodeSvgCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+    const response = await api.get(ENDPOINTS.LABEL.BARCODE_SVG(labelNo), {
+      responseType: 'text',
+      headers: { Accept: 'image/svg+xml, text/plain, */*' },
+    });
+    const svg = typeof response.data === 'string' ? response.data : '';
+    if (svg) {
+      this.barcodeSvgCache.set(cacheKey, svg);
+    }
+    return svg;
+  }
+
+  async getBarcodeSvg(value: string): Promise<string> {
+    const cacheKey = `raw:${value}`;
+    const cached = this.barcodeSvgCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+    const response = await api.get(ENDPOINTS.WAREHOUSE_UTILS.BARCODE_SVG, {
+      params: { value, bar_width: 1.4, bar_height: 48, include_human_readable: true },
+      responseType: 'text',
+      headers: { Accept: 'image/svg+xml, text/plain, */*' },
+    });
+    const svg = typeof response.data === 'string' ? response.data : '';
+    if (svg) {
+      this.barcodeSvgCache.set(cacheKey, svg);
+    }
+    return svg;
+  }
+
   // ==========================
   // Pending Print List
   // ==========================

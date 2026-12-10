@@ -1,5 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { LabelBarcodePreview } from './LabelBarcodePreview';
 import { LabelQrPreview } from './LabelQrPreview';
 import {
   formatLabelQuantity,
@@ -17,6 +18,9 @@ type WarehouseLabelCardProps = {
   batchCode?: string | null;
   suNo?: string | null;
   qrPayload: string;
+  barcodeValue?: string | null;
+  labelNo?: string | null;
+  codeFormat?: 'QR_CODE' | 'BARCODE' | 'RFID';
   isSerialManaged?: boolean;
   labelSize?: LabelSizeKey | string;
 };
@@ -66,9 +70,14 @@ export function WarehouseLabelCard({
   batchCode,
   suNo,
   qrPayload,
+  barcodeValue,
+  labelNo,
+  codeFormat = 'QR_CODE',
   isSerialManaged: propIsSerial,
   labelSize = 'large',
 }: WarehouseLabelCardProps) {
+  const isBarcode = codeFormat === 'BARCODE';
+  const effectiveBarcodeValue = barcodeValue || labelNo || serialNumber || batchCode || materialCode;
   const isSerial =
     propIsSerial ??
     isItemSerialManaged({
@@ -87,7 +96,16 @@ export function WarehouseLabelCard({
   if (layout.qrOnly) {
     return (
       <View style={[styles.cardContainer, styles.microCard]}>
-        <LabelQrPreview value={qrPayload} size={layout.qrSize} />
+        {isBarcode ? (
+          <LabelBarcodePreview
+            value={effectiveBarcodeValue}
+            labelNo={labelNo}
+            width={210}
+            height={72}
+          />
+        ) : (
+          <LabelQrPreview value={qrPayload} size={layout.qrSize} />
+        )}
         <Text style={[styles.fieldLabel, { marginTop: 8 }]}>
           {isSerial ? 'SERIAL NO.' : 'BATCH'}
         </Text>
@@ -100,10 +118,22 @@ export function WarehouseLabelCard({
 
   return (
     <View style={styles.cardContainer}>
-      <View style={styles.topSection}>
-        <View style={styles.qrWrapper}>
-          <LabelQrPreview value={qrPayload} size={layout.qrSize} />
+      {isBarcode ? (
+        <View style={{ marginBottom: 10 }}>
+          <LabelBarcodePreview
+            value={effectiveBarcodeValue}
+            labelNo={labelNo}
+            width={240}
+            height={74}
+          />
         </View>
+      ) : null}
+      <View style={styles.topSection}>
+        {!isBarcode ? (
+          <View style={styles.qrWrapper}>
+            <LabelQrPreview value={qrPayload} size={layout.qrSize} />
+          </View>
+        ) : null}
 
         <View style={styles.materialDetails}>
           <Text style={styles.fieldLabel}>MATERIAL CODE</Text>
