@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { AdminPage } from "@/components/layout/admin-page";
@@ -41,9 +41,11 @@ import { EMPTY_MATERIAL_FORM } from "@/features/admin/types";
 import {
   createMaterial,
   downloadMaterialExport,
+  loadMaterialDetail,
   loadMaterialGoodsReceiptHistory,
   loadMaterialInventoryQuants,
   loadMaterialMovementHistory,
+  loadMaterialStockSummary,
   loadMaterials,
   updateMaterial,
 } from "@/features/materials/material-api";
@@ -476,9 +478,25 @@ export function WarehouseWorkspacePage() {
   const [returnOrders, setReturnOrders] = useState([]);
   const [returnReservations, setReturnReservations] = useState([]);
   const [supplierReturns, setSupplierReturns] = useState([]);
+  const [navResetKey, setNavResetKey] = useState(0);
 
   // Materials State
+  const parseMaterialTabParam = useCallback((tab) => {
+    const raw = String(tab || "ALL").trim().toUpperCase();
+    if (raw === "OUT" || raw === "OUT_OF_STOCK" || raw.includes("OUT")) return "OUT";
+    if (raw === "LOW" || raw === "LOW_STOCK" || raw.includes("LOW")) return "LOW";
+    if (raw === "SUFFICIENT" || raw === "SUFFICIENT_STOCK" || raw.includes("SUFFICIENT")) return "SUFFICIENT";
+    return "ALL";
+  }, []);
+
   const [materials, setMaterials] = useState([]);
+  const [materialMasterItems, setMaterialMasterItems] = useState([]);
+  const [materialMasterSummary, setMaterialMasterSummary] = useState(null);
+  const [materialMasterLoading, setMaterialMasterLoading] = useState(false);
+  const [materialMasterFilter, setMaterialMasterFilter] = useState(() => ({
+    stockStatus: parseMaterialTabParam(searchParams.get("tab")),
+    search: "",
+  }));
   const [selectedMaterial, setSelectedMaterial] = useState(null);
   const [selectedMaterialQuants, setSelectedMaterialQuants] = useState([]);
   const [selectedMaterialGoodsReceipts, setSelectedMaterialGoodsReceipts] = useState([]);
@@ -697,7 +715,7 @@ export function WarehouseWorkspacePage() {
     activePage = "admin-masters";
   }
 
-  if (isWarehouseUser && isWorkspaceAdminEmbedPage(activePage)) {
+  if (!isAdminUser && isWorkspaceAdminEmbedPage(activePage)) {
     activePage = "overview";
   }
 
@@ -1091,10 +1109,10 @@ export function WarehouseWorkspacePage() {
       return fromCatalog.length
         ? fromCatalog
         : profile.plants.map((plant) => ({
-            id: plant.id,
-            code: plant.code,
-            name: plant.name,
-          }));
+          id: plant.id,
+          code: plant.code,
+          name: plant.name,
+        }));
     }
     return catalog;
   }, [auth.user, goodsReceiptFormOptions?.plants]);
@@ -1133,21 +1151,74 @@ export function WarehouseWorkspacePage() {
     toast.success(`Active working warehouse set to ${whCode}`);
   }
 
-  // Load Material Master List
+  // Sync URL tab into backend filter when navigating to Material Master
+  useEffect(() => {
+    if (activePage !== "material-master") return;
+    const nextStatus = parseMaterialTabParam(searchParams.get("tab"));
+    setMaterialMasterFilter((prev) => {
+      if (prev.stockStatus === nextStatus && prev.search === "") return prev;
+      setMaterialMasterItems([]);
+      setMaterialMasterLoading(true);
+      return { stockStatus: nextStatus, search: "" };
+    });
+  }, [activePage, searchParams, navResetKey, parseMaterialTabParam]);
+
+  const handleMaterialFilterChange = useCallback(({ stockStatus, search }) => {
+    setMaterialMasterFilter((prev) => {
+      if (prev.stockStatus === stockStatus && prev.search === search) return prev;
+      if (prev.stockStatus !== stockStatus) {
+        setMaterialMasterItems([]);
+      }
+      setMaterialMasterLoading(true);
+      return { stockStatus, search };
+    });
+  }, []);
+
+  const materialRequestIdRef = useRef(0);
+  const lastMaterialSummaryScopeRef = useRef(null);
+  const loadMaterialData = useCallback(async (overrideFilter = null, { forceSummary = false } = {}) => {
+    const activeFilter = overrideFilter ?? materialMasterFilter;
+    const requestId = ++materialRequestIdRef.current;
+    const summaryScope = String(activeWarehouseCode || "").trim().toUpperCase() || "__ALL__";
+    const shouldFetchSummary = forceSummary || lastMaterialSummaryScopeRef.current !== summaryScope;
+
+    setMaterialMasterLoading(true);
+    try {
+      const [filteredRows, summary] = await Promise.all([
+        loadMaterials(activeFilter.search, {
+          warehouseCode: activeWarehouseCode,
+          stockStatus: activeFilter.stockStatus,
+          includeAttachments: false,
+        }),
+        shouldFetchSummary
+          ? loadMaterialStockSummary({ warehouseCode: activeWarehouseCode })
+          : Promise.resolve(null),
+      ]);
+      if (requestId !== materialRequestIdRef.current) return;
+      setMaterialMasterItems(Array.isArray(filteredRows) ? filteredRows : []);
+      if (shouldFetchSummary && summary) {
+        lastMaterialSummaryScopeRef.current = summaryScope;
+        setMaterialMasterSummary(summary);
+      }
+      if (!activeFilter.search && (!activeFilter.stockStatus || activeFilter.stockStatus === "ALL")) {
+        setMaterials(Array.isArray(filteredRows) ? filteredRows : []);
+      }
+    } catch (err) {
+      if (requestId !== materialRequestIdRef.current) return;
+      toast.error(renderError(err, "Failed to load materials."));
+    } finally {
+      if (requestId === materialRequestIdRef.current) {
+        setMaterialMasterLoading(false);
+      }
+    }
+  }, [activeWarehouseCode, materialMasterFilter]);
+
+  // Load Material Master List from backend when active page, warehouse, or filter changes
   useEffect(() => {
     if (activePage === "material-master") {
       void loadMaterialData();
     }
-  }, [activePage]);
-
-  async function loadMaterialData() {
-    try {
-      const response = await loadMaterials();
-      setMaterials(response);
-    } catch (err) {
-      toast.error(renderError(err, "Failed to load materials."));
-    }
-  }
+  }, [activePage, loadMaterialData]);
 
   // Materials Handlers
   async function handleOpenMaterial(material) {
@@ -1157,11 +1228,15 @@ export function WarehouseWorkspacePage() {
     setSelectedMaterial(material);
 
     try {
-      const [quants, grHistory, moveHistory] = await Promise.all([
+      const [fullMaterial, quants, grHistory, moveHistory] = await Promise.all([
+        loadMaterialDetail(material.material_code, { warehouseCode: activeWarehouseCode }).catch(() => null),
         loadMaterialInventoryQuants(material.material_code),
         loadMaterialGoodsReceiptHistory(material.material_code),
         loadMaterialMovementHistory(material.material_code),
       ]);
+      if (fullMaterial) {
+        setSelectedMaterial(fullMaterial);
+      }
       setSelectedMaterialQuants(quants);
       setSelectedMaterialGoodsReceipts(grHistory);
       setSelectedMaterialMovementHistory(moveHistory);
@@ -1195,7 +1270,7 @@ export function WarehouseWorkspacePage() {
     try {
       const saved = await createMaterial(materialForm);
       toast.success(`${saved.material_code} created successfully.`);
-      await loadMaterialData();
+      await loadMaterialData(null, { forceSummary: true });
       handleCloseMaterial();
       setMaterialMasterView("list");
     } catch (caught) {
@@ -1223,7 +1298,7 @@ export function WarehouseWorkspacePage() {
         materialForm,
       );
       toast.success(`${saved.material_code} updated successfully.`);
-      await loadMaterialData();
+      await loadMaterialData(null, { forceSummary: true });
       handleCloseMaterial();
       setMaterialMasterView("list");
     } catch (caught) {
@@ -1703,18 +1778,18 @@ export function WarehouseWorkspacePage() {
         : "";
     const warehousesForPlant = plantCode
       ? assignedWarehouses.filter(
-          (warehouse) =>
-            String(warehouse.plant_code || "").trim().toUpperCase() ===
-            plantCode.toUpperCase(),
-        )
+        (warehouse) =>
+          String(warehouse.plant_code || "").trim().toUpperCase() ===
+          plantCode.toUpperCase(),
+      )
       : [];
     const warehouseCode =
       warehousesForPlant.length === 1
         ? String(
-            warehousesForPlant[0].warehouse_code ||
-              warehousesForPlant[0].code ||
-              "",
-          ).trim()
+          warehousesForPlant[0].warehouse_code ||
+          warehousesForPlant[0].code ||
+          "",
+        ).trim()
         : "";
     setWarehouseReservationForm({
       ...createEmptyWarehouseReservationForm(),
@@ -1797,8 +1872,8 @@ export function WarehouseWorkspacePage() {
 
   // Navigation shell controller
   const adminSidebarNavItems = useMemo(
-    () => (isWarehouseUser ? [] : getVisibleAdminNavItems(auth.permissions, isSuperAdmin, auth.user)),
-    [auth.permissions, isSuperAdmin, isWarehouseUser, auth.user],
+    () => (!isAdminUser ? [] : getVisibleAdminNavItems(auth.permissions, isSuperAdmin, auth.user)),
+    [auth.permissions, isSuperAdmin, isAdminUser, auth.user],
   );
 
   const sidebarOperationItems = useMemo(() => {
@@ -1946,8 +2021,6 @@ export function WarehouseWorkspacePage() {
     return activePageMeta?.title ?? "Warehouse WMS";
   }, [activePage, activePageMeta]);
 
-  const [navResetKey, setNavResetKey] = useState(0);
-
   function openWorkspacePage(pageKey, options = {}) {
     if (isMobileShell) setIsMobileSidebarOpen(false);
 
@@ -1980,6 +2053,12 @@ export function WarehouseWorkspacePage() {
       nextParams.set("to", options.toDate);
     } else {
       nextParams.delete("to");
+    }
+    if (pageKey === "material-master") {
+      const nextStatus = parseMaterialTabParam(options.tab);
+      setMaterialMasterItems([]);
+      setMaterialMasterLoading(true);
+      setMaterialMasterFilter({ stockStatus: nextStatus, search: "" });
     }
     if (pageKey === "overview") nextParams.delete("page");
     else nextParams.set("page", pageKey);
@@ -2291,8 +2370,11 @@ export function WarehouseWorkspacePage() {
             embedded
             initialTab={searchParams.get("tab") || "ALL"}
             navResetKey={navResetKey}
+            listLoading={materialMasterLoading}
             working={working}
-            materials={materials}
+            materials={materialMasterItems}
+            stockSummary={materialMasterSummary}
+            onFilterChange={handleMaterialFilterChange}
             inventoryByMaterialCode={inventoryByMaterialCodeForActiveWh}
             materialForm={materialForm}
             emptyMaterialForm={EMPTY_MATERIAL_FORM}
@@ -2310,7 +2392,7 @@ export function WarehouseWorkspacePage() {
             onCreateMaterial={handleCreateMaterial}
             onUpdateMaterial={handleUpdateMaterial}
             onExportMaterials={handleExportMaterials}
-            onReloadMaterials={() => void loadMaterialData()}
+            onReloadMaterials={() => void loadMaterialData(null, { forceSummary: true })}
             onViewChange={setMaterialMasterView}
           />
         ) : null}

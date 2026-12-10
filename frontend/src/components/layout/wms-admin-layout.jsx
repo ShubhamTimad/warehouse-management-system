@@ -153,8 +153,8 @@ export function WmsAdminLayout({
   );
 
   return (
-    <div className="admin-shell flex h-svh min-h-0 w-full overflow-hidden bg-background text-foreground">
-      <aside className="hidden w-[260px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground shadow-sm lg:flex">
+    <div className="admin-shell flex h-dvh min-h-0 w-full overflow-hidden bg-background text-foreground">
+      <aside className="hidden min-h-0 w-[260px] shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground shadow-sm lg:flex">
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-sidebar-border px-4 py-2 bg-sidebar">
           {sidebarHeader}
         </div>
@@ -171,8 +171,8 @@ export function WmsAdminLayout({
         {renderNav()}
       </MobileNavDrawer>
 
-      <div className="admin-canvas flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border/80 bg-background/95 px-6 shadow-sm backdrop-blur">
+      <div className="admin-canvas flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border/80 bg-background px-6 shadow-sm">
           <div className="flex min-w-0 items-center gap-3">
             <Button
               type="button"
@@ -298,7 +298,7 @@ export function WmsAdminLayout({
           </div>
         </header>
 
-        <main className="min-h-0 flex-1 overflow-auto px-6 py-6">
+        <main className="min-h-0 flex-1 overflow-auto overscroll-y-contain px-6 py-6">
           {children}
         </main>
       </div>

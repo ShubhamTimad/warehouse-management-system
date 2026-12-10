@@ -9,8 +9,8 @@ export function AppAuthMarketingLayout({ children }) {
         <div className="absolute inset-0 bg-slate-950/25" />
       </div>
 
-      {/* Centered Auth Card Container */}
-      <main className="relative z-10 flex min-h-svh w-full flex-col items-center justify-center p-4 sm:p-6">
+      {/* Auth Card Container (Right-aligned on desktop, centered on mobile) */}
+      <main className="relative z-10 flex min-h-svh w-full flex-col items-center justify-center p-4 sm:p-6 lg:items-end lg:pr-16 xl:pr-24">
         <div className="w-full max-w-[400px]">{children}</div>
       </main>
     </div>

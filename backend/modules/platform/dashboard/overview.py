@@ -136,13 +136,23 @@ def overview(db, ids, allowed, *, include_charts=True):
         result['movement_daily'] = movements
         has_return = select(WarehouseReservationItem.id).where(WarehouseReservationItem.warehouse_reservation_id == WarehouseReservation.id,
                                                              WarehouseReservationItem.returned_quantity > 0).exists()
-        issue = and_(WarehouseReservation.process_type == 'ISSUE', WarehouseReservation.status.in_(('OPEN', 'IN_PROGRESS', 'PARTIAL')))
+        has_issued = select(WarehouseReservationItem.id).where(WarehouseReservationItem.warehouse_reservation_id == WarehouseReservation.id,
+                                                             WarehouseReservationItem.issued_quantity > 0).exists()
+        has_items = select(WarehouseReservationItem.id).where(WarehouseReservationItem.warehouse_reservation_id == WarehouseReservation.id).exists()
+        has_open_line = select(WarehouseReservationItem.id).where(WarehouseReservationItem.warehouse_reservation_id == WarehouseReservation.id,
+                                                                WarehouseReservationItem.open_quantity > 0).exists()
+        issue = and_(WarehouseReservation.process_type == 'ISSUE', WarehouseReservation.status.in_(('OPEN', 'IN_PROGRESS', 'PARTIAL')), ~has_issued, has_open_line)
         returned = or_(WarehouseReservation.status.in_(('RETURN', 'RETURNED')), has_return)
-        day = func.date(WarehouseReservation.reservation_date)
+        closed_res = or_(WarehouseReservation.status.in_(('CLOSED', 'COMPLETED')), has_issued, and_(has_items, ~has_open_line))
+        day = func.date(func.coalesce(WarehouseReservation.reservation_date, WarehouseReservation.created_at))
         stmt = select(day.label('day'), func.sum(case((issue, 1), else_=0)).label('issues'),
-                      func.sum(case((returned, 1), else_=0)).label('returns'), func.count().label('total')).group_by(day)
+                      func.sum(case((returned, 1), else_=0)).label('returns'),
+                      func.sum(case((closed_res, 1), else_=0)).label('closed'),
+                      func.count().label('total')).group_by(day)
         stmt = scoped(stmt, WarehouseReservation.warehouse_id, ids)
         reservations = db.execute(stmt).all()
-        result['reservation_daily'] = [dict(reservation_date=str(r.day), issue_count=r.issues or 0, return_count=r.returns or 0) for r in reservations]
+        result['reservation_daily'] = [dict(reservation_date=str(r.day), issue_count=r.issues or 0, return_count=r.returns or 0, closed_count=r.closed or 0) for r in reservations]
         result['reservations_count'] = sum(r.total for r in reservations)
+        for r in reservations:
+            movements.append(dict(day=str(r.day), key='reservation', count=r.closed or 0))
     return result

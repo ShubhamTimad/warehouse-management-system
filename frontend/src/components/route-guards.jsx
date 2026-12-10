@@ -64,7 +64,9 @@ export function RequireAdmin({ children }) {
     return <Navigate to={getLoginRoute("admin")} replace />;
   }
 
-  if (!auth.canOpenAdmin) {
+  const roleType = getUserRoleType(auth.user);
+  const isAdminAllowed = roleType === "ADMIN" || roleType === "SUPERADMIN";
+  if (!auth.canOpenAdmin || !isAdminAllowed) {
     return (
       <Navigate
         to={auth.canOpenWorkspace ? "/workspace" : "/unauthorized"}
@@ -73,7 +75,6 @@ export function RequireAdmin({ children }) {
     );
   }
 
-  const roleType = getUserRoleType(auth.user);
   if (roleType === "SUPERADMIN") {
     const params = new URLSearchParams(location.search);
     const tab = params.get("tab");

@@ -756,15 +756,6 @@ export function QualityInspectionSection({
               <AdminTableHeadCell className="!text-[13px]">
                 Material Code
               </AdminTableHeadCell>
-              <AdminTableHeadCell className="!text-[13px] !text-left">
-                Received Qty
-              </AdminTableHeadCell>
-              <AdminTableHeadCell className="!text-[13px] !text-left">
-                Accepted Qty
-              </AdminTableHeadCell>
-              <AdminTableHeadCell className="!text-[13px] !text-left">
-                Rejected Qty
-              </AdminTableHeadCell>
               <AdminTableHeadCell className="!text-[13px] text-center">
                 Status
               </AdminTableHeadCell>
@@ -773,7 +764,7 @@ export function QualityInspectionSection({
           </TableHeader>
           <TableBody>
             {filteredGroups.length === 0 ? (
-              <AdminTableEmptyRow colSpan={9}>
+              <AdminTableEmptyRow colSpan={6}>
                 No quality inspection lots found.
               </AdminTableEmptyRow>
             ) : (
@@ -816,15 +807,6 @@ export function QualityInspectionSection({
                           </button>
                         </div>
                       )}
-                    </AdminTableCell>
-                    <AdminTableCell className="text-left font-normal text-foreground">
-                      {group.receivedSummary}
-                    </AdminTableCell>
-                    <AdminTableCell className="text-left font-normal text-foreground">
-                      {group.acceptedSummary}
-                    </AdminTableCell>
-                    <AdminTableCell className="text-left font-normal text-foreground">
-                      {group.rejectedSummary}
                     </AdminTableCell>
                     <AdminTableCell className="text-center">
                       <LineStatusBadge status={group.status} />

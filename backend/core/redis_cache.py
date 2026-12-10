@@ -104,6 +104,7 @@ def invalidate_inventory_caches() -> None:
     """Drop stock-sensitive list caches after putaway/pick/transfer/return."""
     delete_prefix(f"{CACHE_PREFIX}:empty-bins:")
     delete_prefix(f"{CACHE_PREFIX}:quants:")
+    delete_prefix(f"{CACHE_PREFIX}:materials:")
 
 
 def invalidate_master_caches() -> None:

@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { Table, TableBody, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { Input } from "@/components/ui/input";
 import {
   AdminPanel,
@@ -42,7 +43,6 @@ import {
   StockStatusOverviewChart,
   TopMaterialsStockChart,
   MovementCountChart,
-  MaterialsRequiringAttentionTable,
 } from "@/components/dashboard/dashboard-charts";
 
 
@@ -187,7 +187,44 @@ function DashboardOverviewSkeleton() {
           </div>
         </div>
 
-        {/* 2. Goods Receipt Trend Bar Chart Skeleton */}
+        {/* 2. Stock Status Overview Donut Chart Skeleton */}
+        <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
+          <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
+            <div className="flex items-center gap-2">
+              <div className="size-6 rounded-lg border border-slate-200 bg-slate-100 xl:size-7" />
+              <div className="h-4 w-40 rounded bg-slate-200" />
+            </div>
+            {/* Real component has no right button */}
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-1 lg:flex-row lg:gap-4 xl:gap-6">
+            {/* Donut ring */}
+            <div className="relative flex size-28 shrink-0 items-center justify-center rounded-full border-[18px] border-slate-100 bg-white xl:size-32 2xl:size-40">
+              <div className="flex flex-col items-center gap-0.5">
+                <div className="h-5 w-10 rounded bg-slate-200" />
+                <div className="h-2.5 w-14 rounded bg-slate-100" />
+              </div>
+            </div>
+            {/* Exactly 2 Breakdown Cards: Low Stock & Out of Stock */}
+            <div className="flex w-full max-w-md flex-col gap-1.5">
+              <div className="flex h-9 items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 xl:h-10">
+                <div className="flex items-center gap-2">
+                  <div className="size-3 rounded-full bg-slate-300" />
+                  <div className="h-3 w-20 rounded bg-slate-200" />
+                </div>
+                <div className="h-3 w-8 rounded bg-slate-200" />
+              </div>
+              <div className="flex h-9 items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 xl:h-10">
+                <div className="flex items-center gap-2">
+                  <div className="size-3 rounded-full bg-slate-300" />
+                  <div className="h-3 w-24 rounded bg-slate-200" />
+                </div>
+                <div className="h-3 w-8 rounded bg-slate-200" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 3. Goods Receipt Trend Bar Chart Skeleton */}
         <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
           <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
             <div className="flex items-center gap-2">
@@ -223,43 +260,6 @@ function DashboardOverviewSkeleton() {
               {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((label, idx) => (
                 <div key={idx} className="h-2.5 w-6 rounded bg-slate-100" />
               ))}
-            </div>
-          </div>
-        </div>
-
-        {/* 3. Stock Status Overview Donut Chart Skeleton */}
-        <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
-          <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
-            <div className="flex items-center gap-2">
-              <div className="size-6 rounded-lg border border-slate-200 bg-slate-100 xl:size-7" />
-              <div className="h-4 w-40 rounded bg-slate-200" />
-            </div>
-            {/* Real component has no right button */}
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-1 lg:flex-row lg:gap-4 xl:gap-6">
-            {/* Donut ring */}
-            <div className="relative flex size-28 shrink-0 items-center justify-center rounded-full border-[18px] border-slate-100 bg-white xl:size-32 2xl:size-40">
-              <div className="flex flex-col items-center gap-0.5">
-                <div className="h-5 w-10 rounded bg-slate-200" />
-                <div className="h-2.5 w-14 rounded bg-slate-100" />
-              </div>
-            </div>
-            {/* Exactly 2 Breakdown Cards: Low Stock & Out of Stock */}
-            <div className="flex w-full max-w-md flex-col gap-1.5">
-              <div className="flex h-9 items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 xl:h-10">
-                <div className="flex items-center gap-2">
-                  <div className="size-3 rounded-full bg-slate-300" />
-                  <div className="h-3 w-20 rounded bg-slate-200" />
-                </div>
-                <div className="h-3 w-8 rounded bg-slate-200" />
-              </div>
-              <div className="flex h-9 items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 xl:h-10">
-                <div className="flex items-center gap-2">
-                  <div className="size-3 rounded-full bg-slate-300" />
-                  <div className="h-3 w-24 rounded bg-slate-200" />
-                </div>
-                <div className="h-3 w-8 rounded bg-slate-200" />
-              </div>
             </div>
           </div>
         </div>
@@ -308,65 +308,6 @@ function DashboardOverviewSkeleton() {
           </div>
         </div>
       </div>
-
-      {/* 5. Materials Requiring Attention Table Skeleton */}
-      <div className="flex flex-col rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs xl:p-6">
-        {/* Table Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2 xl:pb-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="h-4 w-52 rounded bg-slate-200" />
-            <div className="flex items-center gap-1.5">
-              <div className="h-6 w-16 rounded-md bg-slate-200" />
-              <div className="h-6 w-24 rounded-md bg-slate-100" />
-              <div className="h-6 w-28 rounded-md bg-slate-100" />
-            </div>
-          </div>
-          <div className="h-4 w-36 rounded bg-slate-100" />
-        </div>
-
-        {/* Real Table Structure */}
-        <div className="my-2 overflow-x-auto rounded-lg border border-slate-200/80">
-          <table className="w-full text-left text-sm text-slate-800">
-            <thead>
-              <tr className="border-b border-slate-200/80 bg-slate-50/90">
-                <th className="px-5 py-3.5"><div className="h-3 w-20 rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-32 rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-16 rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-18 rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-10 rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-16 rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-20 rounded bg-slate-200" /></th>
-                <th className="px-5 py-3.5"><div className="h-3 w-14 rounded bg-slate-200" /></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {Array.from({ length: 5 }).map((_, idx) => (
-                <tr key={idx}>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-16 rounded bg-slate-200" /></td>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-40 rounded bg-slate-200" /></td>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-20 rounded bg-slate-100" /></td>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-12 rounded bg-slate-200" /></td>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-8 rounded bg-slate-100" /></td>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-12 rounded bg-slate-100" /></td>
-                  <td className="px-5 py-3.5"><div className="h-3.5 w-12 rounded bg-slate-100" /></td>
-                  <td className="px-5 py-3.5">
-                    <div className="h-5 w-20 rounded-md bg-slate-100" />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Table Pagination Skeleton */}
-        <div className="flex items-center justify-between pt-2">
-          <div className="h-3 w-36 rounded bg-slate-100" />
-          <div className="flex gap-1.5">
-            <div className="h-6 w-14 rounded-md border border-slate-200 bg-slate-50" />
-            <div className="h-6 w-14 rounded-md border border-slate-200 bg-slate-50" />
-          </div>
-        </div>
-      </div>
     </div>
   );
 }
@@ -405,7 +346,6 @@ export function WorkspaceOverviewSection({
 }) {
   const [emptyBinSearch, setEmptyBinSearch] = useState("");
   const [occupiedBinSearch, setOccupiedBinSearch] = useState("");
-  const [stockStatusFilter, setStockStatusFilter] = useState("all"); // "all" | "Low Stock" | "Out of Stock"
 
   const issueAgainstReservationCount = useMemo(() => {
     return (Array.isArray(warehouseReservations) ? warehouseReservations : []).filter(
@@ -465,13 +405,37 @@ export function WorkspaceOverviewSection({
   const occupancyPercentage = totalBinsCount > 0 ? Math.round((occupiedBinTotal / totalBinsCount) * 100) : 0;
   const availabilityPercentage = 100 - occupancyPercentage;
 
+  const [dateRange, setDateRange] = useState(() => {
+    const toLocalIso = (d) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const today = new Date();
+    const thirtyDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 30);
+    return {
+      fromDate: toLocalIso(thirtyDaysAgo),
+      toDate: toLocalIso(today),
+    };
+  });
+
   if (loading) return <DashboardOverviewSkeleton />;
   if (error) return <p role="alert" className="rounded-lg border p-4 text-red-600">{error}</p>;
 
   return (
-    <div className="flex flex-col gap-2 pb-2">
+    <div className="flex flex-col gap-2 pb-2 lg:h-[calc(100svh-5.25rem)] lg:min-h-[36rem] lg:pb-0">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
+        <div className="flex items-center gap-2.5">
+          <span className="text-[11px] font-bold tracking-wider uppercase text-black">
+            Date
+          </span>
+          <DateRangePicker
+            fromDate={dateRange.fromDate}
+            toDate={dateRange.toDate}
+            onChange={setDateRange}
+            showClearButton={false}
+          />
+        </div>
+      </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid shrink-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {/* KPI 1: Empty Bins */}
         <div
           role="button"
@@ -573,18 +537,16 @@ export function WorkspaceOverviewSection({
         </div>
       </div>
 
-      {/* Charts — large cards, contained so they don’t overlap the list */}
-      <div className="grid grid-cols-1 items-stretch gap-2 lg:grid-cols-2 [&>*]:h-[18rem] [&>*]:overflow-hidden xl:[&>*]:h-[20rem] 2xl:[&>*]:h-[24rem]">
+      {/* Charts — fit desktop viewport 2x2 without clipping bottom row */}
+      <div className="grid grid-cols-1 items-stretch gap-2 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:grid-rows-2 [&>*]:h-[17rem] lg:[&>*]:h-full [&>*]:overflow-hidden">
         <IssuedAndReservationChart
           dailyRows={dashboardSummary?.reservation_daily}
           warehouseReservations={warehouseReservations}
           activeWarehouseCode={activeWarehouseCode}
           issueReservationCount={issueAgainstReservationCount}
           returnReservationCount={returnAgainstReservationCount}
-          onNavigateToPage={onNavigateToPage}
-        />
-        <GoodsReceiptTrendChart
-          goodsReceipts={dashboardSummary?.receipt_daily ?? goodsReceipts}
+          fromDate={dateRange.fromDate}
+          toDate={dateRange.toDate}
           onNavigateToPage={onNavigateToPage}
         />
         <StockStatusOverviewChart
@@ -594,8 +556,12 @@ export function WorkspaceOverviewSection({
           materials={materials}
           activeWarehouseCode={activeWarehouseCode}
           onNavigateToPage={onNavigateToPage}
-          selectedStatusFilter={stockStatusFilter}
-          onSelectStatusFilter={setStockStatusFilter}
+        />
+        <GoodsReceiptTrendChart
+          goodsReceipts={dashboardSummary?.receipt_daily ?? goodsReceipts}
+          fromDate={dateRange.fromDate}
+          toDate={dateRange.toDate}
+          onNavigateToPage={onNavigateToPage}
         />
         <MovementCountChart
           dailyRows={dashboardSummary?.movement_daily}
@@ -605,23 +571,12 @@ export function WorkspaceOverviewSection({
           slTransfers={slTransfers}
           whTransfers={whTransfers}
           plantTransfers={plantTransfers}
+          warehouseReservations={warehouseReservations}
+          fromDate={dateRange.fromDate}
+          toDate={dateRange.toDate}
           onNavigateToPage={onNavigateToPage}
         />
       </div>
-
-      {/* Materials Requiring Attention — paginated list, no inner scroller */}
-      <MaterialsRequiringAttentionTable
-        serverEnabled={Boolean(dashboardSummary?.material_attention_allowed && canViewInventory)}
-        inventoryQuants={inventoryQuants}
-        occupiedBinSummaries={occupiedBinSummaries}
-        materials={materials}
-        activeWarehouseCode={activeWarehouseCode}
-        onNavigateToPage={onNavigateToPage}
-        statusFilter={stockStatusFilter}
-        onStatusFilterChange={setStockStatusFilter}
-      />
-
-
 
       {/* 
       ========================================================================

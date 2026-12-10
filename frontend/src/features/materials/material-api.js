@@ -69,11 +69,45 @@ export function materialToFormState(material) {
   };
 }
 
-export async function loadMaterials(search) {
-  const query = search?.trim()
-    ? `?search=${encodeURIComponent(search.trim())}&limit=500`
-    : "?limit=500";
-  return api.get(`/warehouse/materials${query}`, { auth: true });
+export async function loadMaterials(search, options = {}) {
+  const opts = typeof search === "object" && search !== null ? search : options;
+  const searchTerm = typeof search === "string" ? search : opts.search;
+  const params = new URLSearchParams();
+  params.set("limit", String(opts.limit ?? 500));
+  if (searchTerm?.trim()) {
+    params.set("search", searchTerm.trim());
+  }
+  if (opts.stockStatus && String(opts.stockStatus).trim()) {
+    params.set("stock_status", String(opts.stockStatus).trim().toUpperCase());
+  }
+  if (opts.warehouseCode && String(opts.warehouseCode).trim()) {
+    params.set("warehouse_code", String(opts.warehouseCode).trim().toUpperCase());
+  }
+  if (opts.includeAttachments === false) {
+    params.set("include_attachments", "false");
+  }
+  return api.get(`/warehouse/materials?${params.toString()}`, { auth: true });
+}
+
+export async function loadMaterialDetail(materialCode, options = {}) {
+  const params = new URLSearchParams();
+  if (options.warehouseCode && String(options.warehouseCode).trim()) {
+    params.set("warehouse_code", String(options.warehouseCode).trim().toUpperCase());
+  }
+  const qs = params.toString();
+  return api.get(`/warehouse/materials/${encodeURIComponent(materialCode)}${qs ? `?${qs}` : ""}`, { auth: true });
+}
+
+export async function loadMaterialStockSummary(options = {}) {
+  const params = new URLSearchParams();
+  if (options.warehouseCode && String(options.warehouseCode).trim()) {
+    params.set("warehouse_code", String(options.warehouseCode).trim().toUpperCase());
+  }
+  if (options.search && String(options.search).trim()) {
+    params.set("search", String(options.search).trim());
+  }
+  const qs = params.toString();
+  return api.get(`/warehouse/materials/stock-summary${qs ? `?${qs}` : ""}`, { auth: true });
 }
 
 export async function createMaterial(form) {
