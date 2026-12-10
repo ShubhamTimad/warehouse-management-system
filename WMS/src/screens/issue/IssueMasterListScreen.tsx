@@ -66,24 +66,6 @@ function getDisplayDate(
     : (item as WarehouseReservation).reservation_date;
 }
 
-function formatIssueStatus(status?: string | null) {
-  const raw = String(status || '').trim();
-  if (!raw) {
-    return 'Open';
-  }
-  const upper = raw.toUpperCase();
-  if (upper === 'IN_PROGRESS') {
-    return 'In progress';
-  }
-  if (upper === 'OPEN') {
-    return 'Open';
-  }
-  return raw
-    .replace(/_/g, ' ')
-    .toLowerCase()
-    .replace(/^\w/, char => char.toUpperCase());
-}
-
 function formatListDate(value?: string | null) {
   if (!value) {
     return '';
@@ -294,7 +276,6 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
           onPress={() => openDetail(item)}>
           <View style={styles.rowTop}>
             <Text style={styles.grNo}>{number || '—'}</Text>
-            <Text style={styles.statusText}>{formatIssueStatus(item.status)}</Text>
           </View>
           <Text style={styles.line}>
             <Text style={styles.fieldTitle}>Line Item: </Text>
@@ -415,14 +396,6 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontWeight: '700',
     color: '#1A1A1A',
-  },
-  statusText: {
-    flexShrink: 0,
-    marginTop: 1,
-    fontSize: 12,
-    lineHeight: 18,
-    fontWeight: '600',
-    color: '#6B7280',
   },
   fieldTitle: {
     fontWeight: '700',

@@ -4,7 +4,7 @@ import uuid
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, func, not_, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from modules.errors import ConflictError, NotFoundError
@@ -451,6 +451,13 @@ class WarehouseReservationService:
             filters.append(WarehouseReservation.status != "CLOSED")
             filters.append(
                 WarehouseReservation.items.any(WarehouseReservationItem.open_quantity > Decimal("0"))
+            )
+            filters.append(
+                not_(
+                    WarehouseReservation.items.any(
+                        WarehouseReservationItem.issued_quantity > Decimal("0")
+                    )
+                )
             )
         if material_code is not None and material_code.strip():
             normalized_material = normalize_code(material_code)
