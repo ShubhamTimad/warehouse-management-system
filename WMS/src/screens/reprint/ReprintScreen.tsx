@@ -23,11 +23,11 @@ import {
 } from '../../components/common/ListViewSettingsModal';
 import { Colors } from '../../constants';
 
-type ReprintSortBy = 'material' | 'supplier';
+type ReprintSortBy = 'gr_no' | 'supplier';
 
 const DEFAULT_SETTINGS: ListViewSettings<ReprintSortBy> = {
   sortOrder: 'asc',
-  sortBy: 'material',
+  sortBy: 'gr_no',
   material: null,
   supplier: null,
   dateFrom: '',
@@ -35,17 +35,11 @@ const DEFAULT_SETTINGS: ListViewSettings<ReprintSortBy> = {
 };
 
 const SORT_OPTIONS: SortOption<ReprintSortBy>[] = [
-  { value: 'material', label: 'Material-Material Description' },
+  { value: 'gr_no', label: 'GR No' },
   { value: 'supplier', label: 'Supplier-Supplier Name' },
 ];
 
 const FILTER_FIELDS: FilterFieldConfig[] = [
-  {
-    key: 'material',
-    kind: 'materials',
-    label: 'Material - Material Description',
-    placeholder: 'Search material...',
-  },
   {
     key: 'supplier',
     kind: 'suppliers',
@@ -117,7 +111,6 @@ export default function ReprintScreen({ navigation }: any) {
       settings.sortBy !== DEFAULT_SETTINGS.sortBy;
     return {
       search: debouncedSearch || undefined,
-      material_code: extractFilterCode(settings.material),
       supplier_code: extractFilterCode(settings.supplier),
       date_from: toIsoDate(settings.dateFrom),
       date_to: toIsoDate(settings.dateTo),
@@ -201,7 +194,6 @@ export default function ReprintScreen({ navigation }: any) {
     settings.sortBy !== DEFAULT_SETTINGS.sortBy
       ? 1
       : 0) +
-    (settings.material ? 1 : 0) +
     (settings.supplier ? 1 : 0) +
     (settings.dateFrom.trim() || settings.dateTo.trim() ? 1 : 0);
 
