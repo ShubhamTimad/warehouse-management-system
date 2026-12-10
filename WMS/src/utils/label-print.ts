@@ -216,3 +216,40 @@ export function matchesLabelSearch(
     .toLowerCase()
     .includes(normalized);
 }
+
+/** One slide in the label preview carousel. QR text and serial come from the backend. */
+export type PreviewLabelItem = {
+  key: string;
+  labelRef: string;
+  quantity: number | string;
+  serialNumber?: string | null;
+  qrPayload: string;
+};
+
+/** Shape returned by GET /api/warehouse/labels/pending-print/{document_id}/preview */
+export type PendingPrintPreviewEntry = {
+  item_id: string;
+  line_no: number;
+  document_no: string;
+  material_code: string;
+  material_name: string;
+  batch_code?: string | null;
+  serial_number?: string | null;
+  quantity: number | string;
+  uom: string;
+  pack_type?: string | null;
+  label_index: number;
+  label_total: number;
+  qrcode_value: string;
+};
+
+export function previewEntryToSlide(entry: PendingPrintPreviewEntry): PreviewLabelItem {
+  const unit = entry.pack_type && !entry.serial_number ? entry.pack_type : 'Label';
+  return {
+    key: `${entry.item_id}-${entry.label_index}-${entry.serial_number ?? 'pack'}`,
+    labelRef: `${unit} ${entry.label_index} of ${entry.label_total}`,
+    quantity: entry.quantity,
+    serialNumber: entry.serial_number ?? null,
+    qrPayload: entry.qrcode_value,
+  };
+}

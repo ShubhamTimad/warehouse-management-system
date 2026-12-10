@@ -9,6 +9,8 @@ export const ENDPOINTS = {
     PENDING_PRINT_SUMMARY: "/api/warehouse/labels/pending-print/summary",
     PENDING_PRINT_BY_DOCUMENT: (documentId: string) =>
       `/api/warehouse/labels/pending-print/${documentId}`,
+    PENDING_PRINT_PREVIEW: (documentId: string) =>
+      `/api/warehouse/labels/pending-print/${documentId}/preview`,
     LIST: "/api/warehouse/labels",
     LIST_SUMMARY: "/api/warehouse/labels/summary",
     BY_DOCUMENT: (documentId: string) =>

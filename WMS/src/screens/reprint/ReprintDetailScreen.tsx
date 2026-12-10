@@ -18,7 +18,7 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { ConfirmActionButton } from '../../components/common/ConfirmActionButton';
 import { DetailFieldRow, DetailValue } from '../../components/common/DetailFieldRow';
 import { DetailSheet } from '../../components/common/DetailSheet';
-import { WarehouseLabelCard } from '../../components/label/WarehouseLabelCard';
+import { LabelPreviewCarousel } from '../../components/label/LabelPreviewCarousel';
 import LabelService from '../../api/labelService';
 import { Colors, Radius } from '../../constants';
 import {
@@ -30,6 +30,7 @@ import {
   PRINTER_NAME_STORAGE_KEY,
   REPRINT_REASON_OPTIONS,
   type LabelSizeKey,
+  type PreviewLabelItem,
   type WarehouseLabelItem,
 } from '../../utils/label-print';
 
@@ -168,6 +169,22 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
   const quantityLabel = label ? formatPlainQty(label.quantity, label.uom) : '—';
   const packageTypeLabel = String(label?.pack_type || '').trim() || '—';
   const copyCount = Math.max(1, Number(label?.label_count) || 1);
+  // A reprint is one stored label record, so the preview shows that record's backend QR once.
+  const previewLabels = useMemo<PreviewLabelItem[]>(
+    () =>
+      label
+        ? [
+            {
+              key: `reprint-${label.id}`,
+              labelRef: 'Label 1 of 1',
+              quantity: label.quantity,
+              serialNumber: label.serial_number || label.serial_no || null,
+              qrPayload,
+            },
+          ]
+        : [],
+    [label, qrPayload],
+  );
   const effectiveReason =
     reprintReason === 'Other' ? otherReason.trim() : reprintReason.trim();
   const canSubmit = effectiveReason.length > 0;
@@ -366,11 +383,11 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
           </DetailFieldRow>
 
           <DetailFieldRow label="Package Type" compact>
-            <DetailValue value={packageTypeLabel} />
+            <DetailValue compact>{packageTypeLabel}</DetailValue>
           </DetailFieldRow>
 
           <DetailFieldRow label="Label Count" compact>
-            <DetailValue value={String(copyCount)} />
+            <DetailValue compact>{String(copyCount)}</DetailValue>
           </DetailFieldRow>
 
           <DetailFieldRow label="Reason" compact>
@@ -616,28 +633,20 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
                 <Text style={styles.previewClose}>Close</Text>
               </TouchableOpacity>
             </View>
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={styles.previewContent}>
-              <WarehouseLabelCard
-                materialCode={label.material_code}
-                materialName={label.material_name}
-                documentNo={label.document_no}
-                quantity={label.quantity}
-                uom={label.uom}
-                serialNumber={label.serial_number || label.serial_no}
-                batchCode={label.batch_code}
-                suNo={label.su_no}
-                qrPayload={qrPayload}
-                isSerialManaged={isItemSerialManaged(label)}
-                labelSize={labelSize}
-              />
-              <Text style={styles.previewMeta}>
-                {formatLabelSizeLabel(labelSize)}
-                {` · ${copyCount} ${copyCount === 1 ? 'copy' : 'copies'}`}
-                {effectiveReason ? ` · ${effectiveReason}` : ''}
-              </Text>
-            </ScrollView>
+            <LabelPreviewCarousel
+              labels={previewLabels}
+              materialCode={label.material_code}
+              materialName={label.material_name}
+              documentNo={label.document_no}
+              uom={label.uom}
+              serialNumber={label.serial_number || label.serial_no}
+              batchCode={label.batch_code}
+              suNo={label.su_no}
+              qrPayload={qrPayload}
+              isSerialManaged={isItemSerialManaged(label)}
+              labelSize={labelSize}
+                metaText={`${formatLabelSizeLabel(labelSize)} · 1 label${effectiveReason ? ` · ${effectiveReason}` : ''}`}
+            />
           </View>
         </View>
       </Modal>
