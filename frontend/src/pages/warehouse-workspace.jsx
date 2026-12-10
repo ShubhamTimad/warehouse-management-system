@@ -2334,6 +2334,7 @@ export function WarehouseWorkspacePage() {
             activePage={activePage}
             navResetKey={navResetKey}
             warehouseCode={activeWarehouseCode}
+            initialTab={searchParams.get("tab") || "open"}
             initialFromDate={searchParams.get("from") || ""}
             initialToDate={searchParams.get("to") || ""}
             onViewChange={(view, title) => {

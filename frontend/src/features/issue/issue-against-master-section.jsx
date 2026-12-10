@@ -114,6 +114,7 @@ export function IssueAgainstMasterSection({
   onViewChange,
   navResetKey,
   warehouseCode ="",
+  initialTab = "open",
   initialFromDate = "",
   initialToDate = "",
 }) {
@@ -121,9 +122,13 @@ export function IssueAgainstMasterSection({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [view, setView] = useState("list");
-  const [statusTab, setStatusTab] = useState("open");
+  const [statusTab, setStatusTab] = useState(initialTab === "closed" ? "closed" : "open");
   const [fromDate, setFromDate] = useState(initialFromDate || "");
   const [toDate, setToDate] = useState(initialToDate || "");
+
+  useEffect(() => {
+    setStatusTab(initialTab === "closed" ? "closed" : "open");
+  }, [initialTab, navResetKey, sourceType]);
 
   useEffect(() => {
     setFromDate(initialFromDate || "");
@@ -569,6 +574,7 @@ export function IssueAgainstMasterSection({
               <button
                 key={tab.id}
                 type="button"
+                aria-pressed={isActive}
                 onClick={() => setStatusTab(tab.id)}
                 className={cn("inline-flex items-center rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
                   isActive

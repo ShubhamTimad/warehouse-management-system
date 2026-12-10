@@ -39,6 +39,7 @@ export function WorkspaceIssueDocumentsSection({
   onViewChange,
   navResetKey,
   warehouseCode ="",
+  initialTab = "open",
   initialFromDate = "",
   initialToDate = "",
 }) {
@@ -527,6 +528,7 @@ export function WorkspaceIssueDocumentsSection({
         preparingExecution={preparingIssueExecution}
         canIssue={canConfirmTasks}
         warehouseCode={warehouseCode}
+        initialTab={initialTab}
         initialFromDate={initialFromDate}
         initialToDate={initialToDate}
         onOpenOrder={openIssueOrderDetail}
@@ -559,6 +561,7 @@ export function WorkspaceIssueDocumentsSection({
         preparingExecution={preparingIssueExecution}
         canIssue={canConfirmTasks}
         warehouseCode={warehouseCode}
+        initialTab={initialTab}
         initialFromDate={initialFromDate}
         initialToDate={initialToDate}
         onOpenOrder={openIssueOrderDetail}

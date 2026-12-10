@@ -1598,7 +1598,7 @@ export function MovementCountChart({
               key: "reservation",
               label: "Reservation (Closed)",
               color: "#eab308",
-              pageKey: "warehouse-reservations",
+              pageKey: "issue-reservation",
               count: counts.reservation,
               pct: (counts.reservation / axisMax) * 100,
             },
@@ -1758,7 +1758,7 @@ export function MovementCountChart({
                               onNavigateToPage?.(
                                 seg.pageKey,
                                 seg.key === "reservation"
-                                  ? { ...dateParams, status: "CLOSED" }
+                                  ? { ...dateParams, tab: "closed" }
                                   : dateParams,
                               )
                             }
