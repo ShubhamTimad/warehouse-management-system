@@ -15,29 +15,32 @@ type LabelBarcodePreviewProps = {
 export function LabelBarcodePreview({
   value,
   labelNo,
-  width = 220,
-  height = 76,
+  width = 230,
+  height = 56,
 }: LabelBarcodePreviewProps) {
-  const [svgXml, setSvgXml] = useState<string>('');
+  const normalizedValue = String(value || labelNo || '').trim();
+  const [svgXml, setSvgXml] = useState<string>(
+    () => (normalizedValue ? LabelService.getCachedBarcodeSvg(normalizedValue) || '' : ''),
+  );
   const [loading, setLoading] = useState(false);
 
-  const normalizedLabelNo = String(labelNo || '').trim();
-  const normalizedValue = String(value || '').trim();
-
   useEffect(() => {
-    if (!normalizedLabelNo && !normalizedValue) {
+    if (!normalizedValue) {
       setSvgXml('');
+      return;
+    }
+
+    const cached = LabelService.getCachedBarcodeSvg(normalizedValue);
+    if (cached) {
+      setSvgXml(cached);
+      setLoading(false);
       return;
     }
 
     let active = true;
     setLoading(true);
 
-    const request = normalizedLabelNo
-      ? LabelService.getLabelBarcodeSvg(normalizedLabelNo)
-      : LabelService.getBarcodeSvg(normalizedValue);
-
-    request
+    LabelService.getBarcodeSvg(normalizedValue)
       .then(xml => {
         if (active) {
           setSvgXml(xml);
@@ -58,21 +61,26 @@ export function LabelBarcodePreview({
     return () => {
       active = false;
     };
-  }, [normalizedLabelNo, normalizedValue]);
+  }, [normalizedValue]);
 
-  if (!normalizedLabelNo && !normalizedValue) {
+  if (!normalizedValue) {
     return null;
   }
 
   return (
-    <View style={[styles.container, { minHeight: height }]}>
+    <View style={[styles.container, { height }]}>
       {loading && !svgXml ? (
         <ActivityIndicator size="small" color={Colors.primary} />
       ) : svgXml ? (
-        <SvgXml xml={svgXml} width={width} height={height} />
+        <SvgXml
+          xml={svgXml}
+          width={width}
+          height={height}
+          preserveAspectRatio="xMidYMid meet"
+        />
       ) : (
         <Text style={styles.fallbackText} numberOfLines={1}>
-          {normalizedLabelNo || normalizedValue}
+          {normalizedValue}
         </Text>
       )}
     </View>
@@ -83,13 +91,8 @@ const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#E0E0E0',
     width: '100%',
+    backgroundColor: '#FFFFFF',
   },
   fallbackText: {
     fontSize: 12,

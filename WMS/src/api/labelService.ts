@@ -80,7 +80,7 @@ class LabelService {
       return cached;
     }
     const response = await api.get(ENDPOINTS.WAREHOUSE_UTILS.BARCODE_SVG, {
-      params: { value, bar_width: 1.4, bar_height: 48, include_human_readable: true },
+      params: { value, bar_width: 1.5, bar_height: 54, include_human_readable: false },
       responseType: 'text',
       headers: { Accept: 'image/svg+xml, text/plain, */*' },
     });
@@ -89,6 +89,10 @@ class LabelService {
       this.barcodeSvgCache.set(cacheKey, svg);
     }
     return svg;
+  }
+
+  getCachedBarcodeSvg(value: string): string | undefined {
+    return this.barcodeSvgCache.get(`raw:${value}`);
   }
 
   // ==========================

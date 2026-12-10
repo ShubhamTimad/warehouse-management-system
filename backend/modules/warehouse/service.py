@@ -2766,14 +2766,9 @@ class WarehouseOpsService:
             stmt = stmt.where(label_date_expr <= date_to)
         if search is not None and search.strip():
             term = f"%{search.strip()}%"
-            serial_expr = WarehouseLabel.qr_payload["serial_no"].as_string()
             stmt = stmt.where(
                 or_(
-                    WarehouseLabel.label_no.ilike(term),
-                    serial_expr.ilike(term),
                     WarehouseDocument.document_no.ilike(term),
-                    Material.material_code.ilike(term),
-                    Material.material_name.ilike(term),
                     Supplier.supplier_code.ilike(term),
                     Supplier.supplier_name.ilike(term),
                 )
@@ -3716,8 +3711,6 @@ class WarehouseOpsService:
             stmt = stmt.where(
                 or_(
                     WarehouseDocument.document_no.ilike(term),
-                    Material.material_code.ilike(term),
-                    Material.material_name.ilike(term),
                     Supplier.supplier_code.ilike(term),
                     Supplier.supplier_name.ilike(term),
                 )

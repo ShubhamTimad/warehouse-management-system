@@ -29,6 +29,7 @@ const SIZE_LAYOUT: Record<
   string,
   {
     qrSize: number;
+    qrWrapperWidth: number;
     showDescription: boolean;
     showQuantity: boolean;
     qrOnly: boolean;
@@ -36,24 +37,28 @@ const SIZE_LAYOUT: Record<
 > = {
   micro: {
     qrSize: 150,
+    qrWrapperWidth: 170,
     showDescription: false,
     showQuantity: false,
     qrOnly: true,
   },
   small: {
-    qrSize: 100,
+    qrSize: 120,
+    qrWrapperWidth: 144,
     showDescription: false,
     showQuantity: false,
     qrOnly: false,
   },
   medium: {
-    qrSize: 105,
+    qrSize: 135,
+    qrWrapperWidth: 160,
     showDescription: true,
     showQuantity: true,
     qrOnly: false,
   },
   large: {
-    qrSize: 110,
+    qrSize: 145,
+    qrWrapperWidth: 170,
     showDescription: true,
     showQuantity: true,
     qrOnly: false,
@@ -97,19 +102,21 @@ export function WarehouseLabelCard({
     return (
       <View style={[styles.cardContainer, styles.microCard]}>
         {isBarcode ? (
-          <LabelBarcodePreview
-            value={effectiveBarcodeValue}
-            labelNo={labelNo}
-            width={210}
-            height={72}
-          />
+          <View style={styles.microBarcodeWrap}>
+            <LabelBarcodePreview
+              value={effectiveBarcodeValue}
+              labelNo={labelNo}
+              width={240}
+              height={68}
+            />
+          </View>
         ) : (
           <LabelQrPreview value={qrPayload} size={layout.qrSize} />
         )}
-        <Text style={[styles.fieldLabel, { marginTop: 8 }]}>
+        <Text style={[styles.fieldLabel, { marginTop: 6 }]}>
           {isSerial ? 'SERIAL NO.' : 'BATCH'}
         </Text>
-        <Text style={styles.bottomValueText} numberOfLines={1}>
+        <Text style={styles.microValueText} numberOfLines={1}>
           {displaySerialOrBatch}
         </Text>
       </View>
@@ -119,18 +126,18 @@ export function WarehouseLabelCard({
   return (
     <View style={styles.cardContainer}>
       {isBarcode ? (
-        <View style={{ marginBottom: 10 }}>
+        <View style={styles.barcodeBanner}>
           <LabelBarcodePreview
             value={effectiveBarcodeValue}
             labelNo={labelNo}
-            width={240}
-            height={74}
+            width={260}
+            height={68}
           />
         </View>
       ) : null}
-      <View style={styles.topSection}>
+      <View style={[styles.topSection, !layout.showQuantity && styles.topSectionNoBottom]}>
         {!isBarcode ? (
-          <View style={styles.qrWrapper}>
+          <View style={[styles.qrWrapper, { width: layout.qrWrapperWidth }]}>
             <LabelQrPreview value={qrPayload} size={layout.qrSize} />
           </View>
         ) : null}
@@ -141,18 +148,18 @@ export function WarehouseLabelCard({
             {materialCode}
           </Text>
 
-          {layout.showDescription ? (
+          {layout.showQuantity ? (
             <>
-              <Text style={[styles.fieldLabel, { marginTop: 6 }]}>
-                MATERIAL DESCRIPTION
+              <Text style={[styles.fieldLabel, { marginTop: 12 }]}>
+                QUANTITY
               </Text>
-              <Text style={styles.materialDescText} numberOfLines={2}>
-                {materialName || '-'}
+              <Text style={styles.bottomValueText} numberOfLines={1}>
+                {quantityFormatted}
               </Text>
             </>
           ) : (
             <>
-              <Text style={[styles.fieldLabel, { marginTop: 10 }]}>
+              <Text style={[styles.fieldLabel, { marginTop: 12 }]}>
                 {isSerial ? 'SERIAL NO.' : 'BATCH'}
               </Text>
               <Text style={styles.materialDescText} numberOfLines={1}>
@@ -163,9 +170,9 @@ export function WarehouseLabelCard({
         </View>
       </View>
 
-      {layout.showQuantity || layout.showDescription ? (
+      {layout.showQuantity ? (
         <View style={styles.bottomSection}>
-          <View style={styles.bottomLeftCol}>
+          <View style={styles.bottomFullCol}>
             <Text style={styles.fieldLabel}>
               {isSerial ? 'SERIAL NO.' : 'BATCH'}
             </Text>
@@ -173,15 +180,6 @@ export function WarehouseLabelCard({
               {displaySerialOrBatch}
             </Text>
           </View>
-
-          {layout.showQuantity ? (
-            <View style={styles.bottomRightCol}>
-              <Text style={styles.fieldLabel}>QUANTITY</Text>
-              <Text style={styles.bottomValueText} numberOfLines={1}>
-                {quantityFormatted}
-              </Text>
-            </View>
-          ) : null}
         </View>
       ) : null}
     </View>
@@ -199,15 +197,36 @@ const styles = StyleSheet.create({
   microCard: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 18,
-    paddingHorizontal: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
     alignSelf: 'center',
-    minWidth: 200,
+    minWidth: 260,
+  },
+  microBarcodeWrap: {
+    width: 244,
+    alignItems: 'center',
+  },
+  microValueText: {
+    marginTop: 2,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  barcodeBanner: {
+    width: '100%',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 2,
+    borderBottomColor: '#111827',
   },
   topSection: {
     flexDirection: 'row',
     borderBottomWidth: 2,
     borderBottomColor: '#111827',
+  },
+  topSectionNoBottom: {
+    borderBottomWidth: 0,
   },
   qrWrapper: {
     width: 130,
@@ -224,24 +243,32 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC',
   },
   fieldLabel: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: '700',
-    color: '#111827',
-    letterSpacing: 0.6,
+    color: '#4B5563',
+    letterSpacing: 0.5,
     textTransform: 'uppercase',
   },
   materialCodeText: {
-    fontSize: 18,
+    marginTop: 2,
+    fontSize: 15,
     fontWeight: '700',
     color: '#111827',
   },
   materialDescText: {
-    fontSize: 12,
+    marginTop: 2,
+    fontSize: 13.5,
+    fontWeight: '600',
     color: '#111827',
-    lineHeight: 16,
+    lineHeight: 18,
   },
   bottomSection: {
     flexDirection: 'row',
+  },
+  bottomFullCol: {
+    flex: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   bottomLeftCol: {
     flex: 1,
@@ -255,7 +282,7 @@ const styles = StyleSheet.create({
   },
   bottomValueText: {
     marginTop: 2,
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
     color: '#111827',
   },

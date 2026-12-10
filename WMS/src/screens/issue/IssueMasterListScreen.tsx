@@ -11,12 +11,10 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import IssueService from '../../api/issueService';
-import FilterService from '../../api/filterService';
 import { ListPanel } from '../../components/common/ListPanel';
 import { ListFilterBar } from '../../components/common/ListFilterBar';
 import {
   ListViewSettingsModal,
-  extractFilterCode,
   toIsoDate,
   type ListViewSettings,
   type SortOption,
@@ -30,20 +28,18 @@ import { lineOpenQuantity } from '../../utils/issue-return-shared';
 import { Colors } from '../../constants';
 
 type SourceMaster = WarehouseOrder | WarehouseReservation;
-type IssueSortBy = 'reservation_date' | 'reservation_number' | 'material';
+type IssueSortBy = 'reservation_number';
 
 const DEFAULT_SETTINGS: ListViewSettings<IssueSortBy> = {
-  sortOrder: 'desc',
-  sortBy: 'reservation_date',
+  sortOrder: 'asc',
+  sortBy: 'reservation_number',
   material: null,
   dateFrom: '',
   dateTo: '',
 };
 
 const SORT_OPTIONS: SortOption<IssueSortBy>[] = [
-  { value: 'reservation_date', label: 'Date' },
   { value: 'reservation_number', label: 'Reservation No' },
-  { value: 'material', label: 'Material-Material Description' },
 ];
 
 const PAGE_SIZE = 30;
@@ -97,7 +93,6 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
   const [searchText, setSearchText] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [items, setItems] = useState<SourceMaster[]>([]);
-  const [totalCount, setTotalCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -115,27 +110,19 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
   }, [navigation, title]);
 
   useEffect(() => {
-    FilterService.prefetchFilters();
-  }, []);
-
-  useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(searchText.trim()), 300);
     return () => clearTimeout(timer);
   }, [searchText]);
 
   const buildFilterParams = useCallback(() => {
-    const isCustomSort =
-      settings.sortOrder !== DEFAULT_SETTINGS.sortOrder ||
-      settings.sortBy !== DEFAULT_SETTINGS.sortBy;
     return {
       process_type: 'ISSUE' as const,
       open_only: true,
       search: debouncedSearch || undefined,
-      material_code: extractFilterCode(settings.material),
       date_from: toIsoDate(settings.dateFrom),
       date_to: toIsoDate(settings.dateTo),
-      sort_by: isCustomSort ? settings.sortBy : undefined,
-      sort_order: isCustomSort ? settings.sortOrder : undefined,
+      sort_by: settings.sortBy,
+      sort_order: settings.sortOrder,
     };
   }, [debouncedSearch, settings]);
 
@@ -175,7 +162,6 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
           hasMoreRef.current = false;
           offsetRef.current = filtered.length;
           setItems(filtered);
-          setTotalCount(filtered.length);
           return;
         }
 
@@ -193,7 +179,6 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
         offsetRef.current = nextLoaded;
         hasMoreRef.current =
           page.items.length === PAGE_SIZE && nextLoaded < page.total;
-        setTotalCount(page.total);
 
         setItems(current => {
           const merged = reset ? page.items : [...current, ...page.items];
@@ -210,7 +195,6 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
         console.log('Issue list load error:', error);
         if (reqId === requestIdRef.current && reset) {
           setItems([]);
-          setTotalCount(0);
         }
         hasMoreRef.current = false;
       } finally {
@@ -235,7 +219,6 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
     settings.sortBy !== DEFAULT_SETTINGS.sortBy
       ? 1
       : 0) +
-    (settings.material ? 1 : 0) +
     (settings.dateFrom.trim() || settings.dateTo.trim() ? 1 : 0);
 
   const filterActive = activeFilterCount > 0;
@@ -275,15 +258,17 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
           activeOpacity={0.7}
           onPress={() => openDetail(item)}>
           <View style={styles.rowTop}>
-            <Text style={styles.grNo}>{number || '—'}</Text>
+            <Text style={styles.grNo}>
+              <Text style={styles.fieldTitle}>
+                {sourceType === 'order' ? 'Order No: ' : 'Reservation No: '}
+              </Text>
+              {number || '—'}
+            </Text>
+            {dateLabel ? <Text style={styles.date}>{dateLabel}</Text> : null}
           </View>
           <Text style={styles.line}>
             <Text style={styles.fieldTitle}>Line Item: </Text>
             {lineCount}
-          </Text>
-          <Text style={styles.line}>
-            <Text style={styles.fieldTitle}>Date: </Text>
-            {dateLabel || '—'}
           </Text>
         </TouchableOpacity>
       );
@@ -308,10 +293,6 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
         filterCount={activeFilterCount}
         onFilterPress={() => setSettingsOpen(true)}
       />
-
-      <View style={styles.totalRow}>
-        <Text style={styles.totalText}>Total Items: {totalCount}</Text>
-      </View>
 
       <ListPanel
         data={items}
@@ -350,6 +331,7 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
         onChange={setSettings}
         onClearAll={() => setSettings(DEFAULT_SETTINGS)}
         sortOptions={SORT_OPTIONS}
+        filterFields={[]}
       />
     </View>
   );
@@ -368,17 +350,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#E7EEF5',
   },
-  totalRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    marginBottom: 6,
-    paddingHorizontal: 2,
-  },
-  totalText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1A1A1A',
-  },
   row: {
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -396,6 +367,13 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontWeight: '700',
     color: '#1A1A1A',
+  },
+  date: {
+    flexShrink: 0,
+    marginTop: 1,
+    fontSize: 12,
+    lineHeight: 18,
+    color: '#6B7280',
   },
   fieldTitle: {
     fontWeight: '700',

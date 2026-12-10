@@ -198,11 +198,13 @@ export function ListViewSettingsModal<TSortBy extends string>({
               onPress={() => setSettingsTab('sort')}>
               <SortIcon color={settingsTab === 'sort' ? '#FFFFFF' : '#2B6CB0'} />
             </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.tabButton, settingsTab === 'filter' && styles.tabButtonSelected]}
-              onPress={() => setSettingsTab('filter')}>
-              <FilterTabIcon color={settingsTab === 'filter' ? '#FFFFFF' : '#2B6CB0'} />
-            </TouchableOpacity>
+            {filterFields.length > 0 ? (
+              <TouchableOpacity
+                style={[styles.tabButton, settingsTab === 'filter' && styles.tabButtonSelected]}
+                onPress={() => setSettingsTab('filter')}>
+                <FilterTabIcon color={settingsTab === 'filter' ? '#FFFFFF' : '#2B6CB0'} />
+              </TouchableOpacity>
+            ) : null}
             <TouchableOpacity
               style={[styles.tabButton, settingsTab === 'date' && styles.tabButtonSelected]}
               onPress={() => setSettingsTab('date')}>

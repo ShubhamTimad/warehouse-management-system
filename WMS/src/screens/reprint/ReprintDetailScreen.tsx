@@ -168,14 +168,35 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
     [label],
   );
   const quantityLabel = label ? formatPlainQty(label.quantity, label.uom) : '—';
-  const packageTypeLabel = String(label?.pack_type || '').trim() || '—';
+  const packTypeText = String(label?.pack_type || '').trim();
+  const unitPerPackText =
+    label?.unit_per_pack != null && String(label.unit_per_pack).trim() !== ''
+      ? formatPlainQty(label.unit_per_pack, label.uom)
+      : '';
+  const packageTypeLabel =
+    packTypeText && unitPerPackText
+      ? `${packTypeText} (${unitPerPackText} / pack)`
+      : packTypeText || (unitPerPackText ? `${unitPerPackText} / pack` : '—');
   const copyCount = Math.max(1, Number(label?.label_count) || 1);
   const previewLabels = useMemo<PreviewLabelItem[]>(() => {
     if (!label) {
       return [];
     }
-    const unit =
-      label.pack_type && !isItemSerialManaged(label) ? label.pack_type : 'Label';
+    const serialManaged = isItemSerialManaged(label);
+    if (!serialManaged) {
+      return [
+        {
+          key: `reprint-${label.id}`,
+          labelRef: 'Label 1 of 1',
+          quantity: label.quantity,
+          serialNumber: label.serial_number || label.serial_no || null,
+          barcodeValue: label.barcode_value || label.label_no,
+          labelNo: label.label_no,
+          qrPayload,
+        },
+      ];
+    }
+
     const siblingLabels = label.document_item_id
       ? lines.filter(line => line.document_item_id === label.document_item_id)
       : [label];
@@ -183,7 +204,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
     if (siblingLabels.length > 1) {
       return siblingLabels.map((entry, index) => ({
         key: `reprint-${entry.id}`,
-        labelRef: `${unit} ${index + 1} of ${siblingLabels.length}`,
+        labelRef: `Label ${index + 1} of ${siblingLabels.length}`,
         quantity: entry.quantity,
         serialNumber: entry.serial_number || entry.serial_no || null,
         barcodeValue: entry.barcode_value || entry.label_no,
@@ -194,7 +215,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
 
     return Array.from({ length: copyCount }, (_, index) => ({
       key: `reprint-${label.id}-${index + 1}`,
-      labelRef: `${unit} ${index + 1} of ${copyCount}`,
+      labelRef: `Label ${index + 1} of ${copyCount}`,
       quantity: label.quantity,
       serialNumber: label.serial_number || label.serial_no || null,
       barcodeValue: label.barcode_value || label.label_no,
@@ -202,6 +223,18 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
       qrPayload,
     }));
   }, [label, lines, copyCount, qrPayload]);
+
+  useEffect(() => {
+    if (codeFormat !== 'BARCODE') {
+      return;
+    }
+    previewLabels.slice(0, 3).forEach(entry => {
+      const val = String(entry.barcodeValue || entry.labelNo || '').trim();
+      if (val && !LabelService.getCachedBarcodeSvg(val)) {
+        LabelService.getBarcodeSvg(val).catch(() => {});
+      }
+    });
+  }, [codeFormat, previewLabels]);
   const effectiveReason =
     reprintReason === 'Other' ? otherReason.trim() : reprintReason.trim();
   const canSubmit = effectiveReason.length > 0;
@@ -443,11 +476,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
             </TouchableOpacity>
             <ConfirmActionButton
               inline
-              title={
-                copyCount > 1
-                  ? `Reprint ${copyCount} labels`
-                  : 'Reprint Label'
-              }
+              title="Reprint Label"
               onPress={handleReprint}
               loading={reprinting}
               disabled={!canSubmit}
@@ -663,7 +692,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
               codeFormat={codeFormat}
               isSerialManaged={isItemSerialManaged(label)}
               labelSize={labelSize}
-                metaText={`${formatLabelSizeLabel(labelSize)} · ${previewLabels.length} ${previewLabels.length === 1 ? 'label' : 'labels'}${effectiveReason ? ` · ${effectiveReason}` : ''}`}
+                metaText={`${formatLabelSizeLabel(labelSize)} · ${copyCount} ${copyCount === 1 ? 'label' : 'labels'}${effectiveReason ? ` · ${effectiveReason}` : ''}`}
             />
           </View>
         </View>
