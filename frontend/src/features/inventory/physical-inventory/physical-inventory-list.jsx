@@ -253,31 +253,37 @@ export function PhysicalInventoryList({
 
       {/* Documents Table */}
       <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-        {loading ? (
-          <PageLoader />
-        ) : filteredDocs.length === 0 ? (
-          <div className="p-12 text-center text-slate-400">
-            <Package className="size-10 text-slate-300 mx-auto mb-2" />
-            <p className="text-sm font-medium text-slate-700">No physical inventory documents found</p>
-            <p className="text-xs text-slate-400 mt-1">Create a new inventory count session to begin physical counting.</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase text-black tracking-wider">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase text-black tracking-wider">
+              <tr>
+                <th className="px-4 py-3 text-black w-14">Sr. No.</th>
+                <th className="px-5 py-3 text-black">Inventory No</th>
+                <th className="px-4 py-3 text-black">Warehouse</th>
+                <th className="px-4 py-3 text-black">Date</th>
+                <th className="px-4 py-3 text-center text-black">Items</th>
+                <th className="px-4 py-3 text-center text-black">Differences</th>
+                <th className="px-4 py-3 text-center text-black">Status</th>
+                <th className="px-4 py-3 text-right text-black">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 font-sans">
+              {loading ? (
                 <tr>
-                  <th className="px-4 py-3 text-black w-14">Sr. No.</th>
-                  <th className="px-5 py-3 text-black">Inventory No</th>
-                  <th className="px-4 py-3 text-black">Warehouse</th>
-                  <th className="px-4 py-3 text-black">Date</th>
-                  <th className="px-4 py-3 text-center text-black">Items</th>
-                  <th className="px-4 py-3 text-center text-black">Differences</th>
-                  <th className="px-4 py-3 text-center text-black">Status</th>
-                  <th className="px-4 py-3 text-right text-black">Actions</th>
+                  <td colSpan={8} className="px-4 py-6 text-center">
+                    <PageLoader className="min-h-32" />
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 font-sans">
-                {paginatedDocs.map((doc, idx) => {
+              ) : filteredDocs.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="p-12 text-center text-slate-400">
+                    <Package className="size-10 text-slate-300 mx-auto mb-2" />
+                    <p className="text-sm font-medium text-slate-700">No physical inventory documents found</p>
+                    <p className="text-xs text-slate-400 mt-1">Create a new inventory count session to begin physical counting.</p>
+                  </td>
+                </tr>
+              ) : (
+                paginatedDocs.map((doc, idx) => {
                   return (
                     <tr
                       key={doc.id}
@@ -338,9 +344,11 @@ export function PhysicalInventoryList({
                       </td>
                     </tr>
                   );
-                })}
-              </tbody>
-            </table>
+                })
+              )}
+            </tbody>
+          </table>
+          {!loading && filteredDocs.length > 0 ? (
             <AdminTablePagination
               page={page}
               totalPages={totalPages}
@@ -349,8 +357,8 @@ export function PhysicalInventoryList({
               onPageChange={setPage}
               onPageSizeChange={setPageSize}
             />
-          </div>
-        )}
+          ) : null}
+        </div>
       </div>
 
       {/* Create Physical Inventory Dialog */}

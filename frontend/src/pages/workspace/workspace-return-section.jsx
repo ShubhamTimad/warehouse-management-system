@@ -172,14 +172,11 @@ export function WorkspaceReturnSection({
     }
   }
 
-  if (loading) {
-    return <PageLoader />;
-  }
-
   if (activePage ==="return-order") {
     return (
       <ReturnAgainstMasterSection
         sourceType="order"
+        loading={loading}
         navResetKey={navResetKey}
         orders={warehouseOrders}
         reservations={warehouseReservations}
@@ -206,6 +203,7 @@ export function WorkspaceReturnSection({
     return (
       <ReturnAgainstMasterSection
         sourceType="reservation"
+        loading={loading}
         navResetKey={navResetKey}
         orders={warehouseOrders}
         reservations={warehouseReservations}
@@ -250,7 +248,11 @@ export function WorkspaceReturnSection({
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
-            {supplierReturns.length ? (
+            {loading ? (
+              <AdminTableEmptyRow colSpan={3}>
+                <PageLoader className="min-h-32" />
+              </AdminTableEmptyRow>
+            ) : supplierReturns.length ? (
               supplierReturns.map((document, idx) => (
                 <TableRow key={document.id}>
                   <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">

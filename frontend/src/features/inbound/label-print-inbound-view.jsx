@@ -29,6 +29,7 @@ import {
 } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PageLoader } from "@/components/ui/page-loader";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn, displayLineNo } from "@/lib/utils";
 import {
@@ -45,6 +46,7 @@ function matchesReceiptSummarySearch(summary, query) {
 }
 
 export function LabelPrintInboundView({
+  loading = false,
   goodsReceipts,
   goodsReceiptItems,
   pendingPrintItems,
@@ -598,7 +600,11 @@ export function LabelPrintInboundView({
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
-            {filteredReceipts.length ? (
+            {loading ? (
+              <AdminTableEmptyRow colSpan={6}>
+                <PageLoader className="min-h-32" />
+              </AdminTableEmptyRow>
+            ) : filteredReceipts.length ? (
               paginatedReceipts.map((summary, idx) => (
                 <AdminTableBodyRow
                   key={summary.documentId}

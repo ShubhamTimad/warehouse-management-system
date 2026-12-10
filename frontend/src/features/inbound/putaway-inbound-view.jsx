@@ -18,6 +18,7 @@ import {
   sortAuditEventsNewestFirst,
 } from "@/components/common/audit-log-timeline";
 import { useAuth } from "@/context/auth-context";
+import { PageLoader } from "@/components/ui/page-loader";
 import {
   InboundListToolbar,
   inboundCompactCellClass,
@@ -1332,7 +1333,11 @@ export function PutawayInboundView({
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
-            {paginatedSummaries.length ? (
+            {queueLoading ? (
+              <AdminTableEmptyRow colSpan={8}>
+                <PageLoader className="min-h-32" />
+              </AdminTableEmptyRow>
+            ) : paginatedSummaries.length ? (
               paginatedSummaries.map((summary, idx) => (
                 <AdminTableBodyRow
                   key={summary.key}

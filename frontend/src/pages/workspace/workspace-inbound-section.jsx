@@ -5,7 +5,6 @@ import { useAuth } from "@/context/auth-context";
 import { hasPermission } from "@/lib/permissions";
 import { api } from "@/lib/api";
 import { clearWorkspaceDraft, getWorkspaceDraft, saveWorkspaceDraft } from "@/lib/workspace-drafts";
-import { PageLoader } from "@/components/ui/page-loader";
 import { LabelPrintInboundView } from "@/features/inbound/label-print-inbound-view";
 import { LabelReprintInboundView } from "@/features/inbound/label-reprint-inbound-view";
 import { PutawayInboundView } from "@/features/inbound/putaway-inbound-view";
@@ -1480,15 +1479,12 @@ export function WorkspaceInboundSection({
     };
   }, [activePage, activePutawayTask, putawayConfirmQty, putawayDestinationBinCode, putawayDestinationBinId]);
 
-  if (loading && activePage !== "putaway") {
-    return <PageLoader />;
-  }
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
 
       {canViewTasks && isQiEnabled && activePage === "quality-inspection" ? (
         <QualityInspectionSection
+          loading={loading}
           inspections={scopedQualityInspections}
           bins={emptyBins}
           working={working}
@@ -1503,6 +1499,7 @@ export function WorkspaceInboundSection({
 
       {canViewLabels && activePage === "label-print" ? (
         <LabelPrintInboundView
+          loading={loading}
           goodsReceipts={goodsReceipts}
           goodsReceiptItems={goodsReceiptItems}
           pendingPrintItems={pendingPrintItems}
@@ -1543,6 +1540,7 @@ export function WorkspaceInboundSection({
 
       {canReprintLabels && activePage === "reprint" ? (
         <LabelReprintInboundView
+          loading={loading}
           labels={scopedLabels}
           selectedLabel={selectedLabel}
           reprintCopies={reprintCopies}

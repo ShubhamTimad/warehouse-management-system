@@ -509,14 +509,11 @@ export function WorkspaceIssueDocumentsSection({
     }
   }
 
-  if (loading) {
-    return <PageLoader />;
-  }
-
   if (activePage ==="issue-order") {
     return (
       <IssueAgainstMasterSection
         sourceType="order"
+        loading={loading}
         navResetKey={navResetKey}
         orders={issueWarehouseOrders}
         reservations={issueWarehouseReservations}
@@ -548,6 +545,7 @@ export function WorkspaceIssueDocumentsSection({
     return (
       <IssueAgainstMasterSection
         sourceType="reservation"
+        loading={loading}
         navResetKey={navResetKey}
         orders={issueWarehouseOrders}
         reservations={issueWarehouseReservations}
@@ -594,7 +592,11 @@ export function WorkspaceIssueDocumentsSection({
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
-            {issueDocuments.length ? (
+            {loading ? (
+              <AdminTableEmptyRow colSpan={6}>
+                <PageLoader className="min-h-32" />
+              </AdminTableEmptyRow>
+            ) : issueDocuments.length ? (
               issueDocuments.map((document, idx) => (
                 <AdminTableBodyRow
                   key={document.id}

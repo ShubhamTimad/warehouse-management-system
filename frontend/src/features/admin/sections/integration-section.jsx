@@ -34,6 +34,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PageLoader } from "@/components/ui/page-loader";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -1091,7 +1092,13 @@ export function IntegrationSection({ mode = "logs" }) {
                   )}
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {inboundData.length === 0 ? (
+                  {loading ? (
+                    <tr>
+                      <td colSpan={9} className="px-4 py-6 text-center">
+                        <PageLoader className="min-h-32" />
+                      </td>
+                    </tr>
+                  ) : inboundData.length === 0 ? (
                     <tr>
                       <td colSpan={9} className="py-8 text-center text-xs text-slate-500">
                         No transactions found matching your filters.
@@ -1219,7 +1226,13 @@ export function IntegrationSection({ mode = "logs" }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {outboundData.length === 0 ? (
+                {loading ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-6 text-center">
+                      <PageLoader className="min-h-32" />
+                    </td>
+                  </tr>
+                ) : outboundData.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-8 text-center text-xs text-slate-500">
                       No outbound events recorded yet.

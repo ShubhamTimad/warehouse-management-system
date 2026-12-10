@@ -191,14 +191,14 @@ function SemiCircleGaugeCard({
   return (
     <div
       className={cn(
-        "flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs transition-all hover:shadow-md xl:p-3.5",
+        "flex h-full flex-col rounded-[8px] border border-slate-200/90 bg-white p-2.5 shadow-xs transition-all hover:shadow-md xl:p-3.5",
         className,
       )}
     >
       {/* Header */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-slate-100 pb-1.5">
         <div className="flex items-center gap-2">
-          <div className="flex size-6 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-700 xl:size-7">
+          <div className="flex size-6 items-center justify-center rounded-[6px] border border-slate-200 bg-slate-100 text-slate-700 xl:size-7">
             <Icon className="size-3.5" />
           </div>
           <h3 className="text-sm font-bold text-slate-900 xl:text-[15px]">{title}</h3>
@@ -640,14 +640,14 @@ export function GoodsReceiptTrendChart({
   return (
     <div
       className={cn(
-        "flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs transition-all hover:shadow-md xl:p-3.5",
+        "flex h-full flex-col rounded-[8px] border border-slate-200/90 bg-white p-2.5 shadow-xs transition-all hover:shadow-md xl:p-3.5",
         className,
       )}
     >
       {/* Header section with icon, title, subtitle and pill select dropdown */}
       <div className="mb-1.5 flex items-center justify-between border-b border-slate-100 pb-1.5">
         <div className="flex items-center gap-2">
-          <div className="flex size-6 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-700 xl:size-7">
+          <div className="flex size-6 items-center justify-center rounded-[6px] border border-slate-200 bg-slate-100 text-slate-700 xl:size-7">
             <BarChart3 className="size-3.5" />
           </div>
           <div>
@@ -664,7 +664,7 @@ export function GoodsReceiptTrendChart({
               type="button"
               variant="outline"
               size="sm"
-              className="h-7 gap-1.5 rounded-lg border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-slate-50 hover:border-slate-300"
+              className="h-7 gap-1.5 rounded-[6px] border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-slate-50 hover:border-slate-300"
             >
               <span>
                 {timeframe === "day"
@@ -1479,7 +1479,7 @@ const MOVEMENT_TRANSFER_STACK = [
 const MOVEMENT_LEGEND_ITEMS = [
   { key: "putaway", label: "Putaway Task", color: "#3b82f6" },
   ...MOVEMENT_TRANSFER_STACK,
-  { key: "reservation", label: "Reservation", color: "#f472b6" },
+  { key: "reservation", label: "Reservation", color: "#eab308" },
 ];
 
 function buildAxisTicks(maxValue) {
@@ -1597,7 +1597,7 @@ export function MovementCountChart({
             {
               key: "reservation",
               label: "Reservation (Closed)",
-              color: "#f472b6",
+              color: "#eab308",
               pageKey: "warehouse-reservations",
               count: counts.reservation,
               pct: (counts.reservation / axisMax) * 100,
@@ -1627,13 +1627,13 @@ export function MovementCountChart({
   return (
     <div
       className={cn(
-        "flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs transition-all hover:shadow-md xl:p-3.5",
+        "flex h-full flex-col rounded-[8px] border border-slate-200/90 bg-white p-2.5 shadow-xs transition-all hover:shadow-md xl:p-3.5",
         className,
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-100 pb-1.5">
         <div className="flex items-center gap-2">
-          <div className="flex size-6 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-700 xl:size-7">
+          <div className="flex size-6 items-center justify-center rounded-[6px] border border-slate-200 bg-slate-100 text-slate-700 xl:size-7">
             <BarChart3 className="size-3.5" />
           </div>
           <h3 className="text-sm font-bold text-slate-900 xl:text-[15px]">Movement Count</h3>
@@ -1682,11 +1682,59 @@ export function MovementCountChart({
                 const barOpacity =
                   hoveredKey && !col.segments.some((seg) => seg.key === hoveredKey) ? 0.55 : 1;
 
+                let runningBottomPct = 0;
+                const hoveredSegment = activeSegments.reduce((found, seg) => {
+                  const segHeightPct = col.stacked ? seg.pct : 100;
+                  const midInBarPct = runningBottomPct + segHeightPct / 2;
+                  runningBottomPct += segHeightPct;
+                  if (seg.key === hoveredKey) {
+                    return {
+                      ...seg,
+                      bottomPct: (col.pct * midInBarPct) / 100,
+                    };
+                  }
+                  return found;
+                }, null);
+
                 return (
                   <div
                     key={col.key}
                     className="relative flex h-full w-16 flex-col items-center justify-end sm:w-20 xl:w-24"
                   >
+                    {hoveredSegment ? (
+                      <div
+                        className={cn(
+                          "pointer-events-none absolute left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-md",
+                          col.stacked ? "translate-y-1/2" : col.pct > 75 ? "top-2" : "",
+                        )}
+                        style={
+                          col.stacked
+                            ? {
+                              bottom: `${Math.min(82, Math.max(10, hoveredSegment.bottomPct))}%`,
+                            }
+                            : col.pct > 75
+                              ? undefined
+                              : {
+                                bottom: `calc(${col.pct}% + 1.5rem)`,
+                              }
+                        }
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="size-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: hoveredSegment.color }}
+                          />
+                          <span className="text-slate-200">{hoveredSegment.label}:</span>
+                          <span className="tabular-nums font-bold text-white">
+                            {hoveredSegment.count.toLocaleString()}
+                          </span>
+                        </div>
+                        {!col.stacked && col.pct <= 75 ? (
+                          <span className="absolute left-1/2 top-full -translate-x-1/2 border-4 border-transparent border-t-slate-900" />
+                        ) : null}
+                      </div>
+                    ) : null}
+
                     <span className="mb-1 text-xs font-bold leading-none text-slate-900 tabular-nums">
                       {col.total.toLocaleString()}
                     </span>
@@ -1714,20 +1762,14 @@ export function MovementCountChart({
                                   : dateParams,
                               )
                             }
-                            title={`${seg.label}: ${seg.count.toLocaleString()}`}
+                            aria-label={`${seg.label}: ${seg.count.toLocaleString()}`}
                             className="relative flex w-full cursor-pointer items-center justify-center transition-all hover:brightness-110 focus:outline-none"
                             style={{
                               height: col.stacked ? `${seg.pct}%` : "100%",
                               backgroundColor: seg.color,
-                              minHeight: col.stacked ? "14px" : undefined,
+                              minHeight: col.stacked ? "4px" : undefined,
                             }}
-                          >
-                            {col.stacked ? (
-                              <span className="text-xs font-bold leading-none text-white tabular-nums">
-                                {seg.count.toLocaleString()}
-                              </span>
-                            ) : null}
-                          </button>
+                          />
                         ))}
                       </div>
                     ) : null}

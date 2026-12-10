@@ -92,6 +92,7 @@ function getOrderIsoDate(order) {
 
 export function IssueAgainstMasterSection({
   sourceType,
+  loading = false,
   orders,
   reservations,
   issueDocumentId,
@@ -652,7 +653,11 @@ export function IssueAgainstMasterSection({
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
-          {sourceType ==="order" ? (
+          {loading ? (
+            <AdminTableEmptyRow colSpan={8}>
+              <PageLoader className="min-h-32" />
+            </AdminTableEmptyRow>
+          ) : sourceType ==="order" ? (
             filteredOrders.length ? (
               paginatedList.map((order, idx) => (
                 <AdminTableBodyRow

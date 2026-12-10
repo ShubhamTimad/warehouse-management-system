@@ -5,6 +5,7 @@ import { useAuth } from "@/context/auth-context";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PageLoader } from "@/components/ui/page-loader";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import {
@@ -734,7 +735,11 @@ export function PlantTransferOrdersView({
               </AdminTableHeaderRow>
             </TableHeader>
             <TableBody>
-              {pagedOrders.length ? (
+              {loadingList ? (
+                <AdminTableEmptyRow colSpan={8}>
+                  <PageLoader className="min-h-32" />
+                </AdminTableEmptyRow>
+              ) : pagedOrders.length ? (
                 pagedOrders.map((o, idx) => {
                   const srcPlant = resolvePlantForWarehouse(
                     o.source_warehouse_code,
@@ -806,11 +811,9 @@ export function PlantTransferOrdersView({
                 })
               ) : (
                 <AdminTableEmptyRow colSpan={8}>
-                  {loadingList
-                    ? "Loading plant transfer orders…"
-                    : orders.length === 0
-                      ? "No plant transfer orders found."
-                      : "No plant transfer orders match your filters."}
+                  {orders.length === 0
+                    ? "No plant transfer orders found."
+                    : "No plant transfer orders match your filters."}
                 </AdminTableEmptyRow>
               )}
             </TableBody>

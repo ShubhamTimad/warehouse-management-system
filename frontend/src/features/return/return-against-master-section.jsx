@@ -84,6 +84,7 @@ function getOrderIsoDate(order) {
 
 export function ReturnAgainstMasterSection({
   sourceType,
+  loading = false,
   orders = [],
   reservations = [],
   emptyBins = [],
@@ -883,7 +884,11 @@ export function ReturnAgainstMasterSection({
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
-          {sourceType === "order" ? (
+          {loading ? (
+            <AdminTableEmptyRow colSpan={7}>
+              <PageLoader className="min-h-32" />
+            </AdminTableEmptyRow>
+          ) : sourceType === "order" ? (
             returnableOrders.length ? (
               paginatedList.map((order, idx) => (
                 <AdminTableBodyRow

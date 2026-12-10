@@ -102,55 +102,21 @@ function DashboardOverviewSkeleton() {
     <div className="flex flex-col gap-2 pb-2" aria-busy="true" aria-label="Loading dashboard">
       {/* 4 KPI Metric Cards */}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        {/* KPI 1: Empty Bin */}
-        <div className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <div className="h-3.5 w-20 rounded bg-slate-200" />
-            <div className="size-6 rounded-md border border-slate-200 bg-slate-100" />
+        {[1, 2, 3, 4].map((slot) => (
+          <div
+            key={slot}
+            className="rounded-[8px] border border-slate-200/90 bg-white px-4 py-2.5 shadow-xs"
+          >
+            <div className="h-6 w-12 rounded bg-slate-200" />
+            <div className="mt-1.5 h-3 w-28 rounded bg-slate-100" />
           </div>
-          <div className="mt-0.5 flex items-baseline gap-1">
-            <div className="h-5 w-10 rounded bg-slate-200" />
-          </div>
-        </div>
-
-        {/* KPI 2: Bin in Use */}
-        <div className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <div className="h-3.5 w-20 rounded bg-slate-200" />
-            <div className="size-6 rounded-md border border-slate-200 bg-slate-100" />
-          </div>
-          <div className="mt-0.5 flex items-baseline gap-1">
-            <div className="h-5 w-10 rounded bg-slate-200" />
-          </div>
-        </div>
-
-        {/* KPI 3: Pending Label Print */}
-        <div className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <div className="h-3.5 w-32 rounded bg-slate-200" />
-            <div className="size-6 rounded-md border border-slate-200 bg-slate-100" />
-          </div>
-          <div className="mt-0.5 flex items-baseline gap-1">
-            <div className="h-5 w-10 rounded bg-slate-200" />
-          </div>
-        </div>
-
-        {/* KPI 4: Pending Putaway */}
-        <div className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <div className="h-3.5 w-28 rounded bg-slate-200" />
-            <div className="size-6 rounded-md border border-slate-200 bg-slate-100" />
-          </div>
-          <div className="mt-0.5 flex items-baseline gap-1">
-            <div className="h-5 w-10 rounded bg-slate-200" />
-          </div>
-        </div>
+        ))}
       </div>
 
       {/* 4 Charts Grid (2 Donut Charts & 2 Bar Graphs) */}
       <div className="grid grid-cols-1 items-stretch gap-2 lg:grid-cols-2 [&>*]:h-[18rem] [&>*]:overflow-hidden xl:[&>*]:h-[20rem] 2xl:[&>*]:h-[24rem]">
         {/* 1. Material Reservation Donut Chart Skeleton */}
-        <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
+        <div className="flex h-full flex-col rounded-[8px] border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
           <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
             <div className="flex items-center gap-2">
               <div className="size-6 rounded-lg border border-slate-200 bg-slate-100 xl:size-7" />
@@ -188,7 +154,7 @@ function DashboardOverviewSkeleton() {
         </div>
 
         {/* 2. Stock Status Overview Donut Chart Skeleton */}
-        <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
+        <div className="flex h-full flex-col rounded-[8px] border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
           <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
             <div className="flex items-center gap-2">
               <div className="size-6 rounded-lg border border-slate-200 bg-slate-100 xl:size-7" />
@@ -225,7 +191,7 @@ function DashboardOverviewSkeleton() {
         </div>
 
         {/* 3. Goods Receipt Trend Bar Chart Skeleton */}
-        <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
+        <div className="flex h-full flex-col rounded-[8px] border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
           <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
             <div className="flex items-center gap-2">
               <div className="size-6 rounded-lg border border-slate-200 bg-slate-100 xl:size-7" />
@@ -265,7 +231,7 @@ function DashboardOverviewSkeleton() {
         </div>
 
         {/* 4. Movement Count Multi-Bar Graph Skeleton */}
-        <div className="flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
+        <div className="flex h-full flex-col rounded-[8px] border border-slate-200/90 bg-white p-2.5 shadow-xs xl:p-3.5">
           <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
             <div className="flex items-center gap-2">
               <div className="size-6 rounded-lg border border-slate-200 bg-slate-100 xl:size-7" />
@@ -421,7 +387,7 @@ export function WorkspaceOverviewSection({
 
   return (
     <div className="flex flex-col gap-2 pb-2 lg:h-[calc(100svh-5.25rem)] lg:min-h-[36rem] lg:pb-0">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 rounded-[8px] border border-slate-200/90 bg-white px-3 py-1.5 shadow-xs">
         <div className="flex items-center gap-2.5">
           <span className="text-[11px] font-bold tracking-wider uppercase text-black">
             Date
@@ -431,110 +397,72 @@ export function WorkspaceOverviewSection({
             toDate={dateRange.toDate}
             onChange={setDateRange}
             showClearButton={false}
+            align="end"
           />
         </div>
       </div>
 
       <div className="grid shrink-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        {/* KPI 1: Empty Bins */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => onNavigateToPage?.("empty-bins")}
-          className="group relative cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:border-blue-400 hover:shadow-md focus:outline-hidden"
-          title="Click to view Empty Bins"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-bold uppercase tracking-wider text-black transition-colors group-hover:text-blue-600">
-              Empty Bin
-            </span>
-
-            <div className="flex size-6 items-center justify-center rounded-md border border-blue-100 bg-blue-50 text-blue-600 transition-transform group-hover:scale-110">
-              <Warehouse className="size-3.5" />
+        {[
+          {
+            key: "empty-bins",
+            label: "Empty Bin",
+            value: canViewInventory ? formatMetricValue(emptyBinTotal) : "-",
+            title: "Click to view Empty Bins",
+            hoverClass: "hover:border-blue-400 group-hover:text-blue-600",
+          },
+          {
+            key: "stock-view",
+            label: "Bin in Use",
+            value: canViewInventory ? formatMetricValue(occupiedBinTotal) : "-",
+            title: "Click to view Bin Stock",
+            hoverClass: "hover:border-indigo-400 group-hover:text-indigo-600",
+          },
+          {
+            key: "label-print",
+            label: "Pending Label Print",
+            value: formatMetricValue(pendingPrintTotal),
+            title: "Click to view Label Print",
+            hoverClass: "hover:border-emerald-400 group-hover:text-emerald-600",
+          },
+          {
+            key: "putaway",
+            label: "Pending Putaway",
+            value: formatMetricValue(pendingPutawayTotal),
+            title: "Click to view Putaway",
+            hoverClass: "hover:border-slate-300 group-hover:text-slate-900",
+          },
+        ].map((tile) => (
+          <div
+            key={tile.key}
+            role="button"
+            tabIndex={0}
+            onClick={() => onNavigateToPage?.(tile.key)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onNavigateToPage?.(tile.key);
+              }
+            }}
+            className={cn(
+              "group relative cursor-pointer overflow-hidden rounded-[8px] border border-slate-200/90 bg-white px-4 py-2.5 shadow-xs transition-all hover:shadow-md focus:outline-hidden",
+              tile.hoverClass.split(" ")[0],
+            )}
+            title={tile.title}
+          >
+            <div className="text-xl font-bold leading-tight tracking-tight text-slate-900 tabular-nums">
+              {tile.value}
+            </div>
+            <div
+              className={cn(
+                "mt-1 text-[11px] font-bold uppercase tracking-wider text-slate-700 transition-colors",
+                tile.hoverClass.split(" ")[1],
+              )}
+            >
+              {tile.label}
             </div>
           </div>
-
-          <div className="mt-0.5 flex items-baseline gap-1">
-            <span className="text-base font-bold tracking-tight text-black">
-              {canViewInventory ? formatMetricValue(emptyBinTotal) : "-"}
-            </span>
-          </div>
-        </div>
-
-        {/* KPI 2: Bins in Use */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => onNavigateToPage?.("stock-view")}
-          className="group relative cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:border-indigo-400 hover:shadow-md focus:outline-hidden"
-          title="Click to view Bin Stock"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-bold uppercase tracking-wider text-black transition-colors group-hover:text-indigo-600">
-              Bin in Use
-            </span>
-
-            <div className="flex size-6 items-center justify-center rounded-md border border-indigo-100 bg-indigo-50 text-indigo-600 transition-transform group-hover:scale-110">
-              <Boxes className="size-3.5" />
-            </div>
-          </div>
-
-          <div className="mt-0.5 flex items-baseline gap-1">
-            <span className="text-base font-bold tracking-tight text-black">
-              {canViewInventory ? formatMetricValue(occupiedBinTotal) : "-"}
-            </span>
-          </div>
-        </div>
-
-        {/* KPI 3: Pending Print */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => onNavigateToPage?.("label-print")}
-          className="group relative cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:border-emerald-400 hover:shadow-md focus:outline-hidden"
-          title="Click to view Label Print"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-bold uppercase tracking-wider text-black transition-colors group-hover:text-emerald-600">
-              Pending Label Print
-            </span>
-
-            <div className="flex size-6 items-center justify-center rounded-md border border-emerald-100 bg-emerald-50 text-emerald-600 transition-transform group-hover:scale-110">
-              <Printer className="size-3.5" />
-            </div>
-          </div>
-
-          <div className="mt-0.5 flex items-baseline gap-1">
-            <span className="text-base font-bold tracking-tight text-black">
-              {formatMetricValue(pendingPrintTotal)}
-            </span>
-          </div>
-        </div>
-
-        {/* KPI 4: Pending Putaway */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => onNavigateToPage?.("putaway")}
-          className="group relative cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 transition-all hover:border-slate-300 hover:shadow-md focus:outline-hidden"
-          title="Click to view Putaway"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-bold uppercase tracking-wider text-black transition-colors group-hover:text-slate-800">
-              Pending Putaway
-            </span>
-
-            <div className="flex size-6 items-center justify-center rounded-md border border-slate-200 bg-slate-100 text-slate-700 transition-transform group-hover:scale-110">
-              <ClipboardList className="size-3.5" />
-            </div>
-          </div>
-
-          <div className="mt-0.5 flex items-baseline gap-1">
-            <span className="text-base font-bold tracking-tight text-black">
-              {formatMetricValue(pendingPutawayTotal)}
-            </span>
-          </div>
-        </div>
+        ))}
       </div>
 
       {/* Charts — fit desktop viewport 2x2 without clipping bottom row */}

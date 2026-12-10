@@ -348,10 +348,6 @@ export function WorkspaceStockSection({
     );
   }
 
-  if (loading) {
-    return <PageLoader />;
-  }
-
   if (activePage ==="stock-view" && selectedBin) {
     return (
       <BinStockDetailView
@@ -401,7 +397,11 @@ export function WorkspaceStockSection({
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
-            {paginatedBinSummaries.length ? (
+            {loading ? (
+              <AdminTableEmptyRow colSpan={9}>
+                <PageLoader className="min-h-32" />
+              </AdminTableEmptyRow>
+            ) : paginatedBinSummaries.length ? (
               paginatedBinSummaries.map((summary, idx) => (
                 <AdminTableBodyRow
                   key={summary.binId}
@@ -508,7 +508,11 @@ export function WorkspaceStockSection({
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
-            {paginatedEmptyBins.length ? (
+            {loading ? (
+              <AdminTableEmptyRow colSpan={6}>
+                <PageLoader className="min-h-32" />
+              </AdminTableEmptyRow>
+            ) : paginatedEmptyBins.length ? (
               paginatedEmptyBins.map((bin, idx) => (
                 <AdminTableBodyRow key={bin.bin_id} interactive={false}>
                   <AdminTableCell

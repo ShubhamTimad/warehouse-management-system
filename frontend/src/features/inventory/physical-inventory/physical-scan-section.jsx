@@ -40,6 +40,7 @@ import {
   masterInputClass,
 } from "@/features/admin/components/master-setup-ui";
 import { Button } from "@/components/ui/button";
+import { PageLoader } from "@/components/ui/page-loader";
 import { ScanPillButton } from "@/components/ui/scan-button";
 import {
   Dialog,
@@ -1857,7 +1858,11 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
               </AdminTableHeaderRow>
             </TableHeader>
             <TableBody>
-              {pagedHistory.length ? (
+              {historyLoading ? (
+                <AdminTableEmptyRow colSpan={7}>
+                  <PageLoader className="min-h-32" />
+                </AdminTableEmptyRow>
+              ) : pagedHistory.length ? (
                 pagedHistory.map((row) => (
                   <AdminTableBodyRow key={row.id}>
                     <AdminTableCell className="text-sm font-semibold">{row.session_no}</AdminTableCell>
@@ -1941,9 +1946,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                 ))
               ) : (
                 <AdminTableEmptyRow colSpan={7}>
-                  {historyLoading
-                    ? "Loading…"
-                    : "No operations yet. Click Start New Count to create a Draft."}
+                  No operations yet. Click Start New Count to create a Draft.
                 </AdminTableEmptyRow>
               )}
             </TableBody>
@@ -2544,7 +2547,11 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
-                {pagedCompletedSessions.length ? (
+                {historyLoading ? (
+                  <AdminTableEmptyRow colSpan={6}>
+                    <PageLoader className="min-h-32" />
+                  </AdminTableEmptyRow>
+                ) : pagedCompletedSessions.length ? (
                   pagedCompletedSessions.map((row) => (
                     <AdminTableBodyRow key={row.id}>
                       <AdminTableCell className="text-sm font-semibold">{row.session_no}</AdminTableCell>

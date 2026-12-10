@@ -28,6 +28,7 @@ import {
 } from"@/components/layout/admin-ui";
 import { Table, TableBody, TableHeader } from"@/components/ui/table";
 import { Button } from"@/components/ui/button";
+import { PageLoader } from "@/components/ui/page-loader";
 import { SearchableSelect } from"@/components/ui/searchable-select";
 
 import { useAuth } from"@/context/auth-context";
@@ -1136,7 +1137,11 @@ export function MasterSetupSection({
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
-                {filteredBins.length ? (
+                {binFilterLoading ? (
+                  <AdminTableEmptyRow colSpan={10}>
+                    <PageLoader className="min-h-32" />
+                  </AdminTableEmptyRow>
+                ) : filteredBins.length ? (
                   paginatedBins.map((bin, idx) => {
                     const { storageLocation, rack, warehouse, plant } =
                       resolveBinHierarchy(

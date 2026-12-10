@@ -57,6 +57,7 @@ export function DateRangePicker({
   placeholder = "Select date range",
   className,
   showClearButton = false,
+  align = "start",
 }) {
   const [open, setOpen] = React.useState(false);
   const [draftStart, setDraftStart] = React.useState(null);
@@ -161,7 +162,7 @@ export function DateRangePicker({
           <button
             type="button"
             className={cn(
-              "flex h-8 min-w-[216px] cursor-pointer items-center justify-between gap-2 rounded-lg border bg-white px-2.5 text-left text-xs font-medium shadow-2xs transition-colors",
+              "flex h-8 min-w-[216px] cursor-pointer items-center justify-between gap-2 rounded-[6px] border bg-white px-2.5 text-left text-xs font-medium shadow-2xs transition-colors",
               open
                 ? "border-blue-500 ring-2 ring-blue-500/20"
                 : "border-slate-200 hover:border-slate-300",
@@ -196,9 +197,9 @@ export function DateRangePicker({
 
         <PopoverPrimitive.Portal>
           <PopoverPrimitive.Content
-            align="start"
+            align={align}
             sideOffset={6}
-            className="z-50 w-[268px] rounded-xl border border-slate-200 bg-white p-3 shadow-lg outline-none"
+            className="z-50 w-[268px] rounded-[8px] border border-slate-200 bg-white p-3 shadow-lg outline-none"
           >
             <div className="mb-2 flex items-center justify-between">
               <button

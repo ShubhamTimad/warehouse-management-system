@@ -26,6 +26,7 @@ import {
 } from "@/components/layout/list-page-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PageLoader } from "@/components/ui/page-loader";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn, displayLineNo } from "@/lib/utils";
 import {
@@ -178,6 +179,7 @@ function LineStatusBadge({ status }) {
 
 export function QualityInspectionSection({
   inspections = [],
+  loading = false,
   working = null,
   canInspect = true,
   navResetKey,
@@ -763,7 +765,11 @@ export function QualityInspectionSection({
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
-            {filteredGroups.length === 0 ? (
+            {loading ? (
+              <AdminTableEmptyRow colSpan={6}>
+                <PageLoader className="min-h-32" />
+              </AdminTableEmptyRow>
+            ) : filteredGroups.length === 0 ? (
               <AdminTableEmptyRow colSpan={6}>
                 No quality inspection lots found.
               </AdminTableEmptyRow>

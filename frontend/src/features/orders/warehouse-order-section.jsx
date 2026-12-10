@@ -129,6 +129,7 @@ function downloadCsv(filename, headers, rows) {
 
 export function WarehouseOrderSection({
   orders,
+  loading = false,
   formOptions,
   assignedPlants,
   assignedWarehouses,
@@ -962,7 +963,11 @@ export function WarehouseOrderSection({
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
-          {filteredOrders.length ? (
+          {loading ? (
+            <AdminTableEmptyRow colSpan={10}>
+              <PageLoader className="min-h-32" />
+            </AdminTableEmptyRow>
+          ) : filteredOrders.length ? (
             paginatedOrders.map((order, idx) => {
               const totalReserved = Number(order.total_reserved_quantity || 0);
               return (

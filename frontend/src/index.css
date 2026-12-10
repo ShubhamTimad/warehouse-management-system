@@ -96,7 +96,7 @@
   --sidebar-accent-foreground: #0f172a;
   --sidebar-border: #e2e8f0;
   --sidebar-ring: #2563eb;
-  --admin-canvas: #f8fafc;
+  --admin-canvas: #ffffff;
 }
 
 @layer base {

@@ -24,6 +24,7 @@ import {
 } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PageLoader } from "@/components/ui/page-loader";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -261,6 +262,7 @@ function GoodsReceiptToolbar({
 
 export function GoodsReceiptListSection({
   embedded = true,
+  loading = false,
   working,
   goodsReceipts,
   goodsReceiptItems,
@@ -555,7 +557,11 @@ export function GoodsReceiptListSection({
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
-          {paginatedGoodsReceipts.length ? (
+          {loading ? (
+            <AdminTableEmptyRow colSpan={8}>
+              <PageLoader className="min-h-32" />
+            </AdminTableEmptyRow>
+          ) : paginatedGoodsReceipts.length ? (
             paginatedGoodsReceipts.map((document, idx) => (
               <AdminTableBodyRow
                 key={document.id}

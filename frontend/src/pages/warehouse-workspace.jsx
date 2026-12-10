@@ -447,6 +447,7 @@ export function WarehouseWorkspacePage() {
 
   // Goods Receipt State
   const [goodsReceipts, setGoodsReceipts] = useState([]);
+  const [goodsReceiptsLoading, setGoodsReceiptsLoading] = useState(false);
   const [selectedGoodsReceipt, setSelectedGoodsReceipt] = useState(null);
   const [goodsReceiptItems, setGoodsReceiptItems] = useState([]);
   const [selectedGoodsReceiptItem, setSelectedGoodsReceiptItem] = useState(null);
@@ -521,6 +522,7 @@ export function WarehouseWorkspacePage() {
 
   // Orders / Reservations State
   const [warehouseOrders, setWarehouseOrders] = useState([]);
+  const [warehouseOrdersLoading, setWarehouseOrdersLoading] = useState(false);
   const [selectedWarehouseOrder, setSelectedWarehouseOrder] = useState(null);
   const [warehouseOrderFormOptions, setWarehouseOrderFormOptions] = useState(null);
   const [warehouseOrderForm, setWarehouseOrderForm] = useState(createEmptyWarehouseOrderForm());
@@ -529,6 +531,7 @@ export function WarehouseWorkspacePage() {
   const [warehouseOrderDetailTitle, setWarehouseOrderDetailTitle] = useState(null);
 
   const [warehouseReservations, setWarehouseReservations] = useState([]);
+  const [warehouseReservationsLoading, setWarehouseReservationsLoading] = useState(false);
   const [selectedWarehouseReservation, setSelectedWarehouseReservation] = useState(null);
   const [warehouseReservationFormOptions, setWarehouseReservationFormOptions] = useState(null);
   const [warehouseReservationForm, setWarehouseReservationForm] = useState(createEmptyWarehouseReservationForm());
@@ -736,11 +739,26 @@ export function WarehouseWorkspacePage() {
   async function loadInitialData() {
     if (activePage === "overview") return prefetchOverview(activeWarehouseCode);
     if (activePage === "goods-receipts") {
-      setGoodsReceipts(asList(await api.get("/warehouse/goods-receipts?limit=50", { auth: true })));
+      setGoodsReceiptsLoading(true);
+      try {
+        setGoodsReceipts(asList(await api.get("/warehouse/goods-receipts?limit=50", { auth: true })));
+      } finally {
+        setGoodsReceiptsLoading(false);
+      }
     } else if (["warehouse-orders", "warehouse-order"].includes(activePage)) {
-      setWarehouseOrders(asList(await api.get("/warehouse/orders?limit=50", { auth: true })));
+      setWarehouseOrdersLoading(true);
+      try {
+        setWarehouseOrders(asList(await api.get("/warehouse/orders?limit=50", { auth: true })));
+      } finally {
+        setWarehouseOrdersLoading(false);
+      }
     } else if (["warehouse-reservations", "warehouse-reservation"].includes(activePage)) {
-      setWarehouseReservations(asList(await api.get("/warehouse/reservations?limit=200", { auth: true })));
+      setWarehouseReservationsLoading(true);
+      try {
+        setWarehouseReservations(asList(await api.get("/warehouse/reservations?limit=200", { auth: true })));
+      } finally {
+        setWarehouseReservationsLoading(false);
+      }
     }
   }
 
@@ -2150,6 +2168,7 @@ export function WarehouseWorkspacePage() {
         {activePage === "goods-receipts" ? (
           <GoodsReceiptListSection
             embedded
+            loading={goodsReceiptsLoading}
             working={working}
             goodsReceipts={scopedGoodsReceipts}
             goodsReceiptItems={goodsReceiptItems}
@@ -2256,6 +2275,7 @@ export function WarehouseWorkspacePage() {
         {activeTab === "orders" ? (
           <WarehouseOrderSection
             embedded
+            loading={warehouseOrdersLoading}
             navResetKey={navResetKey}
             orders={scopedWarehouseOrders}
             formOptions={warehouseOrderFormOptions}
@@ -2283,6 +2303,7 @@ export function WarehouseWorkspacePage() {
         {activeTab === "reservations" ? (
           <WarehouseReservationSection
             embedded
+            loading={warehouseReservationsLoading}
             navResetKey={navResetKey}
             reservations={warehouseReservations}
             formOptions={warehouseReservationFormOptions}

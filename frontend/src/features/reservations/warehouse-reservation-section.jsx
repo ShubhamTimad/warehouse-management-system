@@ -160,6 +160,7 @@ function warehouseCodeOf(warehouse) {
 
 export function WarehouseReservationSection({
   reservations,
+  loading = false,
   formOptions,
   form,
   selectedReservation,
@@ -1084,7 +1085,11 @@ export function WarehouseReservationSection({
           </AdminTableHeaderRow>
         </TableHeader>
         <TableBody>
-          {filteredReservations.length ? (
+          {loading ? (
+            <AdminTableEmptyRow colSpan={9}>
+              <PageLoader className="min-h-32" />
+            </AdminTableEmptyRow>
+          ) : filteredReservations.length ? (
             paginatedReservations.map((reservation, idx) => (
               <AdminTableBodyRow
                 key={reservation.id}

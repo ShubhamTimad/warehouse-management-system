@@ -19,6 +19,7 @@ import {
 } from"@/components/layout/admin-ui";
 import { Button } from"@/components/ui/button";
 import { Input } from"@/components/ui/input";
+import { PageLoader } from"@/components/ui/page-loader";
 import { Table, TableBody, TableHeader } from"@/components/ui/table";
 import { cn } from"@/lib/utils";
 import {
@@ -62,6 +63,7 @@ function matchesLabelSearch(label, query) {
 }
 
 export function LabelReprintInboundView({
+  loading = false,
   labels,
   selectedLabel,
   reprintCopies,
@@ -302,7 +304,11 @@ export function LabelReprintInboundView({
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
-            {filteredLabels.length ? (
+            {loading ? (
+              <AdminTableEmptyRow colSpan={9}>
+                <PageLoader className="min-h-32" />
+              </AdminTableEmptyRow>
+            ) : filteredLabels.length ? (
               paginatedLabels.map((label, idx) => (
                 <AdminTableBodyRow
                   key={label.id}

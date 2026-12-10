@@ -5,6 +5,7 @@ import { useAuth } from "@/context/auth-context";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PageLoader } from "@/components/ui/page-loader";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import {
@@ -1176,7 +1177,19 @@ export function TransferOrdersView({
               </AdminTableHeaderRow>
             </TableHeader>
             <TableBody>
-              {pagedOrders.length ? (
+              {loadingList ? (
+                <AdminTableEmptyRow
+                  colSpan={
+                    selectedType === "STORAGE_LOCATION"
+                      ? 9
+                      : selectedType === "BIN" || selectedType === "WAREHOUSE"
+                        ? 8
+                        : 7
+                  }
+                >
+                  <PageLoader className="min-h-32" />
+                </AdminTableEmptyRow>
+              ) : pagedOrders.length ? (
                 pagedOrders.map((o, idx) => {
                   return (
                     <AdminTableBodyRow
@@ -1292,11 +1305,9 @@ export function TransferOrdersView({
                         : 7
                   }
                 >
-                  {loadingList
-                    ? "Loading transfer orders…"
-                    : orders.length === 0
-                      ? "No transfer orders found."
-                      : "No transfer orders match your filters."}
+                  {orders.length === 0
+                    ? "No transfer orders found."
+                    : "No transfer orders match your filters."}
                 </AdminTableEmptyRow>
               )}
             </TableBody>
