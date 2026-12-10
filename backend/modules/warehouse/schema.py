@@ -366,6 +366,24 @@ class PendingLabelItemPublic(BaseModel):
     status: str
 
 
+class PendingLabelPreviewPublic(BaseModel):
+    """One label that will be produced when the pending item is printed."""
+
+    item_id: uuid.UUID
+    line_no: int
+    document_no: str
+    material_code: str
+    material_name: str
+    batch_code: str | None = None
+    serial_number: str | None = None
+    quantity: Decimal
+    uom: str
+    pack_type: str | None = None
+    label_index: int
+    label_total: int
+    qrcode_value: str
+
+
 class WarehouseLabelPublic(BaseModel):
     id: uuid.UUID
     label_no: str

@@ -217,41 +217,24 @@ def _build_label_qr_value(label: WarehouseLabel) -> str:
         or ""
     )
 
-    gr_date = (
-        (label.document.document_date.strftime("%d/%m/%Y") if label.document and getattr(label.document, "document_date", None) else None)
-        or payload.get("gr_date")
-        or ""
+    posting_source = (
+        (label.document.posting_date or label.document.document_date) if label.document else None
     )
+    created_at = getattr(label, "created_at", None)
 
-    label_date = (
-        label.created_at.strftime("%d/%m/%Y") if getattr(label, "created_at", None) else (payload.get("date") or payload.get("label_date") or "")
+    from modules.warehouse.services.label_qr import build_label_qr_text
+
+    return build_label_qr_text(
+        material_code=mat_code,
+        material_name=mat_name,
+        quantity=label.quantity if label.quantity is not None else payload.get("quantity"),
+        uom=label.uom or payload.get("uom") or "",
+        supplier_name=supplier_name,
+        posting_date=posting_source,
+        serial_no=serial_no or None,
+        batch_code=batch_code or None,
+        timestamp=created_at,
     )
-
-    label_time = (
-        label.created_at.strftime("%H:%M") if getattr(label, "created_at", None) else (payload.get("time") or payload.get("label_time") or "")
-    )
-
-    qty = str(label.quantity) if label.quantity else (payload.get("quantity") or "")
-    uom = label.uom or payload.get("uom") or ""
-
-    lines = [
-        f"MATERIAL CODE: {mat_code or '-'}",
-        f"MATERIAL DESCRIPTION: {mat_name or '-'}",
-        f"QUANTITY: {f'{qty} {uom}'.strip() if qty else '-'}",
-        f"SUPPLIER: {supplier_name or '-'}",
-        f"POSTING DATE: {gr_date or '-'}",
-    ]
-    if serial_no:
-        lines.append(f"SERIAL NO: {serial_no}")
-    elif batch_code:
-        lines.append(f"BATCH: {batch_code}")
-
-    if label_date:
-        lines.append(f"DATE: {label_date}")
-    if label_time:
-        lines.append(f"TIME: {label_time}")
-
-    return "\n".join(lines)
 
 
 def _resolve_entity_code_value(

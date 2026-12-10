@@ -44,6 +44,17 @@ class LabelService {
   }
 
   // ==========================
+  // Pending Print Preview (every label printing this GR will produce, with backend QR text)
+  // ==========================
+  async getPendingPrintPreview(documentId: string) {
+    const response = await api.get(
+      ENDPOINTS.LABEL.PENDING_PRINT_PREVIEW(documentId),
+    );
+
+    return Array.isArray(response.data) ? response.data : [];
+  }
+
+  // ==========================
   // Pending Print List
   // ==========================
   async getPendingPrint(

@@ -122,24 +122,24 @@ def _build_label_payload(
     serial_no: str | None = None,
     printer_name: str | None,
     label_technology: str,
+    supplier_name: str | None = None,
+    posting_date=None,
 ) -> dict:
+    from modules.warehouse.services.label_qr import build_label_qr_text
+
     settings = get_warehouse_code_settings()
-    qty_str = f"{quantity} {uom}" if uom else str(quantity)
     timestamp = _utcnow()
-    qr_lines = [
-        f"MATERIAL CODE: {material_code or '-'}",
-        f"MATERIAL DESCRIPTION: {material_name or '-'}",
-        f"QUANTITY: {qty_str}",
-        "SUPPLIER: -",
-        "POSTING DATE: -",
-    ]
-    if serial_no:
-        qr_lines.append(f"SERIAL NO: {serial_no.strip()}")
-    elif batch_code:
-        qr_lines.append(f"BATCH: {batch_code.strip()}")
-    qr_lines.append(f"DATE: {timestamp.strftime('%d/%m/%Y')}")
-    qr_lines.append(f"TIME: {timestamp.strftime('%H:%M')}")
-    qr_value = "\n".join(qr_lines)
+    qr_value = build_label_qr_text(
+        material_code=material_code,
+        material_name=material_name,
+        quantity=quantity,
+        uom=uom,
+        supplier_name=supplier_name,
+        posting_date=posting_date,
+        serial_no=serial_no,
+        batch_code=batch_code,
+        timestamp=timestamp,
+    )
     return {
         "label_no": label_no,
         "document_no": document_no,
@@ -250,6 +250,8 @@ def print_labels(
                     serial_no=serial_no,
                     printer_name=printer_name,
                     label_technology=resolved_label_technology,
+                    supplier_name=document.supplier.supplier_name if document.supplier else None,
+                    posting_date=document.posting_date or document.document_date,
                 )
                 label = WarehouseLabel(
                     label_no=label_no,
@@ -287,58 +289,72 @@ def print_labels(
                     },
                 )
         else:
-            # One label record per GR line; copies only means how many times to print it.
-            label_no = _next_label_no()
-            payload = _build_label_payload(
-                label_no=label_no,
-                document_no=document.document_no,
-                line_no=item.line_no,
-                material_code=item.material.material_code,
-                material_name=item.material.material_name,
-                quantity=printable_qty,
-                uom=item.uom,
-                batch_code=item.batch.batch_code if item.batch else None,
-                su_no=item.storage_unit.su_no if item.storage_unit else None,
-                printer_name=printer_name,
-                label_technology=resolved_label_technology,
-            )
-            label = WarehouseLabel(
-                label_no=label_no,
-                document_id=document.id,
-                document_item_id=item.id,
-                storage_unit_id=item.storage_unit_id,
-                material_id=item.material_id,
-                batch_id=item.batch_id,
-                quantity=printable_qty,
-                uom=item.uom,
-                print_count=max(1, int(copies)),
-                status=ACTIVE_LABEL_STATUS,
-                last_printed_at=timestamp,
-                last_printed_by_user_id=actor_user_id,
-                qr_payload=payload,
-            )
-            printed_labels.append(label)
-            service._db.add(label)
-            service._record_label_event(
-                label=label,
-                event_type="PRINT",
-                created_by_user_id=actor_user_id,
-                label_technology=resolved_label_technology,
-                print_format=settings.print_format,
-                printer_name=printer_name,
-                barcode_value=payload.get("barcode_value"),
-                qr_value=payload.get("qr_value"),
-                details_json={
-                    "document_no": document.document_no,
-                    "line_no": item.line_no,
-                    "material_code": item.material.material_code,
-                    "batch_code": item.batch.batch_code if item.batch else None,
-                    "su_no": item.storage_unit.su_no if item.storage_unit else None,
-                    "quantity": _format_label_quantity(printable_qty),
-                    "uom": item.uom,
-                    "copies": max(1, int(copies)),
-                },
-            )
+            # One label record per pack (pack size from the GR line), so each printed
+            # label carries its own pack quantity and QR. Lines without a pack size
+            # keep the single-record behaviour where copies is the print count.
+            from modules.warehouse.services.label_qr import split_into_packs
+
+            _, unit_per_pack = service._extract_packaging(item)
+            if unit_per_pack is not None and unit_per_pack > 0:
+                pack_quantities = split_into_packs(printable_qty, unit_per_pack)
+            else:
+                pack_quantities = [printable_qty]
+            record_copies = 1 if len(pack_quantities) > 1 else max(1, int(copies))
+
+            for pack_qty in pack_quantities:
+                label_no = _next_label_no()
+                payload = _build_label_payload(
+                    label_no=label_no,
+                    document_no=document.document_no,
+                    line_no=item.line_no,
+                    material_code=item.material.material_code,
+                    material_name=item.material.material_name,
+                    quantity=pack_qty,
+                    uom=item.uom,
+                    batch_code=item.batch.batch_code if item.batch else None,
+                    su_no=item.storage_unit.su_no if item.storage_unit else None,
+                    printer_name=printer_name,
+                    label_technology=resolved_label_technology,
+                    supplier_name=document.supplier.supplier_name if document.supplier else None,
+                    posting_date=document.posting_date or document.document_date,
+                )
+                label = WarehouseLabel(
+                    label_no=label_no,
+                    document_id=document.id,
+                    document_item_id=item.id,
+                    storage_unit_id=item.storage_unit_id,
+                    material_id=item.material_id,
+                    batch_id=item.batch_id,
+                    quantity=pack_qty,
+                    uom=item.uom,
+                    print_count=record_copies,
+                    status=ACTIVE_LABEL_STATUS,
+                    last_printed_at=timestamp,
+                    last_printed_by_user_id=actor_user_id,
+                    qr_payload=payload,
+                )
+                printed_labels.append(label)
+                service._db.add(label)
+                service._record_label_event(
+                    label=label,
+                    event_type="PRINT",
+                    created_by_user_id=actor_user_id,
+                    label_technology=resolved_label_technology,
+                    print_format=settings.print_format,
+                    printer_name=printer_name,
+                    barcode_value=payload.get("barcode_value"),
+                    qr_value=payload.get("qr_value"),
+                    details_json={
+                        "document_no": document.document_no,
+                        "line_no": item.line_no,
+                        "material_code": item.material.material_code,
+                        "batch_code": item.batch.batch_code if item.batch else None,
+                        "su_no": item.storage_unit.su_no if item.storage_unit else None,
+                        "quantity": _format_label_quantity(pack_qty),
+                        "uom": item.uom,
+                        "copies": record_copies,
+                    },
+                )
 
         service._ensure_putaway_task(
             document=document,
@@ -416,6 +432,8 @@ def reprint_label(
         batch_code=label.batch.batch_code if label.batch else None,
         su_no=label.storage_unit.su_no if label.storage_unit else None,
         serial_no=serial_no,
+        supplier_name=label.document.supplier.supplier_name if label.document and label.document.supplier else None,
+        posting_date=(label.document.posting_date or label.document.document_date) if label.document else None,
         printer_name=old_payload.get("printer_name"),
         label_technology=label_technology,
     )

@@ -68,6 +68,7 @@ from modules.warehouse.schema import (
     MaterialUpdateRequest,
     MatchedEntityPublic,
     PendingLabelItemPublic,
+    PendingLabelPreviewPublic,
     PendingLabelSummaryPublic,
     WarehouseDraftCreateRequest,
     WarehouseDraftPublic,
@@ -1485,6 +1486,105 @@ class WarehouseOpsService:
             except (InvalidOperation, ValueError, TypeError):
                 unit_per_pack = None
         return pack_type, unit_per_pack
+
+    def preview_pending_print_labels(self, document_id: uuid.UUID) -> list[PendingLabelPreviewPublic]:
+        """Every label that printing this GR would produce, with the QR text the backend would print.
+
+        Mirrors labels.print_labels: serial units get SN-numbers from the same counter,
+        pack-based lines get one label per pack, and QI-accepted quantity is respected.
+        """
+        from modules.warehouse.services.label_qr import build_label_qr_text, split_into_packs
+        from modules.warehouse.services.labels import _label_print_quantity
+
+        document = self._get_document(document_id)
+        timestamp = _utcnow()
+        supplier_name = document.supplier.supplier_name if document.supplier else None
+        posting_date = document.posting_date or document.document_date
+        preview: list[PendingLabelPreviewPublic] = []
+
+        for item in sorted(document.items, key=lambda row: row.line_no or 0):
+            material = item.material
+            if material is None:
+                continue
+            qi = self._db.scalar(select(QualityInspection).where(QualityInspection.document_item_id == item.id))
+            printable_qty = _label_print_quantity(item, qi)
+            if printable_qty <= 0:
+                continue
+
+            meta = item.meta_json if isinstance(item.meta_json, dict) else {}
+            is_serial = bool(material.is_serial_managed or meta.get("is_serial_managed"))
+            batch_code = item.batch.batch_code if item.batch else None
+            pack_type, unit_per_pack = self._extract_packaging(item)
+
+            if is_serial:
+                base_seq = self._db.scalar(select(func.count(WarehouseLabel.id))) or 0
+                unit_count = max(1, int(printable_qty))
+                for unit_idx in range(1, unit_count + 1):
+                    serial_no = f"SN-{(base_seq + unit_idx):06d}"
+                    preview.append(
+                        PendingLabelPreviewPublic(
+                            item_id=item.id,
+                            line_no=item.line_no,
+                            document_no=document.document_no,
+                            material_code=material.material_code,
+                            material_name=material.material_name,
+                            batch_code=batch_code,
+                            serial_number=serial_no,
+                            quantity=Decimal("1"),
+                            uom=item.uom,
+                            pack_type=None,
+                            label_index=unit_idx,
+                            label_total=unit_count,
+                            qrcode_value=build_label_qr_text(
+                                material_code=material.material_code,
+                                material_name=material.material_name,
+                                quantity=1,
+                                uom=item.uom,
+                                supplier_name=supplier_name,
+                                posting_date=posting_date,
+                                serial_no=serial_no,
+                                batch_code=None,
+                                timestamp=timestamp,
+                            ),
+                        )
+                    )
+                continue
+
+            pack_quantities = (
+                split_into_packs(printable_qty, unit_per_pack)
+                if unit_per_pack is not None and unit_per_pack > 0
+                else [printable_qty]
+            )
+            for pack_index, pack_qty in enumerate(pack_quantities, start=1):
+                preview.append(
+                    PendingLabelPreviewPublic(
+                        item_id=item.id,
+                        line_no=item.line_no,
+                        document_no=document.document_no,
+                        material_code=material.material_code,
+                        material_name=material.material_name,
+                        batch_code=batch_code,
+                        serial_number=None,
+                        quantity=pack_qty,
+                        uom=item.uom,
+                        pack_type=pack_type,
+                        label_index=pack_index,
+                        label_total=len(pack_quantities),
+                        qrcode_value=build_label_qr_text(
+                            material_code=material.material_code,
+                            material_name=material.material_name,
+                            quantity=pack_qty,
+                            uom=item.uom,
+                            supplier_name=supplier_name,
+                            posting_date=posting_date,
+                            serial_no=None,
+                            batch_code=batch_code,
+                            timestamp=timestamp,
+                        ),
+                    )
+                )
+
+        return preview
 
     def _serialize_label(self, label: WarehouseLabel) -> WarehouseLabelPublic:
         payload = label.qr_payload if isinstance(label.qr_payload, dict) else {}

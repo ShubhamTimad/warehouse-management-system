@@ -1,0 +1,202 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  LayoutChangeEvent,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+
+import { Colors, Radius } from '../../constants';
+import type { LabelSizeKey, PreviewLabelItem } from '../../utils/label-print';
+import { WarehouseLabelCard } from './WarehouseLabelCard';
+
+type LabelPreviewCarouselProps = {
+  labels: PreviewLabelItem[];
+  materialCode: string;
+  materialName: string;
+  documentNo?: string | null;
+  uom: string;
+  serialNumber?: string | null;
+  batchCode?: string | null;
+  suNo?: string | null;
+  qrPayload?: string;
+  isSerialManaged: boolean;
+  labelSize: LabelSizeKey;
+  metaText: string;
+};
+
+export function LabelPreviewCarousel({
+  labels,
+  materialCode,
+  materialName,
+  documentNo,
+  uom,
+  serialNumber,
+  batchCode,
+  suNo,
+  qrPayload,
+  isSerialManaged,
+  labelSize,
+  metaText,
+}: LabelPreviewCarouselProps) {
+  const scrollRef = useRef<ScrollView>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [slideWidth, setSlideWidth] = useState(0);
+
+  useEffect(() => {
+    setActiveIndex(0);
+    scrollRef.current?.scrollTo({ x: 0, animated: false });
+  }, [labels.length, materialCode, documentNo]);
+
+  const handleLayout = (event: LayoutChangeEvent) => {
+    const width = Math.floor(event.nativeEvent.layout.width);
+    if (width > 0 && width !== slideWidth) {
+      setSlideWidth(width);
+    }
+  };
+
+  const goToIndex = (nextIndex: number) => {
+    const clamped = Math.max(0, Math.min(labels.length - 1, nextIndex));
+    setActiveIndex(clamped);
+    if (slideWidth > 0) {
+      scrollRef.current?.scrollTo({ x: clamped * slideWidth, animated: true });
+    }
+  };
+
+  const handleMomentumEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (slideWidth <= 0) {
+      return;
+    }
+    const index = Math.round(event.nativeEvent.contentOffset.x / slideWidth);
+    setActiveIndex(Math.max(0, Math.min(labels.length - 1, index)));
+  };
+
+  const currentLabel = labels[activeIndex] ?? labels[0];
+
+  return (
+    <View style={styles.container} onLayout={handleLayout}>
+      <ScrollView
+        ref={scrollRef}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        onMomentumScrollEnd={handleMomentumEnd}
+        scrollEventThrottle={16}>
+        {labels.map(entry => (
+          <View
+            key={entry.key}
+            style={[styles.slide, slideWidth > 0 ? { width: slideWidth } : null]}>
+            <WarehouseLabelCard
+              materialCode={materialCode}
+              materialName={materialName}
+              documentNo={documentNo}
+              quantity={entry.quantity}
+              uom={uom}
+              serialNumber={entry.serialNumber ?? serialNumber}
+              batchCode={batchCode}
+              suNo={suNo}
+              qrPayload={entry.qrPayload || qrPayload || ''}
+              isSerialManaged={isSerialManaged}
+              labelSize={labelSize}
+            />
+          </View>
+        ))}
+      </ScrollView>
+
+      {labels.length > 1 ? (
+        <View style={styles.navRow}>
+          <TouchableOpacity
+            style={[styles.navBtn, activeIndex === 0 && styles.navBtnDisabled]}
+            disabled={activeIndex === 0}
+            activeOpacity={0.75}
+            onPress={() => goToIndex(activeIndex - 1)}>
+            <Text
+              style={[
+                styles.navBtnText,
+                activeIndex === 0 && styles.navBtnTextDisabled,
+              ]}>
+              ‹ Prev
+            </Text>
+          </TouchableOpacity>
+
+          <Text style={styles.navCounter} numberOfLines={1}>
+            {currentLabel?.labelRef || `${activeIndex + 1} of ${labels.length}`}
+          </Text>
+
+          <TouchableOpacity
+            style={[
+              styles.navBtn,
+              activeIndex === labels.length - 1 && styles.navBtnDisabled,
+            ]}
+            disabled={activeIndex === labels.length - 1}
+            activeOpacity={0.75}
+            onPress={() => goToIndex(activeIndex + 1)}>
+            <Text
+              style={[
+                styles.navBtnText,
+                activeIndex === labels.length - 1 && styles.navBtnTextDisabled,
+              ]}>
+              Next ›
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      <Text style={styles.previewMeta}>{metaText}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    width: '100%',
+  },
+  slide: {
+    justifyContent: 'center',
+  },
+  navRow: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  navBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    backgroundColor: '#EFF6FF',
+  },
+  navBtnDisabled: {
+    borderColor: Colors.border,
+    backgroundColor: '#F3F4F6',
+  },
+  navBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.primary,
+  },
+  navBtnTextDisabled: {
+    color: Colors.textSecondary,
+  },
+  navCounter: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  previewMeta: {
+    marginTop: 10,
+    fontSize: 12,
+    fontWeight: '500',
+    color: Colors.textSecondary,
+    letterSpacing: 0,
+  },
+});

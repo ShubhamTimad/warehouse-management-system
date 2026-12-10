@@ -17,6 +17,7 @@ from modules.warehouse.schema import (
     LabelPrintRequest,
     LabelReprintRequest,
     PendingLabelItemPublic,
+    PendingLabelPreviewPublic,
     PendingLabelSummaryPublic,
     WarehouseCodeEntityRequest,
     WarehouseFiltersPublic,
@@ -150,6 +151,15 @@ def list_pending_print_by_document(
     _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
 ) -> list[PendingLabelItemPublic]:
     return svc.list_pending_print_items(document_id=document_id, offset=0, limit=500)
+
+
+@router.get("/labels/pending-print/{document_id}/preview", response_model=list[PendingLabelPreviewPublic])
+def preview_pending_print_labels(
+    document_id: uuid.UUID,
+    svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
+    _: Annotated[None, Depends(require_permission("warehouse_ops.labels.view"))],
+) -> list[PendingLabelPreviewPublic]:
+    return svc.preview_pending_print_labels(document_id)
 
 
 @router.get("/labels/pending-print", response_model=list[PendingLabelItemPublic])
