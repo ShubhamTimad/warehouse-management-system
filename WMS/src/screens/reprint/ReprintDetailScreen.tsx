@@ -81,6 +81,9 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
   const [label, setLabel] = useState<WarehouseLabelItem | null>(
     () => lines[0] ?? initialLabel ?? null,
   );
+  const [labelCountInput, setLabelCountInput] = useState<string>(() =>
+    String(Math.max(1, Number((lines[0] ?? initialLabel)?.label_count) || 1)),
+  );
   const [loadingDetail, setLoadingDetail] = useState(
     () => lines.length === 0 && Boolean(documentId),
   );
@@ -122,6 +125,9 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         setLabel(first);
         if (first) {
           setCodeFormat(resolveCodeFormat(first));
+          setLabelCountInput(
+            String(Math.max(1, Number(first.label_count) || 1)),
+          );
         }
       })
       .catch(error => {
@@ -177,7 +183,15 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
     packTypeText && unitPerPackText
       ? `${packTypeText} (${unitPerPackText} / pack)`
       : packTypeText || (unitPerPackText ? `${unitPerPackText} / pack` : '—');
-  const copyCount = Math.max(1, Number(label?.label_count) || 1);
+  const isSerialManaged = Boolean(label && isItemSerialManaged(label));
+  const defaultCopyCount = Math.max(1, Number(label?.label_count) || 1);
+  const parsedCountInput = parseInt(labelCountInput.replace(/[^0-9]/g, ''), 10);
+  const copyCount = isSerialManaged
+    ? defaultCopyCount
+    : Number.isFinite(parsedCountInput) && parsedCountInput > 0
+      ? parsedCountInput
+      : 0;
+  const previewCopyCount = Math.max(1, copyCount);
   const previewLabels = useMemo<PreviewLabelItem[]>(() => {
     if (!label) {
       return [];
@@ -235,13 +249,33 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
       }
     });
   }, [codeFormat, previewLabels]);
+  const displayLines = useMemo(() => {
+    const seen = new Set<string>();
+    const unique: WarehouseLabelItem[] = [];
+    for (const line of lines) {
+      const key = line.document_item_id
+        ? `item:${line.document_item_id}`
+        : `line:${line.line_no ?? ''}:${line.material_code ?? ''}:${line.batch_code ?? ''}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(line);
+      }
+    }
+    return unique;
+  }, [lines]);
+
   const effectiveReason =
     reprintReason === 'Other' ? otherReason.trim() : reprintReason.trim();
-  const canSubmit = effectiveReason.length > 0;
+  const canSubmit = effectiveReason.length > 0 && copyCount >= 1;
   const materialLabel = materialLabelFor(label);
   const selectedLineIndex = Math.max(
     0,
-    lines.findIndex(line => line.id === label?.id),
+    displayLines.findIndex(
+      line =>
+        line.id === label?.id ||
+        (Boolean(line.document_item_id) &&
+          line.document_item_id === label?.document_item_id),
+    ),
   );
   const selectedLineLabel = `${selectedLineIndex + 1}. ${materialLabel || 'Material'}`;
   const codeFormatLabel =
@@ -250,7 +284,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
 
   const filteredLines = useMemo(() => {
     const query = lineItemSearch.trim().toLowerCase();
-    return lines
+    return displayLines
       .map((line, index) => ({ line, index }))
       .filter(({ line, index }) => {
         if (!query) {
@@ -259,11 +293,12 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         const text = `${index + 1}. ${materialLabelFor(line)}`.toLowerCase();
         return text.includes(query);
       });
-  }, [lines, lineItemSearch]);
+  }, [displayLines, lineItemSearch]);
 
   const selectMaterial = (line: WarehouseLabelItem) => {
     setLabel(line);
     setCodeFormat(resolveCodeFormat(line));
+    setLabelCountInput(String(Math.max(1, Number(line.label_count) || 1)));
     setLineItemSearch('');
     setLineItemsOpen(false);
   };
@@ -310,7 +345,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
       ),
     );
 
-    if (lines.length > 1) {
+    if (displayLines.length > 1) {
       Alert.alert(
         'Success',
         'Label reprinted successfully. You can select another material from this GR or go back.',
@@ -328,6 +363,10 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
 
   const handleReprint = async () => {
     if (!label || reprinting || !validateReason()) {
+      return;
+    }
+    if (copyCount < 1) {
+      Alert.alert('Validation', 'Please enter a valid label count (at least 1).');
       return;
     }
 
@@ -388,7 +427,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         <DetailSheet>
           <Text style={styles.grTitle}>{formatGrLabel(label)}</Text>
 
-          <DetailFieldRow label={`Line Item (${lines.length})`} compact>
+          <DetailFieldRow label={`Line Item (${displayLines.length})`} compact>
             <TouchableOpacity
               style={styles.sizeSelect}
               onPress={() => setLineItemsOpen(true)}
@@ -437,7 +476,21 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
           </DetailFieldRow>
 
           <DetailFieldRow label="Label Count" compact>
-            <DetailValue compact>{String(copyCount)}</DetailValue>
+            {isSerialManaged ? (
+              <DetailValue compact>{String(copyCount)}</DetailValue>
+            ) : (
+              <TextInput
+                style={styles.countInput}
+                value={labelCountInput}
+                onChangeText={text =>
+                  setLabelCountInput(text.replace(/[^0-9]/g, ''))
+                }
+                keyboardType="number-pad"
+                placeholder="Enter count"
+                placeholderTextColor={Colors.placeholder}
+                returnKeyType="done"
+              />
+            )}
           </DetailFieldRow>
 
           <DetailFieldRow label="Reason" compact required>
@@ -498,7 +551,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
           onPress={() => setLineItemsOpen(false)}>
           <Pressable style={styles.pickerSheet} onPress={() => { }}>
             <Text style={styles.pickerTitle}>
-              Select Line Item ({lines.length})
+              Select Line Item ({displayLines.length})
             </Text>
             <View style={styles.lineItemSearchWrap}>
               <TextInput
@@ -692,7 +745,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
               codeFormat={codeFormat}
               isSerialManaged={isItemSerialManaged(label)}
               labelSize={labelSize}
-                metaText={`${formatLabelSizeLabel(labelSize)} · ${copyCount} ${copyCount === 1 ? 'Label' : 'Labels'}${effectiveReason ? ` · ${effectiveReason}` : ''}`}
+                metaText={`${formatLabelSizeLabel(labelSize)} · ${previewCopyCount} ${previewCopyCount === 1 ? 'Label' : 'Labels'}${effectiveReason ? ` · ${effectiveReason}` : ''}`}
             />
           </View>
         </View>
@@ -847,6 +900,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    backgroundColor: Colors.white,
+  },
+  countInput: {
+    flex: 1,
+    height: 36,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 0,
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.text,
     backgroundColor: Colors.white,
   },
   sizeSelectText: {
