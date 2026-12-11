@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { toTitleCase } from "@/lib/title-case";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -113,7 +114,7 @@ function splitAuditDateAndTime(item) {
 
 export function AuditLogTimeline({
   items = [],
-  emptyText = "No audit logs recorded yet.",
+  emptyText = "No Data Found",
   className,
   collapsedLimit = 4,
   collapsible = true,
@@ -182,14 +183,16 @@ export function AuditLogTimeline({
 
                   <td className="py-3 space-y-1">
                     <div className="text-xs sm:text-sm font-semibold text-foreground">
-                      {title}
+                      {typeof title === "string" ? toTitleCase(title) : title}
                     </div>
 
                     {fields && fields.length > 0 ? (
                       <div className="space-y-0.5 text-xs text-muted-foreground">
                         {fields.map((f, fIdx) => (
                           <div key={fIdx}>
-                            <span className="font-semibold text-foreground/85">{f.label}:</span>{" "}
+                            <span className="font-semibold text-foreground/85">
+                              {typeof f.label === "string" ? toTitleCase(f.label) : f.label}:
+                            </span>{" "}
                             {f.from || f.to ? (
                               <span>
                                 {f.from ? (
@@ -232,13 +235,13 @@ export function AuditLogTimeline({
             {isExpanded ? (
               <>
                 <ChevronUp className="size-3.5" />
-                <span>Collapse to {collapsedLimit} records</span>
+                <span>Collapse to {collapsedLimit} Record</span>
               </>
             ) : (
               <>
                 <ChevronDown className="size-3.5" />
                 <span>
-                  Show all {items.length} records (+{hiddenCount} more)
+                  Show All {items.length} Record (+{hiddenCount} More)
                 </span>
               </>
             )}

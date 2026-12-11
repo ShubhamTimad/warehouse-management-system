@@ -235,7 +235,7 @@ export function MasterMaterialSelect({
             </span>
           ) : (
             <span className="text-muted-foreground text-xs font-normal">
-              {materials.length ? placeholder : "Loading materials..."}
+              {materials.length ? placeholder : "Loading Materials..."}
             </span>
           )}
         </span>
@@ -247,7 +247,7 @@ export function MasterMaterialSelect({
               tabIndex={0}
               onClick={handleClear}
               className="rounded-sm p-0.5 text-muted-foreground hover:text-foreground transition-colors"
-              title="Clear selection"
+              title="Clear Selection"
             >
               <X className="size-3.5" />
             </span>
@@ -286,7 +286,7 @@ export function MasterMaterialSelect({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Fuzzy search code, name..."
+                placeholder="Fuzzy Search Code, Name..."
                 className="w-full bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden"
               />
               {searchQuery && (
@@ -358,7 +358,7 @@ export function MasterMaterialSelect({
             {/* Footer showing count */}
             <div className="border-t border-border/60 bg-muted/30 px-3 py-1.5 text-[10px] text-muted-foreground flex justify-between items-center">
               <span>{filteredMaterials.length} materials</span>
-              <span className="hidden sm:inline">Use ↑↓ and Enter to select</span>
+              <span className="hidden sm:inline">Use ↑↓ and Enter to Select</span>
             </div>
           </div>,
           document.body
@@ -372,7 +372,7 @@ export function MasterProcessTypeSelect({ value, onChange }) {
     <SearchableSelect
       value={value}
       allowClear={false}
-      placeholder="Select process type"
+      placeholder="Select Process Type"
       searchPlaceholder="Search…"
       onChange={onChange}
       options={WAREHOUSE_PROCESS_TYPE_OPTIONS.map((option) => ({

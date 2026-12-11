@@ -16,6 +16,7 @@ import {
   AdminTableBodyRow,
   AdminTablePagination,
   ListPageHeader,
+  StatusFilterTabs,
 } from "@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
@@ -95,6 +96,8 @@ function getMaterialStockInfo(material, inventoryByMaterialCode) {
   return { qty, status };
 }
 
+import { fuzzyMatch, fuzzyMatchFields } from "@/lib/fuzzy-search";
+
 function matchesMaterialSearch(material, query, inventoryByMaterialCode) {
   const normalized = (query || "").trim().toLowerCase();
   if (!normalized) return true;
@@ -107,11 +110,6 @@ function matchesMaterialSearch(material, query, inventoryByMaterialCode) {
   const isLowStock = status === "low stock";
   const isSufficientStock = status === "sufficient stock";
 
-  const code = (material.material_code || "").toLowerCase();
-  const name = (material.material_name || "").toLowerCase();
-  const desc = (material.material_description || "").toLowerCase();
-  const group = (material.material_group || "").toLowerCase();
-  const uom = (material.base_uom || "").toLowerCase();
   const activeStatus = material.is_active === false ? "inactive" : "active";
   const trackingStatus = material.is_serial_managed
     ? "serial managed serial"
@@ -120,14 +118,19 @@ function matchesMaterialSearch(material, query, inventoryByMaterialCode) {
       : "";
 
   if (
-    code.includes(normalized) ||
-    name.includes(normalized) ||
-    desc.includes(normalized) ||
-    group.includes(normalized) ||
-    uom.includes(normalized) ||
-    status.includes(normalized) ||
-    activeStatus.includes(normalized) ||
-    trackingStatus.includes(normalized)
+    fuzzyMatchFields(
+      [
+        material.material_code,
+        material.material_name,
+        material.material_description,
+        material.material_group,
+        material.base_uom,
+        status,
+        activeStatus,
+        trackingStatus,
+      ],
+      normalized,
+    )
   ) {
     return true;
   }
@@ -204,7 +207,7 @@ function MaterialToolbar({
               type="button"
               onClick={() => onImportFileChange(null)}
               className="ml-0.5 rounded p-0.5 hover:bg-amber-200/80 text-amber-700"
-              title="Cancel file selection"
+              title="Cancel File Selection"
             >
               <X className="size-3" />
             </button>
@@ -254,7 +257,7 @@ function MaterialToolbar({
               className="cursor-pointer gap-2 py-2 text-xs font-medium"
             >
               <Download className="size-4 text-purple-600" />
-              <span>Export Records</span>
+              <span>Export Record</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -590,43 +593,16 @@ export function MaterialMasterSection({
       contentClassName="flex min-h-0 flex-1 flex-col"
     >
       {/* Status Filter Tabs */}
-      <div className="flex flex-wrap items-center justify-between border-b border-border/60 bg-muted/20 px-4 py-2">
-        <div className="flex items-center gap-1 overflow-x-auto">
-          {[
-            { id: "ALL", label: "All", count: statusCounts.all },
-            { id: "SUFFICIENT", label: "Sufficient Stock", count: statusCounts.sufficient },
-            { id: "LOW", label: "Low Stock", count: statusCounts.low },
-            { id: "OUT", label: "Out of Stock", count: statusCounts.out },
-          ].map((tab) => {
-            const isActive = statusFilter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setStatusFilter(tab.id)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
-                  isActive
-                    ? "bg-background text-foreground shadow-sm border border-border/80"
-                    : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
-                )}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={cn(
-                    "rounded-full px-1.5 py-0.2 text-[10px] font-medium",
-                    isActive
-                      ? "bg-primary/10 text-primary"
-                      : "bg-muted text-muted-foreground",
-                  )}
-                >
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <StatusFilterTabs
+        value={statusFilter}
+        onValueChange={setStatusFilter}
+        items={[
+          { id: "ALL", label: "All", count: statusCounts.all },
+          { id: "SUFFICIENT", label: "Sufficient Stock", count: statusCounts.sufficient },
+          { id: "LOW", label: "Low Stock", count: statusCounts.low },
+          { id: "OUT", label: "Out of Stock", count: statusCounts.out },
+        ]}
+      />
 
       <MaterialToolbar
         search={search}
@@ -750,7 +726,7 @@ export function MaterialMasterSection({
                               subtitle: material.material_name,
                             });
                           }}
-                          title="Click to enlarge image"
+                          title="Click to Enlarge Image"
                           className="size-7 shrink-0 overflow-hidden rounded-md border border-border/80 transition-all hover:scale-110 hover:ring-2 hover:ring-primary/50 cursor-pointer"
                         >
                           <img

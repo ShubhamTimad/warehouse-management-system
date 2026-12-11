@@ -21,21 +21,21 @@ import { IssuePickConfirmPanel } from"./issue-pick-confirm-panel";
 
 const compactCellClass ="py-2.5";
 
+import { fuzzyMatchFields } from "@/lib/fuzzy-search";
+
 function matchesTaskSearch(task, query) {
-  const normalized = query.trim().toLowerCase();
-  if (!normalized) return true;
-  return [
-    task.task_no,
-    task.document_no ??"",
-    task.material_code ??"",
-    task.material_name ??"",
-    task.from_bin_code ??"",
-    task.status,
-    task.warehouse_code ??"",
-  ]
-    .join("")
-    .toLowerCase()
-    .includes(normalized);
+  return fuzzyMatchFields(
+    [
+      task.task_no,
+      task.document_no,
+      task.material_code,
+      task.material_name,
+      task.from_bin_code,
+      task.status,
+      task.warehouse_code,
+    ],
+    query,
+  );
 }
 
 export function IssueExecutionSection({
@@ -107,7 +107,7 @@ export function IssueExecutionSection({
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search by Task, Document, Material Code, Source bin, Status..."
+            placeholder="Search by Task, Document, Material Code, Source Bin, Status..."
             className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
           />
         </div>
@@ -122,7 +122,7 @@ export function IssueExecutionSection({
             <AdminTableHeadCell>Task</AdminTableHeadCell>
             <AdminTableHeadCell>Document</AdminTableHeadCell>
             <AdminTableHeadCell>Material Code</AdminTableHeadCell>
-            <AdminTableHeadCell>Source bin</AdminTableHeadCell>
+            <AdminTableHeadCell>Source Bin</AdminTableHeadCell>
             <AdminTableHeadCell>Qty</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
             <AdminTableHeadCell>Action</AdminTableHeadCell>

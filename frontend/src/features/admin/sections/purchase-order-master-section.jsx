@@ -1,3 +1,4 @@
+import { AppSelect } from "@/components/ui/select";
 import { useEffect, useMemo, useState } from "react";
 import {
   AdminPanel,
@@ -267,8 +268,8 @@ export function PurchaseOrderMasterSection({
   return (
     <div className="space-y-4">
       <AdminPanel
-        title="Purchase order master"
-        description="Maintain PO header and material lines here, then warehouse users can select the PO during GR creation."
+        title="Purchase Order Master"
+        description="Maintain PO Header and Material Lines Here, Then Warehouse User Can Select the PO During GR Creation."
         contentClassName="space-y-6 p-4"
       >
         <datalist id="admin-po-supplier-codes">
@@ -297,7 +298,7 @@ export function PurchaseOrderMasterSection({
               placeholder="PO-WMSD-0003"
             />
           </MasterField>
-          <MasterField label="PO date">
+          <MasterField label="PO Date">
             <Input
               type="date"
               className={masterInputClass}
@@ -306,36 +307,36 @@ export function PurchaseOrderMasterSection({
             />
           </MasterField>
           <MasterField label="Plant">
-            <select
+            <AppSelect
               className={masterSelectClass}
               value={purchaseOrderForm.plant_id}
               onChange={(event) => updateHeader("plant_id", event.target.value)}
             >
-              <option value="">Select a plant</option>
+              <option value="">Select a Plant</option>
               {purchaseOrderFormOptions.plants.map((plant) => (
                 <option key={plant.id} value={plant.id}>
                   {plant.code} · {plant.name}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </MasterField>
           <MasterField label="Warehouse">
-            <select
+            <AppSelect
               className={masterSelectClass}
               value={purchaseOrderForm.warehouse_id}
               onChange={(event) =>
                 updateHeader("warehouse_id", event.target.value)
               }
             >
-              <option value="">Select a warehouse</option>
+              <option value="">Select a Warehouse</option>
               {warehouseOptions.map((warehouse) => (
                 <option key={warehouse.id} value={warehouse.id}>
                   {warehouse.warehouse_code} · {warehouse.warehouse_name}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </MasterField>
-          <MasterField label="Supplier code">
+          <MasterField label="Supplier Code">
             <input
               list="admin-po-supplier-codes"
               className={masterInputClass}
@@ -353,7 +354,7 @@ export function PurchaseOrderMasterSection({
               onChange={(event) =>
                 updateHeader("supplier_name", event.target.value)
               }
-              placeholder="Required only for new supplier"
+              placeholder="Required Only for New Supplier"
             />
           </MasterField>
           <MasterField label="Remarks" className="lg:col-span-3">
@@ -362,7 +363,7 @@ export function PurchaseOrderMasterSection({
               className={adminTextareaClass}
               value={purchaseOrderForm.remarks}
               onChange={(event) => updateHeader("remarks", event.target.value)}
-              placeholder="Optional PO remarks"
+              placeholder="Optional PO Remarks"
             />
           </MasterField>
         </MasterFormGrid>
@@ -444,7 +445,7 @@ export function PurchaseOrderMasterSection({
                             event.target.value,
                           )
                         }
-                        placeholder="Required only for new material"
+                        placeholder="Required Only for New Material"
                       />
                     </MasterField>
                     <MasterField label="Quantity">
@@ -511,7 +512,7 @@ export function PurchaseOrderMasterSection({
                         }
                       />
 
-                      <span>Batch managed</span>
+                      <span>Batch Managed</span>
                     </label>
                     <label className="flex items-center gap-2 text-sm">
                       <input
@@ -525,7 +526,7 @@ export function PurchaseOrderMasterSection({
                         }
                       />
 
-                      <span>Serial managed</span>
+                      <span>Serial Managed</span>
                     </label>
                     <MasterField
                       label="Material Description"
@@ -541,10 +542,10 @@ export function PurchaseOrderMasterSection({
                             event.target.value,
                           )
                         }
-                        placeholder="Optional material description"
+                        placeholder="Optional Material Description"
                       />
                     </MasterField>
-                    <MasterField label="Item text" className="lg:col-span-3">
+                    <MasterField label="Item Text" className="lg:col-span-3">
                       <textarea
                         rows={2}
                         className={adminTextareaClass}
@@ -555,7 +556,7 @@ export function PurchaseOrderMasterSection({
                             event.target.value,
                           )
                         }
-                        placeholder="Optional PO line text"
+                        placeholder="Optional PO Line Text"
                       />
                     </MasterField>
                   </MasterFormGrid>
@@ -586,19 +587,19 @@ export function PurchaseOrderMasterSection({
       </AdminPanel>
 
       <AdminPanel
-        title="Created purchase orders"
-        description="These records are available in the warehouse GR create popup."
+        title="Created Purchase Order"
+        description="These Record Are Available in the Warehouse GR Create Popup."
       >
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
               <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
-              <AdminTableHeadCell>PO no.</AdminTableHeadCell>
+              <AdminTableHeadCell>PO No.</AdminTableHeadCell>
               <AdminTableHeadCell>Date</AdminTableHeadCell>
               <AdminTableHeadCell>Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
               <AdminTableHeadCell>Supplier</AdminTableHeadCell>
-              <AdminTableHeadCell>Open items</AdminTableHeadCell>
+              <AdminTableHeadCell>Open Item</AdminTableHeadCell>
               <AdminTableHeadCell>Status</AdminTableHeadCell>
               <AdminTableHeadCell>Action</AdminTableHeadCell>
             </AdminTableHeaderRow>

@@ -67,7 +67,7 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
       );
       setCandidates(res);
     } catch (err) {
-      toast.error("Failed to load stock candidates: " + (err?.message || "Unknown error"));
+      toast.error("Failed to Load Stock Candidates: " + (err?.message || "Unknown error"));
     } finally {
       setLoading(false);
     }
@@ -82,7 +82,7 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
       );
       setReservations(res || []);
     } catch (err) {
-      toast.error("Failed to load reservations: " + (err?.message || "Unknown error"));
+      toast.error("Failed to Load Reservations: " + (err?.message || "Unknown error"));
     }
   };
 
@@ -95,7 +95,7 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
       );
       setAudits(res || []);
     } catch (err) {
-      toast.error("Failed to load audit history: " + (err?.message || "Unknown error"));
+      toast.error("Failed to Load Audit History: " + (err?.message || "Unknown error"));
     }
   };
 
@@ -138,7 +138,7 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
     });
 
     setAllocations(newAlloc);
-    toast.success("Auto-filled available stock allocations.");
+    toast.success("Auto-Filled Available Stock Allocations.");
   };
 
   const totalAllocatedCount = useMemo(() => {
@@ -167,7 +167,7 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
     });
 
     if (linesToReserve.length === 0) {
-      toast.error("Please enter a reservation quantity for at least one bin.");
+      toast.error("Please Enter a Reservation Quantity for at Least One Bin.");
       return;
     }
 
@@ -178,13 +178,13 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
         { reservations: linesToReserve },
         { auth: true }
       );
-      toast.success(`Successfully created ${linesToReserve.length} stock reservation(s)!`);
+      toast.success(`Successfully Created ${linesToReserve.length} Stock Reservation(s)!`);
       setAllocations({});
       await Promise.all([fetchCandidates(), fetchReservations(), fetchAudits()]);
       onUpdated?.();
       setActiveTab("active");
     } catch (err) {
-      toast.error("Reservation failed: " + (err?.message || "Unknown error"));
+      toast.error("Reservation Failed: " + (err?.message || "Unknown error"));
     } finally {
       setSubmitting(false);
     }
@@ -193,7 +193,7 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
   const handleConfirmRelease = async () => {
     if (!releasingReservation) return;
     if (!releaseReason.trim()) {
-      toast.error("Please enter a release reason.");
+      toast.error("Please Enter a Release Reason.");
       return;
     }
 
@@ -208,14 +208,14 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
         },
         { auth: true }
       );
-      toast.success("Reservation released back to available stock.");
+      toast.success("Reservation Released Back to Available Stock.");
       setReleasingReservation(null);
       setReleaseReason("");
       setReleaseQty("");
       await Promise.all([fetchCandidates(), fetchReservations(), fetchAudits()]);
       onUpdated?.();
     } catch (err) {
-      toast.error("Failed to release reservation: " + (err?.message || "Unknown error"));
+      toast.error("Failed to Release Reservation: " + (err?.message || "Unknown error"));
     } finally {
       setReleasing(false);
     }
@@ -319,7 +319,7 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
                     {item.stock_candidates?.length === 0 ? (
                       <div className="flex items-center gap-2 rounded-lg bg-amber-500/10 p-2.5 text-xs text-amber-600 dark:text-amber-400">
                         <AlertCircle className="size-4 shrink-0" />
-                        <span>No physical inventory available in warehouse bins for this material.</span>
+                        <span>No Physical Inventory Available in Warehouse Bins for This Material.</span>
                       </div>
                     ) : (
                       <div className="overflow-x-auto">
@@ -396,7 +396,7 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
                 >
                   {submitting
                     ? "Reserving Stock..."
-                    : `Confirm Stock Reservation (${totalAllocatedCount} bins allocated)`}
+                    : `Confirm Stock Reservation (${totalAllocatedCount} Bin Allocated)`}
                 </Button>
               </div>
             )}
@@ -533,7 +533,7 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
         >
           <DialogContent className="max-w-md">
             <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-base font-bold text-rose-600 dark:text-rose-400">
+              <DialogTitle className="flex items-center gap-2 text-base font-bold text-status-danger">
                 <RotateCcw className="size-4" />
                 Release Reserved Stock
               </DialogTitle>
@@ -565,7 +565,7 @@ export function OrderReservationModal({ order, open, onOpenChange, onUpdated }) 
                 <Input
                   value={releaseReason}
                   onChange={(e) => setReleaseReason(e.target.value)}
-                  placeholder="e.g. Order requirement reduced / production cancelled"
+                  placeholder="e.g. Order Requirement Reduced / Production Cancelled"
                   className="h-8 text-xs"
                 />
               </label>

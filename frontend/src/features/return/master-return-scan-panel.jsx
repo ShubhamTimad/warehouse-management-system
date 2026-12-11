@@ -139,7 +139,7 @@ export function MasterReturnScanPanel({
 
   function validateDestinationBin(candidateValue) {
     if (!selectedLine) {
-      setFeedback({ type: "error", text: "Select an issued line first." });
+      setFeedback({ type: "error", text: "Select an Issued Line First." });
       return;
     }
 
@@ -156,7 +156,7 @@ export function MasterReturnScanPanel({
     const rawCode = candidateValue || binScanInput;
     const binCode = extractScannedBinCode(rawCode);
     if (!binCode) {
-      setFeedback({ type: "error", text: "Scan or enter a valid destination bin code." });
+      setFeedback({ type: "error", text: "Scan or Enter a Valid Destination Bin Code." });
       return;
     }
 
@@ -179,7 +179,7 @@ export function MasterReturnScanPanel({
 
   function validateMaterialOrSerialScan(candidateValue) {
     if (!selectedLine) {
-      setFeedback({ type: "error", text: "Select an issued line first." });
+      setFeedback({ type: "error", text: "Select an Issued Line First." });
       return;
     }
 
@@ -245,7 +245,7 @@ export function MasterReturnScanPanel({
 
   async function handleConfirm() {
     if (!selectedLine) {
-      setFeedback({ type: "error", text: "Select an issued line to return." });
+      setFeedback({ type: "error", text: "Select an Issued Line to Return." });
       return;
     }
 
@@ -260,13 +260,13 @@ export function MasterReturnScanPanel({
     }
 
     if (!isBinValidated) {
-      setFeedback({ type: "error", text: "Scan and validate the destination bin." });
+      setFeedback({ type: "error", text: "Scan and Validate the Destination Bin." });
       return;
     }
 
     const qty = Number(returnQty);
     if (!Number.isFinite(qty) || qty <= 0) {
-      setFeedback({ type: "error", text: "Enter a valid return quantity." });
+      setFeedback({ type: "error", text: "Enter a Valid Return Quantity." });
       return;
     }
 
@@ -307,8 +307,8 @@ export function MasterReturnScanPanel({
   if (!returnableLines.length) {
     return (
       <AdminPanel
-        title="No returnable lines"
-        description="All items for this document have either zero issued quantity or have already been returned."
+        title="No Returnable Lines"
+        description="All Item for This Document Have Either Zero Issued Quantity or Have Already Been Returned."
       >
         <p className="p-4 text-sm text-muted-foreground">
           No issued stock available to return.
@@ -484,7 +484,7 @@ export function MasterReturnScanPanel({
                 }
               }}
               disabled={!isMaterialValidated}
-              placeholder="Scan or enter destination bin code (e.g. BIN-111222)"
+              placeholder="Scan or Enter Destination Bin Code (e.g. BIN-111222)"
             />
 
             <div className="flex items-center justify-between pt-0.5">
@@ -556,7 +556,7 @@ export function MasterReturnScanPanel({
                 setReturnQty(val);
               }
             }}
-            placeholder="Enter return quantity"
+            placeholder="Enter Return Quantity"
           />
         </label>
 

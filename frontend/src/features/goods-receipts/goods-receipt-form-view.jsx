@@ -257,7 +257,7 @@ export function GoodsReceiptFormView({
       >
         <div className="flex flex-col gap-6 p-4">
           <div className="space-y-6">
-            <MasterStepCard step={1} title="GR Details">
+            <MasterStepCard step={1} title="GR Detail">
               <div className="space-y-4">
                 <div className="grid gap-4 md:grid-cols-[minmax(0,1.2fr)_10rem_minmax(0,1.2fr)_10rem]">
                   <MasterField label="GR No.">
@@ -267,7 +267,7 @@ export function GoodsReceiptFormView({
                         "bg-muted/50 cursor-not-allowed text-muted-foreground font-medium",
                       )}
                       value={form.document_no || (isEdit ? "" : "Auto-generated")}
-                      placeholder="Auto-generated"
+                      placeholder="Auto-Generated"
                       disabled
                       readOnly
                     />
@@ -348,7 +348,7 @@ export function GoodsReceiptFormView({
                         }
                       }}
                       options={plantOptions}
-                      placeholder="Select plant"
+                      placeholder="Select Plant"
                     />
                   </MasterField>
 
@@ -375,7 +375,7 @@ export function GoodsReceiptFormView({
                         onUpdateForm("supplier_code", value)
                       }
                       options={supplierOptions}
-                      placeholder="Select supplier"
+                      placeholder="Select Supplier"
                     />
                   </MasterField>
 
@@ -386,7 +386,7 @@ export function GoodsReceiptFormView({
                         <span
                           className="group relative inline-flex items-center justify-center cursor-pointer"
                           tabIndex={0}
-                          aria-label="Reference number info"
+                          aria-label="Reference Number Info"
                         >
                           <span className="inline-flex size-3.5 items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-blue-100 hover:text-blue-600 transition-colors border border-slate-200">
                             <Info className="size-2.5" />
@@ -414,7 +414,7 @@ export function GoodsReceiptFormView({
                       <textarea
                         maxLength={500}
                         className={cn(adminTextareaClass, "min-h-[88px]")}
-                        placeholder="Optional GR remarks (max 500 characters)"
+                        placeholder="Optional GR Remarks (Max 500 Characters)"
                         value={form.remarks}
                         onChange={(event) =>
                           onUpdateForm("remarks", event.target.value.slice(0, 500))
@@ -493,8 +493,8 @@ export function GoodsReceiptFormView({
                             className="size-8 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
                             onClick={() => onRemoveLine(item.rowKey)}
                             disabled={form.items.length === 1}
-                            title="Remove line"
-                            aria-label="Remove line"
+                            title="Remove Line"
+                            aria-label="Remove Line"
                           >
                             <Trash2 className="size-4" aria-hidden />
                           </Button>
@@ -524,7 +524,7 @@ export function GoodsReceiptFormView({
                                 handleMaterialSelect(item.rowKey, material_code)
                               }
                               options={materialOptions}
-                              placeholder="Select material code"
+                              placeholder="Select Material Code"
                               showValueOnly
                               disabled={materialOptions.length === 0}
                             />
@@ -559,7 +559,7 @@ export function GoodsReceiptFormView({
                                   handleMaterialSelect(item.rowKey, material_code)
                                 }
                                 options={materialNameOptions}
-                                placeholder="Select material description"
+                                placeholder="Select Material Description"
                                 showLabelOnly
                                 disabled={materialNameOptions.length === 0}
                               />
@@ -580,7 +580,7 @@ export function GoodsReceiptFormView({
                               step="1"
                               className={masterInputClass}
                               value={item.quantity}
-                              placeholder="Enter quantity"
+                              placeholder="Enter Quantity"
                               onChange={(event) =>
                                 onUpdateLine(
                                   item.rowKey,
@@ -648,7 +648,7 @@ export function GoodsReceiptFormView({
                               <Input
                                 className={masterInputClass}
                                 value={item.batch_code}
-                                placeholder="Enter batch code (optional)"
+                                placeholder="Enter Batch Code (Optional)"
                                 onChange={(event) =>
                                   onUpdateLine(
                                     item.rowKey,
@@ -675,7 +675,7 @@ export function GoodsReceiptFormView({
                                 </span>
                                 {item.quantity && item.unit_per_pack ? (
                                   <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-                                    <span>Labels to print:</span>
+                                    <span>Labels to Print:</span>
                                     <strong>{breakdown.totalCopies} copies</strong>
                                     {breakdown.partialQty > 0 ? (
                                       <span className="text-[11px] text-muted-foreground">
@@ -694,7 +694,7 @@ export function GoodsReceiptFormView({
                                       onUpdateLine(item.rowKey, "pack_type", val)
                                     }
                                     options={PACKAGING_OPTIONS}
-                                    placeholder="Select packaging"
+                                    placeholder="Select Packaging"
                                   />
                                 </MasterField>
 
@@ -731,7 +731,7 @@ export function GoodsReceiptFormView({
                             <textarea
                               maxLength={500}
                               className={cn(adminTextareaClass, "min-h-[72px]")}
-                              placeholder="Enter detailed description..."
+                              placeholder="Enter Detailed Description..."
                               value={item.item_text}
                               onChange={(event) =>
                                 onUpdateLine(

@@ -1,12 +1,10 @@
-import { Download, Plus, Search, X } from "lucide-react";
+import { Download, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export function TransferListToolbar({
   search,
   onSearchChange,
-  filteredCount,
-  totalCount,
   placeholder,
   searchPlaceholder,
   onExport,
@@ -15,13 +13,8 @@ export function TransferListToolbar({
   createLabel,
   createButtonLabel,
   outside = false,
-  fromDate,
-  toDate,
-  onFromDateChange,
-  onToDateChange,
-  onClearDateFilter,
 }) {
-  const resolvedPlaceholder = placeholder || searchPlaceholder || "Search by available headers...";
+  const resolvedPlaceholder = placeholder || searchPlaceholder || "Search by Available Header...";
   const resolvedCreateLabel = createLabel || createButtonLabel || "Plant to Plant Transfer";
 
   return (
@@ -46,44 +39,6 @@ export function TransferListToolbar({
           className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
         />
       </div>
-
-      {(onFromDateChange || onToDateChange) && (
-        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <label className="flex items-center gap-1">
-            <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">From</span>
-            <Input
-              type="date"
-              value={fromDate || ""}
-              max={toDate || undefined}
-              onChange={(e) => onFromDateChange?.(e.target.value)}
-              className="h-8 w-[124px] rounded-md border border-input bg-background px-1.5 text-xs font-medium text-foreground shadow-none focus-visible:ring-1 focus-visible:ring-ring"
-            />
-          </label>
-          <label className="flex items-center gap-1">
-            <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">To</span>
-            <Input
-              type="date"
-              value={toDate || ""}
-              min={fromDate || undefined}
-              onChange={(e) => onToDateChange?.(e.target.value)}
-              className="h-8 w-[124px] rounded-md border border-input bg-background px-1.5 text-xs font-medium text-foreground shadow-none focus-visible:ring-1 focus-visible:ring-ring"
-            />
-          </label>
-          {(fromDate || toDate) && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
-              onClick={onClearDateFilter}
-              title="Clear date filter"
-            >
-              <X className="mr-1 size-3.5" />
-              Clear
-            </Button>
-          )}
-        </div>
-      )}
 
       <div className="flex items-center gap-2">
         <Button

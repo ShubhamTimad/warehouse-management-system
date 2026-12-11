@@ -543,7 +543,7 @@ export function AdminPortalPage({
     if (!plantForm.name.trim() || !plantForm.code.trim()) {
       setFlash({
         type: "error",
-        text: "Plant name and plant code are required.",
+        text: "Plant Name and Plant Code Are Required.",
       });
       return false;
     }
@@ -558,7 +558,7 @@ export function AdminPortalPage({
     if (duplicateName) {
       setFlash({
         type: "error",
-        text: "A plant with this name already exists.",
+        text: "A Plant with This Name Already Exists.",
       });
       return false;
     }
@@ -569,7 +569,7 @@ export function AdminPortalPage({
     if (duplicateCode) {
       setFlash({
         type: "error",
-        text: "A plant with this code already exists.",
+        text: "A Plant with This Code Already Exists.",
       });
       return false;
     }
@@ -606,7 +606,7 @@ export function AdminPortalPage({
     try {
       await deletePlant(id);
       await refreshMasterData();
-      toast.success("Plant deleted.");
+      toast.success("Plant Deleted.");
     } catch (caught) {
       toast.error(renderAdminError(caught, "Unable to delete the plant."));
     } finally {
@@ -622,7 +622,7 @@ export function AdminPortalPage({
     ) {
       setFlash({
         type: "error",
-        text: "Plant, warehouse code, and warehouse name are required.",
+        text: "Plant, Warehouse Code, and Warehouse Name Are Required.",
       });
       return false;
     }
@@ -640,7 +640,7 @@ export function AdminPortalPage({
     if (duplicateNameInPlant) {
       setFlash({
         type: "error",
-        text: "A warehouse with this name already exists in the selected plant.",
+        text: "A Warehouse with This Name Already Exists in the Selected Plant.",
       });
       return false;
     }
@@ -677,7 +677,7 @@ export function AdminPortalPage({
     try {
       await deleteWarehouse(id);
       await refreshMasterData();
-      toast.success("Warehouse deleted.");
+      toast.success("Warehouse Deleted.");
     } catch (caught) {
       toast.error(renderAdminError(caught, "Unable to delete the warehouse."));
     } finally {
@@ -693,7 +693,7 @@ export function AdminPortalPage({
     ) {
       setFlash({
         type: "error",
-        text: "Warehouse, storage location code, and storage location name are required.",
+        text: "Warehouse, Storage Location Code, and Storage Location Name Are Required.",
       });
       return false;
     }
@@ -711,7 +711,7 @@ export function AdminPortalPage({
     if (duplicateNameInWarehouse) {
       setFlash({
         type: "error",
-        text: "A storage location with this name already exists in the selected warehouse.",
+        text: "A Storage Location with This Name Already Exists in the Selected Warehouse.",
       });
       return false;
     }
@@ -748,7 +748,7 @@ export function AdminPortalPage({
     try {
       await deleteStorageLocation(id);
       await refreshMasterData();
-      toast.success("Storage location deleted.");
+      toast.success("Storage Location Deleted.");
     } catch (caught) {
       toast.error(renderAdminError(caught, "Unable to delete the storage location."));
     } finally {
@@ -764,7 +764,7 @@ export function AdminPortalPage({
     ) {
       setFlash({
         type: "error",
-        text: "Storage location, rack code, and rack name are required.",
+        text: "Storage Location, Rack Code, and Rack Name Are Required.",
       });
       return false;
     }
@@ -782,7 +782,7 @@ export function AdminPortalPage({
     if (duplicateCodeInLoc) {
       setFlash({
         type: "error",
-        text: "A rack with this code already exists in the selected storage location.",
+        text: "A Rack with This Code Already Exists in the Selected Storage Location.",
       });
       return false;
     }
@@ -819,7 +819,7 @@ export function AdminPortalPage({
     try {
       await deleteRack(id);
       await refreshMasterData();
-      toast.success("Rack deleted.");
+      toast.success("Rack Deleted.");
     } catch (caught) {
       toast.error(renderAdminError(caught, "Unable to delete the rack."));
     } finally {
@@ -836,7 +836,7 @@ export function AdminPortalPage({
     ) {
       setFlash({
         type: "error",
-        text: "Storage location, rack, bin code, and bin name are required.",
+        text: "Storage Location, Rack, Bin Code, and Bin Name Are Required.",
       });
       return false;
     }
@@ -854,7 +854,7 @@ export function AdminPortalPage({
     if (duplicateNameInStorageLoc) {
       setFlash({
         type: "error",
-        text: "A bin with this name already exists in the selected storage location.",
+        text: "A Bin with This Name Already Exists in the Selected Storage Location.",
       });
       return false;
     }
@@ -868,7 +868,7 @@ export function AdminPortalPage({
       if (!rackOk) {
         setFlash({
           type: "error",
-          text: "Selected rack must belong to the same storage location as the bin.",
+          text: "Selected Rack Must Belong to the Same Storage Location as the Bin.",
         });
         return false;
       }
@@ -906,7 +906,7 @@ export function AdminPortalPage({
     try {
       await deleteBin(id);
       await refreshMasterData();
-      toast.success("Bin deleted.");
+      toast.success("Bin Deleted.");
     } catch (caught) {
       toast.error(renderAdminError(caught, "Unable to delete the bin."));
     } finally {
@@ -918,7 +918,7 @@ export function AdminPortalPage({
     if (!supplierForm.supplier_code.trim() || !supplierForm.supplier_name.trim()) {
       setFlash({
         type: "error",
-        text: "Supplier code and supplier name are required.",
+        text: "Supplier Code and Supplier Name Are Required.",
       });
       return false;
     }
@@ -955,7 +955,7 @@ export function AdminPortalPage({
     try {
       await deleteSupplier(id);
       await refreshMasterData();
-      toast.success("Supplier deleted.");
+      toast.success("Supplier Deleted.");
     } catch (caught) {
       toast.error(renderAdminError(caught, "Unable to delete the supplier."));
     } finally {
@@ -973,9 +973,9 @@ export function AdminPortalPage({
     ) {
       setFlash({
         type: "error",
-        text: "Material code, description, and base unit of measure are required.",
+        text: "Material Code, Description, and Base Unit of Measure Are Required.",
       });
-      throw new Error("Validation failed");
+      throw new Error("Validation Failed");
     }
 
     setWorking("create-material");
@@ -985,7 +985,7 @@ export function AdminPortalPage({
       await createMaterial(materialForm);
       setMaterialForm(EMPTY_MATERIAL_FORM);
       await refreshMaterialsData();
-      setFlash({ type: "success", text: "Material created." });
+      setFlash({ type: "success", text: "Material Created." });
     } catch (caught) {
       setFlash({
         type: "error",
@@ -1005,9 +1005,9 @@ export function AdminPortalPage({
     if (!materialForm.material_name.trim() || !materialForm.base_uom.trim()) {
       setFlash({
         type: "error",
-        text: "Description and base unit of measure are required.",
+        text: "Description and Base Unit of Measure Are Required.",
       });
-      throw new Error("Validation failed");
+      throw new Error("Validation Failed");
     }
 
     setWorking("update-material");
@@ -1021,7 +1021,7 @@ export function AdminPortalPage({
       setSelectedMaterial(updated);
       setMaterialForm(EMPTY_MATERIAL_FORM);
       await refreshMaterialsData();
-      setFlash({ type: "success", text: "Material updated." });
+      setFlash({ type: "success", text: "Material Updated." });
     } catch (caught) {
       setFlash({
         type: "error",
@@ -1139,7 +1139,7 @@ export function AdminPortalPage({
     if (!userForm.full_name?.trim()) {
       setFlash({
         type: "error",
-        text: "Full name is required.",
+        text: "Full Name Is Required.",
       });
       return false;
     }
@@ -1147,7 +1147,7 @@ export function AdminPortalPage({
     if (!userForm.username?.trim()) {
       setFlash({
         type: "error",
-        text: "Username is required.",
+        text: "Username Is Required.",
       });
       return false;
     }
@@ -1156,7 +1156,7 @@ export function AdminPortalPage({
     if (!phoneDigits) {
       setFlash({
         type: "error",
-        text: "Phone number is required.",
+        text: "Phone Number Is Required.",
       });
       return false;
     }
@@ -1164,7 +1164,7 @@ export function AdminPortalPage({
     if (!/^[6-9]\d{9}$/.test(phoneDigits)) {
       setFlash({
         type: "error",
-        text: "Phone number must be a valid 10-digit mobile number starting with 6, 7, 8, or 9.",
+        text: "Phone Number Must Be a Valid 10-Digit Mobile Number Starting with 6, 7, 8, or 9.",
       });
       return false;
     }
@@ -1173,7 +1173,7 @@ export function AdminPortalPage({
     if (!emailTrim) {
       setFlash({
         type: "error",
-        text: "Email address is required.",
+        text: "Email Address Is Required.",
       });
       return false;
     }
@@ -1182,7 +1182,7 @@ export function AdminPortalPage({
     if (!emailRegex.test(emailTrim)) {
       setFlash({
         type: "error",
-        text: "Please enter a valid email address (e.g. user@company.com).",
+        text: "Please Enter a Valid Email Address (e.g. user@company.com).",
       });
       return false;
     }
@@ -1190,7 +1190,7 @@ export function AdminPortalPage({
     if (!userForm.role_id) {
       setFlash({
         type: "error",
-        text: "Please select a role for the user.",
+        text: "Please Select a Role for the User.",
       });
       return false;
     }
@@ -1233,7 +1233,7 @@ export function AdminPortalPage({
       await resendWelcome(userForm.id);
       setFlash({
         type: "success",
-        text: "Welcome email resent.",
+        text: "Welcome Email Resent.",
       });
     } catch (caught) {
       setFlash({
@@ -1282,7 +1282,7 @@ export function AdminPortalPage({
       setPermissionCatalog(refreshed);
       setFlash({
         type: "success",
-        text: "Permission catalog synchronized.",
+        text: "Permission Catalog Synchronized.",
       });
     } catch (caught) {
       setFlash({
@@ -1301,7 +1301,7 @@ export function AdminPortalPage({
     try {
       const result = await savePasswordPolicy(passwordPolicy);
       setPasswordPolicy(result);
-      setFlash({ type: "success", text: "Password policy updated." });
+      setFlash({ type: "success", text: "Password Policy Updated." });
     } catch (caught) {
       setFlash({
         type: "error",
@@ -1319,7 +1319,7 @@ export function AdminPortalPage({
     try {
       const result = await saveAuthPolicy(authPolicy);
       setAuthPolicy(result);
-      setFlash({ type: "success", text: "Auth policy updated." });
+      setFlash({ type: "success", text: "Auth Policy Updated." });
     } catch (caught) {
       setFlash({
         type: "error",
@@ -1337,7 +1337,7 @@ export function AdminPortalPage({
     try {
       const result = await saveSessionIdle(sessionIdle);
       setSessionIdle(result);
-      setFlash({ type: "success", text: "Session timeout updated." });
+      setFlash({ type: "success", text: "Session Timeout Updated." });
     } catch (caught) {
       setFlash({
         type: "error",
@@ -1355,7 +1355,7 @@ export function AdminPortalPage({
     try {
       const result = await saveFinancialYear(financialYear);
       setFinancialYear(result);
-      setFlash({ type: "success", text: "Financial year updated." });
+      setFlash({ type: "success", text: "Financial Year Updated." });
     } catch (caught) {
       setFlash({
         type: "error",
@@ -1375,7 +1375,7 @@ export function AdminPortalPage({
       setWarehouseCodeSettings(result);
       setFlash({
         type: "success",
-        text: "Warehouse barcode and QR settings updated.",
+        text: "Warehouse Barcode and QR Settings Updated.",
       });
     } catch (caught) {
       setFlash({
@@ -1583,25 +1583,16 @@ export function AdminPortalPage({
             onValueChange={setSettingsSubTab}
             className="w-full"
           >
-            <WorkspaceTabsList className="bg-slate-100/90 p-1">
-              <WorkspaceTabsTrigger
-                value="integration"
-                className="gap-2 px-4 py-2 font-semibold text-xs data-[state=active]:bg-white data-[state=active]:text-blue-600 data-[state=active]:shadow-2xs cursor-pointer"
-              >
+            <WorkspaceTabsList>
+              <WorkspaceTabsTrigger value="integration" className="gap-2">
                 <Network className="size-4" />
                 <span>Integration</span>
               </WorkspaceTabsTrigger>
-              <WorkspaceTabsTrigger
-                value="email"
-                className="gap-2 px-4 py-2 font-semibold text-xs data-[state=active]:bg-white data-[state=active]:text-blue-600 data-[state=active]:shadow-2xs cursor-pointer"
-              >
+              <WorkspaceTabsTrigger value="email" className="gap-2">
                 <Mail className="size-4" />
                 <span>Email Configuration</span>
               </WorkspaceTabsTrigger>
-              <WorkspaceTabsTrigger
-                value="policies"
-                className="gap-2 px-4 py-2 font-semibold text-xs data-[state=active]:bg-white data-[state=active]:text-blue-600 data-[state=active]:shadow-2xs cursor-pointer"
-              >
+              <WorkspaceTabsTrigger value="policies" className="gap-2">
                 <ShieldCheck className="size-4" />
                 <span>Policies & Security</span>
               </WorkspaceTabsTrigger>

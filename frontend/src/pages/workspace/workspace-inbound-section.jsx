@@ -48,8 +48,6 @@ export function WorkspaceInboundSection({
   activeWarehouseCode = "",
   warehouseReady = true,
   isQiEnabled = false,
-  initialFromDate = "",
-  initialToDate = "",
 }) {
   const auth = useAuth();
   const permissions = auth.permissions;
@@ -415,7 +413,7 @@ export function WorkspaceInboundSection({
 
   async function handleManualSaveDraft() {
     if (!activePutawayTask) {
-      toast.error("No active putaway task selected.");
+      toast.error("No Active Putaway Task Selected.");
       return;
     }
     try {
@@ -423,7 +421,7 @@ export function WorkspaceInboundSection({
         currentStep: putawayDestinationBinCode ? "Ready to confirm" : "Material scanned",
         status: "Process Saved",
       });
-      toast.success("Form progress saved to draft successfully.");
+      toast.success("Form Progress Saved to Draft Successfully.");
     } catch (caught) {
       toast.error(renderError(caught, "Unable to save draft."));
     }
@@ -492,7 +490,7 @@ export function WorkspaceInboundSection({
     }
   }
 
-  const [queueQuery, setQueueQuery] = useState({ page: 1, page_size: 10, status: "all", search: "", from_date: initialFromDate || "", to_date: initialToDate || "" });
+  const [queueQuery, setQueueQuery] = useState({ page: 1, page_size: 10, status: "all", search: "" });
   const [queueInfo, setQueueInfo] = useState({ total: 0, counts: { all: 0, open: 0, in_progress: 0, closed: 0 } });
   const queueLoadSeq = useRef(0);
   async function loadPutawayData(query = queueQuery) {
@@ -577,7 +575,7 @@ export function WorkspaceInboundSection({
         payload,
         { auth: true },
       );
-      toast.success("Quality inspection decision recorded successfully.");
+      toast.success("Quality Inspection Decision Recorded Successfully.");
       await Promise.all([
         loadQualityInspectionData(),
         loadLabelData({ includePending: true, includeReceipts: true }),
@@ -596,7 +594,7 @@ export function WorkspaceInboundSection({
       await api.post("/warehouse/quality-inspections/submit-batch", payload, {
         auth: true,
       });
-      toast.success("Goods receipt quality inspection recorded successfully.");
+      toast.success("Goods Receipt Quality Inspection Recorded Successfully.");
       await Promise.all([
         loadQualityInspectionData(),
         loadLabelData({ includePending: true, includeReceipts: true }),
@@ -892,7 +890,7 @@ export function WorkspaceInboundSection({
           printer_name: itemPrinter,
         });
       }
-      toast.success("Labels printed successfully. Line(s) updated in print queue.");
+      toast.success("Labels Printed Successfully. Line(s) Updated in Print Queue.");
       await Promise.all([
         loadLabelData({ includePending: true, includeReceipts: true }),
         loadTaskData(),
@@ -926,7 +924,7 @@ export function WorkspaceInboundSection({
     if (!selectedLabel) return false;
     const normalizedReason = reprintReason.trim();
     if (!normalizedReason) {
-      toast.error("Please select a reprint reason.");
+      toast.error("Please Select a Reprint Reason.");
       return false;
     }
 
@@ -937,7 +935,7 @@ export function WorkspaceInboundSection({
         reason: normalizedReason,
         copies: Number(reprintCopies) || 1,
       });
-      toast.success("Label reprinted successfully.");
+      toast.success("Label Reprinted Successfully.");
       await loadLabelData({ includePending: false, includeReceipts: false });
       setReprintReason("");
       return true;
@@ -1131,7 +1129,7 @@ export function WorkspaceInboundSection({
       setPutawayDestinationBinId(null);
       setPutawayFeedback({
         type: "error",
-        text: "Enter or scan a destination bin code first.",
+        text: "Enter or Scan a Destination Bin Code First.",
       });
       return;
     }
@@ -1160,7 +1158,7 @@ export function WorkspaceInboundSection({
       setPutawayDestinationBinId(null);
       setPutawayFeedback({
         type: "error",
-        text: "This bin is not in the suggested list. Use a listed bin or enable task scan permission.",
+        text: "This Bin Is Not in the Suggested List. Use a Listed Bin or Enable Task Scan Permission.",
       });
       return;
     }
@@ -1354,7 +1352,7 @@ export function WorkspaceInboundSection({
       }
 
       if (!putawayDestinationBinId) {
-        throw new Error("Select or scan the destination bin before confirming PutAway.");
+        throw new Error("Select or Scan the Destination Bin Before Confirming PutAway.");
       }
 
       const response = await api.post(
@@ -1541,7 +1539,7 @@ export function WorkspaceInboundSection({
         />
       ) : null}
 
-      {canReprintLabels && activePage === "reprint" ? (
+      {(canViewLabels || canReprintLabels) && activePage === "reprint" ? (
         <LabelReprintInboundView
           labels={scopedLabels}
           selectedLabel={selectedLabel}
@@ -1571,8 +1569,6 @@ export function WorkspaceInboundSection({
           goodsReceipts={scopedGoodsReceipts}
           putawayTasks={putawayTasks}
           emptyBins={scopedEmptyBins}
-          initialFromDate={initialFromDate}
-          initialToDate={initialToDate}
           activePutawayTask={activePutawayTask}
           putawayConfirmQty={putawayConfirmQty}
           putawayDestinationBinCode={putawayDestinationBinCode}

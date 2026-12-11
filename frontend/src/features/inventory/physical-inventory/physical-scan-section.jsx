@@ -24,6 +24,7 @@ import {
   AdminDataTable,
   AdminTableBodyRow,
   AdminTablePagination,
+  StatusFilterTabs,
 } from "@/components/layout/list-page-ui";
 import {
   AdminPanel,
@@ -160,6 +161,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
   const [scopeBinsModal, setScopeBinsModal] = useState(null);
   const [opsPage, setOpsPage] = useState(1);
   const [opsPageSize, setOpsPageSize] = useState(10);
+  const [opsSearch, setOpsSearch] = useState("");
   const [repPage, setRepPage] = useState(1);
   const [repPageSize, setRepPageSize] = useState(10);
 
@@ -569,7 +571,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
 
   function handleOpenCreateModal() {
     if (!warehouseCode) {
-      toast.error("Select an active warehouse first.");
+      toast.error("Select an Active Warehouse First.");
       return;
     }
     setModalSelectedSlocs([]);
@@ -605,11 +607,11 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
   async function handleStartSessionWithBins(e) {
     e?.preventDefault?.();
     if (!warehouseCode) {
-      toast.error("Select an active warehouse first.");
+      toast.error("Select an Active Warehouse First.");
       return;
     }
     if (modalBinMode === "specific" && modalSelectedBins.length === 0) {
-      toast.error("Please select at least one bin for this count, or choose 'All Bins'.");
+      toast.error("Please Select at Least One Bin for This Count, or Choose 'All Bins'.");
       return;
     }
     setWorking("start");
@@ -636,7 +638,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       const binCountMsg = created.assigned_bins?.length
         ? ` (${created.assigned_bins.length} bins assigned)`
         : "";
-      toast.success(`${created.session_no} created${binCountMsg}`);
+      toast.success(`${created.session_no} Created${binCountMsg}`);
       void loadHistory();
     } catch (err) {
       toast.error(renderError(err, "Failed to start count"));
@@ -648,7 +650,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
   async function continueDraft(row) {
     if (!row?.id) return;
     if (!isDraftStatus(row.status)) {
-      toast.error("Only Draft operations can be continued. Use Preview for completed ones.");
+      toast.error("Only Draft Operation Can Be Continued. Use Preview for Completed Ones.");
       return;
     }
     setWorking(`continue-${row.id}`);
@@ -932,12 +934,12 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
 
   async function resolveBin(raw) {
     if (!storageLocationCode) {
-      toast.error("Select a storage location first.");
+      toast.error("Select a Storage Location First.");
       return;
     }
     const clean = parseScannedQrText(raw || binCode, "BIN");
     if (!clean) {
-      toast.error("Scan or enter a bin code.");
+      toast.error("Scan or Enter a Bin Code.");
       return;
     }
 
@@ -992,7 +994,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
         .trim()
         .toUpperCase();
       if (binSloc && binSloc !== storageLocationCode) {
-        toast.error(`Bin ${clean} belongs to ${binSloc}, not selected SLoc ${storageLocationCode}.`);
+        toast.error(`Bin ${clean} Belongs to ${binSloc}, Not Selected SLoc ${storageLocationCode}.`);
         return;
       }
 
@@ -1104,7 +1106,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       setSelectedMaterial(material);
       setQty(String(nextQty));
       setMaterialInput("");
-      toast.success(`${material.material_code} counted → ${nextQty} ${material.uom || ""}`);
+      toast.success(`${material.material_code} Counted → ${nextQty} ${material.uom || ""}`);
       return detail;
     } catch (err) {
       toast.error(renderError(err, "Failed to update count"));
@@ -1224,12 +1226,12 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
 
   async function resolveMaterial(raw) {
     if (!activeBinCode) {
-      toast.error("Scan a bin first.");
+      toast.error("Scan a Bin First.");
       return;
     }
     const clean = parseScannedQrText(raw || materialInput, "MATERIAL").toUpperCase();
     if (!clean) {
-      toast.error("Scan or enter a material / serial code.");
+      toast.error("Scan or Enter a Material / Serial Code.");
       return;
     }
 
@@ -1269,7 +1271,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
         const fromBinSerial = binMaterials.find((m) => m.material_code === matCode);
         const uom = serialHit.uom || fromBinSerial?.uom || "EA";
         if (!matCode) {
-          toast.error("Serial found but material is missing.");
+          toast.error("Serial Found but Material Is Missing.");
           return;
         }
         ensureSystemQty(
@@ -1350,7 +1352,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       }
 
       if (!material) {
-        toast.error(`Material or SR No. "${clean}" not found in bin ${activeBinCode}.`);
+        toast.error(`Material or SR No. "${clean}" Not Found in Bin ${activeBinCode}.`);
         setMaterialInput("");
         return;
       }
@@ -1367,7 +1369,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
         setMaterialInput(material.material_code);
         setPendingSerials([]);
         setQty("0");
-        toast.message(`${material.material_code} is serial-managed — scan SR No in bin ${activeBinCode}`);
+        toast.message(`${material.material_code} Is Serial-Managed — Scan SR No in Bin ${activeBinCode}`);
         return;
       }
 
@@ -1391,11 +1393,11 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
   async function addPendingSerial(raw) {
     const clean = acceptAnySerial(raw || serialInput);
     if (!clean) {
-      toast.error("Enter or scan a valid SR No.");
+      toast.error("Enter or Scan a Valid SR No.");
       return;
     }
     if (pendingSerials.includes(clean)) {
-      toast.error(`SR No. ${clean} already added`);
+      toast.error(`SR No. ${clean} Already Added`);
       return;
     }
     const check = await verifySerialInActiveBin(clean, selectedMaterial?.material_code);
@@ -1410,7 +1412,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
 
   async function addLines(lines) {
     if (!operation?.id) {
-      toast.error("Start or continue a Draft count first.");
+      toast.error("Start or Continue a Draft Count First.");
       return null;
     }
     setWorking("add");
@@ -1440,7 +1442,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
         /* keep last POST body */
       }
       setOperation(updated);
-      toast.success(`Added ${lines.length} line(s)`);
+      toast.success(`Added ${lines.length} Line(s)`);
       setSelectedMaterial(null);
       setMaterialInput("");
       setPendingSerials([]);
@@ -1481,7 +1483,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
         /* keep delete response */
       }
       setOperation(next);
-      toast.success(`Removed ${line.material_code} — recount if needed`);
+      toast.success(`Removed ${line.material_code} — Recount If Needed`);
       void loadHistory();
     } catch (err) {
       toast.error(renderError(err, "Failed to remove counted line"));
@@ -1494,7 +1496,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
     if (!selectedMaterial || !activeBinCode) return null;
     if (selectedMaterial.is_serial_managed) {
       if (!pendingSerials.length) {
-        toast.error("MAT-SER materials need SR No. Scan at least one serial.");
+        toast.error("MAT-SER Materials Need SR No. Scan at Least One Serial.");
         return null;
       }
       return addLines(
@@ -1510,7 +1512,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
     }
     const parsedQty = Math.floor(Number(qty));
     if (!Number.isFinite(parsedQty) || parsedQty < 1) {
-      toast.error("Enter a whole quantity of at least 1.");
+      toast.error("Enter a Whole Quantity of at Least 1.");
       return null;
     }
     const existing = findBatchLine(activeBinCode, selectedMaterial.material_code);
@@ -1524,7 +1526,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
           { auth: true },
         );
         const detail = await refreshOperation(operation.id);
-        toast.success(`${selectedMaterial.material_code} set to ${parsedQty}`);
+        toast.success(`${selectedMaterial.material_code} Set to ${parsedQty}`);
         setSelectedMaterial(null);
         setMaterialInput("");
         setQty("1");
@@ -1567,7 +1569,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
         setWorking(null);
         const added = await confirmMaterialCount();
         if (!added) {
-          toast.error("Could not add pending item. Fix it, then Complete again.");
+          toast.error("Could Not Add Pending Item. Fix It, Then Complete Again.");
           return;
         }
         current = added;
@@ -1575,7 +1577,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       }
 
       if (!(current.lines || []).length) {
-        toast.error("Counted list is empty. Click Add to counted list first (after scanning SR / qty).",
+        toast.error("Counted List Is Empty. Click Add to Counted List First (After Scanning SR / Qty).",
         );
         return;
       }
@@ -1589,7 +1591,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       resetScanInputs();
       setStorageLocationCode("");
       setView("list");
-      toast.success(`${updated.session_no} completed`);
+      toast.success(`${updated.session_no} Completed`);
       void loadHistory();
       setTab("operations");
     } catch (err) {
@@ -1784,31 +1786,21 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       {!reportsOnly ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex gap-1 rounded-lg border border-border/70 bg-muted/30 p-1">
-            {TABS.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => {
-                  setTab(item.key);
-                  if (item.key === "operations") setView("list");
-                }}
-                className={cn("rounded-md px-3 py-1.5 text-xs font-bold transition-colors",
-                  tab === item.key
-                    ? "bg-background text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+          <StatusFilterTabs
+            value={tab}
+            onValueChange={(next) => {
+              setTab(next);
+              if (next === "operations") setView("list");
+            }}
+            items={TABS.map((item) => ({ id: item.key, label: item.label }))}
+            className="flex-1"
+          />
           {tab === "operations" && view === "list" ? (
             <div className="flex items-center gap-2">
               <Button
                 type="button"
                 size="sm"
-                className="gap-1.5 bg-blue-600 hover:bg-blue-700 font-semibold"
+                className="gap-1.5"
                 disabled={working === "start" || !warehouseCode}
                 onClick={handleOpenCreateModal}
               >
@@ -1822,15 +1814,6 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
 
       {tab === "operations" && view === "list" ? (
         <AdminDataTable
-          title="Physical Inventory Operation"
-          description="Start saves a Draft. Leave anytime — click Continue on a Draft to count again. Stock is never changed here."
-          headerActions={
-            draftOperations.length ? (
-              <span className="text-xs font-semibold text-muted-foreground">
-                {draftOperations.length} draft(s)
-              </span>
-            ) : null
-          }
           footer={
             <AdminTablePagination
               page={safeOpsPage}
@@ -1839,11 +1822,29 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
               pageSize={opsPageSize}
               onPageChange={setOpsPage}
               onPageSizeChange={setOpsPageSize}
-              itemLabel="operations"
+              itemLabel="Operation"
               loading={historyLoading}
             />
           }
         >
+          <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+            <div className="relative min-w-[14rem] flex-1">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <Input
+                type="search"
+                value={opsSearch}
+                onChange={(e) => {
+                  setOpsSearch(e.target.value);
+                  setOpsPage(1);
+                }}
+                placeholder="Search by PI No., Warehouse, Scope / Bin, Status..."
+                className="h-9 bg-background pl-9 text-sm shadow-none"
+              />
+            </div>
+          </div>
           <Table>
             <TableHeader>
               <AdminTableHeaderRow>
@@ -1853,7 +1854,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                 <AdminTableHeadCell>Scope / Bin</AdminTableHeadCell>
                 <AdminTableHeadCell>Status</AdminTableHeadCell>
                 <AdminTableHeadCell className="!text-left">Line Item</AdminTableHeadCell>
-                <AdminTableHeadCell className="w-64">Actions</AdminTableHeadCell>
+                <AdminTableHeadCell className="w-64">Action</AdminTableHeadCell>
               </AdminTableHeaderRow>
             </TableHeader>
             <TableBody>
@@ -1955,7 +1956,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
         <div className="flex flex-col gap-4">
           <AdminPanel
             title={operation.session_no}
-            description="Draft count — select SLoc + Bin → count materials. Leave anytime; continue later from the list. No stock adjust."
+            description="Draft Count — Select SLoc + Bin → Count Materials. Leave Anytime; Continue Later from the List. No Stock Adjust."
             onBack={backToList}
             headerActions={
               <span
@@ -2060,7 +2061,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                     <MasterField label="Storage Location" required>
                       <SearchableSelect
                         value={storageLocationCode}
-                        placeholder="Select storage location"
+                        placeholder="Select Storage Location"
                         searchPlaceholder="Search SLoc…"
                         onChange={(next) => {
                           setStorageLocationCode(next || "");
@@ -2421,7 +2422,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
           </AdminPanel>
 
           <AdminDataTable
-            title="Counted Items"
+            title="Counted Item"
             description={`${countedGroups.length} material(s) · serial scan increases count · Remove to reset · Diff = Counted − System`}
             className="min-h-[12rem]"
           >
@@ -2506,7 +2507,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                     );
                   })
                 ) : (
-                  <AdminTableEmptyRow colSpan={8}>No items counted yet. Add from the count form above.</AdminTableEmptyRow>
+                  <AdminTableEmptyRow colSpan={8}>No Item Counted Yet. Add from the Count Form Above.</AdminTableEmptyRow>
                 )}
               </TableBody>
             </Table>
@@ -2517,8 +2518,6 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
       {tab === "reports" ? (
         <div className="flex flex-col gap-4">
           <AdminDataTable
-            title="PI Report"
-            description={`${completedSessions.length} completed count(s)`}
             footer={
               <AdminTablePagination
                 page={safeRepPage}
@@ -2527,11 +2526,29 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                 pageSize={repPageSize}
                 onPageChange={setRepPage}
                 onPageSizeChange={setRepPageSize}
-                itemLabel="reports"
+                itemLabel="Report"
                 loading={historyLoading}
               />
             }
           >
+            <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <div className="relative min-w-[14rem] flex-1">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden
+                />
+                <Input
+                  type="search"
+                  value={opsSearch}
+                  onChange={(e) => {
+                    setOpsSearch(e.target.value);
+                    setRepPage(1);
+                  }}
+                  placeholder="Search by PI No., Warehouse, Status..."
+                  className="h-9 bg-background pl-9 text-sm shadow-none"
+                />
+              </div>
+            </div>
             <Table>
               <TableHeader>
                 <AdminTableHeaderRow>
@@ -2594,7 +2611,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                     </AdminTableBodyRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={6}>No completed PI reports yet.</AdminTableEmptyRow>
+                  <AdminTableEmptyRow colSpan={6}>No Completed PI Report Yet.</AdminTableEmptyRow>
                 )}
               </TableBody>
             </Table>
@@ -2675,7 +2692,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
 
       {/* Create PI Count Session Dialog */}
       <Dialog open={isCreateModalOpen} onOpenChange={setIsCreateModalOpen}>
-        <DialogContent className="w-full sm:max-w-2xl md:max-w-3xl max-h-[90vh] flex flex-col p-6 sm:p-7 overflow-hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 shadow-2xl">
+        <DialogContent className="flex max-h-[90vh] w-full flex-col overflow-hidden p-0 sm:max-w-2xl md:max-w-3xl">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
               <span className="flex size-7 items-center justify-center rounded-lg bg-blue-600 text-white font-semibold text-xs shadow-xs">
@@ -2732,7 +2749,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                   >
                     <div className="flex flex-wrap items-center gap-1 min-w-0 pr-2">
                       {modalSelectedSlocs.length === 0 ? (
-                        <span className="text-slate-500">All Storage Locations (Warehouse-wide)</span>
+                        <span className="text-slate-500">All Storage Location (Warehouse-Wide)</span>
                       ) : (
                         modalSelectedSlocs.map((sloc) => (
                           <span
@@ -2927,7 +2944,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                                 {b.stock_positions} mat · qty {b.available_qty}
                               </span>
                             ) : (
-                              <span className="text-slate-400">Empty bin</span>
+                              <span className="text-slate-400">Empty Bin</span>
                             )}
                           </div>
                         </div>
@@ -2939,7 +2956,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                 <div className="flex items-center justify-between pt-1 text-xs text-slate-600 px-1">
                   <span>
                     <strong className="text-blue-700">{modalSelectedBins.length}</strong> of{" "}
-                    {modalAvailableBins.length} bins selected
+                    {modalAvailableBins.length} Bin Selected
                   </span>
                   {modalSelectedBins.length === 0 ? (
                     <span className="text-amber-600 text-[11px] font-medium">
@@ -2950,7 +2967,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
               </div>
             ) : (
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
-                <p className="font-semibold text-slate-800">Count all bins</p>
+                <p className="font-semibold text-slate-800">Count All Bins</p>
                 <p className="mt-1 text-[11px] text-slate-500">
                   This count session will allow counting all stocked and empty bins across{" "}
                   {modalSelectedSlocs.length > 0
@@ -2967,7 +2984,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
               <Input
                 value={modalRemarks}
                 onChange={(e) => setModalRemarks(e.target.value)}
-                placeholder="e.g. Q3 cold storage audit"
+                placeholder="e.g. Q3 Cold Storage Audit"
                 className="h-9 text-xs"
               />
             </div>

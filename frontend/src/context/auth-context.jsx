@@ -65,7 +65,7 @@ export function AuthProvider({ children }) {
         const profile = await Promise.race([
           refreshProfile(),
           new Promise((_, reject) => {
-            setTimeout(() => reject(new Error("Profile load timed out")), 10000);
+            setTimeout(() => reject(new Error("Profile Load Timed Out")), 10000);
           }),
         ]);
         return { kind: "authenticated", user: profile };
@@ -154,7 +154,7 @@ export function AuthProvider({ children }) {
 export function useAuth() {
   const context = useContext(AuthContext);
   if (!context) {
-    throw new Error("useAuth must be used inside AuthProvider");
+    throw new Error("useAuth Must Be Used Inside AuthProvider");
   }
   return context;
 }

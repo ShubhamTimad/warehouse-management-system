@@ -226,44 +226,38 @@ export function enrichBinStockLines(quants = [], labels = [], tasks = [], goodsR
   });
 }
 
-export function matchesBinSummarySearch(summary, query) {
-  const normalized = query.trim().toLowerCase();
-  if (!normalized) {
-    return true;
-  }
+import { fuzzyMatchFields } from "@/lib/fuzzy-search";
 
-  return [
-    summary.binCode,
-    summary.warehouseCode,
-    summary.plantCode,
-    summary.rackCode,
-    summary.storageTypeCode,
-    summary.storageLocationCode,
-    summary.materialCodeDisplay,
-    ...(summary.materialsList ?? []),
-    ...(summary.materialNamesList ?? []),
-  ].some((value) => value?.toLowerCase().includes(normalized));
+export function matchesBinSummarySearch(summary, query) {
+  return fuzzyMatchFields(
+    [
+      summary.binCode,
+      summary.warehouseCode,
+      summary.plantCode,
+      summary.rackCode,
+      summary.storageTypeCode,
+      summary.storageLocationCode,
+      summary.materialCodeDisplay,
+      ...(summary.materialsList ?? []),
+      ...(summary.materialNamesList ?? []),
+    ],
+    query,
+  );
 }
 
-export function matchesEmptyBinSearch(
-  bin,
-
-  query,
-) {
-  const normalized = query.trim().toLowerCase();
-  if (!normalized) {
-    return true;
-  }
-
-  return [
-    bin.bin_code,
-    bin.bin_name,
-    bin.warehouse_code,
-    bin.plant_code,
-    bin.rack_code,
-    bin.storage_type_code,
-    bin.storage_location_code,
-  ].some((value) => value?.toLowerCase().includes(normalized));
+export function matchesEmptyBinSearch(bin, query) {
+  return fuzzyMatchFields(
+    [
+      bin.bin_code,
+      bin.bin_name,
+      bin.warehouse_code,
+      bin.plant_code,
+      bin.rack_code,
+      bin.storage_type_code,
+      bin.storage_location_code,
+    ],
+    query,
+  );
 }
 
 export { downloadXlsx, downloadCsv } from "@/utils/excel-export";

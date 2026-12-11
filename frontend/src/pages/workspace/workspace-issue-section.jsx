@@ -1,3 +1,4 @@
+import { AppSelect } from "@/components/ui/select";
 import { useState, useEffect, useMemo } from"react";
 import { toast } from"sonner";
 
@@ -200,7 +201,7 @@ export function WorkspaceIssueDocumentsSection({
         },
         { auth: true }
       );
-      toast.success("Issue tasks created.", issueToast);
+      toast.success("Issue Task Created.", issueToast);
       await loadIssueData();
     } catch (caught) {
       toast.error(renderError(caught,"Unable to create issue tasks."), issueToast);
@@ -300,18 +301,18 @@ export function WorkspaceIssueDocumentsSection({
 
         const taskId = pick.task?.id;
         if (!taskId) {
-          throw new Error("Issue pick task is missing.");
+          throw new Error("Issue Pick Task Is Missing.");
         }
 
         const remainingSerials = [...(pick.serialNumbers || [])];
         for (const allocation of allocations) {
           const normalizedQty = Number(allocation.confirmedQty);
           if (!Number.isFinite(normalizedQty) || normalizedQty <= 0) {
-            throw new Error("Enter a valid confirmed quantity.");
+            throw new Error("Enter a Valid Confirmed Quantity.");
           }
           const sourceBinId = String(allocation.sourceBinId ||"").trim();
           if (!sourceBinId) {
-            throw new Error("Select a source bin before confirming the pick.");
+            throw new Error("Select a Source Bin Before Confirming the Pick.");
           }
           const issuedSerials = remainingSerials.splice(0, Math.floor(normalizedQty));
 
@@ -358,7 +359,7 @@ export function WorkspaceIssueDocumentsSection({
           {},
           { auth: true },
         );
-        toast.success("Reservation closed. Remaining quantity cleared.", issueToast);
+        toast.success("Reservation Closed. Remaining Quantity Cleared.", issueToast);
         const closed = await orderService.getWarehouseReservationById(reservationId);
         setSelectedIssueReservation(closed);
         await loadIssueData();
@@ -371,7 +372,7 @@ export function WorkspaceIssueDocumentsSection({
           {},
           { auth: true },
         );
-        toast.success("Order closed. Remaining quantity cleared.", issueToast);
+        toast.success("Order Closed. Remaining Quantity Cleared.", issueToast);
         const closed = await orderService.getWarehouseOrderById(orderId);
         setSelectedIssueOrder(closed);
         await loadIssueData();
@@ -478,7 +479,7 @@ export function WorkspaceIssueDocumentsSection({
     const order = selectedIssueOrder;
     const reservation = selectedIssueReservation;
     if (!order && !reservation) {
-      throw new Error("No open order or reservation selected.");
+      throw new Error("No Open Order or Reservation Selected.");
     }
 
     setWorking("close-remaining");
@@ -489,14 +490,14 @@ export function WorkspaceIssueDocumentsSection({
           {},
           { auth: true },
         );
-        toast.success("Reservation closed. Remaining quantity cleared.", issueToast);
+        toast.success("Reservation Closed. Remaining Quantity Cleared.", issueToast);
         const refreshed = await orderService.getWarehouseReservationById(reservation.id);
         setSelectedIssueReservation(refreshed);
       } else {
         await api.post(`/warehouse/orders/${order.id}/close-remaining`, {}, {
           auth: true,
         });
-        toast.success("Order closed. Remaining quantity cleared.", issueToast);
+        toast.success("Order Closed. Remaining Quantity Cleared.", issueToast);
         const refreshed = await orderService.getWarehouseOrderById(order.id);
         setSelectedIssueOrder(refreshed);
       }
@@ -579,8 +580,8 @@ export function WorkspaceIssueDocumentsSection({
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
       <AdminDataTable
-        title="Issue documents"
-        description="Legacy inquiry for seeded issue documents."
+        title="Issue Document"
+        description="Legacy Inquiry for Seeded Issue Document."
       >
         <Table>
           <TableHeader>
@@ -625,8 +626,8 @@ export function WorkspaceIssueDocumentsSection({
       </AdminDataTable>
 
       <AdminPanel
-        title="Create pick tasks"
-        description="Generate pick tasks for the selected issue document."
+        title="Create Pick Task"
+        description="Generate Pick Task for the Selected Issue Document."
       >
         {selectedIssueDocument ? (
           <div className="space-y-4 p-4">
@@ -642,7 +643,7 @@ export function WorkspaceIssueDocumentsSection({
             </dl>
             <label className="block space-y-1.5 text-sm">
               <span className="text-xs font-medium text-muted-foreground">Priority</span>
-              <select
+              <AppSelect
                 className="h-9 w-full rounded-md border border-border/60 bg-background px-3 text-sm"
                 value={taskPriority}
                 onChange={(event) => setTaskPriority(event.target.value)}
@@ -650,10 +651,10 @@ export function WorkspaceIssueDocumentsSection({
                 <option value="LOW">LOW</option>
                 <option value="MEDIUM">MEDIUM</option>
                 <option value="HIGH">HIGH</option>
-              </select>
+              </AppSelect>
             </label>
             <label className="block space-y-1.5 text-sm">
-              <span className="text-xs font-medium text-muted-foreground">Due at</span>
+              <span className="text-xs font-medium text-muted-foreground">Due At</span>
               <input
                 type="datetime-local"
                 className="h-9 w-full rounded-md border border-border/60 bg-background px-3 text-sm"

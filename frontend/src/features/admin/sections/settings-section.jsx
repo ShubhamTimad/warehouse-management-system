@@ -1,40 +1,40 @@
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { Upload, RotateCcw } from "lucide-react";
+import { AdminPage } from "@/components/layout/admin-page";
 import {
-  ClipboardCheck,
-  KeyRound,
-  Radio,
-  ShieldCheck,
-  Timer,
-} from "lucide-react";
+  notifyBrandLogoUpdated,
+  useBrandLogoSrc,
+} from "@/components/layout/app-brand-mark";
 import {
   AdminPanel,
+  AdminPillBadge,
+  AdminPrimaryButton,
   adminSwitchRowClass,
+  adminTabsListClass,
+  adminTabsTriggerClass,
 } from "@/components/layout/admin-ui";
 import {
   MasterField,
-  MasterFormActions,
   MasterFormGrid,
 } from "@/features/admin/components/master-setup-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { api } from "@/lib/api";
 
 function ToggleRow({ label, description, checked, onCheckedChange }) {
   return (
     <label className={adminSwitchRowClass}>
-      <span className="flex flex-col gap-0.5">
+      <span className="flex flex-col gap-0.5 pr-3">
         <span className="text-sm font-medium text-foreground">{label}</span>
+        {description ? (
+          <span className="text-xs text-muted-foreground">{description}</span>
+        ) : null}
       </span>
       <Switch checked={checked} onCheckedChange={onCheckedChange} />
     </label>
-  );
-}
-
-function PanelTitle({ icon: Icon, children }) {
-  return (
-    <span className="flex items-center gap-2">
-      <Icon className="size-4 text-primary" aria-hidden />
-      <span>{children}</span>
-    </span>
   );
 }
 
@@ -43,351 +43,438 @@ export function SettingsSection({
   authPolicy,
   passwordPolicy,
   sessionIdle,
-  financialYear,
   warehouses = [],
   plants = [],
   setAuthPolicy,
   setPasswordPolicy,
   setSessionIdle,
-  setFinancialYear,
   onSaveAuthPolicy,
   onSavePasswordPolicy,
   onSaveSessionIdle,
-  onSaveFinancialYear,
   onToggleWarehouseQI,
   onToggleWarehouseRfid,
 }) {
+  const [tab, setTab] = useState("security");
+  const { src: brandLogoSrc, isCustom: hasCustomLogo } = useBrandLogoSrc();
+  const [logoBusy, setLogoBusy] = useState(false);
+  const logoInputRef = useRef(null);
+
+  async function handleLogoFileChange(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const formData = new FormData();
+    formData.append("file", file);
+    setLogoBusy(true);
+    try {
+      const res = await api.put("/admin/settings/brand-logo", formData, { auth: true });
+      notifyBrandLogoUpdated(res?.version || String(Date.now()));
+      toast.success("Application Logo Updated");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Unable to Upload Logo");
+    } finally {
+      setLogoBusy(false);
+    }
+  }
+
+  async function handleResetLogo() {
+    setLogoBusy(true);
+    try {
+      await api.delete("/admin/settings/brand-logo", { auth: true });
+      notifyBrandLogoUpdated(null);
+      toast.success("Application Logo Reset to Default");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Unable to Reset Logo");
+    } finally {
+      setLogoBusy(false);
+    }
+  }
+
   return (
-    <div className="grid gap-4 xl:grid-cols-2">
-      <AdminPanel
-        title={<PanelTitle icon={ShieldCheck}>Auth policy</PanelTitle>}
-        description="Control how users authenticate into the platform."
-        contentClassName="space-y-4 p-5"
-      >
-        <div className="space-y-2.5">
-          <ToggleRow
-            label="Password login"
-            description="Allow sign-in with username and password."
-            checked={authPolicy.password_enabled}
-            onCheckedChange={(checked) =>
-              setAuthPolicy((current) => ({
-                ...current,
-                password_enabled: checked,
-              }))
-            }
-          />
+    <AdminPage fullWidth>
+      <Tabs value={tab} onValueChange={setTab} className="gap-5">
+        <TabsList variant="line" className="app-tabs-bar w-full justify-start rounded-none border-0 border-b border-border/80 bg-transparent p-0">
+          <TabsTrigger className={adminTabsTriggerClass} value="security">
+            Security
+          </TabsTrigger>
+          <TabsTrigger className={adminTabsTriggerClass} value="appearance">
+            Appearance
+          </TabsTrigger>
+          <TabsTrigger className={adminTabsTriggerClass} value="warehouse">
+            Warehouse
+          </TabsTrigger>
+        </TabsList>
 
-          <ToggleRow
-            label="MFA enabled"
-            description="Offer multi-factor authentication."
-            checked={authPolicy.mfa_enabled}
-            onCheckedChange={(checked) =>
-              setAuthPolicy((current) => ({ ...current, mfa_enabled: checked }))
+        <TabsContent value="appearance" className="space-y-5">
+          <AdminPanel
+            title="Application Logo"
+            description="Upload a PNG, JPEG, WEBP, or SVG Logo (Up to 2 MB) Shown on the Login Page, Workspace Sidebar, and Admin Console."
+            contentClassName="space-y-4 p-5"
+            footer={
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {hasCustomLogo ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={logoBusy}
+                    onClick={handleResetLogo}
+                  >
+                    <RotateCcw className="size-3.5" aria-hidden />
+                    Reset to Default
+                  </Button>
+                ) : null}
+                <AdminPrimaryButton
+                  type="button"
+                  disabled={logoBusy}
+                  onClick={() => logoInputRef.current?.click()}
+                >
+                  <Upload className="size-3.5" aria-hidden />
+                  {logoBusy ? "Uploading..." : "Upload Logo"}
+                </AdminPrimaryButton>
+              </div>
             }
-          />
-
-          <ToggleRow
-            label="Captcha enabled"
-            description="Show a captcha challenge on login."
-            checked={authPolicy.captcha_enabled}
-            onCheckedChange={(checked) =>
-              setAuthPolicy((current) => ({
-                ...current,
-                captcha_enabled: checked,
-              }))
-            }
-          />
-
-          <ToggleRow
-            label="MFA enforced"
-            description="Require MFA for every user."
-            checked={authPolicy.mfa_enforced}
-            onCheckedChange={(checked) =>
-              setAuthPolicy((current) => ({
-                ...current,
-                mfa_enforced: checked,
-              }))
-            }
-          />
-        </div>
-        <MasterFormActions>
-          <Button
-            type="button"
-            onClick={onSaveAuthPolicy}
-            disabled={working === "save-auth-policy"}
           >
-            {working === "save-auth-policy" ? "Saving..." : "Save auth policy"}
-          </Button>
-        </MasterFormActions>
-      </AdminPanel>
+            <input
+              ref={logoInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              className="hidden"
+              onChange={handleLogoFileChange}
+            />
+            <div className="flex flex-wrap items-center gap-5 rounded-lg border border-border bg-muted/20 p-5">
+              <div className="flex h-16 min-w-[10rem] items-center justify-center rounded-lg border border-border bg-card px-4 shadow-sm">
+                <img
+                  src={brandLogoSrc}
+                  alt="Application Logo Preview"
+                  className="max-h-11 w-auto object-contain"
+                />
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-foreground">Current Logo</span>
+                  <AdminPillBadge tone={hasCustomLogo ? "primary" : "neutral"}>
+                    {hasCustomLogo ? "Custom" : "Default"}
+                  </AdminPillBadge>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Recommended transparent PNG or SVG with horizontal aspect ratio.
+                </p>
+              </div>
+            </div>
+          </AdminPanel>
+        </TabsContent>
 
-      <AdminPanel
-        title={<PanelTitle icon={KeyRound}>Password policy</PanelTitle>}
-        description="Set complexity and rotation requirements."
-        contentClassName="space-y-4 p-5"
-      >
-        <MasterFormGrid>
-          <MasterField label="Minimum length">
-            <Input
-              type="number"
-              min={1}
-              max={256}
-              value={passwordPolicy.min_length}
-              onChange={(event) =>
-                setPasswordPolicy((current) => ({
+        <TabsContent value="security" className="grid gap-5 xl:grid-cols-2">
+          <AdminPanel
+            title="Auth Policy"
+            description="Control How User Authentication Works Across the Platform."
+            contentClassName="space-y-3 p-5"
+            footer={
+              <div className="flex justify-end">
+                <AdminPrimaryButton
+                  type="button"
+                  onClick={onSaveAuthPolicy}
+                  disabled={working === "save-auth-policy"}
+                >
+                  {working === "save-auth-policy" ? "Saving..." : "Save Auth Policy"}
+                </AdminPrimaryButton>
+              </div>
+            }
+          >
+            <ToggleRow
+              label="Password Login"
+              description="Allow Sign-in with Username and Password."
+              checked={authPolicy.password_enabled}
+              onCheckedChange={(checked) =>
+                setAuthPolicy((current) => ({
                   ...current,
-                  min_length: Number(event.target.value),
+                  password_enabled: checked,
                 }))
               }
             />
-          </MasterField>
-          <MasterField label="Max age (days)">
-            <Input
-              type="number"
-              min={0}
-              max={36500}
-              value={passwordPolicy.max_age_days}
-              onChange={(event) =>
-                setPasswordPolicy((current) => ({
+            <ToggleRow
+              label="MFA Enabled"
+              description="Offer Multi-Factor Authentication."
+              checked={authPolicy.mfa_enabled}
+              onCheckedChange={(checked) =>
+                setAuthPolicy((current) => ({ ...current, mfa_enabled: checked }))
+              }
+            />
+            <ToggleRow
+              label="Captcha Enabled"
+              description="Show a Captcha Challenge on Login."
+              checked={authPolicy.captcha_enabled}
+              onCheckedChange={(checked) =>
+                setAuthPolicy((current) => ({
                   ...current,
-                  max_age_days: Number(event.target.value),
+                  captcha_enabled: checked,
                 }))
               }
             />
-          </MasterField>
-        </MasterFormGrid>
-        <div className="grid gap-2.5 sm:grid-cols-2">
-          <ToggleRow
-            label="Require uppercase"
-            checked={passwordPolicy.require_uppercase}
-            onCheckedChange={(checked) =>
-              setPasswordPolicy((current) => ({
-                ...current,
-                require_uppercase: checked,
-              }))
-            }
-          />
+            <ToggleRow
+              label="MFA Enforced"
+              description="Require MFA for Every User."
+              checked={authPolicy.mfa_enforced}
+              onCheckedChange={(checked) =>
+                setAuthPolicy((current) => ({
+                  ...current,
+                  mfa_enforced: checked,
+                }))
+              }
+            />
+          </AdminPanel>
 
-          <ToggleRow
-            label="Require lowercase"
-            checked={passwordPolicy.require_lowercase}
-            onCheckedChange={(checked) =>
-              setPasswordPolicy((current) => ({
-                ...current,
-                require_lowercase: checked,
-              }))
+          <AdminPanel
+            title="Password Policy"
+            description="Set Password Complexity and Rotation Requirement."
+            contentClassName="space-y-4 p-5"
+            footer={
+              <div className="flex justify-end">
+                <AdminPrimaryButton
+                  type="button"
+                  onClick={onSavePasswordPolicy}
+                  disabled={working === "save-password-policy"}
+                >
+                  {working === "save-password-policy"
+                    ? "Saving..."
+                    : "Save Password Policy"}
+                </AdminPrimaryButton>
+              </div>
             }
-          />
-
-          <ToggleRow
-            label="Require digit"
-            checked={passwordPolicy.require_digit}
-            onCheckedChange={(checked) =>
-              setPasswordPolicy((current) => ({
-                ...current,
-                require_digit: checked,
-              }))
-            }
-          />
-
-          <ToggleRow
-            label="Require special"
-            checked={passwordPolicy.require_special}
-            onCheckedChange={(checked) =>
-              setPasswordPolicy((current) => ({
-                ...current,
-                require_special: checked,
-              }))
-            }
-          />
-        </div>
-        <MasterFormActions>
-          <Button
-            type="button"
-            onClick={onSavePasswordPolicy}
-            disabled={working === "save-password-policy"}
           >
-            {working === "save-password-policy"
-              ? "Saving..."
-              : "Save password policy"}
-          </Button>
-        </MasterFormActions>
-      </AdminPanel>
+            <MasterFormGrid>
+              <MasterField label="Minimum Length">
+                <Input
+                  type="number"
+                  min={1}
+                  max={256}
+                  value={passwordPolicy.min_length}
+                  onChange={(event) =>
+                    setPasswordPolicy((current) => ({
+                      ...current,
+                      min_length: Number(event.target.value),
+                    }))
+                  }
+                />
+              </MasterField>
+              <MasterField label="Max Age (Day)">
+                <Input
+                  type="number"
+                  min={0}
+                  max={36500}
+                  value={passwordPolicy.max_age_days}
+                  onChange={(event) =>
+                    setPasswordPolicy((current) => ({
+                      ...current,
+                      max_age_days: Number(event.target.value),
+                    }))
+                  }
+                />
+              </MasterField>
+            </MasterFormGrid>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <ToggleRow
+                label="Require Uppercase"
+                checked={passwordPolicy.require_uppercase}
+                onCheckedChange={(checked) =>
+                  setPasswordPolicy((current) => ({
+                    ...current,
+                    require_uppercase: checked,
+                  }))
+                }
+              />
+              <ToggleRow
+                label="Require Lowercase"
+                checked={passwordPolicy.require_lowercase}
+                onCheckedChange={(checked) =>
+                  setPasswordPolicy((current) => ({
+                    ...current,
+                    require_lowercase: checked,
+                  }))
+                }
+              />
+              <ToggleRow
+                label="Require Digit"
+                checked={passwordPolicy.require_digit}
+                onCheckedChange={(checked) =>
+                  setPasswordPolicy((current) => ({
+                    ...current,
+                    require_digit: checked,
+                  }))
+                }
+              />
+              <ToggleRow
+                label="Require Special"
+                checked={passwordPolicy.require_special}
+                onCheckedChange={(checked) =>
+                  setPasswordPolicy((current) => ({
+                    ...current,
+                    require_special: checked,
+                  }))
+                }
+              />
+            </div>
+          </AdminPanel>
 
-      <AdminPanel
-        title={<PanelTitle icon={Timer}>Session timeout</PanelTitle>}
-        description="Automatically sign out idle sessions."
-        contentClassName="space-y-4 p-5"
-      >
-        <MasterFormGrid>
-          <MasterField label="Idle timeout (minutes)">
-            <Input
-              type="number"
-              min={1}
-              max={1440}
-              value={sessionIdle.idle_timeout_minutes}
-              onChange={(event) =>
-                setSessionIdle({
-                  idle_timeout_minutes: Number(event.target.value),
+          <AdminPanel
+            title="Session Timeout"
+            description="Automatically Sign Out an Idle Session."
+            contentClassName="space-y-4 p-5"
+            footer={
+              <div className="flex justify-end">
+                <AdminPrimaryButton
+                  type="button"
+                  onClick={onSaveSessionIdle}
+                  disabled={working === "save-session-idle"}
+                >
+                  {working === "save-session-idle" ? "Saving..." : "Save Timeout"}
+                </AdminPrimaryButton>
+              </div>
+            }
+          >
+            <MasterFormGrid>
+              <MasterField label="Idle Timeout (Minute)">
+                <Input
+                  type="number"
+                  min={1}
+                  max={1440}
+                  value={sessionIdle.idle_timeout_minutes}
+                  onChange={(event) =>
+                    setSessionIdle({
+                      idle_timeout_minutes: Number(event.target.value),
+                    })
+                  }
+                />
+              </MasterField>
+            </MasterFormGrid>
+          </AdminPanel>
+        </TabsContent>
+
+        <TabsContent value="warehouse" className="space-y-5">
+          <AdminPanel
+            title="Warehouse Quality Inspection Configuration"
+            description="Enable or Disable Quality Inspection Workflow per Warehouse."
+            contentClassName="p-5"
+          >
+            <div className="divide-y divide-border/60 rounded-lg border border-border bg-card">
+              {warehouses && warehouses.length > 0 ? (
+                warehouses.map((wh) => {
+                  const plant = (plants || []).find(
+                    (p) => String(p.id) === String(wh.plant_id),
+                  );
+                  const isEnabled = Boolean(wh.is_quality_inspection_enabled);
+                  return (
+                    <div
+                      key={wh.id}
+                      className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-foreground">
+                            {wh.warehouse_code}
+                          </span>
+                          <span className="text-muted-foreground">—</span>
+                          <span className="text-sm font-medium text-foreground">
+                            {wh.warehouse_name}
+                          </span>
+                          {plant ? (
+                            <AdminPillBadge tone="neutral">
+                              Plant: {plant.code} ({plant.name})
+                            </AdminPillBadge>
+                          ) : null}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {isEnabled
+                            ? "Quality Inspection is active before label print and putaway."
+                            : "Quality Inspection is off; inbound receipt moves directly to label print."}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <AdminPillBadge tone={isEnabled ? "success" : "neutral"}>
+                          {isEnabled ? "QI ON" : "QI OFF"}
+                        </AdminPillBadge>
+                        <Switch
+                          checked={isEnabled}
+                          disabled={working === `toggle-qi-${wh.id}`}
+                          onCheckedChange={(checked) =>
+                            onToggleWarehouseQI?.(wh.id, checked)
+                          }
+                        />
+                      </div>
+                    </div>
+                  );
                 })
-              }
-            />
-          </MasterField>
-        </MasterFormGrid>
-        <MasterFormActions>
-          <Button
-            type="button"
-            onClick={onSaveSessionIdle}
-            disabled={working === "save-session-idle"}
+              ) : (
+                <div className="p-6 text-center text-sm text-muted-foreground">
+                  No warehouse found. Configure warehouse in Master Setup first.
+                </div>
+              )}
+            </div>
+          </AdminPanel>
+
+          <AdminPanel
+            title="Warehouse RFID Scanning Configuration"
+            description="Enable or Disable RFID Scanning Mode per Warehouse."
+            contentClassName="p-5"
           >
-            {working === "save-session-idle" ? "Saving..." : "Save timeout"}
-          </Button>
-        </MasterFormActions>
-      </AdminPanel>
-
-      <AdminPanel
-        className="xl:col-span-2"
-        title={
-          <PanelTitle icon={ClipboardCheck}>
-            Warehouse Quality Inspection (QI) Configuration
-          </PanelTitle>
-        }
-        description="Enable or disable Quality Inspection workflow per warehouse. When OFF, inbound Goods Receipts skip Quality Inspection and proceed directly to label print and putaway."
-        contentClassName="space-y-4 p-5"
-      >
-        <div className="divide-y divide-border/60 rounded-lg border bg-card">
-          {warehouses && warehouses.length > 0 ? (
-            warehouses.map((wh) => {
-              const plant = (plants || []).find(
-                (p) => String(p.id) === String(wh.plant_id),
-              );
-              const isEnabled = Boolean(wh.is_quality_inspection_enabled);
-              return (
-                <div
-                  key={wh.id}
-                  className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-foreground">
-                        {wh.warehouse_code}
-                      </span>
-                      <span className="text-muted-foreground">—</span>
-                      <span className="text-sm font-medium text-foreground">
-                        {wh.warehouse_name}
-                      </span>
-                      {plant ? (
-                        <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                          Plant: {plant.code} ({plant.name})
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {isEnabled
-                        ? "Quality Inspection is ACTIVE. Inbound Goods Receipt items must be inspected and accepted before label print / putaway."
-                        : "Quality Inspection is OFF. Inbound Goods Receipt items skip inspection and move directly to label print."}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span
-                      className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
-                        isEnabled
-                          ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/20"
-                          : "bg-muted text-muted-foreground border border-border"
-                      }`}
+            <div className="divide-y divide-border/60 rounded-lg border border-border bg-card">
+              {warehouses && warehouses.length > 0 ? (
+                warehouses.map((wh) => {
+                  const plant = (plants || []).find(
+                    (p) => String(p.id) === String(wh.plant_id),
+                  );
+                  const isRfidEnabled = Boolean(wh.is_rfid_enabled);
+                  return (
+                    <div
+                      key={wh.id}
+                      className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      {isEnabled ? "QI ON" : "QI OFF"}
-                    </span>
-                    <Switch
-                      checked={isEnabled}
-                      disabled={working === `toggle-qi-${wh.id}`}
-                      onCheckedChange={(checked) =>
-                        onToggleWarehouseQI?.(wh.id, checked)
-                      }
-                    />
-                  </div>
-                </div>
-              );
-            })
-          ) : (
-            <div className="p-6 text-center text-sm text-muted-foreground">
-              No warehouses found. Configure warehouses in Master Data first.
-            </div>
-          )}
-        </div>
-      </AdminPanel>
-
-      <AdminPanel
-        className="xl:col-span-2"
-        title={
-          <PanelTitle icon={Radio}>
-            Warehouse RFID Scanning Configuration
-          </PanelTitle>
-        }
-        description="Enable or disable RFID scanning mode per warehouse. When ON, mobile devices active in this warehouse will activate RFID reader integration for inventory and order operations."
-        contentClassName="space-y-4 p-5"
-      >
-        <div className="divide-y divide-border/60 rounded-lg border bg-card">
-          {warehouses && warehouses.length > 0 ? (
-            warehouses.map((wh) => {
-              const plant = (plants || []).find(
-                (p) => String(p.id) === String(wh.plant_id),
-              );
-              const isRfidEnabled = Boolean(wh.is_rfid_enabled);
-              return (
-                <div
-                  key={wh.id}
-                  className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-foreground">
-                        {wh.warehouse_code}
-                      </span>
-                      <span className="text-muted-foreground">—</span>
-                      <span className="text-sm font-medium text-foreground">
-                        {wh.warehouse_name}
-                      </span>
-                      {plant ? (
-                        <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                          Plant: {plant.code} ({plant.name})
-                        </span>
-                      ) : null}
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-foreground">
+                            {wh.warehouse_code}
+                          </span>
+                          <span className="text-muted-foreground">—</span>
+                          <span className="text-sm font-medium text-foreground">
+                            {wh.warehouse_name}
+                          </span>
+                          {plant ? (
+                            <AdminPillBadge tone="neutral">
+                              Plant: {plant.code} ({plant.name})
+                            </AdminPillBadge>
+                          ) : null}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {isRfidEnabled
+                            ? "RFID scanning is active for mobile operation in this warehouse."
+                            : "RFID scanning is off; standard Barcode / QR camera mode is active."}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <AdminPillBadge tone={isRfidEnabled ? "info" : "neutral"}>
+                          {isRfidEnabled ? "RFID ON" : "RFID OFF"}
+                        </AdminPillBadge>
+                        <Switch
+                          checked={isRfidEnabled}
+                          disabled={working === `toggle-rfid-${wh.id}`}
+                          onCheckedChange={(checked) =>
+                            onToggleWarehouseRfid?.(wh.id, checked)
+                          }
+                        />
+                      </div>
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      {isRfidEnabled
-                        ? "RFID Scanning is ACTIVE. Mobile devices in this warehouse will use RFID tag scanner mode."
-                        : "RFID Scanning is OFF. Mobile devices in this warehouse will use standard Barcode / QR camera scanner mode."}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span
-                      className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
-                        isRfidEnabled
-                          ? "bg-blue-500/10 text-blue-600 border border-blue-500/20 dark:text-blue-400"
-                          : "bg-muted text-muted-foreground border border-border"
-                      }`}
-                    >
-                      {isRfidEnabled ? "RFID ON" : "RFID OFF"}
-                    </span>
-                    <Switch
-                      checked={isRfidEnabled}
-                      disabled={working === `toggle-rfid-${wh.id}`}
-                      onCheckedChange={(checked) =>
-                        onToggleWarehouseRfid?.(wh.id, checked)
-                      }
-                    />
-                  </div>
+                  );
+                })
+              ) : (
+                <div className="p-6 text-center text-sm text-muted-foreground">
+                  No warehouse found. Configure warehouse in Master Setup first.
                 </div>
-              );
-            })
-          ) : (
-            <div className="p-6 text-center text-sm text-muted-foreground">
-              No warehouses found. Configure warehouses in Master Data first.
+              )}
             </div>
-          )}
-        </div>
-      </AdminPanel>
-    </div>
+          </AdminPanel>
+        </TabsContent>
+      </Tabs>
+    </AdminPage>
   );
 }

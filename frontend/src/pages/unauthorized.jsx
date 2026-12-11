@@ -13,7 +13,7 @@ export function UnauthorizedPage() {
 
   return (
     <AppAuthMarketingLayout variant="workspace">
-      <AuthFormShell title="No Application Permissions Assigned">
+      <AuthFormShell title="No Application Permission Assigned">
         <Alert>
           <AlertDescription>
             Your account authenticated successfully, but it does not currently

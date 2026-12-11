@@ -4,7 +4,7 @@ import {
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-  DetailBackButton,
+  DetailPageHeader,
 } from "@/components/layout/admin-ui";
 import { AdminTableBodyRow } from "@/components/layout/list-page-ui";
 import { PageLoader } from "@/components/ui/page-loader";
@@ -145,7 +145,7 @@ export function TransferDocumentDetailPanel({
     },
     {
       key: "line_items",
-      label: "Line Items",
+      label: "Line Item",
       content: (
         <span className="tabular-nums">
           {document?.item_count ?? items.length ?? 0}
@@ -166,22 +166,18 @@ export function TransferDocumentDetailPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <AdminPanel className="p-4" contentClassName="space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 items-start gap-2">
-            <DetailBackButton onClick={onBack} className="-ml-2 mt-0.5 text-foreground hover:text-foreground" />
-            <div>
-              <h2 className="text-base font-bold tracking-tight text-foreground">{title}</h2>
-              <p className="mt-1 text-sm font-semibold text-foreground">
-                {document?.document_no || "—"}
-              </p>
-            </div>
-          </div>
+      <DetailPageHeader
+        title={document?.document_no || title}
+        status={
           <TransferStatusPill
             status={document?.status}
-            label={completed ? "Completed operation" : "Open operation"}
+            label={completed ? "Completed Operation" : "Open Operation"}
           />
-        </div>
+        }
+        onBack={onBack}
+      />
+      <AdminPanel className="p-4" contentClassName="space-y-5">
+        <h2 className="text-base font-bold tracking-tight text-foreground">{title}</h2>
 
         <TransferInfoGrid cells={summaryCells} />
 

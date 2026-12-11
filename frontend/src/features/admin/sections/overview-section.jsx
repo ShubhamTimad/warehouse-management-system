@@ -24,13 +24,13 @@ export function OverviewSection({
 }) {
   const securityItems = [
     {
-      label: "Password login",
+      label: "Password Login",
       value: formatEnabled(authPolicy?.password_enabled),
     },
     { label: "MFA", value: formatEnabled(authPolicy?.mfa_enabled) },
     { label: "Captcha", value: formatEnabled(authPolicy?.captcha_enabled) },
     {
-      label: "Idle timeout",
+      label: "Idle Timeout",
       value: `${sessionIdle?.idle_timeout_minutes ?? 30} minutes`,
     },
   ];
@@ -41,13 +41,13 @@ export function OverviewSection({
     <>
       <KpiGrid>
         <KpiCard
-          label="Total Users"
+          label="Total User"
           value={usersCount.toLocaleString()}
           icon={Users}
           accent
         />
         <KpiCard
-          label="Roles"
+          label="Role"
           value={rolesCount.toLocaleString()}
           icon={Shield}
         />
@@ -57,7 +57,7 @@ export function OverviewSection({
           icon={KeyRound}
         />
         <KpiCard
-          label="Plants"
+          label="Plant"
           value={plantsCount.toLocaleString()}
           icon={Factory}
         />
@@ -65,8 +65,8 @@ export function OverviewSection({
 
       <div className="app-grid app-grid-2">
         <AdminPanel
-          title="Security posture"
-          description="Current authentication and session controls."
+          title="Security Posture"
+          description="Current Authentication and Session Controls."
         >
           <div className="grid grid-cols-2 gap-3 p-5">
             {securityItems.map((item) => (
@@ -86,8 +86,8 @@ export function OverviewSection({
         </AdminPanel>
 
         <AdminPanel
-          title="Administration areas"
-          description="Platform configuration separated from warehouse execution."
+          title="Administration Areas"
+          description="Platform Configuration Separated from Warehouse Execution."
         >
           <ul className="space-y-2 p-5">
             {ADMIN_TABS.map((tab) => (

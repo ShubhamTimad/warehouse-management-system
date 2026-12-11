@@ -1,3 +1,5 @@
+import { AppSelect } from "@/components/ui/select";
+import { useDetailUrlParam } from "@/hooks/use-detail-url-param";
 import { useEffect, useMemo, useState } from "react";
 import {
   ChevronRight,
@@ -16,13 +18,14 @@ import {
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-  DetailBackButton,
+  DetailPageHeader,
 } from "@/components/layout/admin-ui";
 import { TransferInfoGrid } from "@/features/transfer/transfer-document-detail";
 import {
   AdminDataTable,
   AdminTableBodyRow,
   AdminTablePagination,
+  StatusFilterTabs,
 } from "@/components/layout/list-page-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -170,10 +173,10 @@ function groupInspectionsByGr(inspections = []) {
 }
 
 function LineStatusBadge({ status }) {
-  if (status === "PENDING") return <AdminPillBadge variant="warning">Pending</AdminPillBadge>;
-  if (status === "ACCEPTED") return <AdminPillBadge variant="success">Accepted</AdminPillBadge>;
-  if (status === "REJECTED") return <AdminPillBadge variant="danger">Rejected</AdminPillBadge>;
-  return <AdminPillBadge variant="secondary">Partial</AdminPillBadge>;
+  if (status === "PENDING") return <AdminPillBadge tone="warning">Pending</AdminPillBadge>;
+  if (status === "ACCEPTED") return <AdminPillBadge tone="success">Accepted</AdminPillBadge>;
+  if (status === "REJECTED") return <AdminPillBadge tone="danger">Rejected</AdminPillBadge>;
+  return <AdminPillBadge tone="neutral">Partial</AdminPillBadge>;
 }
 
 export function QualityInspectionSection({
@@ -318,7 +321,7 @@ export function QualityInspectionSection({
       setReturnPdfLoading(true);
       toast.info("Generating Return Order PDF...");
       await issueReturnService.downloadSupplierReturnPdfByNo(documentNo);
-      toast.success("Return Order PDF downloaded successfully.");
+      toast.success("Return Order PDF Downloaded Successfully.");
     } catch (err) {
       toast.error(err?.message || "Failed to download Return Order PDF.");
     } finally {
@@ -346,16 +349,39 @@ export function QualityInspectionSection({
     setIsInspectModalOpen(true);
   }
 
+  const { detailId, setDetailId, clearDetailId } = useDetailUrlParam("detail");
+
   function openDetailView(group) {
     setSelectedGroupId(group.id);
+    setDetailId(group.id);
     setView("detail");
     onViewChange?.("detail", group.document_no);
   }
 
   function backToList() {
+    clearDetailId();
     setView("list");
     onViewChange?.("list", null);
   }
+
+  useEffect(() => {
+    if (!detailId) {
+      if (view === "detail") {
+        setView("list");
+        onViewChange?.("list", null);
+      }
+      return;
+    }
+    if (view === "detail" && String(selectedGroupId) === detailId) return;
+    const match = groups.find(
+      (g) => String(g.id) === detailId || g.document_no === detailId,
+    );
+    if (match) {
+      setSelectedGroupId(match.id);
+      setView("detail");
+      onViewChange?.("detail", match.document_no);
+    }
+  }, [detailId, groups]);
 
   function updateLineField(item, updates) {
     setLineFormMap((prev) => ({
@@ -542,7 +568,7 @@ export function QualityInspectionSection({
       },
       {
         key: "line_items",
-        label: "Line Items",
+        label: "Line Item",
         content: <span className="tabular-nums">{selectedGroup.items.length}</span>,
       },
       {
@@ -559,22 +585,20 @@ export function QualityInspectionSection({
 
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-3">
+        <DetailPageHeader
+          title={selectedGroup.document_no || "Quality Inspection Detail"}
+          onBack={backToList}
+        />
         <AdminPanel className="p-4" contentClassName="space-y-5">
-          <div className="flex min-w-0 items-center gap-2">
-            <DetailBackButton
-              onClick={backToList}
-              className="-ml-2 text-foreground hover:text-foreground"
-            />
-            <h2 className="text-base font-bold tracking-tight text-foreground">
-              Quality Inspection Details
-            </h2>
-          </div>
+          <h2 className="text-base font-bold tracking-tight text-foreground">
+            Quality Inspection Detail
+          </h2>
 
           <TransferInfoGrid cells={summaryCells} />
 
           <div className="space-y-2">
             <h3 className="text-sm font-semibold text-foreground">
-              Material Line Items
+              Material Line Item
             </h3>
             <div className="overflow-hidden rounded-xl border border-border/60">
               <Table>
@@ -647,10 +671,10 @@ export function QualityInspectionSection({
                     </span>
                   ))
                 ) : (
-                  <span>No supplier return document was auto-created for this GR.</span>
+                  <span>No Supplier Return Document Was Auto-Created for This GR.</span>
                 )
               ) : (
-                <span>No rejected quantities on this Goods Receipt.</span>
+                <span>No Rejected Quantities on This Goods Receipt.</span>
               )}
             </div>
 
@@ -702,33 +726,16 @@ export function QualityInspectionSection({
         contentClassName="flex min-h-0 flex-1 flex-col"
       >
         {/* Status tabs */}
-        <div className="flex flex-wrap items-center justify-between border-b border-border/60 bg-muted/20 px-4 py-2">
-          <div className="flex items-center gap-1">
-            {[
-              { id: "ALL", label: "All" },
-              { id: "ACCEPTED", label: "Accepted" },
-              { id: "PARTIAL", label: "Partial" },
-              { id: "REJECTED", label: "Rejected" },
-            ].map((tab) => {
-              const isActive = statusFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setStatusFilter(tab.id)}
-                  className={cn(
-                    "inline-flex items-center rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
-                    isActive
-                      ? "bg-background text-foreground shadow-sm border border-border/80"
-                      : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
-                  )}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <StatusFilterTabs
+          value={statusFilter}
+          onValueChange={setStatusFilter}
+          items={[
+            { id: "ALL", label: "All" },
+            { id: "ACCEPTED", label: "Accepted" },
+            { id: "PARTIAL", label: "Partial" },
+            { id: "REJECTED", label: "Rejected" },
+          ]}
+        />
 
         {/* Toolbar */}
         <InboundListToolbar
@@ -1010,7 +1017,7 @@ export function QualityInspectionSection({
                           <label className="text-2xs font-semibold text-muted-foreground block mb-1">
                             Reason for Rejection <span className="text-destructive font-bold">*</span>:
                           </label>
-                          <select
+                          <AppSelect
                             value={entry.rejectionReason || ""}
                             onChange={(e) =>
                               updateLineField(item, { rejectionReason: e.target.value })
@@ -1025,7 +1032,7 @@ export function QualityInspectionSection({
                                 {r}
                               </option>
                             ))}
-                          </select>
+                          </AppSelect>
                         </div>
 
                         {entry.rejectionReason === "Other Quality Defect" ? (
@@ -1034,7 +1041,7 @@ export function QualityInspectionSection({
                             onChange={(e) =>
                               updateLineField(item, { customRejectionReason: e.target.value })
                             }
-                            placeholder="Describe specific defect or tolerance failure"
+                            placeholder="Describe Specific Defect or Tolerance Failure"
                             className="h-9 text-xs"
                           />
                         ) : null}
@@ -1125,7 +1132,7 @@ export function QualityInspectionSection({
                 maxLength={200}
                 value={remarks}
                 onChange={(e) => setRemarks(e.target.value.slice(0, 200))}
-                placeholder="Optional inspection observations, lot notes, or QA certificate reference"
+                placeholder="Optional Inspection Observations, Lot Note, or QA Certificate Reference"
                 className="w-full min-h-[60px] rounded-lg border border-input bg-background p-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden"
               />
               <div className="flex justify-end text-[11px] text-muted-foreground tabular-nums">

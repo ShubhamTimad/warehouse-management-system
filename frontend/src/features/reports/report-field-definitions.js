@@ -6,16 +6,16 @@ export const REPORT_TYPES = {
     // description: "View and analyze all goods receipts into the warehouse.",
     icon: "Package",
     pills: [
-      { type: "Track", label: "Incoming materials", icon: "Package" },
+      { type: "Track", label: "Incoming Materials", icon: "Package" },
       { type: "Analyze", label: "Supplier & PO wise", icon: "TrendingUp" },
-      { type: "Export", label: "Multiple formats", icon: "Download" },
+      { type: "Export", label: "Multiple Formats", icon: "Download" },
     ],
     apiPath: "/warehouse/reports/goods-receipts",
     pdfPath: "/warehouse/reports/goods-receipts.pdf",
     categories: [
       {
         id: "header",
-        label: "Header Fields",
+        label: "Header Field",
         fields: [
           { key: "gr_no", label: "GR No.", default: true },
           { key: "gr_date", label: "Posting Date", default: true, type: "date" },
@@ -26,7 +26,7 @@ export const REPORT_TYPES = {
       },
       {
         id: "material",
-        label: "Material Fields",
+        label: "Material Field",
         fields: [
           { key: "line_no", label: "Line / Item No.", default: true, align: "center" },
           { key: "material_code", label: "Material Code", default: true, mono: true },
@@ -36,12 +36,12 @@ export const REPORT_TYPES = {
           { key: "quantity", label: "Quantity", default: true, align: "right", type: "number" },
           { key: "uom", label: "UOM", default: true, align: "center" },
           { key: "manufacturing_date", label: "Mfg Date", type: "date" },
-          { key: "shelf_life_days", label: "Material Expiry (Days)", align: "right" },
+          { key: "shelf_life_days", label: "Material Expiry (Day)", align: "right" },
         ],
       },
       {
         id: "supplier",
-        label: "Supplier Fields",
+        label: "Supplier Field",
         fields: [
           { key: "supplier_code", label: "Supplier Code", mono: true },
           { key: "supplier_name", label: "Supplier", default: true },
@@ -49,7 +49,7 @@ export const REPORT_TYPES = {
       },
       {
         id: "warehouse",
-        label: "Warehouse Fields",
+        label: "Warehouse Field",
         fields: [
           { key: "plant", label: "Plant" },
           { key: "warehouse", label: "Warehouse", default: true },
@@ -59,11 +59,11 @@ export const REPORT_TYPES = {
       },
       {
         id: "additional",
-        label: "Additional Fields",
+        label: "Additional Field",
         fields: [
           { key: "status", label: "Status", default: true, type: "badge" },
           { key: "created_by", label: "Received By" },
-          { key: "remarks", label: "Remarks / Notes" },
+          { key: "remarks", label: "Remarks / Note" },
         ],
       },
     ],
@@ -75,16 +75,16 @@ export const REPORT_TYPES = {
     // description: "View and analyze all material issues from the warehouse.",
     icon: "ExternalLink",
     pills: [
-      { type: "Track", label: "Outgoing materials", icon: "Package" },
-      { type: "Analyze", label: "Department/Order wise", icon: "BarChart3" },
-      { type: "Export", label: "Multiple formats", icon: "Download" },
+      { type: "Track", label: "Outgoing Materials", icon: "Package" },
+      { type: "Analyze", label: "Department/Order Wise", icon: "BarChart3" },
+      { type: "Export", label: "Multiple Formats", icon: "Download" },
     ],
     apiPath: "/warehouse/reports/issued-reservations",
     pdfPath: "/warehouse/reports/issued-reservations.pdf",
     categories: [
       {
         id: "header",
-        label: "Header Fields",
+        label: "Header Field",
         fields: [
           { key: "reservation_no", label: "Reservation No.", default: true, mono: true },
           { key: "issue_no", label: "Issue Doc No.", mono: true },
@@ -95,7 +95,7 @@ export const REPORT_TYPES = {
       },
       {
         id: "material",
-        label: "Material Fields",
+        label: "Material Field",
         fields: [
           { key: "line_no", label: "Line / Item No.", default: true, align: "center" },
           { key: "material_code", label: "Material Code", default: true, mono: true },
@@ -119,7 +119,7 @@ export const REPORT_TYPES = {
       },
       {
         id: "warehouse",
-        label: "Warehouse Fields",
+        label: "Warehouse Field",
         fields: [
           { key: "plant", label: "Plant" },
           { key: "warehouse", label: "Warehouse" },
@@ -129,7 +129,7 @@ export const REPORT_TYPES = {
       },
       {
         id: "additional",
-        label: "Additional Fields",
+        label: "Additional Field",
         fields: [
           { key: "status", label: "Status", default: true, type: "badge" },
           { key: "remarks", label: "Remarks" },
@@ -144,9 +144,9 @@ export const REPORT_TYPES = {
     // description: "View and analyze physical inventory counts and variances.",
     icon: "ClipboardCheck",
     pills: [
-      { type: "Track", label: "Counted materials", icon: "Package" },
+      { type: "Track", label: "Counted Materials", icon: "Package" },
       { type: "Analyze", label: "Variance & Accuracy", icon: "BarChart3" },
-      { type: "Export", label: "Multiple formats", icon: "Download" },
+      { type: "Export", label: "Multiple Formats", icon: "Download" },
     ],
     apiPath: "/warehouse/reports/physical-inventory",
     pdfPath: "/warehouse/reports/physical-inventory.pdf",
@@ -167,7 +167,7 @@ export const REPORT_TYPES = {
     categories: [
       {
         id: "header",
-        label: "Header Fields",
+        label: "Header Field",
         fields: [
           { key: "pi_no", label: "Document No.", default: true, mono: true },
           { key: "count_date", label: "Count Date", default: true, type: "date" },
@@ -177,7 +177,7 @@ export const REPORT_TYPES = {
       },
       {
         id: "material",
-        label: "Material Fields",
+        label: "Material Field",
         fields: [
           { key: "material_code", label: "Material Code", default: true, mono: true },
           { key: "material_name", label: "Material Description", default: true },
@@ -200,7 +200,7 @@ export const REPORT_TYPES = {
       },
       {
         id: "additional",
-        label: "Additional Fields",
+        label: "Additional Field",
         fields: [
           { key: "status", label: "Status", default: true, type: "badge" },
           { key: "counted_by", label: "Counted By" },

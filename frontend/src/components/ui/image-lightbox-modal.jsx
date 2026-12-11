@@ -65,7 +65,7 @@ export function ImageLightboxModal({
               size="icon"
               className="size-8 rounded-full text-slate-300 hover:text-white hover:bg-white/10"
               onClick={handleDownload}
-              title="Download image"
+              title="Download Image"
             >
               <Download className="size-4" />
             </Button>

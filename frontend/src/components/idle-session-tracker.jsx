@@ -110,7 +110,7 @@ export function IdleSessionTracker() {
       if (elapsedSeconds >= totalTimeoutSeconds) {
         setWarningModal(false);
         lastActiveRef.current = Date.now();
-        toast.error(`You have been logged out due to ${idleTimeoutMinutes} minutes of inactivity.`);
+        toast.error(`You Have Been Logged Out Due to ${idleTimeoutMinutes} Minute of Inactivity.`);
         logout();
       } else if (elapsedSeconds >= warningThresholdSeconds) {
         const remaining = Math.max(0, Math.ceil(totalTimeoutSeconds - elapsedSeconds));
@@ -130,7 +130,7 @@ export function IdleSessionTracker() {
     setWarningModal(false);
     try {
       await refreshProfile();
-      toast.success("Session renewed successfully.");
+      toast.success("Session Renewed Successfully.");
     } catch {
       logout();
     }
@@ -152,32 +152,24 @@ export function IdleSessionTracker() {
         if (!open) handleStayLoggedIn();
       }}
     >
-      <DialogContent
-        showCloseButton={false}
-        overlayClassName="backdrop-blur-none"
-        className="max-w-[380px] rounded-2xl p-6 text-center sm:max-w-[420px] sm:p-7"
-      >
-        <DialogHeader className="space-y-2 text-center">
-          <DialogTitle className="text-center text-lg font-bold text-blue-600 dark:text-blue-500 sm:text-xl">
-            Session Timeout
-          </DialogTitle>
-          <DialogDescription className="text-center text-sm font-medium !text-black dark:!text-white">
-            You will be logged out in {countdownSeconds} seconds due to inactivity.
+      <DialogContent showCloseButton={false} className="gap-0 p-0 sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Session Timeout</DialogTitle>
+          <DialogDescription>
+            You will be logged out in {countdownSeconds} second due to inactivity.
           </DialogDescription>
         </DialogHeader>
 
-        <DialogFooter className="mt-6 grid grid-cols-2 gap-3 sm:space-x-0">
+        <DialogFooter>
           <Button
             type="button"
             variant="outline"
-            className="h-10 w-full rounded-lg border-slate-300 bg-white text-base font-semibold !text-black shadow-2xs hover:bg-slate-100 hover:!text-black dark:border-slate-600 dark:bg-slate-800 dark:!text-white sm:h-11 cursor-pointer"
             onClick={handleSignOutNow}
           >
             Log Out
           </Button>
           <Button
             type="button"
-            className="h-10 w-full rounded-lg bg-blue-600 text-base font-semibold text-white shadow-2xs hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-700 sm:h-11 cursor-pointer"
             onClick={handleStayLoggedIn}
           >
             Stay Logged In

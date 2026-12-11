@@ -4,26 +4,25 @@ import { Check, ChevronDown, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
- * Fuzzy match: substring, all tokens, or character subsequence.
+ * Predictable search match: case-insensitive substring, multi-token AND,
+ * or separator-insensitive substring (no loose subsequence false positives).
  */
 export function fuzzyMatch(query, text) {
   if (!query) return true;
   if (!text) return false;
-  const q = query.toLowerCase().trim();
-  const t = String(text).toLowerCase();
+  const q = String(query).toLowerCase().trim();
+  if (!q) return true;
+  const t = String(text).replace(/\s+/g, " ").toLowerCase();
 
   if (t.includes(q)) return true;
 
+  const compactT = t.replace(/[-_/\s.,;:()]+/g, "");
   const tokens = q.split(/\s+/).filter(Boolean);
-  if (tokens.length > 1 && tokens.every((token) => t.includes(token))) {
-    return true;
-  }
-
-  let qIdx = 0;
-  for (let i = 0; i < t.length && qIdx < q.length; i++) {
-    if (t[i] === q[qIdx]) qIdx++;
-  }
-  return qIdx === q.length;
+  return tokens.every((token) => {
+    if (t.includes(token)) return true;
+    const compactTok = token.replace(/[-_/\s.,;:()]+/g, "");
+    return compactTok.length > 0 && compactT.includes(compactTok);
+  });
 }
 
 /**
@@ -37,8 +36,8 @@ export function SearchableSelect({
   onChange,
   disabled = false,
   placeholder = "Select…",
-  searchPlaceholder = "Type to search…",
-  emptyMessage = "No matches",
+  searchPlaceholder = "Type to Search…",
+  emptyMessage = "No Data Found",
   className,
   triggerClassName,
   allowClear = true,

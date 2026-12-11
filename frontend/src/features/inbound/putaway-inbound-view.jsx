@@ -1,3 +1,4 @@
+import { AppSelect } from "@/components/ui/select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
@@ -34,17 +35,20 @@ import {
 import { parseScannedQrText } from "@/utils/qr-scan-parser";
 import { ScanPillButton } from "@/components/ui/scan-button";
 import { TransferInfoGrid } from "@/features/transfer/transfer-document-detail";
-import { AdminPanel, DetailBackButton } from "@/components/layout/admin-ui";
+import { useDetailUrlParam } from "@/hooks/use-detail-url-param";
+import { AdminPanel, DetailPageHeader } from "@/components/layout/admin-ui";
 import {
   AdminDataTable,
   AdminTableBodyRow,
   AdminTablePagination,
+  StatusFilterTabs,
 } from "@/components/layout/list-page-ui";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
+  AdminTableLoadingRow,
 } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -183,21 +187,21 @@ function buildPutawaySummaries(putawayTasks, goodsReceipts) {
     });
 }
 
+import { fuzzyMatchFields } from "@/lib/fuzzy-search";
+
 function matchesPutawaySearch(summary, query) {
-  const normalized = query.trim().toLowerCase();
-  if (!normalized) return true;
-  return [
-    summary.documentNo,
-    summary.supplierCode,
-    summary.supplierName,
-    summary.plantCode,
-    summary.warehouseCode,
-    summary.status,
-    ...summary.tasks.map((task) => task.material_code ?? ""),
-  ]
-    .join("")
-    .toLowerCase()
-    .includes(normalized);
+  return fuzzyMatchFields(
+    [
+      summary.documentNo,
+      summary.supplierCode,
+      summary.supplierName,
+      summary.plantCode,
+      summary.warehouseCode,
+      summary.status,
+      ...summary.tasks.map((task) => task.material_code ?? ""),
+    ],
+    query,
+  );
 }
 
 export function PutawayInboundView({
@@ -210,8 +214,6 @@ export function PutawayInboundView({
   putawayTasks,
   emptyBins = [],
   inventoryQuants = [],
-  initialFromDate = "",
-  initialToDate = "",
   activePutawayTask,
   putawayConfirmQty,
   putawayDestinationBinCode,
@@ -271,11 +273,9 @@ export function PutawayInboundView({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [stage, setStage] = useState("list");
+  const { detailId, setDetailId, clearDetailId } = useDetailUrlParam("detail");
   const [selectedDocumentKey, setSelectedDocumentKey] = useState(null);
   const [tabFilter, setTabFilter] = useState("all");
-  const [fromDate, setFromDate] = useState(initialFromDate || "");
-  const [toDate, setToDate] = useState(initialToDate || "");
-
   const lastAutoMatAttemptRef = useRef("");
   const lastAutoBinAttemptRef = useRef("");
   const matAutoTimerRef = useRef(null);
@@ -379,12 +379,7 @@ export function PutawayInboundView({
 
   useEffect(() => {
     setPage(1);
-  }, [search, tabFilter, fromDate, toDate, sourceWarehouseCode, pageSize]);
-
-  useEffect(() => {
-    if (initialFromDate !== undefined) setFromDate(initialFromDate || "");
-    if (initialToDate !== undefined) setToDate(initialToDate || "");
-  }, [initialFromDate, initialToDate]);
+  }, [search, tabFilter, sourceWarehouseCode, pageSize]);
 
   const [internalQuants, setInternalQuants] = useState([]);
   const [internalEmptyBins, setInternalEmptyBins] = useState([]);
@@ -397,9 +392,9 @@ export function PutawayInboundView({
   const [binOptionsLoading, setBinOptionsLoading] = useState(false);
   useEffect(() => {
     if (!queueQueryCallback.current) return;
-    const timer = setTimeout(() => queueQueryCallback.current({ page, page_size: pageSize, status: tabFilter, search, from_date: fromDate, to_date: toDate }), 200);
+    const timer = setTimeout(() => queueQueryCallback.current({ page, page_size: pageSize, status: tabFilter, search }), 200);
     return () => clearTimeout(timer);
-  }, [page, pageSize, tabFilter, search, fromDate, toDate]);
+  }, [page, pageSize, tabFilter, search]);
 
   useEffect(() => {
     if (stage !== "detail" || !activePutawayTask?.id) return;
@@ -495,34 +490,23 @@ export function PutawayInboundView({
     [goodsReceipts, putawayTasks],
   );
 
-  const dateFilteredSummaries = useMemo(() => {
-    return summaries.filter((summary) => {
-      if (!fromDate && !toDate) return true;
-      const day = isoDay(summary.postingDate);
-      if (!day) return true;
-      if (fromDate && day < fromDate) return false;
-      if (toDate && day > toDate) return false;
-      return true;
-    });
-  }, [summaries, fromDate, toDate]);
-
   const statusFilteredSummaries = useMemo(() => {
-    if (tabFilter === "open") return dateFilteredSummaries.filter((s) => s.status === "OPEN");
-    if (tabFilter === "in_progress") return dateFilteredSummaries.filter((s) => s.status === "IN_PROGRESS");
-    if (tabFilter === "closed") return dateFilteredSummaries.filter((s) => s.status === "CLOSED");
-    return dateFilteredSummaries;
-  }, [dateFilteredSummaries, tabFilter]);
+    if (tabFilter === "open") return summaries.filter((s) => s.status === "OPEN");
+    if (tabFilter === "in_progress") return summaries.filter((s) => s.status === "IN_PROGRESS");
+    if (tabFilter === "closed") return summaries.filter((s) => s.status === "CLOSED");
+    return summaries;
+  }, [summaries, tabFilter]);
 
   const counts = useMemo(() => {
     if (serverQueue) return serverQueue.counts;
-    const c = { all: dateFilteredSummaries.length, open: 0, in_progress: 0, closed: 0 };
-    dateFilteredSummaries.forEach((s) => {
+    const c = { all: summaries.length, open: 0, in_progress: 0, closed: 0 };
+    summaries.forEach((s) => {
       if (s.status === "OPEN") c.open += 1;
       else if (s.status === "IN_PROGRESS") c.in_progress += 1;
       else if (s.status === "CLOSED") c.closed += 1;
     });
     return c;
-  }, [serverQueue, dateFilteredSummaries]);
+  }, [serverQueue, summaries]);
 
   const filteredSummaries = useMemo(
     () => statusFilteredSummaries.filter((summary) => matchesPutawaySearch(summary, search)),
@@ -562,6 +546,7 @@ export function PutawayInboundView({
 
   function openDocument(summary) {
     setSelectedDocumentKey(summary.key);
+    setDetailId(summary.key);
     const nextTask = firstOpenPutawayTask(summary.tasks);
     if (nextTask) {
       onSelectTask(nextTask);
@@ -571,10 +556,32 @@ export function PutawayInboundView({
   }
 
   function backToList() {
+    clearDetailId();
     setStage("list");
     setSelectedDocumentKey(null);
     onViewChange?.("list", null);
   }
+
+  useEffect(() => {
+    if (!detailId) {
+      if (stage === "detail") {
+        setStage("list");
+        setSelectedDocumentKey(null);
+      }
+      return;
+    }
+    if (stage === "detail" && selectedDocumentKey === detailId) return;
+    const match = summaries.find(
+      (s) => s.key === detailId || s.documentNo === detailId,
+    );
+    if (match) {
+      setSelectedDocumentKey(match.key);
+      const nextTask = firstOpenPutawayTask(match.tasks);
+      if (nextTask) onSelectTask(nextTask);
+      setStage("detail");
+      onViewChange?.("detail", match.documentNo);
+    }
+  }, [detailId, summaries]);
 
   async function handleConfirmPutaway() {
     const result = await onConfirmPutawayTask?.();
@@ -592,8 +599,6 @@ export function PutawayInboundView({
           const query = new URLSearchParams({ warehouse_code: activePutawayTask?.warehouse_code || "", page: String(exportPage), page_size: "100", search, status: tabFilter });
           // The parent supplies the selected warehouse even when no task is open.
           if (sourceWarehouseCode) query.set("warehouse_code", sourceWarehouseCode);
-          if (fromDate) query.set("from_date", fromDate);
-          if (toDate) query.set("to_date", toDate);
           const result = await api.get(`/warehouse/putaway/queue?${query}`, { auth: true });
           collected.push(...buildPutawaySummaries(result.tasks, result.goods_receipts));
           if (exportPage * 100 >= result.total) break;
@@ -707,7 +712,7 @@ export function PutawayInboundView({
       },
       { key: "plant", label: "Plant", content: selectedDocument.plantCode || "—" },
       { key: "warehouse", label: "Warehouse", content: selectedDocument.warehouseCode || "—" },
-      { key: "line_items", label: "Line Items", content: String(selectedDocument.totalLines) },
+      { key: "line_items", label: "Line Item", content: String(selectedDocument.totalLines) },
     ];
 
     const materialProfileCells = activePutawayTask
@@ -772,23 +777,25 @@ export function PutawayInboundView({
 
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        {/* 1. GR Information Card */}
-        <div className="rounded-xl border border-border/70 bg-card p-5 shadow-2xs space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <DetailBackButton onClick={backToList} className="-ml-1" />
-              <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
-                <FileText className="size-4" />
-              </div>
-              <h2 className="text-sm font-bold text-foreground">
-                GR Information
-              </h2>
-            </div>
-
+        <DetailPageHeader
+          title={selectedDocument.documentNo || "GR Information"}
+          status={
             <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-500/20 bg-blue-500/10 px-3 py-1 text-xs font-semibold text-blue-700 dark:border-blue-500/30 dark:bg-blue-950/40 dark:text-blue-300">
               <Package className="size-3.5" />
               {selectedDocument.status}
             </span>
+          }
+          onBack={backToList}
+        />
+        {/* 1. GR Information Card */}
+        <div className="rounded-xl border border-border/70 bg-card p-5 shadow-2xs space-y-4">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
+              <FileText className="size-4" />
+            </div>
+            <h2 className="text-sm font-bold text-foreground">
+              GR Information
+            </h2>
           </div>
 
           <TransferInfoGrid
@@ -814,12 +821,12 @@ export function PutawayInboundView({
               colsClass={materialColsClass}
             />
           ) : (
-            <p className="text-xs text-muted-foreground">No active material line selected.</p>
+            <p className="text-xs text-muted-foreground">No Active Material Line Selected.</p>
           )}
         </div>
 
         {binOptionsError ? <p role="alert" className="text-sm text-red-600">{binOptionsError}</p> : null}
-        {binOptionsLoading ? <p role="status" className="text-xs text-muted-foreground">Loading destination bins…</p> : null}
+        {binOptionsLoading ? <p role="status" className="text-xs text-muted-foreground">Loading Destination Bins…</p> : null}
         {/* 3. Putaway Scanning & Confirmation Card */}
         <div className="rounded-xl border border-border/70 bg-card p-5 shadow-2xs space-y-4">
           {/* Material Line Selector */}
@@ -827,7 +834,7 @@ export function PutawayInboundView({
             <span className="text-xs font-bold text-foreground">
               Material Line
             </span>
-            <select
+            <AppSelect
               className="flex h-10 w-full rounded-lg border border-input bg-background px-3 text-sm shadow-2xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer"
               value={activePutawayTask?.id ?? ""}
               onChange={(event) => {
@@ -842,7 +849,7 @@ export function PutawayInboundView({
                   Line {idx + 1} · {task.material_code ?? "—"} · {task.material_name ? `${task.material_name} · ` : ""}{formatQuantityWithUom(String(getPutawayRemainingQuantity(task)), task.uom)}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </div>
 
           {activePutawayTask ? (
@@ -1229,7 +1236,7 @@ export function PutawayInboundView({
               </h2>
             </div>
             <span className="text-xs font-medium text-muted-foreground">
-              {auditEvents.length} {auditEvents.length === 1 ? "record" : "records"}
+              {auditEvents.length} Record
             </span>
           </div>
 
@@ -1243,38 +1250,21 @@ export function PutawayInboundView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" aria-busy={queueLoading}>
-      {queueLoading ? <p role="status" className="text-xs text-muted-foreground">Loading putaway queue…</p> : null}
-      {binOptionsError ? <p role="alert" className="text-sm text-red-600">{binOptionsError}</p> : null}
+      {binOptionsError ? <p role="alert" className="text-sm text-destructive">{binOptionsError}</p> : null}
       <AdminDataTable
         className="min-h-[20rem] flex-1"
         contentClassName="flex min-h-0 flex-1 flex-col"
       >
-        <div className="flex flex-wrap items-center justify-between border-b border-border/60 bg-muted/20 px-4 py-2">
-          <div className="flex items-center gap-1">
-            {[
-              { id: "all", label: "All" },
-              { id: "open", label: "Open" },
-              { id: "in_progress", label: "In Progress" },
-              { id: "closed", label: "Closed" },
-            ].map((tab) => {
-              const isActive = tabFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setTabFilter(tab.id)}
-                  className={cn("inline-flex items-center rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
-                    isActive
-                      ? "bg-background text-foreground shadow-sm border border-border/80"
-                      : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
-                  )}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <StatusFilterTabs
+          value={tabFilter}
+          onValueChange={setTabFilter}
+          items={[
+            { id: "all", label: "All" },
+            { id: "open", label: "Open" },
+            { id: "in_progress", label: "In Progress" },
+            { id: "closed", label: "Closed" },
+          ]}
+        />
 
         <InboundListToolbar
           search={search}
@@ -1283,14 +1273,6 @@ export function PutawayInboundView({
           totalCount={serverQueue ? rowTotal : statusFilteredSummaries.length}
           placeholder="Search by GR No., Supplier, Warehouse, Line Item..."
           onExport={exportList}
-          fromDate={fromDate}
-          toDate={toDate}
-          onFromDateChange={setFromDate}
-          onToDateChange={setToDate}
-          onClearDateFilter={() => {
-            setFromDate("");
-            setToDate("");
-          }}
         />
 
         <Table>
@@ -1332,7 +1314,9 @@ export function PutawayInboundView({
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
-            {paginatedSummaries.length ? (
+            {queueLoading && paginatedSummaries.length === 0 ? (
+              <AdminTableLoadingRow colSpan={8} />
+            ) : paginatedSummaries.length ? (
               paginatedSummaries.map((summary, idx) => (
                 <AdminTableBodyRow
                   key={summary.key}

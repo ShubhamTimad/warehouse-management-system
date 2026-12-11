@@ -11,7 +11,7 @@ import {
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-  DetailBackButton,
+  DetailPageHeader,
 } from"@/components/layout/admin-ui";
 import { Button } from"@/components/ui/button";
 import { Input } from"@/components/ui/input";
@@ -173,20 +173,21 @@ export function ReturnAgainstMasterSection({
 
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
+        <DetailPageHeader
+          title={sourceNumber}
+          status={<StatusBadge status={selectedSource.status} />}
+          onBack={backToList}
+        />
         <div className="rounded-xl border border-border/70 bg-card p-5 shadow-2xs space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <DetailBackButton onClick={backToList} className="-ml-1" />
-              <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
-                <ClipboardList className="size-4" />
-              </div>
-              <h2 className="text-sm font-bold text-foreground">
-                {sourceType ==="order"
-                  ?"Warehouse Order"
-                  :"Warehouse Reservation"}
-              </h2>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
+              <ClipboardList className="size-4" />
             </div>
-            <StatusBadge status={selectedSource.status} />
+            <h2 className="text-sm font-bold text-foreground">
+              {sourceType ==="order"
+                ?"Warehouse Order"
+                :"Warehouse Reservation"}
+            </h2>
           </div>
 
           {detailLoading ? (
@@ -214,7 +215,7 @@ export function ReturnAgainstMasterSection({
                   value={normalizeStatus(selectedSource.status)}
                 />
                 <DetailRow
-                  label="Returnable lines"
+                  label="Returnable Lines"
                   value={String(returnableLineCount)}
                 />
               </div>
@@ -224,7 +225,7 @@ export function ReturnAgainstMasterSection({
 
         <AdminDataTable
           title="Line Item"
-          description="Issued and returnable quantities per line."
+          description="Issued and Returnable Quantities per Line."
         >
           <Table>
             <TableHeader>
@@ -323,7 +324,7 @@ export function ReturnAgainstMasterSection({
             <AdminTableHeadCell>Date</AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
-            <AdminTableHeadCell>Returnable lines</AdminTableHeadCell>
+            <AdminTableHeadCell>Returnable Line</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
             <AdminTableHeadCell>Action</AdminTableHeadCell>
           </AdminTableHeaderRow>

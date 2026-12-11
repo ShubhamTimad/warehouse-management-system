@@ -25,6 +25,7 @@ import {
   AdminDataTable,
   AdminTableBodyRow,
   AdminTablePagination,
+  StatusFilterTabs,
 } from "@/components/layout/list-page-ui";
 import {
   AdminTableCell,
@@ -883,15 +884,15 @@ export function WarehouseTransferInboundView({
   // Step 3: Dispatch Order
   async function handleDispatchTransfer() {
     if (!selectedSourceBin) {
-      toast.error("Please select a source bin.");
+      toast.error("Please Select a Source Bin.");
       return;
     }
     if (lockedTransferItems.length === 0) {
-      toast.error("Please pick or scan at least one material/serial to transfer.");
+      toast.error("Please Pick or Scan at Least One Material/Serial to Transfer.");
       return;
     }
     if (!selectedDestinationWarehouse) {
-      toast.error("Please select a destination warehouse.");
+      toast.error("Please Select a Destination Warehouse.");
       return;
     }
 
@@ -930,7 +931,7 @@ export function WarehouseTransferInboundView({
         reference_no: referenceNo.trim() || undefined,
         remarks: remarks.trim() || undefined,
       });
-      toast.success("Transfer order dispatched in-transit to destination warehouse.");
+      toast.success("Transfer Order Dispatched in-Transit to Destination Warehouse.");
       backToList();
     } catch (err) {
       setCreationFeedback({
@@ -964,7 +965,7 @@ export function WarehouseTransferInboundView({
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <AdminPanel
           title="Dispatch Warehouse-to-Warehouse Transfer"
-          description="Create and dispatch a multi-item transfer order from your warehouse to another warehouse"
+          description="Create and Dispatch a Multi-Item Transfer Order from Your Warehouse to Another Warehouse"
           onBack={backToList}
           headerActions={
             <span className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
@@ -1117,7 +1118,7 @@ export function WarehouseTransferInboundView({
                           handleSourceBinSelect(selectedSourceBin);
                         }
                       }}
-                      placeholder="Scan / enter bin code..."
+                      placeholder="Scan / Enter Bin Code..."
                       disabled={isListLocked}
                       className="font-mono text-sm uppercase"
                     />
@@ -1144,7 +1145,7 @@ export function WarehouseTransferInboundView({
                     }}
                     options={sourceBinOptions.map((bin) => ({
                       value: bin.bin_code,
-                      label: `${bin.bin_code} (${bin.item_count} items with stock)`,
+                      label: `${bin.bin_code} (${bin.item_count} Item with Stock)`,
                       searchText: bin.bin_code,
                     }))}
                   />
@@ -1264,7 +1265,7 @@ export function WarehouseTransferInboundView({
                             handleSerialScan(serialScanInput);
                           }
                         }}
-                        placeholder="Scan SR No. belonging to source bin..."
+                        placeholder="Scan SR No. Belonging to Source Bin..."
                         disabled={!selectedSourceBin || isListLocked}
                         className="font-mono text-xs bg-background h-9"
                       />
@@ -1290,7 +1291,7 @@ export function WarehouseTransferInboundView({
                 {/* Stock Quants List in Source Bin */}
                 {!isListLocked && selectedSourceBin ? (
                   <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
-                    <p className="text-[11px] font-semibold text-muted-foreground">Source Bin Stock Items:</p>
+                    <p className="text-[11px] font-semibold text-muted-foreground">Source Bin Stock Item:</p>
                     {sourceQuants.map((quant) => {
                       const draftQty = quantDraftQtyMap[quant.id] ?? String(quant.available_qty || 1);
                       return (
@@ -1315,7 +1316,7 @@ export function WarehouseTransferInboundView({
 
                           {quant.is_serial_managed ? null : (
                             <div className="flex items-center gap-2 pt-1 border-t border-border/40">
-                              <span className="text-[11px] text-muted-foreground shrink-0 font-medium">Qty to transfer:</span>
+                              <span className="text-[11px] text-muted-foreground shrink-0 font-medium">Qty to Transfer:</span>
                               <Input
                                 type="number"
                                 min="0.001"
@@ -1411,7 +1412,7 @@ export function WarehouseTransferInboundView({
                       </div>
                     ))}
                     {lockedTransferItems.length === 0 ? (
-                      <p className="text-xs text-muted-foreground italic py-2">No items added to transfer list yet.</p>
+                      <p className="text-xs text-muted-foreground italic py-2">No Item Added to Transfer List Yet.</p>
                     ) : null}
                   </div>
                 </div>
@@ -1444,7 +1445,7 @@ export function WarehouseTransferInboundView({
                   <SearchableSelect
                     value={selectedDestinationWarehouse}
                     disabled={!isListLocked}
-                    placeholder="-- Choose destination warehouse --"
+                    placeholder="-- Choose Destination Warehouse --"
                     searchPlaceholder="Search destination warehouse…"
                     onChange={(next) => setSelectedDestinationWarehouse(next)}
                     options={availableTargetWarehouses.map((wh) => ({
@@ -1469,7 +1470,7 @@ export function WarehouseTransferInboundView({
                 <div className="space-y-1">
                   <label className="text-[11px] font-bold uppercase text-muted-foreground">Dispatch Remarks</label>
                   <Input
-                    placeholder="e.g. Inter-facility truck dispatch..."
+                    placeholder="e.g. Inter-Facility Truck Dispatch..."
                     value={remarks}
                     onChange={(e) => setRemarks(e.target.value)}
                     disabled={!isListLocked}
@@ -1584,7 +1585,7 @@ export function WarehouseTransferInboundView({
       },
       {
         key: "line_items",
-        label: "Line Items",
+        label: "Line Item",
         content: (
           <span className="tabular-nums">
             {selectedWarehouseTransfer.item_count ?? selectedWarehouseTransferItems.length ?? 0}
@@ -1607,7 +1608,7 @@ export function WarehouseTransferInboundView({
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <AdminPanel
           title={`Warehouse Transfer: ${selectedWarehouseTransfer.document_no}`}
-          description="Warehouse-to-warehouse transfer material details"
+          description="Warehouse-to-Warehouse Transfer Material Detail"
           onBack={backToList}
         >
           <div className="space-y-5 p-4">
@@ -1649,7 +1650,7 @@ export function WarehouseTransferInboundView({
                       </AdminTableBodyRow>
                     ))
                   ) : (
-                    <AdminTableEmptyRow colSpan={5}>No material lines on this transfer order.</AdminTableEmptyRow>
+                    <AdminTableEmptyRow colSpan={5}>No Material Lines on This Transfer Order.</AdminTableEmptyRow>
                   )}
                 </TableBody>
               </Table>
@@ -1685,31 +1686,15 @@ export function WarehouseTransferInboundView({
         }}
       />
       {showTransferTypeTabs ? (
-            <div className="flex items-center gap-2 border-b border-border/60 bg-muted/20 px-4 py-2.5">
-              <button
-                type="button"
-                onClick={() => setTransferTypeTab("warehouse")}
-                className={cn("rounded-xl px-4 py-1 text-sm font-semibold transition-all shadow-xs",
-                  transferTypeTab ==="warehouse"
-                    ?"bg-blue-600 text-white shadow-sm"
-                    :"border border-border/80 bg-background text-foreground hover:bg-muted/50",
-                )}
-              >
-                WH Transfer ({warehouseTransferCount})
-              </button>
-              <button
-                type="button"
-                onClick={() => setTransferTypeTab("plant")}
-                className={cn("rounded-xl px-4 py-1 text-sm font-semibold transition-all shadow-xs",
-                  transferTypeTab ==="plant"
-                    ?"bg-blue-600 text-white shadow-sm"
-                    :"border border-border/80 bg-background text-foreground hover:bg-muted/50",
-                )}
-              >
-                Plant Transfer ({plantTransferCount})
-              </button>
-            </div>
-          ) : null}
+        <StatusFilterTabs
+          value={transferTypeTab}
+          onValueChange={setTransferTypeTab}
+          items={[
+            { id: "warehouse", label: "WH Transfer", count: warehouseTransferCount },
+            { id: "plant", label: "Plant Transfer", count: plantTransferCount },
+          ]}
+        />
+      ) : null}
 
             <Table>
               <TableHeader>
@@ -1723,7 +1708,7 @@ export function WarehouseTransferInboundView({
                     {showTransferTypeTabs && transferTypeTab ==="plant" ?"Destination Plant" :"Destination Warehouse"}
                   </AdminTableHeadCell>
                   <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
-                  <AdminTableHeadCell className="!text-left">Items</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left">Item</AdminTableHeadCell>
                   <AdminTableHeadCell>Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>

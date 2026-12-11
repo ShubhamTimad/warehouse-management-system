@@ -6,7 +6,7 @@ export const ADMIN_TABS = [
   },
   {
     key: "masters",
-    title: "Masters",
+    title: "Master",
     subtitle:
       "Create Plants, Warehouses, Storage Locations, and Bins",
   },
@@ -22,15 +22,15 @@ export const ADMIN_TABS = [
     subtitle:
       "Track unit serial numbers, material codes, and current bin locations",
   },
-  { key: "users", title: "Users", subtitle: "Create and Maintain Web Users" },
+  { key: "users", title: "User", subtitle: "Create and Maintain Web User" },
   {
     key: "roles",
-    title: "Roles",
-    subtitle: "Bundle Permissions and Plant Scope",
+    title: "Role",
+    subtitle: "Bundle Permission and Plant Scope",
   },
   {
     key: "permissions",
-    title: "Permissions",
+    title: "Permission",
     subtitle: "Review the RBAC Catalog",
   },
   {

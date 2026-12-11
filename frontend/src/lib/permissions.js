@@ -123,7 +123,7 @@ export const WORKSPACE_MODULES = [
   },
   {
     key: "transfer",
-    title: "Warehouse Transfer Operations",
+    title: "Warehouse Transfer Operation",
     description:
       "Review bin-to-bin, storage-location, and plant-to-plant transfer documents in the workspace.",
     status: "read-only",
@@ -131,8 +131,8 @@ export const WORKSPACE_MODULES = [
   },
   {
     key: "orders",
-    title: "Warehouse Orders",
-    description: "Create and manage warehouse orders before issuing stock.",
+    title: "Warehouse Order",
+    description: "Create and Manage Warehouse Order Before Issuing Stock.",
     status: "active",
     permissions: [
       "warehouse_ops.orders.view",

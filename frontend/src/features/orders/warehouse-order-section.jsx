@@ -56,25 +56,25 @@ function returnableQuantity(item) {
   );
 }
 
+import { fuzzyMatchFields } from "@/lib/fuzzy-search";
+
 function matchesOrderSearch(order, query) {
-  const normalized = query.trim().toLowerCase();
-  if (!normalized) return true;
   const itemCodes = Array.isArray(order?.items)
-    ? order.items.map((item) => item.material_code ??"")
+    ? order.items.map((item) => item.material_code ?? "")
     : [];
-  return [
-    order.order_number,
-    order.external_reference_no ??"",
-    order.process_type,
-    order.plant_code ??"",
-    order.warehouse_code ??"",
-    order.status,
-    order.remarks ??"",
-    ...itemCodes,
-  ]
-    .join("")
-    .toLowerCase()
-    .includes(normalized);
+  return fuzzyMatchFields(
+    [
+      order.order_number,
+      order.external_reference_no,
+      order.process_type,
+      order.plant_code,
+      order.warehouse_code,
+      order.status,
+      order.remarks,
+      ...itemCodes,
+    ],
+    query,
+  );
 }
 
 function ListToolbar({
@@ -417,7 +417,7 @@ export function WarehouseOrderSection({
                       order_number: e.target.value.toUpperCase(),
                     }))
                   }
-                  placeholder="Auto-generated if blank"
+                  placeholder="Auto-Generated If Blank"
                 />
               </label>
               <label className="space-y-1.5 text-sm">
@@ -440,7 +440,7 @@ export function WarehouseOrderSection({
                   value={form.plant_code}
                   disabled={scopedPlants.length === 1}
                   allowClear={scopedPlants.length !== 1}
-                  placeholder="Select plant"
+                  placeholder="Select Plant"
                   searchPlaceholder="Search plant…"
                   onChange={(next) =>
                     setForm((c) => ({
@@ -488,7 +488,7 @@ export function WarehouseOrderSection({
                       external_reference_no: e.target.value.toUpperCase(),
                     }))
                   }
-                  placeholder="Optional ERP / work order reference"
+                  placeholder="Optional ERP / Work Order Reference"
                 />
               </label>
               <label className="space-y-1.5 text-sm md:col-span-2">
@@ -558,7 +558,7 @@ export function WarehouseOrderSection({
                         <Input
                           value={line.material_name}
                           readOnly
-                          placeholder="From material master"
+                          placeholder="From Material Master"
                         />
                       </label>
                       <label className="space-y-1.5 text-sm">
@@ -580,7 +580,7 @@ export function WarehouseOrderSection({
                         <Input
                           value={formatMasterLineUom(line.uom, line.material_code)}
                           readOnly
-                          placeholder="Select material"
+                          placeholder="Select Material"
                           className="bg-muted/20"
                         />
                       </label>
@@ -646,8 +646,8 @@ export function WarehouseOrderSection({
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
           <AdminPanel
-            title="Order summary"
-            description="Warehouse demand header and progress."
+            title="Order Summary"
+            description="Warehouse Demand Header and Progress."
             onBack={backToList}
           >
             {detailLoading ? (
@@ -811,8 +811,8 @@ export function WarehouseOrderSection({
           </AdminPanel>
 
           <AdminDataTable
-            title="Order lines"
-            description="Materials requested on this order."
+            title="Order Lines"
+            description="Materials Requested on This Order."
           >
             <Table containerClassName="max-h-[265px] overflow-y-auto border-0 rounded-none">
               <TableHeader className="sticky top-0 z-10 bg-slate-50 shadow-xs dark:bg-slate-800">

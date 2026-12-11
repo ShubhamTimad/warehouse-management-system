@@ -1,3 +1,4 @@
+@layer components {
 /* Bridge legacy workspace markup to enterprise app-design tokens */
 .workspace-shell .desktop-stack,
 .workspace-shell .stacked-blocks {
@@ -333,4 +334,6 @@
   .workspace-shell .form-grid .full-span {
     grid-column: 1 / -1;
   }
+}
+
 }

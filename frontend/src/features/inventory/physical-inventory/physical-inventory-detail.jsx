@@ -146,7 +146,7 @@ export function PhysicalInventoryDetail({
         {},
         { auth: true }
       );
-      toast.success("Counting started! System stock snapshot has been frozen.");
+      toast.success("Counting Started! System Stock Snapshot Has Been Frozen.");
       setDocument(updated);
       onDocUpdated?.(updated);
       await loadItems();
@@ -197,14 +197,14 @@ export function PhysicalInventoryDetail({
       const current = prev[itemId] || { qty: 0, countedSerials: [], remarks: "", serialInput: "" };
       const currentSerials = current.countedSerials || [];
       if (currentSerials.includes(cleanSerial)) {
-        toast.info(`Serial ${cleanSerial} is already scanned.`);
+        toast.info(`Serial ${cleanSerial} Is Already Scanned.`);
         return {
           ...prev,
           [itemId]: { ...current, serialInput: "" },
         };
       }
       const updatedSerials = [...currentSerials, cleanSerial];
-      toast.success(`Scanned serial: ${cleanSerial} (Count: ${updatedSerials.length} / ${systemSerials.length})`);
+      toast.success(`Scanned Serial: ${cleanSerial} (Count: ${updatedSerials.length} / ${systemSerials.length})`);
       return {
         ...prev,
         [itemId]: {
@@ -264,7 +264,7 @@ export function PhysicalInventoryDetail({
       }));
 
     if (payloadItems.length === 0) {
-      toast.error("Please enter at least one counted quantity.");
+      toast.error("Please Enter at Least One Counted Quantity.");
       return;
     }
 
@@ -275,7 +275,7 @@ export function PhysicalInventoryDetail({
         { items: payloadItems },
         { auth: true }
       );
-      toast.success("Physical counts saved.");
+      toast.success("Physical Counts Saved.");
       setDocument(updated);
       onDocUpdated?.(updated);
       setIsFirstCountModalOpen(false);
@@ -295,7 +295,7 @@ export function PhysicalInventoryDetail({
         {},
         { auth: true }
       );
-      toast.success("Submitted for supervisor approval.");
+      toast.success("Submitted for Supervisor Approval.");
       setDocument(updated);
       onDocUpdated?.(updated);
       await loadItems();
@@ -314,7 +314,7 @@ export function PhysicalInventoryDetail({
         { remarks: approvalRemarks || undefined },
         { auth: true }
       );
-      toast.success("Physical inventory approved by supervisor!");
+      toast.success("Physical Inventory Approved by Supervisor!");
       setIsApproveModalOpen(false);
       setDocument(updated);
       onDocUpdated?.(updated);
@@ -328,7 +328,7 @@ export function PhysicalInventoryDetail({
 
   async function handleReject() {
     if (!rejectionReason.trim()) {
-      toast.error("Rejection reason is required.");
+      toast.error("Rejection Reason Is Required.");
       return;
     }
     setActionLoading("reject");
@@ -338,7 +338,7 @@ export function PhysicalInventoryDetail({
         { rejection_reason: rejectionReason.trim() },
         { auth: true }
       );
-      toast.success("Inventory rejected. Sent back for recount.");
+      toast.success("Inventory Rejected. Sent Back for Recount.");
       setIsRejectModalOpen(false);
       setRejectionReason("");
       setDocument(updated);
@@ -359,7 +359,7 @@ export function PhysicalInventoryDetail({
         {},
         { auth: true }
       );
-      toast.success("Stock adjustments posted successfully! Inventory updated.");
+      toast.success("Stock Adjustments Posted Successfully! Inventory Updated.");
       setDocument(updated);
       onDocUpdated?.(updated);
       await loadItems();
@@ -546,7 +546,7 @@ export function PhysicalInventoryDetail({
       {/* KPI Stats Grid */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <span className="text-xs font-semibold text-black uppercase tracking-wider">Total Items</span>
+          <span className="text-xs font-semibold text-black uppercase tracking-wider">Total Item</span>
           <div className="mt-1 text-2xl font-bold font-mono text-slate-900">{document.item_count}</div>
           {/* <span className="text-[11px] text-slate-400">Lines in stock snapshot</span> */}
         </div>
@@ -615,7 +615,7 @@ export function PhysicalInventoryDetail({
         ) : items.length === 0 ? (
           <div className="p-12 text-center text-slate-400">
             <Package className="size-10 text-slate-300 mx-auto mb-2" />
-            <p className="text-sm font-medium">No items found for this physical inventory.</p>
+            <p className="text-sm font-medium">No Item Found for This Physical Inventory.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -777,7 +777,7 @@ export function PhysicalInventoryDetail({
                 <Input
                   value={countModalSearch}
                   onChange={(e) => setCountModalSearch(e.target.value)}
-                  placeholder="Scan or type Bin code or Material code to filter..."
+                  placeholder="Scan or Type Bin Code or Material Code to Filter..."
                   className="pl-9 h-10 text-xs font-mono uppercase bg-slate-50 border-slate-300"
                 />
               </div>
@@ -903,7 +903,7 @@ export function PhysicalInventoryDetail({
                                   [item.id]: { ...inputState, serialInput: e.target.value.toUpperCase() },
                                 })
                               }
-                              placeholder="Scan or type serial number (e.g. SN-001)..."
+                              placeholder="Scan or Type Serial Number (e.g. SN-001)..."
                               className="h-9 text-xs font-mono uppercase bg-white"
                             />
                             <Button type="submit" size="sm" className="h-9 px-3 bg-purple-700 hover:bg-purple-800 text-white font-semibold text-xs">
@@ -920,7 +920,7 @@ export function PhysicalInventoryDetail({
                                   key={sn}
                                   onClick={() => handleToggleSerial(item.id, sn)}
                                   className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-emerald-100 border border-emerald-300 px-2 py-0.5 text-xs font-mono font-semibold text-emerald-800 hover:bg-emerald-200 transition-colors"
-                                  title="Click to remove from count"
+                                  title="Click to Remove from Count"
                                 >
                                   ✓ {sn}
                                   <X className="size-3 text-emerald-600 hover:text-emerald-900" />
@@ -943,7 +943,7 @@ export function PhysicalInventoryDetail({
                                   key={sn}
                                   onClick={() => handleToggleSerial(item.id, sn)}
                                   className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-amber-100 border border-amber-300 px-2 py-0.5 text-xs font-mono font-semibold text-amber-800 hover:bg-amber-200 transition-colors"
-                                  title="Extra serial not in snapshot"
+                                  title="Extra Serial Not in Snapshot"
                                 >
                                   + {sn} (Unlisted)
                                   <X className="size-3 text-amber-600" />
@@ -1004,7 +1004,7 @@ export function PhysicalInventoryDetail({
                 rows={4}
                 value={rejectionReason}
                 onChange={(e) => setRejectionReason(e.target.value)}
-                placeholder="Describe reason for rejection (mandatory)..."
+                placeholder="Describe Reason for Rejection (Mandatory)..."
                 className="w-full rounded-lg border border-slate-300 p-2.5 text-sm focus:border-red-500 focus:ring-1 focus:ring-red-500"
               />
             </div>
@@ -1037,11 +1037,11 @@ export function PhysicalInventoryDetail({
             </p>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Approval Notes (Optional)</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Approval Note (Optional)</label>
               <Input
                 value={approvalRemarks}
                 onChange={(e) => setApprovalRemarks(e.target.value)}
-                placeholder="Add supervisor notes..."
+                placeholder="Add Supervisor Note..."
               />
             </div>
 

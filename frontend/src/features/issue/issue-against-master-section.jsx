@@ -5,10 +5,12 @@ import {
   sortAuditEventsNewestFirst,
 } from"@/components/common/audit-log-timeline";
 import { useAuth } from"@/context/auth-context";
+import { useDetailUrlParam } from "@/hooks/use-detail-url-param";
 import {
   AdminDataTable,
   AdminTableBodyRow,
   AdminTablePagination,
+  StatusFilterTabs,
 } from "@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
@@ -16,7 +18,7 @@ import {
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-  DetailBackButton,
+  DetailPageHeader,
 } from"@/components/layout/admin-ui";
 import { Button } from"@/components/ui/button";
 import { Input } from"@/components/ui/input";
@@ -243,12 +245,20 @@ export function IssueAgainstMasterSection({
     view,
   ]);
 
+  const { detailId, setDetailId, clearDetailId } = useDetailUrlParam("detail");
+
   function backToList() {
+    clearDetailId();
     setView("list");
     onCloseSource();
   }
 
   async function openSource(orderOrReservation) {
+    const id =
+      orderOrReservation.id ||
+      orderOrReservation.order_number ||
+      orderOrReservation.reservation_number;
+    setDetailId(id);
     if (sourceType ==="order") {
       await onOpenOrder(orderOrReservation);
     } else {
@@ -256,6 +266,38 @@ export function IssueAgainstMasterSection({
     }
     setView("detail");
   }
+
+  useEffect(() => {
+    if (!detailId) {
+      if (view === "detail") {
+        setView("list");
+        onCloseSource();
+      }
+      return;
+    }
+    const currentId =
+      selectedSource?.id ||
+      selectedSource?.order_number ||
+      selectedSource?.reservation_number;
+    if (view === "detail" && String(currentId) === detailId) return;
+    const list = sourceType === "order" ? orders : reservations;
+    const match = (list || []).find(
+      (item) =>
+        String(item.id) === detailId ||
+        item.order_number === detailId ||
+        item.reservation_number === detailId,
+    );
+    if (match) {
+      void (async () => {
+        if (sourceType === "order") {
+          await onOpenOrder(match);
+        } else {
+          await onOpenReservation(match);
+        }
+        setView("detail");
+      })();
+    }
+  }, [detailId, orders, reservations, sourceType]);
 
   if (view ==="detail" && selectedSource) {
     const sourceNumber =
@@ -269,20 +311,21 @@ export function IssueAgainstMasterSection({
 
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
+        <DetailPageHeader
+          title={sourceNumber}
+          status={<StatusBadge status={selectedSource.status} />}
+          onBack={backToList}
+        />
         <div className="rounded-xl border border-border/70 bg-card p-5 shadow-2xs space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <DetailBackButton onClick={backToList} className="-ml-1" />
-              <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
-                <ClipboardList className="size-4" />
-              </div>
-              <h2 className="text-sm font-bold text-foreground">
-                {sourceType ==="order"
-                  ?"Warehouse Order"
-                  :"Warehouse Reservation"}
-              </h2>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
+              <ClipboardList className="size-4" />
             </div>
-            <StatusBadge status={selectedSource.status} />
+            <h2 className="text-sm font-bold text-foreground">
+              {sourceType ==="order"
+                ?"Warehouse Order"
+                :"Warehouse Reservation"}
+            </h2>
           </div>
 
           {detailLoading ? (
@@ -525,12 +568,12 @@ export function IssueAgainstMasterSection({
                   </h2>
                 </div>
                 <span className="text-xs font-medium text-muted-foreground">
-                  {events.length} {events.length === 1 ?"record" :"records"}
+                  {events.length} Record
                 </span>
               </div>
 
               <div className="pt-2">
-                <AuditLogTimeline items={sortAuditEventsNewestFirst(events)} emptyText="No activity trail recorded yet." />
+                <AuditLogTimeline items={sortAuditEventsNewestFirst(events)} emptyText="No Activity Trail Recorded Yet." />
               </div>
             </div>
           );
@@ -558,28 +601,14 @@ export function IssueAgainstMasterSection({
       contentClassName="flex min-h-0 flex-1 flex-col"
     >
       {sourceType ==="reservation" ? (
-        <div className="flex flex-wrap items-center gap-1 border-b border-border/60 bg-muted/20 px-4 py-2">
-          {[
-            { id:"open", label:"Open" },
-            { id:"closed", label:"Closed" },
-          ].map((tab) => {
-            const isActive = statusTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setStatusTab(tab.id)}
-                className={cn("inline-flex items-center rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
-                  isActive
-                    ?"bg-background text-foreground shadow-sm border border-border/80"
-                    :"text-muted-foreground hover:bg-background/50 hover:text-foreground",
-                )}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+        <StatusFilterTabs
+          value={statusTab}
+          onValueChange={setStatusTab}
+          items={[
+            { id: "open", label: "Open" },
+            { id: "closed", label: "Closed" },
+          ]}
+        />
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-4 py-3">
         <div className="relative min-w-[14rem] flex-1">
@@ -592,46 +621,12 @@ export function IssueAgainstMasterSection({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder={
-              sourceType ==="order"
-                ?"Search order no., plant material"
-                :"Search reservation no., plant, material"
+              sourceType === "order"
+                ? "Search Order No., Plant, Material..."
+                : "Search Reservation No., Plant, Material..."
             }
             className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
           />
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span>From</span>
-            <Input
-              type="date"
-              value={fromDate || ""}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="h-9 w-36 text-xs bg-background"
-            />
-          </div>
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span>To</span>
-            <Input
-              type="date"
-              value={toDate || ""}
-              min={fromDate || undefined}
-              onChange={(e) => setToDate(e.target.value)}
-              className="h-9 w-36 text-xs bg-background"
-            />
-          </div>
-          {(fromDate || toDate) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setFromDate("");
-                setToDate("");
-              }}
-              className="h-9 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              Clear
-            </Button>
-          )}
         </div>
       </div>
       <Table>
@@ -646,7 +641,7 @@ export function IssueAgainstMasterSection({
             </AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
-            <AdminTableHeadCell>Open line</AdminTableHeadCell>
+            <AdminTableHeadCell>Open Line</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
             <AdminTableHeadCell>Action</AdminTableHeadCell>
           </AdminTableHeaderRow>

@@ -1,3 +1,4 @@
+import { AppSelect } from "@/components/ui/select";
 import { useEffect, useMemo, useState } from"react";
 import { ChevronRight } from"lucide-react";
 import {
@@ -41,24 +42,24 @@ function resolveLabelSerialNo(label) {
   return "";
 }
 
+import { fuzzyMatchFields } from "@/lib/fuzzy-search";
+
 function matchesLabelSearch(label, query) {
-  const normalized = query.trim().toLowerCase();
-  if (!normalized) return true;
-  return [
-    label.label_no,
-    label.document_no ??"",
-    label.material_code,
-    label.material_name,
-    label.batch_code ??"",
-    label.su_no ??"",
-    label.serial_number ??"",
-    label.serial_no ??"",
-    label.qr_payload?.serial_no ??"",
-    label.warehouse_code ??"",
-  ]
-    .join("")
-    .toLowerCase()
-    .includes(normalized);
+  return fuzzyMatchFields(
+    [
+      label.label_no,
+      label.document_no,
+      label.material_code,
+      label.material_name,
+      label.batch_code,
+      label.su_no,
+      label.serial_number,
+      label.serial_no,
+      label.qr_payload?.serial_no,
+      label.warehouse_code,
+    ],
+    query,
+  );
 }
 
 export function LabelReprintInboundView({
@@ -168,7 +169,7 @@ export function LabelReprintInboundView({
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <AdminPanel
-            title="Label Details"
+            title="Label Detail"
             description=""
             onBack={backToList}
           >
@@ -212,7 +213,7 @@ export function LabelReprintInboundView({
                   Reason
                   <span className="ml-1 font-bold text-destructive">*</span>
                 </span>
-                <select
+                <AppSelect
                   required
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 text-foreground"
                   value={
@@ -232,7 +233,7 @@ export function LabelReprintInboundView({
                       {opt}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </label>
               <label className="block space-y-1.5 text-xs">
                 <span className="text-xs font-bold text-black dark:text-white">
@@ -241,7 +242,7 @@ export function LabelReprintInboundView({
                 <Input
                   value={printerName}
                   onChange={(event) => onSelectPrinterName(event.target.value)}
-                  placeholder="Optional printer mapping"
+                  placeholder="Optional Printer Mapping"
                 />
               </label>
               {!canReprintLabels ? (
@@ -281,7 +282,7 @@ export function LabelReprintInboundView({
           onSearchChange={setSearch}
           filteredCount={filteredLabels.length}
           totalCount={labels.length}
-          placeholder="Search by Label no., GR No., Material Code, Material Description, SR no. / Batch no..."
+          placeholder="Search by Label No., GR No., Material Code, Material Description, SR No. / Batch No..."
           onExport={exportList}
         />
 
@@ -289,11 +290,11 @@ export function LabelReprintInboundView({
           <TableHeader>
             <AdminTableHeaderRow>
               <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
-              <AdminTableHeadCell>Label no.</AdminTableHeadCell>
+              <AdminTableHeadCell>Label No.</AdminTableHeadCell>
               <AdminTableHeadCell>GR No.</AdminTableHeadCell>
               <AdminTableHeadCell>Material Code</AdminTableHeadCell>
               <AdminTableHeadCell>Material Description</AdminTableHeadCell>
-              <AdminTableHeadCell>SR no. / Batch no.</AdminTableHeadCell>
+              <AdminTableHeadCell>SR No. / Batch No.</AdminTableHeadCell>
               <AdminTableHeadCell className="!text-left">
                 Printed
               </AdminTableHeadCell>

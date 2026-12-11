@@ -743,7 +743,7 @@ export function MasterIssueScanPanel({
 
   function validateSourceBin(candidateValue) {
     if (!selectedLine) {
-      setFeedback({ type: "error", text: "Select an open line first." });
+      setFeedback({ type: "error", text: "Select an Open Line First." });
       return;
     }
 
@@ -760,7 +760,7 @@ export function MasterIssueScanPanel({
     const rawCode = candidateValue || binScanInput;
     const binCode = extractScannedBinCode(rawCode);
     if (!binCode) {
-      setFeedback({ type: "error", text: "Scan or enter a valid bin code." });
+      setFeedback({ type: "error", text: "Scan or Enter a Valid Bin Code." });
       return;
     }
 
@@ -860,12 +860,12 @@ export function MasterIssueScanPanel({
 
   function addCurrentBinToIssue() {
     if (!isBinValidated) {
-      setFeedback({ type: "error", text: "Scan and validate a bin first." });
+      setFeedback({ type: "error", text: "Scan and Validate a Bin First." });
       return;
     }
     const qty = Number(confirmQty);
     if (!qty || qty <= 0) {
-      setFeedback({ type: "error", text: "Enter a quantity greater than 0 for this bin." });
+      setFeedback({ type: "error", text: "Enter a Quantity Greater Than 0 for This Bin." });
       return;
     }
 
@@ -936,7 +936,7 @@ export function MasterIssueScanPanel({
 
   function validateMaterialOrSerialScan(candidateValue) {
     if (!selectedLine) {
-      setFeedback({ type: "error", text: "Select an open line first." });
+      setFeedback({ type: "error", text: "Select an Open Line First." });
       return;
     }
 
@@ -1209,7 +1209,7 @@ export function MasterIssueScanPanel({
       0,
     );
     if (totalQty <= 0) {
-      setFeedback({ type: "error", text: "Cannot confirm issue with 0 quantity." });
+      setFeedback({ type: "error", text: "Cannot Confirm Issue with 0 Quantity." });
       return;
     }
     const remainingAfter = Math.max(0, lineOpenQty - totalQty);
@@ -1356,7 +1356,7 @@ export function MasterIssueScanPanel({
     if (ready.some((row) => row.totalQty <= 0)) {
       setFeedback({
         type: "error",
-        text: "Picked quantity must be greater than 0.",
+        text: "Picked Quantity Must Be Greater Than 0.",
       });
       return;
     }
@@ -1478,7 +1478,7 @@ export function MasterIssueScanPanel({
     return (
       <AdminPanel
         title="Issue Complete"
-        description="All demand lines on this source are fully issued."
+        description="All Demand Lines on This Source Are Fully Issued."
       >
         <div className="space-y-3 p-4">
           <StatusBadge status={source.status} />
@@ -1509,11 +1509,11 @@ export function MasterIssueScanPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <p className="text-xs font-medium text-muted-foreground">
-                Material to issue
+                Material To Issue
               </p>
               {openLines.length > 0 && (
                 <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                  {openLines.length} {openLines.length === 1 ? "item" : "items"}
+                  {openLines.length} Item
                 </span>
               )}
             </div>
@@ -1523,7 +1523,7 @@ export function MasterIssueScanPanel({
                   1,
                   openLines.findIndex((line) => line.id === selectedLine?.id) + 1,
                 )}{" "}
-                of {openLines.length}
+                Of {openLines.length}
               </p>
               {openLines.length > 4 && (
                 <button
@@ -1532,7 +1532,7 @@ export function MasterIssueScanPanel({
                   className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
                 >
                   <span>
-                    {showAllMaterials ? "Show less" : `View all (${openLines.length})`}
+                    {showAllMaterials ? "Show Less" : `View All (${openLines.length})`}
                   </span>
                   {showAllMaterials ? (
                     <ChevronUp className="h-3.5 w-3.5" />
@@ -1583,7 +1583,7 @@ export function MasterIssueScanPanel({
                     ) : null}
                   </div>
                   <div className="text-xs text-muted-foreground mt-0.5">
-                    {ready ? "Ready · " : active ? "In Progress · " : "Not started · "}
+                    {ready ? "Ready · " : active ? "In Progress · " : "Not Started · "}
                     Open {formatQuantityWithUom(line.open_quantity, line.uom)}
                   </div>
                 </button>
@@ -1601,7 +1601,7 @@ export function MasterIssueScanPanel({
                   <ChevronDown className="h-3.5 w-3.5 transition-transform group-hover:translate-y-0.5" />
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  Click to view all
+                  Click To View All
                 </div>
               </button>
             )}
@@ -1613,7 +1613,7 @@ export function MasterIssueScanPanel({
                 className="group flex flex-col justify-center rounded-lg border border-dashed border-muted-foreground/30 bg-muted/20 hover:bg-muted/40 px-3 py-2 text-left text-sm transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-1 font-mono font-semibold text-muted-foreground">
-                  <span>Show less</span>
+                  <span>Show Less</span>
                   <ChevronUp className="h-3.5 w-3.5 transition-transform group-hover:-translate-y-0.5" />
                 </div>
                 <div className="text-xs text-muted-foreground/80">
@@ -1629,10 +1629,10 @@ export function MasterIssueScanPanel({
           <div className="rounded-xl border border-rose-300 bg-rose-50/70 p-3.5 text-xs text-rose-900 space-y-2">
             <div className="flex items-center gap-2 font-semibold text-rose-800">
               <AlertCircle className="size-4 shrink-0 text-rose-600" />
-              <span>No Warehouse Stock Available for {selectedLine?.material_code}</span>
+              <span>No Warehouse Stock Available For {selectedLine?.material_code}</span>
             </div>
             <p className="text-xs text-rose-700 leading-relaxed">
-              Material <strong className="font-mono text-rose-900">{selectedLine?.material_code}</strong> currently has <strong>0 units in stock</strong> in the warehouse. You cannot pick or issue this item.
+              Material <strong className="font-mono text-rose-900">{selectedLine?.material_code}</strong> Currently Has <strong>0 Unit In Stock</strong> In The Warehouse. You Cannot Pick Or Issue This Item.
             </p>
             {onCloseRemaining ? (
               <div className="pt-1">
@@ -1712,7 +1712,7 @@ export function MasterIssueScanPanel({
                       : `Available Serials for ${selectedLine?.material_code || "Material"}:`}
                   </p>
                   {loadingBinSerials ? (
-                    <span className="text-[10px] text-muted-foreground animate-pulse">Loading serials…</span>
+                    <span className="text-[10px] text-muted-foreground animate-pulse">Loading Serials…</span>
                   ) : null}
                 </div>
                 {availableBinSerials.length > 0 ? (
@@ -1837,7 +1837,7 @@ export function MasterIssueScanPanel({
                   }
                 }}
                 disabled={!isMaterialValidated}
-                placeholder="Scan or enter bin code (e.g. BIN-111222)"
+                placeholder="Scan or Enter Bin Code (e.g. BIN-111222)"
               />
               <ScanPillButton
                 onClick={() => setCameraScanTarget("BIN")}
@@ -1847,8 +1847,8 @@ export function MasterIssueScanPanel({
 
             <div className="space-y-1.5 pt-1">
               <p className="text-[11px] font-medium text-muted-foreground">
-                Suggested bins
-                {fifoSuggestedCandidate?.bin_code ? " — oldest stock first" : ""}
+                Suggested Bin
+                {fifoSuggestedCandidate?.bin_code ? " — Oldest Stock First" : ""}
               </p>
               {suggestedBins.length ? (
                 <div className="flex flex-wrap gap-1.5">
@@ -1881,13 +1881,13 @@ export function MasterIssueScanPanel({
                 </div>
               ) : (
                 <p className="text-xs font-medium text-amber-700">
-                  Not available
+                  Not Available
                 </p>
               )}
             </div>
 
             <p className="text-xs text-muted-foreground pt-1">
-              Selected bin:{" "}
+              Selected Bin:{" "}
               <span className="font-mono font-semibold text-foreground">
                 {validatedBinCode || "—"}
               </span>
@@ -1935,7 +1935,7 @@ export function MasterIssueScanPanel({
                         addCurrentBinToIssue();
                       }
                     }}
-                    placeholder="Enter quantity from this bin"
+                    placeholder="Enter Quantity from This Bin"
                     className="font-mono font-semibold"
                   />
                   <Button
@@ -2044,7 +2044,7 @@ export function MasterIssueScanPanel({
           <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200 space-y-1">
             <div className="flex items-center gap-2 font-semibold text-amber-800 dark:text-amber-300">
               <AlertCircle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-              <span>Material Stock is Reserved for Other Orders</span>
+              <span>Material Stock Is Reserved for Other Order</span>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
               In <strong className="font-mono text-foreground">{validatedBinCode}</strong>:{" "}
@@ -2060,10 +2060,10 @@ export function MasterIssueScanPanel({
         <div className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-white p-3">
           <div className="flex items-center gap-2 text-sm">
             <span className="text-xs font-medium text-muted-foreground">
-              Ready to issue
+              Ready To Issue
             </span>
             <span className="font-semibold tabular-nums">
-              {collectReadyIssues().length} of {openLines.length} materials
+              {collectReadyIssues().length} Of {openLines.length} Material
             </span>
           </div>
 
@@ -2084,7 +2084,7 @@ export function MasterIssueScanPanel({
             {working === "confirm-issue"
               ? "Confirming..."
               : collectReadyIssues().length > 1
-                ? `Confirm ${collectReadyIssues().length} materials`
+                ? `Confirm ${collectReadyIssues().length} Material`
                 : "Confirm Issue"}
           </Button>
         </div>

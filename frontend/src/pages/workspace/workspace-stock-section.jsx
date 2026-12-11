@@ -1,3 +1,4 @@
+import { AppSelect } from "@/components/ui/select";
 import { useEffect, useMemo, useState } from"react";
 import { useSearchParams } from"react-router-dom";
 import {
@@ -31,6 +32,7 @@ import { Button } from"@/components/ui/button";
 import { Input } from"@/components/ui/input";
 import { Table, TableBody, TableHeader } from"@/components/ui/table";
 import { cn } from"@/lib/utils";
+import { useDetailUrlParam } from "@/hooks/use-detail-url-param";
 import { inventoryService } from"@/services";
 import { renderError } from"./workspace-helpers";
 
@@ -65,23 +67,23 @@ function ListToolbar({
         </div>
 
         {warehouseOptions.length > 0 && (
-          <div className="flex items-center gap-1.5 bg-muted/40 border border-border/60 rounded-md px-2 py-1">
-            <WarehouseIcon className="size-3.5 text-muted-foreground" />
+          <div className="flex shrink-0 items-center gap-1.5 rounded-md border border-border/60 bg-muted/40 px-2 py-1">
+            <WarehouseIcon className="size-3.5 shrink-0 text-muted-foreground" />
             <span className="text-xs font-medium text-muted-foreground">WH:</span>
-            <select
+            <AppSelect
               value={warehouseOptions.length === 1 ? warehouseOptions[0].code : warehouseFilter}
               onChange={(e) => onWarehouseFilterChange(e.target.value)}
-              className="h-7 border-none bg-transparent text-xs font-semibold text-foreground focus:outline-none cursor-pointer"
+              className="h-7 w-auto border-none bg-transparent text-xs font-semibold text-foreground shadow-none focus:outline-none cursor-pointer"
             >
               {warehouseOptions.length > 1 && (
-                <option value="ALL">All Warehouses ({totalCount})</option>
+                <option value="ALL">All Warehouse ({totalCount})</option>
               )}
               {warehouseOptions.map((wh) => (
                 <option key={wh.code} value={wh.code}>
                   {wh.code} {wh.name ? `— ${wh.name}` : ""}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </div>
         )}
       </div>
@@ -112,6 +114,7 @@ export function WorkspaceStockSection({
 }) {
   const [searchParams] = useSearchParams();
   const binParam = searchParams.get("bin");
+  const { detailId, setDetailId, clearDetailId } = useDetailUrlParam("detail");
   const [search, setSearch] = useState("");
   const [selectedBin, setSelectedBin] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -300,11 +303,13 @@ export function WorkspaceStockSection({
   }, [activeView, onViewChange, selectedBin]);
 
   useEffect(() => {
-    if (binParam) {
-      const cleanBin = binParam.trim().toUpperCase();
-      setSearch(cleanBin);
+    const targetBin = (detailId || binParam || "").trim().toUpperCase();
+    if (targetBin) {
+      if (binParam) setSearch(targetBin);
       const matched = binSummaries.find(
-        (b) => b.binCode.toUpperCase() === cleanBin,
+        (b) =>
+          b.binCode.toUpperCase() === targetBin ||
+          String(b.binId) === detailId,
       );
       if (matched) {
         setSelectedBin(matched);
@@ -313,7 +318,7 @@ export function WorkspaceStockSection({
       setSearch("");
       setSelectedBin(null);
     }
-  }, [activePage, binParam, binSummaries]);
+  }, [activePage, binParam, detailId, binSummaries]);
 
   function exportBinStock() {
     downloadXlsx(
@@ -357,7 +362,10 @@ export function WorkspaceStockSection({
       <BinStockDetailView
         summary={selectedBin}
         lines={selectedBinLines}
-        onBack={() => setSelectedBin(null)}
+        onBack={() => {
+          setSelectedBin(null);
+          clearDetailId();
+        }}
       />
     );
   }
@@ -396,7 +404,7 @@ export function WorkspaceStockSection({
               <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
               <AdminTableHeadCell>Plant</AdminTableHeadCell>
               <AdminTableHeadCell>Material Code</AdminTableHeadCell>
-              <AdminTableHeadCell className="!text-left">Bin Items</AdminTableHeadCell>
+              <AdminTableHeadCell className="!text-left">Bin Item</AdminTableHeadCell>
               <AdminTableHeadCell>Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
@@ -448,6 +456,7 @@ export function WorkspaceStockSection({
                       onClick={(e) => {
                         e.stopPropagation();
                         setSelectedBin(summary);
+                        setDetailId(summary.binCode || summary.binId);
                       }}
                     >
                       Details
@@ -486,7 +495,7 @@ export function WorkspaceStockSection({
           }}
           filteredCount={filteredEmptyBins.length}
           totalCount={Array.isArray(emptyBins) ? emptyBins.length : 0}
-          placeholder="Search by Bin, Rack, Storage location, Warehouse, Plant..."
+          placeholder="Search by Bin, Rack, Storage Location, Warehouse, Plant..."
           onExport={exportEmptyBins}
           warehouseFilter={selectedWarehouseFilter}
           onWarehouseFilterChange={(wh) => {
@@ -502,7 +511,7 @@ export function WorkspaceStockSection({
               <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>Bin</AdminTableHeadCell>
               <AdminTableHeadCell>Rack</AdminTableHeadCell>
-              <AdminTableHeadCell>Storage location</AdminTableHeadCell>
+              <AdminTableHeadCell>Storage Location</AdminTableHeadCell>
               <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
               <AdminTableHeadCell>Plant</AdminTableHeadCell>
             </AdminTableHeaderRow>

@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useAuth } from "@/context/auth-context";
 import { api } from "@/lib/api";
-import { Clock } from "lucide-react";
+import { Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function IdleTimeoutHeaderBadge({ className }) {
@@ -97,32 +97,29 @@ export function IdleTimeoutHeaderBadge({ className }) {
   const seconds = remainingSeconds % 60;
   const formattedTime = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 
-  const isCritical = remainingSeconds <= 60;
-  const isWarning = remainingSeconds <= 180 && !isCritical;
+  const urgent = remainingSeconds <= 120;
+  const critical = remainingSeconds <= 30;
 
   return (
     <div
-      title="Session idle timeout"
+      title="Time Until Automatic Sign-Out Due to Inactivity"
+      aria-live="polite"
+      aria-label={`Session Expires in ${formattedTime}`}
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       onTouchStart={(e) => e.stopPropagation()}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-mono select-none shadow-2xs",
-        isCritical
-          ? "bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/40 animate-pulse font-bold"
-          : isWarning
-          ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 font-bold"
-          : "bg-muted/80 text-muted-foreground border border-border/70 font-medium",
-        className
+        "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium tabular-nums select-none",
+        critical
+          ? "border-destructive/40 bg-destructive/10 text-destructive"
+          : urgent
+            ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+            : "border-border/80 bg-muted/40 text-foreground",
+        className,
       )}
     >
-      <Clock
-        className={cn(
-          "size-3.5 shrink-0",
-          isCritical ? "text-red-600 dark:text-red-400" : isWarning ? "text-amber-600 dark:text-amber-400" : "text-primary"
-        )}
-      />
-      <span className="tabular-nums font-semibold tracking-tight">{formattedTime}</span>
+      <Timer className="size-3.5 shrink-0 opacity-80" aria-hidden />
+      <span>{formattedTime}</span>
     </div>
   );
 }

@@ -20,6 +20,7 @@ import {
   AdminTableBodyRow,
   AdminTablePagination,
   ListActionButton,
+  StatusFilterTabs,
 } from "@/components/layout/list-page-ui";
 import {
   MasterField,
@@ -219,10 +220,10 @@ export function PlantTransferOrdersView({
 
   async function save() {
     if (!form.source_plant_id || !form.destination_plant_id) {
-      throw new Error("Select both a source plant and a destination plant.");
+      throw new Error("Select Both a Source Plant and a Destination Plant.");
     }
     if (String(form.source_plant_id) === String(form.destination_plant_id)) {
-      throw new Error("Source and destination plants must be different.");
+      throw new Error("Source and Destination Plant Must Be Different.");
     }
     if (form.items.some((item) => !item.source_bin_code || !item.material_code)) {
       throw new Error(
@@ -231,7 +232,7 @@ export function PlantTransferOrdersView({
     }
     const destPlantObj = plantsById.get(String(form.destination_plant_id));
     if (!destPlantObj?.code) {
-      throw new Error("Select a valid destination plant.");
+      throw new Error("Select a Valid Destination Plant.");
     }
     const payload = {
       transfer_type: "PLANT",
@@ -367,7 +368,7 @@ export function PlantTransferOrdersView({
               ? "Edit Plant-to-Plant Transfer Order"
               : "Create Plant-to-Plant Transfer Order"
           }
-          description="Select source and destination plants, warehouses, and materials to transfer across plants."
+          description="Select Source and Destination Plant, Warehouses, and Materials to Transfer Across Plant."
           onBack={back}
         >
           <form
@@ -395,7 +396,7 @@ export function PlantTransferOrdersView({
                   <SearchableSelect
                     value={form.source_plant_id}
                     triggerClassName="text-black dark:text-white"
-                    placeholder="Select source plant"
+                    placeholder="Select Source Plant"
                     options={sourcePlantOptions}
                     onChange={(plantId) => {
                       const matchingWhs = sourceWarehousesAll.filter(
@@ -500,7 +501,7 @@ export function PlantTransferOrdersView({
                 <MasterField label="Remarks" className="lg:col-span-2">
                   <Input
                     value={form.remarks}
-                    placeholder="Optional instruction or reference"
+                    placeholder="Optional Instruction or Reference"
                     className="h-9 bg-background text-black dark:text-white"
                     onChange={(e) => change("remarks", e.target.value)}
                   />
@@ -519,7 +520,7 @@ export function PlantTransferOrdersView({
                   </h4>
                   <AdminPillBadge tone="neutral">
                     {form.items.length}{" "}
-                    {form.items.length === 1 ? "Line" : "Lines"}
+                    Line
                   </AdminPillBadge>
                 </div>
                 {!isRouteReady ? (
@@ -603,7 +604,7 @@ export function PlantTransferOrdersView({
         </AdminPanel>
       ) : detail ? (
         <TransferOrderDetailView
-          title="Plant Transfer Order Details"
+          title="Plant Transfer Order Detail"
           detail={detail}
           sourcePlant={detailSourcePlant}
           destPlant={detailDestPlant}
@@ -616,32 +617,8 @@ export function PlantTransferOrdersView({
         />
       ) : (
         <AdminDataTable
-          title="Plant-to-Plant Transfer Orders"
-          description="Select source and destination plants and warehouses to plan inter-plant stock transfers."
           className="min-h-[20rem] flex-1"
           contentClassName="flex min-h-0 flex-1 flex-col"
-          headerActions={
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                className="gap-1.5"
-                onClick={() => void action(reload)}
-              >
-                <RefreshCw
-                  className={cn("size-3.5", loadingList && "animate-spin")}
-                />
-                Refresh
-              </Button>
-              {canWrite ? (
-                <Button size="sm" className="gap-1.5" onClick={() => start()}>
-                  <Plus className="size-4" />
-                  Create Order
-                </Button>
-              ) : null}
-            </div>
-          }
           footer={
             <AdminTablePagination
               page={safePage}
@@ -659,50 +636,36 @@ export function PlantTransferOrdersView({
             />
           }
         >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-muted/20 px-4 py-2.5">
-            <div className="flex flex-wrap items-center gap-1">
-              {[
-                "ALL",
-                "DRAFT",
-                "RELEASED",
-                "IN_PROGRESS",
-                "IN_TRANSIT",
-                "COMPLETED",
-                "CANCELLED",
-              ].map((statusKey) => {
-                const count = statusCounts[statusKey] || 0;
-                if (statusKey !== "ALL" && count === 0) return null;
-                const active = statusFilter === statusKey;
-                return (
-                  <button
-                    key={statusKey}
-                    type="button"
-                    onClick={() => {
-                      setStatusFilter(statusKey);
-                      setPage(1);
-                    }}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
-                      active
-                        ? "border border-border/80 bg-background text-black shadow-xs dark:text-white"
-                        : "text-black/75 hover:bg-background/50 hover:text-black dark:text-white/75 dark:hover:text-white",
-                    )}
-                  >
-                    <span>
-                      {statusKey === "ALL"
-                        ? "All"
-                        : TRANSFER_ORDER_STATUS_META[statusKey]?.label ||
-                        statusKey}
-                    </span>
-                    <span className="text-[11px] font-bold">({count})</span>
-                  </button>
-                );
-              })}
-            </div>
+          <StatusFilterTabs
+            value={statusFilter}
+            onValueChange={(next) => {
+              setStatusFilter(next);
+              setPage(1);
+            }}
+            items={[
+              "ALL",
+              "DRAFT",
+              "RELEASED",
+              "IN_PROGRESS",
+              "IN_TRANSIT",
+              "COMPLETED",
+              "CANCELLED",
+            ]
+              .filter((statusKey) => statusKey === "ALL" || (statusCounts[statusKey] || 0) > 0)
+              .map((statusKey) => ({
+                id: statusKey,
+                label:
+                  statusKey === "ALL"
+                    ? "All"
+                    : TRANSFER_ORDER_STATUS_META[statusKey]?.label || statusKey,
+                count: statusCounts[statusKey] || 0,
+              }))}
+          />
 
-            <div className="relative min-w-[14rem] flex-1 max-w-sm">
+          <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+            <div className="relative min-w-[14rem] flex-1">
               <Search
-                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-black/60 dark:text-white/60"
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
                 aria-hidden
               />
               <Input
@@ -712,10 +675,16 @@ export function PlantTransferOrdersView({
                   setSearchQuery(e.target.value);
                   setPage(1);
                 }}
-                placeholder="Search order no., plant, material, bin…"
-                className="h-9 bg-background pl-9 text-sm text-black dark:text-white"
+                placeholder="Search Order No., Plant, Material, Bin…"
+                className="h-9 bg-background pl-9 text-sm shadow-none"
               />
             </div>
+            {canWrite ? (
+              <Button size="sm" className="h-9 gap-1.5" onClick={() => start()}>
+                <Plus className="size-4" />
+                Create Order
+              </Button>
+            ) : null}
           </div>
 
           <Table>

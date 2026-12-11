@@ -1,3 +1,4 @@
+import { AppSelect } from "@/components/ui/select";
 import { useEffect, useId, useRef, useState } from "react";
 import { X, Camera, RefreshCw, ChevronDown } from "lucide-react";
 import { renderError } from "@/pages/workspace/workspace-helpers";
@@ -258,7 +259,7 @@ export function CameraQrModal({ title, onResult, onClose }) {
             type="button"
             className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
             onClick={handleClose}
-            aria-label="Close scanner"
+            aria-label="Close Scanner"
           >
             <X className="w-5 h-5" />
           </button>
@@ -297,7 +298,7 @@ export function CameraQrModal({ title, onResult, onClose }) {
             {isStarting && !cameraError && (
               <div className="absolute inset-0 z-20 bg-black/60 backdrop-blur-xs flex flex-col items-center justify-center gap-2 text-slate-300 text-xs font-medium">
                 <RefreshCw className="w-6 h-6 animate-spin text-blue-400" />
-                <span>Starting camera feed...</span>
+                <span>Starting Camera Feed...</span>
               </div>
             )}
 
@@ -330,7 +331,7 @@ export function CameraQrModal({ title, onResult, onClose }) {
               Select Camera:
             </label>
             <div className="relative flex-1">
-              <select
+              <AppSelect
                 id="camera-select-dropdown"
                 value={selectedCameraId}
                 onChange={(e) => setSelectedCameraId(e.target.value)}
@@ -348,7 +349,7 @@ export function CameraQrModal({ title, onResult, onClose }) {
                     FaceTime HD Camera (Built-in)
                   </option>
                 )}
-              </select>
+              </AppSelect>
               <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             </div>
           </div>

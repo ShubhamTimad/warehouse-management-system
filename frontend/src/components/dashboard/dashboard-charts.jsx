@@ -26,13 +26,16 @@ import {
 import { AdminTablePagination } from "@/components/layout/list-page-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { AppSelect } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import {
+  GAUGE,
+  GAUGE_HEIGHT,
+  GAUGE_INNER_TRACK_PATH,
+  GAUGE_TRACK_PATH,
+  GAUGE_WIDTH,
+  gaugeArcs,
+} from "@/components/dashboard/dashboard-gauge-math";
 
 function isoDay(value) {
   if (!value) return "";
@@ -194,166 +197,186 @@ function SemiCircleGaugeCard({
   onHoverKey,
   className,
 }) {
-  const radius = 84;
-  const halfCircumference = Math.PI * radius;
-  const total = segments.reduce((sum, seg) => sum + (Number(seg.value) || 0), 0);
-
-  let runningOffset = 0;
-  const computedSegments = segments.map((seg) => {
-    const val = Number(seg.value) || 0;
-    const arcLength = total > 0 ? (val / total) * halfCircumference : 0;
-    const offset = -runningOffset;
-    runningOffset += arcLength;
-    return { ...seg, val, arcLength, offset };
-  });
-
-  // Paint non-hovered larger segments first so small active slices and hovered slices stay crisp on top
-  const renderOrder = [...computedSegments]
-    .filter((seg) => seg.val > 0 && seg.arcLength > 0)
-    .sort((a, b) => {
-      const aHov = hoveredKey === a.key ? 1 : 0;
-      const bHov = hoveredKey === b.key ? 1 : 0;
-      if (aHov !== bHov) return aHov - bHov;
-      return b.val - a.val;
-    });
+  const slices = segments.map((seg) => ({
+    name: seg.key,
+    label: seg.label,
+    value: Number(seg.value) || 0,
+    color: seg.color,
+    onClick: seg.onClick,
+    title: seg.title,
+  }));
+  const total = slices.reduce((sum, sl) => sum + sl.value, 0);
+  const arcs = gaugeArcs(slices);
+  const activeSlice = hoveredKey ? slices.find((sl) => sl.name === hoveredKey) : null;
+  const readoutValue = activeSlice
+    ? Number(activeSlice.value || 0).toLocaleString()
+    : Number(centerValue || 0).toLocaleString();
+  const readoutCaption = activeSlice ? activeSlice.label : centerLabel;
 
   return (
-    <div
+    <section
       className={cn(
-        "flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs transition-all hover:shadow-md xl:p-3.5",
+        "@container flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-card shadow-[var(--app-shadow-surface)] transition-shadow duration-200 hover:shadow-[var(--app-shadow-elevated)]",
         className,
       )}
     >
-      {/* Header */}
-      <div className="flex shrink-0 items-center justify-between border-b border-slate-100 pb-1.5">
-        <div className="flex items-center gap-2">
-          <div className="flex size-6 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-700 xl:size-7">
-            <Icon className="size-3.5" />
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-muted/15 px-5 py-3.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-primary" aria-hidden>
+            <Icon className="size-[1.125rem]" />
           </div>
-          <h3 className="text-sm font-bold text-slate-900 xl:text-[15px]">{title}</h3>
+          <h3 className="truncate text-[15px] leading-snug font-semibold tracking-tight text-foreground">
+            {title}
+          </h3>
         </div>
         {headerRight}
       </div>
 
-      {/* Top KPI Summary Strip */}
-      <div
-        className={cn(
-          "mt-1.5 grid shrink-0 divide-x divide-slate-200/80",
-          kpis.length === 3 ? "grid-cols-3" : "grid-cols-2",
-        )}
-      >
-        {kpis.map((kpi) => {
-          const isHighlighted = hoveredKey === kpi.key || kpi.active;
-          return (
-            <button
-              key={kpi.key}
-              type="button"
-              onClick={kpi.onClick}
-              onMouseEnter={() => onHoverKey?.(kpi.key)}
-              onMouseLeave={() => onHoverKey?.(null)}
-              title={kpi.title}
-              className={cn(
-                "group flex cursor-pointer flex-col items-center justify-center px-2 py-0.5 text-center transition-colors focus:outline-none",
-                isHighlighted && "bg-slate-50/80 rounded-md",
-              )}
+      <div className="grid flex-1 grid-cols-1 items-center gap-6 px-5 py-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+        <div className="flex min-w-0 flex-col items-center">
+          <div
+            className={cn("relative w-full max-w-[230px]", onCenterClick && "cursor-pointer")}
+            onClick={() => onCenterClick?.()}
+          >
+            <svg
+              viewBox={`0 0 ${GAUGE_WIDTH} ${GAUGE_HEIGHT}`}
+              className="block h-auto w-full overflow-visible"
+              role="img"
+              aria-label={title}
             >
-              <span className="text-base font-extrabold leading-tight tracking-tight text-slate-900 tabular-nums xl:text-lg">
-                {Number(kpi.value || 0).toLocaleString()}
+              <path
+                d={GAUGE_INNER_TRACK_PATH}
+                fill="none"
+                stroke="var(--gauge-track)"
+                strokeWidth="1.5"
+                strokeDasharray="3 4"
+                strokeLinecap="round"
+                opacity="0.7"
+              />
+              <path
+                d={GAUGE_TRACK_PATH}
+                fill="none"
+                stroke="var(--gauge-track)"
+                strokeWidth={GAUGE.stroke}
+                strokeLinecap="round"
+              />
+              {arcs.map((arc) => {
+                const seg = slices.find((sl) => sl.name === arc.name);
+                const isActive = hoveredKey === arc.name;
+                const dimmed = hoveredKey != null && !isActive;
+                return (
+                  <path
+                    key={arc.name}
+                    d={arc.d}
+                    fill="none"
+                    stroke={arc.color}
+                    strokeWidth={isActive ? GAUGE.stroke + 2.5 : GAUGE.stroke}
+                    strokeLinecap="round"
+                    opacity={dimmed ? 0.35 : 1}
+                    className="cursor-pointer transition-all duration-200"
+                    onMouseEnter={() => onHoverKey?.(arc.name)}
+                    onMouseLeave={() => onHoverKey?.(null)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      seg?.onClick?.();
+                    }}
+                  />
+                );
+              })}
+            </svg>
+            <div className="pointer-events-none absolute inset-x-0 bottom-1 flex flex-col items-center text-center">
+              <span className="text-[1.75rem] leading-none font-bold tabular-nums tracking-tight text-foreground">
+                {readoutValue}
               </span>
-              <span className="mt-0.5 truncate text-[10px] font-medium text-slate-500 transition-colors group-hover:text-blue-600 xl:text-[11px]">
-                {kpi.label}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+              {readoutCaption ? (
+                <span className="mt-1.5 max-w-[9rem] truncate text-xs font-medium text-foreground/65">
+                  {readoutCaption}
+                </span>
+              ) : null}
+            </div>
+          </div>
 
-      {/* Semi-Circle Gauge Arc */}
-      <div className="relative flex min-h-0 flex-1 items-center justify-center pt-1">
-        <div className="relative flex h-full max-h-[124px] w-full max-w-[220px] items-center justify-center [@media(min-height:860px)]:2xl:max-h-[152px] [@media(min-height:860px)]:2xl:max-w-[260px]">
-          <svg className="h-full w-full overflow-visible" viewBox="0 0 220 124">
-            {/* Base Rounded Track */}
-            <path
-              d="M 26 108 A 84 84 0 0 1 194 108"
-              fill="none"
-              stroke="#e2e8f0"
-              strokeWidth="18"
-              strokeLinecap="round"
-            />
-            {renderOrder.map((seg) => {
-              const isHighlighted = hoveredKey === seg.key || seg.active;
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
+            {slices.map((sl) => {
+              const pct = total > 0 ? Math.round((sl.value / total) * 100) : 0;
+              const isActive = hoveredKey === sl.name;
               return (
-                <path
-                  key={seg.key}
-                  d="M 26 108 A 84 84 0 0 1 194 108"
-                  fill="none"
-                  stroke={seg.color}
-                  strokeWidth={isHighlighted ? 21 : 18}
-                  strokeLinecap="round"
-                  strokeDasharray={`${seg.arcLength} ${halfCircumference}`}
-                  strokeDashoffset={seg.offset}
-                  className="cursor-pointer transition-all duration-300 hover:opacity-90"
-                  onMouseEnter={() => onHoverKey?.(seg.key)}
+                <button
+                  key={sl.name}
+                  type="button"
+                  onClick={() => sl.onClick?.()}
+                  onMouseEnter={() => onHoverKey?.(sl.name)}
                   onMouseLeave={() => onHoverKey?.(null)}
-                  onClick={seg.onClick}
-                />
+                  className={cn(
+                    "inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-foreground/75 transition-opacity",
+                    hoveredKey != null && !isActive && "opacity-45",
+                  )}
+                >
+                  <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: sl.color }} aria-hidden />
+                  <span>{sl.label}</span>
+                  <span className="tabular-nums text-foreground/55">{pct}%</span>
+                </button>
               );
             })}
-          </svg>
-
-          {/* Center Value (Count, no percentage) */}
-          <div
-            role={onCenterClick ? "button" : undefined}
-            tabIndex={onCenterClick ? 0 : undefined}
-            onClick={onCenterClick}
-            onKeyDown={(e) => {
-              if (onCenterClick && (e.key === "Enter" || e.key === " ")) {
-                e.preventDefault();
-                onCenterClick();
-              }
-            }}
-            className={cn(
-              "absolute inset-x-0 bottom-2.5 flex flex-col items-center justify-center text-center",
-              onCenterClick ? "cursor-pointer" : "pointer-events-none",
-            )}
-          >
-            <span className="text-lg font-extrabold leading-none tracking-tight text-slate-900 tabular-nums xl:text-xl">
-              {Number(centerValue || 0).toLocaleString()}
-            </span>
-            <span className="mt-1 text-[10px] font-semibold text-slate-600 xl:text-[11px]">
-              {centerLabel}
-            </span>
           </div>
         </div>
-      </div>
 
-      {/* Bottom Centered Dot Legend */}
-      <div className="mt-1 flex shrink-0 flex-wrap items-center justify-center gap-x-5 gap-y-1 pt-0.5">
-        {segments.map((seg) => {
-          const isHighlighted = hoveredKey === seg.key || seg.active;
-          return (
+        <div className="flex flex-col gap-2.5">
+          {kpis.map((kpi) => {
+            const seg = slices.find((sl) => sl.name === kpi.key);
+            const isHighlighted = hoveredKey === kpi.key || kpi.active;
+            return (
+              <button
+                key={kpi.key}
+                type="button"
+                onClick={kpi.onClick}
+                onMouseEnter={() => onHoverKey?.(kpi.key)}
+                onMouseLeave={() => onHoverKey?.(null)}
+                title={kpi.title}
+                className={cn(
+                  "flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-left transition-colors duration-150",
+                  isHighlighted
+                    ? "border-border bg-muted/55"
+                    : "border-border/60 bg-muted/20 hover:bg-muted/35",
+                )}
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    className="size-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: seg?.color || "var(--primary)" }}
+                    aria-hidden
+                  />
+                  <span className="truncate text-xs font-medium text-foreground/70">
+                    {kpi.label}
+                  </span>
+                </div>
+                <span className="shrink-0 text-lg leading-none font-bold tabular-nums tracking-tight text-foreground">
+                  {Number(kpi.value || 0).toLocaleString()}
+                </span>
+              </button>
+            );
+          })}
+
+          {centerLabel ? (
             <button
-              key={`legend-${seg.key}`}
               type="button"
-              onClick={seg.onClick}
-              onMouseEnter={() => onHoverKey?.(seg.key)}
-              onMouseLeave={() => onHoverKey?.(null)}
-              title={seg.title}
-              className={cn(
-                "group flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 transition-colors hover:text-blue-600",
-                isHighlighted && "text-slate-900 underline",
-              )}
+              onClick={() => onCenterClick?.()}
+              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/20 px-3.5 py-2.5 text-left transition-colors duration-150 hover:border-border hover:bg-muted/45"
             >
-              <span
-                className="size-2.5 shrink-0 rounded-full"
-                style={{ backgroundColor: seg.color }}
-              />
-              <span>{seg.label}</span>
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="size-2.5 shrink-0 rounded-full bg-foreground/20" aria-hidden />
+                <span className="truncate text-xs font-medium text-foreground/70">
+                  {centerLabel}
+                </span>
+              </div>
+              <span className="shrink-0 text-lg leading-none font-bold tabular-nums tracking-tight text-foreground">
+                {Number(centerValue || 0).toLocaleString()}
+              </span>
             </button>
-          );
-        })}
+          ) : null}
+        </div>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -433,42 +456,19 @@ export function IssuedAndReservationChart({
           : "Overall";
 
   const timeframeDropdown = (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-7 gap-1.5 rounded-lg border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-slate-50 hover:border-slate-300"
-        >
-          <span>{timeframeLabel}</span>
-          <ChevronDown className="size-3.5 text-slate-500" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-32 p-1">
-        {[
-          { id: "day", label: "Day" },
-          { id: "week", label: "Week" },
-          { id: "month", label: "Month" },
-          { id: "all", label: "Overall" },
-        ].map((item) => (
-          <DropdownMenuItem
-            key={item.id}
-            className={cn(
-              "cursor-pointer text-xs font-medium",
-              timeframe === item.id &&
-                "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
-            )}
-            onClick={() => {
-              setTimeframe(item.id);
-              setHoveredSegment(null);
-            }}
-          >
-            {item.label}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <AppSelect
+      value={timeframe}
+      onValueChange={(next) => {
+        setTimeframe(next);
+        setHoveredSegment(null);
+      }}
+      className="h-8 w-28 text-xs font-semibold"
+    >
+      <option value="day">Day</option>
+      <option value="week">Week</option>
+      <option value="month">Month</option>
+      <option value="all">Overall</option>
+    </AppSelect>
   );
 
   const centerValue =
@@ -495,14 +495,14 @@ export function IssuedAndReservationChart({
           value: issueCount,
           label: "Issue Against Reservation",
           onClick: openIssuePage,
-          title: "Click to open Issue Against Reservation",
+          title: "Click to Open Issue Against Reservation",
         },
         {
           key: "return",
           value: returnCount,
           label: "Return Against Reservation",
           onClick: openReturnPage,
-          title: "Click to open Return Against Reservation",
+          title: "Click to Open Return Against Reservation",
         },
       ]}
       segments={[
@@ -512,7 +512,7 @@ export function IssuedAndReservationChart({
           value: issueCount,
           color: "#f97316",
           onClick: openIssuePage,
-          title: "Click to open Issue Against Reservation",
+          title: "Click to Open Issue Against Reservation",
         },
         {
           key: "return",
@@ -520,7 +520,7 @@ export function IssuedAndReservationChart({
           value: returnCount,
           color: "#3b82f6",
           onClick: openReturnPage,
-          title: "Click to open Return Against Reservation",
+          title: "Click to Open Return Against Reservation",
         },
       ]}
       centerValue={centerValue}
@@ -721,75 +721,33 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
   return (
     <div
       className={cn(
-        "flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs transition-all hover:shadow-md xl:p-3.5",
+        "flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-card shadow-[var(--app-shadow-surface)] transition-shadow duration-200 hover:shadow-[var(--app-shadow-elevated)]",
         className,
       )}
     >
       {/* Header section with icon, title, subtitle and pill select dropdown */}
-      <div className="mb-1.5 flex items-center justify-between border-b border-slate-100 pb-1.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-muted/15 px-5 py-3.5">
         <div className="flex items-center gap-2">
-          <div className="flex size-6 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-700 xl:size-7">
-            <BarChart3 className="size-3.5" />
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-primary">
+            <BarChart3 className="size-[1.125rem]" />
           </div>
-          <div>
-            <h3 className="text-sm font-bold leading-snug text-slate-900 xl:text-[15px]">
-              {titleSubtitle || "Good Receipt Trend"}
-            </h3>
-          </div>
+          <h3 className="truncate text-[15px] leading-snug font-semibold tracking-tight text-foreground">
+            {titleSubtitle || "Good Receipt Trend"}
+          </h3>
         </div>
 
-        {/* Clean Dropdown with V Down Arrow (Day, Week, Month) */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-7 gap-1.5 rounded-lg border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-slate-50 hover:border-slate-300"
-            >
-              <span>{timeframe === "day" ? "Day" : timeframe === "week" ? "Week" : "Month"}</span>
-              <ChevronDown className="size-3.5 text-slate-500" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-28 p-1">
-            <DropdownMenuItem
-              className={cn(
-                "cursor-pointer text-xs font-medium",
-                timeframe === "day" && "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
-              )}
-              onClick={() => {
-                setTimeframe("day");
-                setActivePoint(null);
-              }}
-            >
-              Day
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className={cn(
-                "cursor-pointer text-xs font-medium",
-                timeframe === "week" && "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
-              )}
-              onClick={() => {
-                setTimeframe("week");
-                setActivePoint(null);
-              }}
-            >
-              Week
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className={cn(
-                "cursor-pointer text-xs font-medium",
-                timeframe === "month" && "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
-              )}
-              onClick={() => {
-                setTimeframe("month");
-                setActivePoint(null);
-              }}
-            >
-              Month
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <AppSelect
+          value={timeframe}
+          onValueChange={(next) => {
+            setTimeframe(next);
+            setActivePoint(null);
+          }}
+          className="h-8 w-24 text-xs font-semibold"
+        >
+          <option value="day">Day</option>
+          <option value="week">Week</option>
+          <option value="month">Month</option>
+        </AppSelect>
       </div>
 
       {/* SVG Bar Chart with Y-Axis scale, grid lines & X-Axis labels */}
@@ -823,7 +781,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
                   fill="#0f172a"
                   fontSize="9.5"
                   fontWeight="600"
-                  className="select-none tabular-nums font-mono text-[9px] font-bold fill-slate-900 dark:fill-slate-100"
+                  className="select-none tabular-nums font-mono text-[9px] font-bold fill-foreground"
                 >
                   {v}
                 </text>
@@ -890,7 +848,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
                   fill={valueColor}
                   fontSize={valueFontSize}
                   fontWeight={valueFontWeight}
-                  className="pointer-events-none font-mono text-[11px] font-bold tabular-nums select-none fill-slate-900 dark:fill-slate-100 group-hover:fill-blue-600"
+                  className="pointer-events-none font-mono text-[11px] font-bold tabular-nums select-none fill-foreground group-hover:fill-status-info"
                 >
                   {d.value}
                 </text>
@@ -931,8 +889,8 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
                   fontSize={xAxisFontSize}
                   fontWeight="600"
                   className={cn(
-                    "pointer-events-none select-none font-bold text-[10px] fill-slate-900 dark:fill-slate-100 transition-colors",
-                    isHovered && "fill-blue-600 dark:fill-blue-400"
+                    "pointer-events-none select-none font-bold text-[10px] fill-foreground transition-colors",
+                    isHovered && "fill-status-info"
                   )}
                 >
                   {d.label}
@@ -955,7 +913,7 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
           return (
             <div
               className={cn(
-                "pointer-events-none absolute z-30 whitespace-nowrap rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-md transition-transform -translate-x-1/2",
+                "pointer-events-none absolute z-30 whitespace-nowrap rounded-md border border-foreground bg-foreground px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-md transition-transform -translate-x-1/2",
                 isHighBar ? "top-2" : "-translate-y-full"
               )}
               style={{
@@ -964,9 +922,9 @@ export function GoodsReceiptTrendChart({ goodsReceipts = [], onNavigateToPage, c
               }}
             >
               <div className="flex items-center gap-1.5">
-                <span className="font-bold text-blue-400">{current.label}:</span>
+                <span className="font-bold text-status-info">{current.label}:</span>
                 <span className="tabular-nums font-bold text-white">
-                  {count} {count === 1 ? "GR Unit" : "GR Units"}
+                  {count} {count === 1 ? "GR Unit" : "GR Unit"}
                 </span>
               </div>
 
@@ -1176,7 +1134,7 @@ export function StockStatusOverviewChart({
           label: "Low Stock",
           active: selectedStatusFilter === "Low Stock",
           onClick: () => navigateToMaterialStatus("LOW"),
-          title: "Click to view Low Stock materials in Material Master",
+          title: "Click to View Low Stock Material in Material Master",
         },
         {
           key: "out",
@@ -1184,7 +1142,7 @@ export function StockStatusOverviewChart({
           label: "Out of Stock",
           active: selectedStatusFilter === "Out of Stock",
           onClick: () => navigateToMaterialStatus("OUT"),
-          title: "Click to view Out of Stock materials in Material Master",
+          title: "Click to View Out of Stock Material in Material Master",
         },
       ]}
       segments={[
@@ -1195,7 +1153,7 @@ export function StockStatusOverviewChart({
           color: "#f97316",
           active: selectedStatusFilter === "Low Stock",
           onClick: () => navigateToMaterialStatus("LOW"),
-          title: "Click to view Low Stock materials in Material Master",
+          title: "Click to View Low Stock Material in Material Master",
         },
         {
           key: "out",
@@ -1204,7 +1162,7 @@ export function StockStatusOverviewChart({
           color: "#ef4444",
           active: selectedStatusFilter === "Out of Stock",
           onClick: () => navigateToMaterialStatus("OUT"),
-          title: "Click to view Out of Stock materials in Material Master",
+          title: "Click to View Out of Stock Material in Material Master",
         },
       ]}
       centerValue={centerCount}
@@ -1309,19 +1267,19 @@ export function MaterialsRequiringAttentionTable({
     <div
       id="materials-attention-table"
       className={cn(
-        "flex flex-col rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs transition-all hover:shadow-md xl:p-6",
+        "flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-card shadow-[var(--app-shadow-surface)] transition-shadow duration-200 hover:shadow-[var(--app-shadow-elevated)]",
         className,
       )}
     >
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2 xl:pb-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-muted/15 px-5 py-3.5">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+          <h3 className="text-[15px] leading-snug font-semibold tracking-tight text-foreground">
             {statusFilter === "Low Stock"
-              ? "LOW STOCK MATERIALS"
+              ? "Low Stock Material"
               : statusFilter === "Out of Stock"
-                ? "OUT OF STOCK MATERIALS"
-                : "MATERIALS REQUIRING ATTENTION"}
+                ? "Out of Stock Material"
+                : "Material Requiring Attention"}
           </h3>
           <div className="flex items-center gap-1.5">
             <button
@@ -1330,8 +1288,8 @@ export function MaterialsRequiringAttentionTable({
               className={cn(
                 "rounded-md px-2 py-0.5 text-[11px] font-bold transition-all cursor-pointer",
                 statusFilter === "all" || !statusFilter
-                  ? "bg-slate-900 text-white shadow-2xs"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200",
+                  ? "bg-foreground text-white shadow-[var(--app-shadow-surface)]"
+                  : "bg-muted text-foreground hover:bg-muted",
               )}
             >
               ALL ({counts.all})
@@ -1342,8 +1300,8 @@ export function MaterialsRequiringAttentionTable({
               className={cn(
                 "rounded-md px-2 py-0.5 text-[11px] font-bold transition-all cursor-pointer",
                 statusFilter === "Low Stock"
-                  ? "bg-orange-600 text-white shadow-2xs"
-                  : "bg-orange-50 text-orange-700 hover:bg-orange-100 border border-orange-200",
+                  ? "bg-status-warning text-white shadow-[var(--app-shadow-surface)]"
+                  : "bg-status-warning/10 text-status-warning hover:bg-status-warning/10 border border-status-warning/30",
               )}
             >
               Low Stock ({counts.low})
@@ -1354,8 +1312,8 @@ export function MaterialsRequiringAttentionTable({
               className={cn(
                 "rounded-md px-2 py-0.5 text-[11px] font-bold transition-all cursor-pointer",
                 statusFilter === "Out of Stock"
-                  ? "bg-rose-600 text-white shadow-2xs"
-                  : "bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200",
+                  ? "bg-status-danger text-white shadow-[var(--app-shadow-surface)]"
+                  : "bg-status-danger/10 text-status-danger hover:bg-status-danger/10 border border-status-danger/30",
               )}
             >
               Out of Stock ({counts.out})
@@ -1371,7 +1329,7 @@ export function MaterialsRequiringAttentionTable({
               onStatusFilterChange?.("all");
               setCurrentPage(1);
             }}
-            className="text-xs font-bold text-slate-900 hover:text-black dark:text-white dark:hover:text-slate-200 transition-colors cursor-pointer"
+            className="text-xs font-bold text-foreground hover:text-black transition-colors cursor-pointer"
           >
             {showAll ? "Show Attention Only" : "View all warehouse stock"}
           </button>
@@ -1379,24 +1337,24 @@ export function MaterialsRequiringAttentionTable({
       </div>
 
       {/* Table — paginated, no inner scroller */}
-      <div className="my-2 overflow-x-auto rounded-lg border border-slate-200/80">
-        <table className="w-full text-left text-sm text-slate-800">
+      <div className="my-2 overflow-x-auto rounded-lg border border-border">
+        <table className="w-full text-left text-sm text-foreground">
           <thead>
-            <tr className="border-b border-slate-200/80 bg-slate-50/90 dark:bg-slate-850 dark:border-slate-800">
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Material Code</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Material Description</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Warehouse</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Available Qty</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">UOM</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Min. Stock</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Reorder Value</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Status</th>
+            <tr className="border-b border-border bg-muted/40">
+              <th className="whitespace-nowrap px-5 py-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Material Code</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Material Description</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Warehouse</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Available Qty</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">UOM</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Min. Stock</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Reorder Value</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Status</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-border">
             {paginatedRows.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-5 py-10 text-center text-sm text-slate-500">
+                <td colSpan={8} className="px-5 py-10 text-center text-sm text-muted-foreground">
                   No materials requiring attention.
                 </td>
               </tr>
@@ -1411,34 +1369,34 @@ export function MaterialsRequiringAttentionTable({
                   <tr
                     key={row.code}
                     onClick={() => onNavigateToPage?.("material-master", { tab: targetTab })}
-                    className="cursor-pointer transition-colors hover:bg-blue-50/70"
+                    className="cursor-pointer transition-colors hover:bg-status-info/10"
                     title={
                       isOutOfStock
-                        ? `Click to view Out of Stock materials in Material Master`
+                        ? `Click to view Out of Stock material in Material Master`
                         : isLowStock
-                          ? `Click to view Low Stock materials in Material Master`
+                          ? `Click to view Low Stock material in Material Master`
                           : `Click to view in Material Master`
                     }
                   >
-                    <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
+                    <td className="px-5 py-3.5 text-sm font-medium text-foreground">
                       {row.code}
                     </td>
-                    <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
+                    <td className="px-5 py-3.5 text-sm font-medium text-foreground">
                       {row.name}
                     </td>
-                    <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
+                    <td className="px-5 py-3.5 text-sm font-medium text-foreground">
                       {row.warehouse}
                     </td>
-                    <td className={cn("px-5 py-3.5 text-sm font-medium tabular-nums", isQtyAlert ? "text-rose-600 font-semibold" : "text-slate-800 dark:text-slate-100")}>
+                    <td className={cn("px-5 py-3.5 text-sm font-medium tabular-nums", isQtyAlert ? "text-status-danger font-semibold" : "text-foreground")}>
                       {typeof row.qty === "number" ? row.qty.toLocaleString() : row.qty}
                     </td>
-                    <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
+                    <td className="px-5 py-3.5 text-sm font-medium text-foreground">
                       {row.uom}
                     </td>
-                    <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
+                    <td className="px-5 py-3.5 text-sm font-medium text-foreground">
                       {row.minStock}
                     </td>
-                    <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
+                    <td className="px-5 py-3.5 text-sm font-medium text-foreground">
                       {row.reorderLevel}
                     </td>
                     <td className="px-5 py-3.5">
@@ -1448,8 +1406,8 @@ export function MaterialsRequiringAttentionTable({
                             e.stopPropagation();
                             onNavigateToPage?.("material-master", { tab: "OUT" });
                           }}
-                          className="inline-flex items-center rounded-md bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-600 border border-rose-100 cursor-pointer hover:bg-rose-100 transition-colors"
-                          title="Click to view Out of Stock materials in Material Master"
+                          className="inline-flex items-center rounded-md bg-status-danger/10 px-2.5 py-1 text-[11px] font-bold text-status-danger border border-status-danger/30 cursor-pointer hover:bg-status-danger/10 transition-colors"
+                          title="Click to View Out of Stock Material in Material Master"
                         >
                           Out of Stock
                         </span>
@@ -1459,8 +1417,8 @@ export function MaterialsRequiringAttentionTable({
                             e.stopPropagation();
                             onNavigateToPage?.("material-master", { tab: "LOW" });
                           }}
-                          className="inline-flex items-center rounded-md bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 border border-amber-100 cursor-pointer hover:bg-amber-100 transition-colors"
-                          title="Click to view Low Stock materials in Material Master"
+                          className="inline-flex items-center rounded-md bg-status-warning/10 px-2.5 py-1 text-[11px] font-bold text-status-warning border border-status-warning/30 cursor-pointer hover:bg-status-warning/10 transition-colors"
+                          title="Click to View Low Stock Material in Material Master"
                         >
                           Low Stock
                         </span>
@@ -1470,8 +1428,8 @@ export function MaterialsRequiringAttentionTable({
                             e.stopPropagation();
                             onNavigateToPage?.("material-master", { tab: "SUFFICIENT" });
                           }}
-                          className="inline-flex items-center rounded-md bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 border border-emerald-100 cursor-pointer hover:bg-emerald-100 transition-colors"
-                          title="Click to view Sufficient Stock materials in Material Master"
+                          className="inline-flex items-center rounded-md bg-status-success/10 px-2.5 py-1 text-[11px] font-bold text-status-success border border-status-success/30 cursor-pointer hover:bg-status-success/10 transition-colors"
+                          title="Click to View Sufficient Stock Material in Material Master"
                         >
                           Sufficient Stock
                         </span>
@@ -1485,8 +1443,8 @@ export function MaterialsRequiringAttentionTable({
         </table>
       </div>
 
-      {serverEnabled && remote.error ? <p role="alert" className="text-sm text-red-600">{remote.error}</p> : null}
-      {serverEnabled && remote.loading ? <p role="status" className="text-sm text-muted-foreground">Loading materials…</p> : null}
+      {serverEnabled && remote.error ? <p role="alert" className="text-sm text-status-danger">{remote.error}</p> : null}
+      {serverEnabled && remote.loading ? <p role="status" className="text-sm text-muted-foreground">Loading Materials…</p> : null}
       {/* Pagination Footer */}
       <AdminTablePagination
         page={currentPage}
@@ -1623,18 +1581,18 @@ export function MovementCountChart({
   return (
     <div
       className={cn(
-        "flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-xs transition-all hover:shadow-md xl:p-3.5",
+        "flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-card shadow-[var(--app-shadow-surface)] transition-shadow duration-200 hover:shadow-[var(--app-shadow-elevated)]",
         className,
       )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-100 pb-1.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-muted/15 px-5 py-3.5">
         <div className="flex items-center gap-2">
-          <div className="flex size-6 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-700 xl:size-7">
-            <BarChart3 className="size-3.5" />
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-primary">
+            <BarChart3 className="size-[1.125rem]" />
           </div>
-          <h3 className="text-sm font-bold text-slate-900 xl:text-[15px]">Movement Count</h3>
+          <h3 className="truncate text-[15px] leading-snug font-semibold tracking-tight text-foreground">Movement Count</h3>
         </div>
-        <div className="flex flex-wrap items-center gap-1 text-[10px] font-bold text-slate-700">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-foreground/75">
           <label className="flex items-center gap-1">
             From
             <Input
@@ -1642,7 +1600,7 @@ export function MovementCountChart({
               value={fromDate}
               max={toDate || undefined}
               onChange={(event) => setFromDate(event.target.value)}
-              className="h-6 w-[100px] rounded-md border border-slate-200 bg-white px-1.5 text-[10px] font-medium text-slate-900 shadow-none xl:h-7 xl:w-[108px] xl:text-[11px]"
+              className="h-6 w-[100px] rounded-md border border-border bg-card px-1.5 text-[10px] font-medium text-foreground shadow-none xl:h-7 xl:w-[108px] xl:text-[11px]"
             />
           </label>
           <label className="flex items-center gap-1">
@@ -1652,7 +1610,7 @@ export function MovementCountChart({
               value={toDate}
               min={fromDate || undefined}
               onChange={(event) => setToDate(event.target.value)}
-              className="h-6 w-[100px] rounded-md border border-slate-200 bg-white px-1.5 text-[10px] font-medium text-slate-900 shadow-none xl:h-7 xl:w-[108px] xl:text-[11px]"
+              className="h-6 w-[100px] rounded-md border border-border bg-card px-1.5 text-[10px] font-medium text-foreground shadow-none xl:h-7 xl:w-[108px] xl:text-[11px]"
             />
           </label>
         </div>
@@ -1664,14 +1622,14 @@ export function MovementCountChart({
             type="button"
             key={`legend-${row.key}`}
             onClick={() => onNavigateToPage?.(row.pageKey, { fromDate, toDate })}
-            className="group flex cursor-pointer items-center gap-1 rounded-sm px-1 py-0.5 text-[10px] transition-colors hover:bg-slate-100 xl:text-[11px]"
+            className="group flex cursor-pointer items-center gap-1 rounded-sm px-1 py-0.5 text-[10px] transition-colors hover:bg-muted xl:text-[11px]"
             title={`Click to open ${row.label}`}
           >
             <span
               className="size-2 shrink-0 rounded-full transition-transform group-hover:scale-125"
               style={{ backgroundColor: row.color }}
             />
-            <span className="font-bold text-slate-900 transition-colors group-hover:text-blue-600 group-hover:underline">
+            <span className="font-bold text-foreground transition-colors group-hover:text-status-info group-hover:underline">
               {row.label}
             </span>
           </button>
@@ -1679,16 +1637,16 @@ export function MovementCountChart({
       </div>
 
       <div className="mt-1.5 flex min-h-0 flex-1 gap-1.5">
-        <div className="flex h-full w-4 flex-col justify-between pb-0.5 pt-4 text-right text-[9px] font-bold text-slate-900 dark:text-slate-100 xl:w-5 xl:text-[10px]">
+        <div className="flex h-full w-4 flex-col justify-between pb-0.5 pt-4 text-right text-[9px] font-bold text-foreground xl:w-5 xl:text-[10px]">
           {rows.ticks.map((tick) => (
             <span key={tick}>{tick}</span>
           ))}
         </div>
 
-        <div className="relative min-h-0 flex-1 border-b border-l border-slate-200">
+        <div className="relative min-h-0 flex-1 border-b border-l border-border">
           <div className="absolute inset-0 flex flex-col justify-between py-0">
             {rows.ticks.map((tick) => (
-              <div key={`grid-${tick}`} className="border-t border-slate-100" />
+              <div key={`grid-${tick}`} className="border-t border-border/60" />
             ))}
           </div>
 
@@ -1711,15 +1669,15 @@ export function MovementCountChart({
                 title={`Click to open ${row.label}`}
               >
                 {hoveredKey === row.key ? (
-                  <div className="absolute -top-1 left-1/2 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-md">
+                  <div className="absolute -top-1 left-1/2 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-foreground bg-foreground px-2 py-1 text-[10px] font-semibold text-white shadow-md">
                     {row.label}: {row.count.toLocaleString()} · Open ↗
                   </div>
                 ) : null}
-                <span className="mb-0.5 font-mono text-[11px] font-bold tabular-nums text-slate-900 transition-colors group-hover:text-blue-600 xl:text-xs">
+                <span className="mb-0.5 font-mono text-[11px] font-bold tabular-nums text-foreground transition-colors group-hover:text-status-info xl:text-xs">
                   {row.count.toLocaleString()}
                 </span>
                 <div
-                  className="w-full rounded-t-[3px] shadow-2xs transition-all duration-300 group-hover:scale-x-105 group-active:scale-95"
+                  className="w-full rounded-t-[3px] shadow-[var(--app-shadow-surface)] transition-all duration-300 group-hover:scale-x-105 group-active:scale-95"
                   style={{
                     height: `${row.pct}%`,
                     minHeight: row.count > 0 ? "0.5rem" : 0,
@@ -1838,30 +1796,28 @@ export function OperationsTaskBacklogChart({
   return (
     <div
       className={cn(
-        "flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all hover:shadow-md",
+        "flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-card shadow-[var(--app-shadow-surface)] transition-shadow duration-200 hover:shadow-[var(--app-shadow-elevated)]",
         className,
       )}
     >
-      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-muted/15 px-5 py-3.5">
         <div className="flex items-center gap-2">
-          <div className="flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-700">
-            <BarChart3 className="size-4" />
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-primary">
+            <BarChart3 className="size-[1.125rem]" />
           </div>
-          <div>
-            <h3 className="text-base font-bold text-slate-900">
-              Task Progress
-            </h3>
-          </div>
+          <h3 className="truncate text-[15px] leading-snug font-semibold tracking-tight text-foreground">
+            Task Progress
+          </h3>
         </div>
-        <div className="flex items-center gap-2 text-[10px] font-bold">
-          <span className="flex items-center gap-1 text-blue-600">
-            <span className="size-2 rounded-full bg-blue-500" /> Open
+        <div className="flex items-center gap-2.5 text-xs font-medium">
+          <span className="flex items-center gap-1 text-status-info">
+            <span className="size-2 rounded-full bg-status-info" /> Open
           </span>
-          <span className="flex items-center gap-1 text-amber-600">
-            <span className="size-2 rounded-full bg-amber-500" /> In Progress
+          <span className="flex items-center gap-1 text-status-warning">
+            <span className="size-2 rounded-full bg-status-warning" /> In Progress
           </span>
-          <span className="flex items-center gap-1 text-emerald-600">
-            <span className="size-2 rounded-full bg-emerald-500" /> Completed
+          <span className="flex items-center gap-1 text-status-success">
+            <span className="size-2 rounded-full bg-status-success" /> Completed
           </span>
         </div>
       </div>
@@ -1878,8 +1834,8 @@ export function OperationsTaskBacklogChart({
           return (
             <div key={cat.label} className="space-y-1.5">
               <div className="flex items-center justify-between text-sm font-bold">
-                <span className="text-slate-900">{cat.label}</span>
-                <span className="text-slate-500 text-[11px] font-normal">
+                <span className="text-foreground">{cat.label}</span>
+                <span className="text-muted-foreground text-[11px] font-normal">
                   {isTransfer
                     ? `${cat.open} open · ${cat.done} completed`
                     : `${cat.open} open · ${cat.inProgress} in progress · ${cat.done} completed`}
@@ -1887,19 +1843,19 @@ export function OperationsTaskBacklogChart({
               </div>
 
               {/* Stacked Horizontal Bar */}
-              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
                 <div
-                  className="bg-blue-500 transition-all duration-500"
+                  className="bg-status-info transition-all duration-500"
                   style={{ width: `${openPct}%` }}
                   title={`Open: ${cat.open}`}
                 />
                 <div
-                  className="bg-amber-400 transition-all duration-500"
+                  className="bg-status-warning/60 transition-all duration-500"
                   style={{ width: `${inProgressPct}%` }}
                   title={`In Progress: ${cat.inProgress}`}
                 />
                 <div
-                  className="bg-emerald-500 transition-all duration-500"
+                  className="bg-status-success transition-all duration-500"
                   style={{ width: `${donePct}%` }}
                   title={`Completed: ${cat.done}`}
                 />

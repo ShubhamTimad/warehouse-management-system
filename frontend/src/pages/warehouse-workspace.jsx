@@ -153,7 +153,7 @@ const WORKSPACE_PAGE_META = {
   "quality-inspection": {
     groupKey: "inbound",
     title: "Quality Inspection",
-    description: "Inspect received lots, accept or reject quantity, then continue to label print and putaway.",
+    description: "Inspect Received Lots, Accept or Reject Quantity, Then Continue to Label Print and Putaway.",
   },
   "label-print": {
     groupKey: "inbound",
@@ -308,11 +308,11 @@ const WORKSPACE_PAGE_META = {
   reports: {
     groupKey: "reports",
     title: "Report",
-    description: "Goods receipt, issue against reservation, and physical inventory reports.",
+    description: "Goods Receipt, Issue Against Reservation, and Physical Inventory Report.",
   },
   "physical-documents": {
     groupKey: "physical",
-    title: "Inventory Count Documents",
+    title: "Inventory Count Document",
     description:
       "Open inventory count sessions and review count readiness across warehouses.",
   },
@@ -329,7 +329,7 @@ const WORKSPACE_PAGE_META = {
   },
   "admin-masters": {
     groupKey: "masters",
-    title: "Masters",
+    title: "Master",
     description:
       "Configure plants, warehouses, storage locations, and bins.",
   },
@@ -342,12 +342,12 @@ const WORKSPACE_PAGE_META = {
   "admin-roles": {
     groupKey: "masters",
     title: "Role",
-    description: "Define roles and assign permissions for workspace access.",
+    description: "Define Role and Assign Permission for Workspace Access.",
   },
   "admin-permissions": {
     groupKey: "masters",
     title: "Permission",
-    description: "Review the permission catalog and sync module permissions.",
+    description: "Review the Permission Catalog and Sync Module Permission.",
   },
   "admin-settings": {
     groupKey: "masters",
@@ -1087,10 +1087,10 @@ export function WarehouseWorkspacePage() {
 
   // If active page is quality inspection but QI is disabled for the current active warehouse, redirect
   useEffect(() => {
-    if (activePage === "quality-inspection" && !isQiEnabledForActiveWarehouse) {
+    if (activePage === "quality-inspection" && !isSuperAdmin && !isQiEnabledForActiveWarehouse) {
       openWorkspacePage("goods-receipts");
     }
-  }, [activePage, isQiEnabledForActiveWarehouse]);
+  }, [activePage, isSuperAdmin, isQiEnabledForActiveWarehouse]);
 
   const assignedPlants = useMemo(() => {
     const catalog = goodsReceiptFormOptions?.plants ?? [];
@@ -1143,12 +1143,12 @@ export function WarehouseWorkspacePage() {
           .toUpperCase() === String(whCode || "").trim().toUpperCase(),
     );
     if (!allowed) {
-      toast.error("That warehouse is outside your role WH scope.");
+      toast.error("That Warehouse Is Outside Your Role WH Scope.");
       return;
     }
     setActiveWarehouseCode(whCode);
     localStorage.setItem("wms_active_warehouse", whCode);
-    toast.success(`Active working warehouse set to ${whCode}`);
+    toast.success(`Active Working Warehouse Set to ${whCode}`);
   }
 
   // Sync URL tab into backend filter when navigating to Material Master
@@ -1222,6 +1222,11 @@ export function WarehouseWorkspacePage() {
 
   // Materials Handlers
   async function handleOpenMaterial(material) {
+    if (material?.material_code && searchParams.get("material") !== material.material_code) {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.set("material", material.material_code);
+      setSearchParams(nextParams);
+    }
     setMaterialDetailLoading(true);
     setMaterialGoodsReceiptsLoading(true);
     setMaterialMovementHistoryLoading(true);
@@ -1250,11 +1255,35 @@ export function WarehouseWorkspacePage() {
   }
 
   function handleCloseMaterial() {
+    if (searchParams.has("material")) {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("material");
+      setSearchParams(nextParams, { replace: true });
+    }
     setSelectedMaterial(null);
     setSelectedMaterialQuants([]);
     setSelectedMaterialGoodsReceipts([]);
     setSelectedMaterialMovementHistory(null);
   }
+
+  useEffect(() => {
+    if (activePage !== "material-master") return;
+    const materialCodeParam = searchParams.get("material");
+    if (!materialCodeParam) {
+      if (selectedMaterial) {
+        setSelectedMaterial(null);
+        setSelectedMaterialQuants([]);
+        setSelectedMaterialGoodsReceipts([]);
+        setSelectedMaterialMovementHistory(null);
+      }
+      return;
+    }
+    if (selectedMaterial?.material_code === materialCodeParam) return;
+    const match = materialMasterItems.find(
+      (item) => item.material_code === materialCodeParam,
+    );
+    void handleOpenMaterial(match || { material_code: materialCodeParam });
+  }, [activePage, searchParams]);
 
   async function handleCreateMaterial() {
     if (
@@ -1262,14 +1291,14 @@ export function WarehouseWorkspacePage() {
       !materialForm.material_name?.trim() ||
       !materialForm.base_uom?.trim()
     ) {
-      toast.error("Material code, description, and unit of measure are required.");
-      throw new Error("Validation failed");
+      toast.error("Material Code, Description, and Unit of Measure Are Required.");
+      throw new Error("Validation Failed");
     }
 
     setWorking("material-create");
     try {
       const saved = await createMaterial(materialForm);
-      toast.success(`${saved.material_code} created successfully.`);
+      toast.success(`${saved.material_code} Created Successfully.`);
       await loadMaterialData(null, { forceSummary: true });
       handleCloseMaterial();
       setMaterialMasterView("list");
@@ -1287,8 +1316,8 @@ export function WarehouseWorkspacePage() {
       !materialForm.material_name?.trim() ||
       !materialForm.base_uom?.trim()
     ) {
-      toast.error("Material description and unit of measure are required.");
-      throw new Error("Validation failed");
+      toast.error("Material Description and Unit of Measure Are Required.");
+      throw new Error("Validation Failed");
     }
 
     setWorking("material-update");
@@ -1297,7 +1326,7 @@ export function WarehouseWorkspacePage() {
         selectedMaterial.material_code || selectedMaterial.id,
         materialForm,
       );
-      toast.success(`${saved.material_code} updated successfully.`);
+      toast.success(`${saved.material_code} Updated Successfully.`);
       await loadMaterialData(null, { forceSummary: true });
       handleCloseMaterial();
       setMaterialMasterView("list");
@@ -1468,24 +1497,24 @@ export function WarehouseWorkspacePage() {
 
   async function handleSaveGoodsReceipt() {
     if (!goodsReceiptForm.plant_code || !goodsReceiptForm.warehouse_code || !goodsReceiptForm.supplier_code) {
-      toast.error("Plant, warehouse, and supplier are required.");
+      toast.error("Plant, Warehouse, and Supplier Are Required.");
       return;
     }
     const today = getTodayDateString();
     if (!goodsReceiptForm.posting_date) {
-      toast.error("Posting Date is required.");
+      toast.error("Posting Date Is Required.");
       return;
     }
     if (!goodsReceiptForm.document_date) {
-      toast.error("PO date is required.");
+      toast.error("PO Date Is Required.");
       return;
     }
     if (goodsReceiptForm.posting_date > today) {
-      toast.error("Posting Date cannot be later than the current date.");
+      toast.error("Posting Date Cannot Be Later Than the Current Date.");
       return;
     }
     if (goodsReceiptForm.document_date > today) {
-      toast.error("PO date cannot be later than the current date.");
+      toast.error("PO Date Cannot Be Later Than the Current Date.");
       return;
     }
     if (
@@ -1493,47 +1522,47 @@ export function WarehouseWorkspacePage() {
       goodsReceiptForm.posting_date &&
       goodsReceiptForm.document_date > goodsReceiptForm.posting_date
     ) {
-      toast.error("PO date cannot be later than the Posting Date.");
+      toast.error("PO Date Cannot Be Later Than the Posting Date.");
       return;
     }
 
     if (goodsReceiptForm.remarks && goodsReceiptForm.remarks.trim().length > 500) {
-      toast.error("Remarks cannot exceed 500 characters.");
+      toast.error("Remarks Cannot Exceed 500 Characters.");
       return;
     }
 
     if (!goodsReceiptForm.items || goodsReceiptForm.items.length === 0) {
-      toast.error("At least one line item is required.");
+      toast.error("At Least One Line Item Is Required.");
       return;
     }
 
     for (const [idx, item] of goodsReceiptForm.items.entries()) {
       if (!item.material_code?.trim()) {
-        toast.error(`Material is required for Line ${idx + 1}.`);
+        toast.error(`Material Is Required for Line ${idx + 1}.`);
         return;
       }
       if (!item.quantity || Number(item.quantity) <= 0) {
-        toast.error(`Valid quantity is required for Line ${idx + 1} (${item.material_code}).`);
+        toast.error(`Valid Quantity Is Required for Line ${idx + 1} (${item.material_code}).`);
         return;
       }
       if (!(item.uom || item.base_uom)?.trim()) {
-        toast.error(`Unit of Measure is required for Line ${idx + 1} (${item.material_code}).`);
+        toast.error(`Unit of Measure Is Required for Line ${idx + 1} (${item.material_code}).`);
         return;
       }
       if (item.item_text && item.item_text.trim().length > 500) {
-        toast.error(`Description on Line ${idx + 1} cannot exceed 500 characters.`);
+        toast.error(`Description on Line ${idx + 1} Cannot Exceed 500 Characters.`);
         return;
       }
       if (item.material_description && item.material_description.trim().length > 500) {
-        toast.error(`Material description on Line ${idx + 1} cannot exceed 500 characters.`);
+        toast.error(`Material Description on Line ${idx + 1} Cannot Exceed 500 Characters.`);
         return;
       }
       if (item.batch_code?.trim() && item.batch_code.trim().length <= 4) {
-        toast.error(`Batch Code must be more than 4 characters on Line ${idx + 1} (${item.material_code}).`);
+        toast.error(`Batch Code Must Be More Than 4 Characters on Line ${idx + 1} (${item.material_code}).`);
         return;
       }
       if (item.manufacturing_date && item.manufacturing_date > today) {
-        toast.error(`Manufacture date cannot be later than today for ${item.material_code} on Line ${idx + 1}.`);
+        toast.error(`Manufacture Date Cannot Be Later Than Today for ${item.material_code} on Line ${idx + 1}.`);
         return;
       }
     }
@@ -1670,7 +1699,7 @@ export function WarehouseWorkspacePage() {
       const options = await api.get("/warehouse/orders/form-options", { auth: true });
       setWarehouseOrderFormOptions(options);
     } catch (e) {
-      toast.error("Failed to load order options");
+      toast.error("Failed to Load Order Option");
     }
   }
 
@@ -1697,7 +1726,7 @@ export function WarehouseWorkspacePage() {
 
   async function handleCreateWarehouseOrder() {
     if (!warehouseOrderForm.plant_code?.trim()) {
-      toast.error("Plant code is required.");
+      toast.error("Plant Code Is Required.");
       return;
     }
 
@@ -1706,7 +1735,7 @@ export function WarehouseWorkspacePage() {
     );
 
     if (validLines.length === 0) {
-      toast.error("At least one item with material code and quantity > 0 is required.");
+      toast.error("At Least One Item with Material Code and Quantity > 0 Is Required.");
       return;
     }
 
@@ -1767,7 +1796,7 @@ export function WarehouseWorkspacePage() {
       const options = await api.get("/warehouse/reservations/form-options", { auth: true });
       setWarehouseReservationFormOptions(options);
     } catch (e) {
-      toast.error("Failed to load reservation options");
+      toast.error("Failed to Load Reservation Option");
     }
   }
 
@@ -1817,15 +1846,15 @@ export function WarehouseWorkspacePage() {
 
   async function handleCreateWarehouseReservation() {
     if (!warehouseReservationForm.reservation_date?.trim()) {
-      toast.error("Reservation date is required.");
+      toast.error("Reservation Date Is Required.");
       return false;
     }
     if (!warehouseReservationForm.plant_code?.trim()) {
-      toast.error("Plant is required.");
+      toast.error("Plant Is Required.");
       return false;
     }
     if (!warehouseReservationForm.warehouse_code?.trim()) {
-      toast.error("Warehouse is required.");
+      toast.error("Warehouse Is Required.");
       return false;
     }
 
@@ -1834,7 +1863,7 @@ export function WarehouseWorkspacePage() {
     );
 
     if (validLines.length === 0) {
-      toast.error("At least one item with material code and quantity > 0 is required.");
+      toast.error("At Least One Item with Material Code and Quantity > 0 Is Required.");
       return false;
     }
 
@@ -1858,7 +1887,7 @@ export function WarehouseWorkspacePage() {
     setWorking("create-warehouse-reservation");
     try {
       await api.post("/warehouse/reservations", payload, { auth: true });
-      toast.success("Reservation created successfully.");
+      toast.success("Reservation Created Successfully.");
       await loadInitialData();
       setWarehouseReservationView("list");
       return true;
@@ -1882,7 +1911,7 @@ export function WarehouseWorkspacePage() {
       {
         key: "goods-receipts",
         label: "Goods Receipt (GRN)",
-        hint: "Goods received documents",
+        hint: "Goods Received Document",
         pageKey: "goods-receipts",
         visible: canViewLabels,
         badge: overviewSummary?.goods_receipts_count ?? scopedGoodsReceipts.length,
@@ -1905,7 +1934,7 @@ export function WarehouseWorkspacePage() {
       {
         key: "reports",
         label: "Report",
-        hint: "GR, issued, and physical inventory reports",
+        hint: "GR, Issued, and Physical Inventory Report",
         pageKey: "reports",
         visible: canViewReports,
       },
@@ -2039,6 +2068,8 @@ export function WarehouseWorkspacePage() {
 
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete("draft");
+    nextParams.delete("material");
+    nextParams.delete("detail");
     if (options.tab) {
       nextParams.set("tab", options.tab);
     } else {
@@ -2087,27 +2118,17 @@ export function WarehouseWorkspacePage() {
       onSignOut={() => auth.logout()}
     >
       <AdminPage fullWidth>
-        {activeTab !== "masters" &&
-          !isWorkspaceAdminEmbedPage(activePage) &&
+        {!isWorkspaceAdminEmbedPage(activePage) &&
           activePage !== "overview" &&
           activePage !== "reports" &&
-          activeTab !== "stock" &&
-          activeTab !== "inbound" &&
-          activeTab !== "transfer" &&
-          activeTab !== "orders" &&
-          activeTab !== "reservations" &&
-          activeTab !== "issue" &&
-          activeTab !== "return" &&
-          activeTab !== "inventory" ? (
-          <ListPageHeader
-            title={activePageMeta.title}
-            description={activePageMeta.description || undefined}
-          />
+          activePage !== "materials" ? (
+          <ListPageHeader title={activePageMeta.title} />
         ) : null}
 
         {activePage === "overview" ? (
           <WorkspaceOverviewSection
             loading={!overviewReady || (!overviewError && overviewSummary?.includes_charts === false)}
+            onRefresh={() => void prefetchOverview(activeWarehouseCode)}
             dashboardSummary={overviewSummary}
             error={overviewError}
             canViewInventory={canViewInventory}
@@ -2194,7 +2215,7 @@ export function WarehouseWorkspacePage() {
             activePage={activePage}
             activeWarehouseCode={activeWarehouseCode}
             warehouseReady={warehouseScopeReady}
-            isQiEnabled={isQiEnabledForActiveWarehouse}
+            isQiEnabled={isSuperAdmin || isQiEnabledForActiveWarehouse}
             navResetKey={navResetKey}
             initialFromDate={searchParams.get("from") || ""}
             initialToDate={searchParams.get("to") || ""}

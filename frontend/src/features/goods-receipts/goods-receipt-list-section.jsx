@@ -16,6 +16,7 @@ import {
   AdminTableBodyRow,
   AdminTablePagination,
 } from "@/components/layout/list-page-ui";
+import { ListFilterToggleButton } from "@/components/common/common-list-view";
 import {
   AdminTableCell,
   AdminTableEmptyRow,
@@ -54,20 +55,20 @@ function escapeCsv(value) {
   return text;
 }
 
-function matchesGoodsReceiptSearch(document, query) {
-  const normalized = query.trim().toLowerCase();
-  if (!normalized) return true;
+import { fuzzyMatch, fuzzyMatchFields } from "@/lib/fuzzy-search";
 
-  return (
-    document.document_no.toLowerCase().includes(normalized) ||
-    (document.plant_code ?? "").toLowerCase().includes(normalized) ||
-    (document.warehouse_code ?? "").toLowerCase().includes(normalized) ||
-    (document.supplier_code ?? "").toLowerCase().includes(normalized) ||
-    (document.supplier_name ?? "").toLowerCase().includes(normalized) ||
-    (document.external_reference_no ?? "").toLowerCase().includes(normalized) ||
-    document.material_codes.some((code) =>
-      code.toLowerCase().includes(normalized),
-    )
+function matchesGoodsReceiptSearch(document, query) {
+  return fuzzyMatchFields(
+    [
+      document.document_no,
+      document.plant_code,
+      document.warehouse_code,
+      document.supplier_code,
+      document.supplier_name,
+      document.external_reference_no,
+      ...(document.material_codes ?? []),
+    ],
+    query,
   );
 }
 
@@ -98,68 +99,57 @@ function GoodsReceiptToolbar({
   onDownloadTemplate,
   onImportFileChange,
   onImport,
-  fromDate,
-  toDate,
-  onFromDateChange,
-  onToDateChange,
-  onClearDateFilter,
+  filtersOpen,
+  activeFilterCount,
+  onToggleFilters,
+  onClearAllFilters,
 }) {
   const importInputRef = useRef(null);
 
   return (
-    <div className="flex flex-wrap items-center gap-3 border-b border-border/60 px-4 py-3">
+    <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-4 py-3">
       <div className="relative min-w-[14rem] flex-1">
         <Search
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground/70"
+          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
           aria-hidden
         />
 
         <Input
-          type="search"
+          type="text"
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
           placeholder="Search by GR No., Plant, Warehouse, Supplier, Line Item..."
-          className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
+          className="h-9 border-border/60 bg-background pr-8 pl-9 text-sm shadow-none"
         />
+        {search ? (
+          <button
+            type="button"
+            aria-label="Clear Search"
+            onClick={() => onSearchChange("")}
+            className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+          >
+            <X className="size-4" />
+          </button>
+        ) : null}
       </div>
 
-      {(onFromDateChange || onToDateChange) && (
-        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <label className="flex items-center gap-1">
-            <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">From</span>
-            <Input
-              type="date"
-              value={fromDate || ""}
-              max={toDate || undefined}
-              onChange={(e) => onFromDateChange?.(e.target.value)}
-              className="h-8 w-[124px] rounded-md border border-input bg-background px-1.5 text-xs font-medium text-foreground shadow-none focus-visible:ring-1 focus-visible:ring-ring"
-            />
-          </label>
-          <label className="flex items-center gap-1">
-            <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">To</span>
-            <Input
-              type="date"
-              value={toDate || ""}
-              min={fromDate || undefined}
-              onChange={(e) => onToDateChange?.(e.target.value)}
-              className="h-8 w-[124px] rounded-md border border-input bg-background px-1.5 text-xs font-medium text-foreground shadow-none focus-visible:ring-1 focus-visible:ring-ring"
-            />
-          </label>
-          {(fromDate || toDate) && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
-              onClick={onClearDateFilter}
-              title="Clear date filter"
-            >
-              <X className="mr-1 size-3.5" />
-              Clear
-            </Button>
-          )}
-        </div>
-      )}
+      <ListFilterToggleButton
+        open={filtersOpen}
+        activeCount={activeFilterCount}
+        onToggle={onToggleFilters}
+      />
+
+      {activeFilterCount > 0 || String(search || "").trim() ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-9 px-3"
+          onClick={onClearAllFilters}
+        >
+          Clear
+        </Button>
+      ) : null}
 
       <input
         key={importInputKey}
@@ -183,7 +173,7 @@ function GoodsReceiptToolbar({
               type="button"
               onClick={() => onImportFileChange(null)}
               className="ml-0.5 rounded p-0.5 hover:bg-amber-200/80 text-amber-700"
-              title="Cancel file selection"
+              title="Cancel File Selection"
             >
               <X className="size-3" />
             </button>
@@ -234,7 +224,7 @@ function GoodsReceiptToolbar({
               className="cursor-pointer gap-2 py-2 text-xs font-medium"
             >
               <Download className="size-4 text-purple-600" />
-              <span>Export Records</span>
+              <span>Export Record</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -347,17 +337,36 @@ export function GoodsReceiptListSection({
     }
   }
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [colFilters, setColFilters] = useState({
+    grNo: "",
+    postingDate: "",
+    plant: "",
+    warehouse: "",
+    supplier: "",
+  });
+
+  const activeFilterCount = useMemo(() => {
+    let count = Object.values(colFilters).filter((v) => String(v || "").trim()).length;
+    if (fromDate) count += 1;
+    if (toDate) count += 1;
+    return count;
+  }, [colFilters, fromDate, toDate]);
+
   const dateFilteredGoodsReceipts = useMemo(() => {
     const safeGoodsReceipts = Array.isArray(goodsReceipts) ? goodsReceipts : [];
     return safeGoodsReceipts.filter((doc) => {
-      if (!fromDate && !toDate) return true;
       const day = isoDay(doc.posting_date || doc.document_date || doc.created_at || doc.date);
-      if (!day) return true;
-      if (fromDate && day < fromDate) return false;
-      if (toDate && day > toDate) return false;
+      if (fromDate && day && day < fromDate) return false;
+      if (toDate && day && day > toDate) return false;
+      if (colFilters.postingDate && day !== colFilters.postingDate) return false;
+      if (colFilters.grNo && !fuzzyMatch(doc.document_no || "", colFilters.grNo)) return false;
+      if (colFilters.plant && !fuzzyMatch(doc.plant_code || "", colFilters.plant)) return false;
+      if (colFilters.warehouse && !fuzzyMatch(doc.warehouse_code || "", colFilters.warehouse)) return false;
+      if (colFilters.supplier && !fuzzyMatch(`${doc.supplier_name || ""} ${doc.supplier_code || ""}`, colFilters.supplier)) return false;
       return true;
     });
-  }, [goodsReceipts, fromDate, toDate]);
+  }, [goodsReceipts, fromDate, toDate, colFilters]);
 
   const filteredGoodsReceipts = useMemo(
     () => {
@@ -488,13 +497,14 @@ export function GoodsReceiptListSection({
         onDownloadTemplate={onDownloadTemplate}
         onImportFileChange={onImportFileChange}
         onImport={onImport}
-        fromDate={fromDate}
-        toDate={toDate}
-        onFromDateChange={setFromDate}
-        onToDateChange={setToDate}
-        onClearDateFilter={() => {
+        filtersOpen={filtersOpen}
+        activeFilterCount={activeFilterCount}
+        onToggleFilters={() => setFiltersOpen((open) => !open)}
+        onClearAllFilters={() => {
+          setSearch("");
           setFromDate("");
           setToDate("");
+          setColFilters({ grNo: "", postingDate: "", plant: "", warehouse: "", supplier: "" });
         }}
       />
 
@@ -519,40 +529,67 @@ export function GoodsReceiptListSection({
       <Table>
         <TableHeader>
           <AdminTableHeaderRow>
-            <AdminTableHeadCell className="!text-[13px] w-14">
-              Sr. No.
-            </AdminTableHeadCell>
-
-            <AdminTableHeadCell className="!text-[13px]">
-              GR No.
-            </AdminTableHeadCell>
-
-            <AdminTableHeadCell className="!text-[13px]">
-              Posting Date
-            </AdminTableHeadCell>
-
-            <AdminTableHeadCell className="!text-[13px]">
-              Plant
-            </AdminTableHeadCell>
-
-            <AdminTableHeadCell className="!text-[13px]">
-              Warehouse
-            </AdminTableHeadCell>
-
-            <AdminTableHeadCell className="!text-[13px]">
-              Supplier
-            </AdminTableHeadCell>
-
-            {/* <AdminTableHeadCell className="!text-[13px]">
-              Reference
-            </AdminTableHeadCell> */}
-
-            <AdminTableHeadCell className="!text-[13px] !text-left">
-              Line Item
-            </AdminTableHeadCell>
-
-            <AdminTableHeadCell className="!text-[13px]">Action</AdminTableHeadCell>
+            <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
+            <AdminTableHeadCell>GR No.</AdminTableHeadCell>
+            <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
+            <AdminTableHeadCell>Plant</AdminTableHeadCell>
+            <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
+            <AdminTableHeadCell>Supplier</AdminTableHeadCell>
+            <AdminTableHeadCell>Line Item</AdminTableHeadCell>
+            <AdminTableHeadCell>Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
+          {filtersOpen ? (
+            <tr className="border-b border-border/60 bg-muted/20">
+              <th className="px-3 py-2 xl:px-5" />
+              <th className="px-3 py-2 font-normal normal-case tracking-normal xl:px-5">
+                <Input
+                  type="text"
+                  value={colFilters.grNo}
+                  onChange={(e) => setColFilters((prev) => ({ ...prev, grNo: e.target.value }))}
+                  placeholder="Filter GR No."
+                  className="h-8 min-w-[7rem] text-xs font-normal shadow-none"
+                />
+              </th>
+              <th className="px-3 py-2 font-normal normal-case tracking-normal xl:px-5">
+                <Input
+                  type="date"
+                  value={colFilters.postingDate}
+                  onChange={(e) => setColFilters((prev) => ({ ...prev, postingDate: e.target.value }))}
+                  aria-label="Filter Posting Date"
+                  className="h-8 min-w-[8rem] text-xs font-normal shadow-none"
+                />
+              </th>
+              <th className="px-3 py-2 font-normal normal-case tracking-normal xl:px-5">
+                <Input
+                  type="text"
+                  value={colFilters.plant}
+                  onChange={(e) => setColFilters((prev) => ({ ...prev, plant: e.target.value }))}
+                  placeholder="Filter Plant"
+                  className="h-8 min-w-[6rem] text-xs font-normal shadow-none"
+                />
+              </th>
+              <th className="px-3 py-2 font-normal normal-case tracking-normal xl:px-5">
+                <Input
+                  type="text"
+                  value={colFilters.warehouse}
+                  onChange={(e) => setColFilters((prev) => ({ ...prev, warehouse: e.target.value }))}
+                  placeholder="Filter Warehouse"
+                  className="h-8 min-w-[6rem] text-xs font-normal shadow-none"
+                />
+              </th>
+              <th className="px-3 py-2 font-normal normal-case tracking-normal xl:px-5">
+                <Input
+                  type="text"
+                  value={colFilters.supplier}
+                  onChange={(e) => setColFilters((prev) => ({ ...prev, supplier: e.target.value }))}
+                  placeholder="Filter Supplier"
+                  className="h-8 min-w-[7rem] text-xs font-normal shadow-none"
+                />
+              </th>
+              <th className="px-3 py-2 xl:px-5" />
+              <th className="px-3 py-2 xl:px-5" />
+            </tr>
+          ) : null}
         </TableHeader>
         <TableBody>
           {paginatedGoodsReceipts.length ? (
@@ -564,25 +601,25 @@ export function GoodsReceiptListSection({
                 <AdminTableCell className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
                   {(page - 1) * pageSize + idx + 1}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-foreground")}>
                   {document.document_no}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-foreground")}>
                   {formatDate(document.posting_date)}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
-                  {document.plant_code ??"—"}
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-foreground")}>
+                  {document.plant_code ?? "—"}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
-                  {document.warehouse_code ??"—"}
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-foreground")}>
+                  {document.warehouse_code ?? "—"}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass,"max-w-[12rem] truncate text-sm font-medium text-slate-900 dark:text-slate-100")}>
-                  {document.supplier_name || document.supplier_code ||"—"}
+                <AdminTableCell className={cn(compactCellClass, "max-w-[12rem] truncate text-sm font-normal text-foreground")}>
+                  {document.supplier_name || document.supplier_code || "—"}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}>
+                <AdminTableCell className={cn(compactCellClass, "text-sm font-normal text-foreground tabular-nums")}>
                   {document.item_count}
                 </AdminTableCell>
-                <AdminTableCell className={cn(compactCellClass,"w-16")}>
+                <AdminTableCell className={cn(compactCellClass, "w-16")}>
                   <Button
                     type="button"
                     variant="outline"
@@ -593,7 +630,7 @@ export function GoodsReceiptListSection({
                       onOpenDocument?.(document);
                     }}
                   >
-                    Details
+                    Detail
                   </Button>
                 </AdminTableCell>
               </AdminTableBodyRow>
@@ -601,8 +638,8 @@ export function GoodsReceiptListSection({
           ) : (
             <AdminTableEmptyRow colSpan={8}>
               {goodsReceipts.length
-                ?"No matching goods receipts."
-                :"No goods receipts yet."}
+                ? "No Matching Goods Receipt"
+                : "No Goods Receipt Found"}
             </AdminTableEmptyRow>
           )}
         </TableBody>
@@ -612,6 +649,7 @@ export function GoodsReceiptListSection({
         totalPages={totalPages}
         total={filteredGoodsReceipts.length}
         pageSize={pageSize}
+        itemLabel="Goods Receipt"
         onPageChange={setPage}
         onPageSizeChange={setPageSize}
       />

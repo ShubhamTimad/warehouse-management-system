@@ -115,7 +115,7 @@ export function MaterialSerialsSection() {
 
       <AdminDataTable
         title="Material Serial Master Table"
-        description="View all tracked serial numbers, assigned material codes, and current bin locations."
+        description="View All Tracked Serial Numbers, Assigned Material Codes, and Current Bin Location."
       >
         <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-b border-border bg-muted/20">
           <div className="relative flex-1 min-w-[240px] max-w-md">
@@ -187,7 +187,7 @@ export function MaterialSerialsSection() {
                         {s.current_bin_code}
                       </span>
                     ) : (
-                      <span className="text-xs text-muted-foreground italic">GR receiving area</span>
+                      <span className="text-xs text-muted-foreground italic">GR Receiving Area</span>
                     )}
                   </AdminTableCell>
                   <AdminTableCell className={compactCellClass}>

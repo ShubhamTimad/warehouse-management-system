@@ -133,7 +133,7 @@ export function BinTransferInboundView({
         loading={documentsLoading}
         columns="bin"
         searchPlaceholder="Search by Transfer No., Origin Bin, Destination Bin ..."
-        emptyMessage="No bin-to-bin transfer documents yet. Create a new transfer to get started."
+        emptyMessage="No Bin-to-Bin Transfer Document Yet. Create a New Transfer to Get Started."
         exportFileName="bin-to-bin-transfers.xlsx"
         canCreate={canConfirmTasks}
         createLabel="Bin to Bin Transfer"
@@ -148,7 +148,7 @@ export function BinTransferInboundView({
   if (stage === "detail") {
     return (
       <TransferDocumentDetailPanel
-        title="Bin-to-bin transfer"
+        title="Bin-to-Bin Transfer"
         document={selectedDocument}
         items={selectedItems}
         itemsLoading={itemsLoading}
@@ -576,7 +576,7 @@ function BinTransferCreateForm({
       >
         <div className="space-y-4 p-4">
           {!canViewInventory ? (
-            <p className="text-sm text-muted-foreground">Inventory view permission is required.</p>
+            <p className="text-sm text-muted-foreground">Inventory View Permission Is Required.</p>
           ) : null}
 
           {/* Feedback & Rejection Banners */}
@@ -719,7 +719,7 @@ function BinTransferCreateForm({
                       onCommitSourceBin();
                     }
                   }}
-                  placeholder="Scan or type origin bin code..."
+                  placeholder="Scan or Type Origin Bin Code..."
                   disabled={!canViewInventory || isListLocked}
                   className="font-mono text-sm uppercase"
                 />
@@ -732,7 +732,7 @@ function BinTransferCreateForm({
               <SearchableSelect
                 value={sourceBinCode}
                 disabled={!canViewInventory || sourceQuantsLoading || isListLocked}
-                placeholder="Select origin bin from list…"
+                placeholder="Select Origin Bin from List…"
                 searchPlaceholder="Search bin code…"
                 mono
                 onChange={(next) => {
@@ -740,7 +740,7 @@ function BinTransferCreateForm({
                 }}
                 options={filteredSourceBinOptions.map((bin) => ({
                   value: bin.bin_code,
-                  label: `${bin.bin_code}${bin.stock_positions ? ` (${bin.stock_positions} items)` : ""}`,
+                  label: `${bin.bin_code}${bin.stock_positions ? ` (${bin.stock_positions} Item)` : ""}`,
                   searchText: `${bin.bin_code} ${bin.storage_location_code || ""}`,
                 }))}
               />
@@ -879,7 +879,7 @@ function BinTransferCreateForm({
                           handleOneByOneSerialScan(serialScanInput);
                         }
                       }}
-                      placeholder="Scan SR No. belonging to source bin..."
+                      placeholder="Scan SR No. Belonging to Source Bin..."
                       disabled={!sourceBinCode.trim() || isListLocked}
                       className="font-mono text-xs bg-background h-9 border-primary/50 focus-visible:ring-primary"
                     />
@@ -908,7 +908,7 @@ function BinTransferCreateForm({
               {/* Available Stock positions in bin */}
               {!isListLocked && sourceBinCode.trim() ? (
                 <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
-                  <p className="text-[11px] font-semibold text-muted-foreground">Origin Bin Stock Items:</p>
+                  <p className="text-[11px] font-semibold text-muted-foreground">Origin Bin Stock Item:</p>
                   {sourceQuants.map((quant) => {
                     const draftQty = quantDraftQtyMap[quant.id] ?? String(quant.available_qty || 1);
                     return (
@@ -939,7 +939,7 @@ function BinTransferCreateForm({
                         {/* Actions for Serial-Managed vs Batch/Standard Stock */}
                         {quant.is_serial_managed ? null : (
                           <div className="flex items-center gap-2 pt-1 border-t border-border/40">
-                            <span className="text-[11px] text-muted-foreground shrink-0 font-medium">Qty to transfer:</span>
+                            <span className="text-[11px] text-muted-foreground shrink-0 font-medium">Qty to Transfer:</span>
                             <Input
                               type="number"
                               min="0.001"
@@ -1076,7 +1076,7 @@ function BinTransferCreateForm({
                     );
                   })}
                   {lockedTransferItems.length === 0 ? (
-                    <p className="text-xs text-muted-foreground italic py-2">No serials / items added to transfer list yet.</p>
+                    <p className="text-xs text-muted-foreground italic py-2">No Serials / Item Added to Transfer List Yet.</p>
                   ) : null}
                 </div>
               </div>
@@ -1110,7 +1110,7 @@ function BinTransferCreateForm({
                       onCommitDestinationBin();
                     }
                   }}
-                  placeholder="Scan destination bin code..."
+                  placeholder="Scan Destination Bin Code..."
                   disabled={!isListLocked}
                   className="font-mono text-sm uppercase"
                 />
@@ -1124,7 +1124,7 @@ function BinTransferCreateForm({
                 <SearchableSelect
                   value={destinationBinCode}
                   disabled={!isListLocked}
-                  placeholder="Select destination bin from list…"
+                  placeholder="Select Destination Bin from List…"
                   searchPlaceholder="Search destination bin…"
                   mono
                   onChange={(next) => {
@@ -1132,7 +1132,7 @@ function BinTransferCreateForm({
                   }}
                   options={filteredDestinationBinOptions.map((bin) => ({
                     value: bin.bin_code,
-                    label: `${bin.bin_code}${bin.storage_location_code ? ` [${bin.storage_location_code}]` : ""}${bin.stock_positions ? ` (${bin.stock_positions} items)` : " (Empty)"}`,
+                    label: `${bin.bin_code}${bin.storage_location_code ? ` [${bin.storage_location_code}]` : ""}${bin.stock_positions ? ` (${bin.stock_positions} Item)` : " (Empty)"}`,
                     searchText: `${bin.bin_code} ${bin.storage_location_code || ""}`,
                   }))}
                 />
@@ -1191,7 +1191,7 @@ function BinTransferCreateForm({
                         handleDestinationRescan(destinationRescanInput);
                       }
                     }}
-                    placeholder="Re-scan SR No. barcode at destination bin..."
+                    placeholder="Re-Scan SR No. Barcode at Destination Bin..."
                     disabled={!isListLocked || !destinationBinCode.trim()}
                     className="font-mono text-xs border-emerald-500/50 focus-visible:ring-emerald-500"
                   />
@@ -1212,7 +1212,7 @@ function BinTransferCreateForm({
                     className="h-9 w-9 p-0 border-emerald-500/50 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 shrink-0"
                     onClick={onOpenDestinationRescanScanner}
                     disabled={!isListLocked || !destinationBinCode.trim()}
-                    title="Re-scan Destination Barcode with Device Camera"
+                    title="Re-Scan Destination Barcode with Device Camera"
                   >
                     <Scan className="h-4 w-4" />
                   </Button>

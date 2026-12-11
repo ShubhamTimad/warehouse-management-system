@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import Select, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from modules.errors import ConflictError, NotFoundError
@@ -117,58 +118,57 @@ class WarehouseReservationService:
         if existing is not None:
             raise ConflictError(f"Warehouse reservation {reservation_number} already exists.")
 
-    def _generate_reservation_number(self) -> str:
-        prefix = "WMSD-RES-"
-        latest = self._db.scalar(
-            select(WarehouseReservation.reservation_number)
-            .where(WarehouseReservation.reservation_number.like(f"{prefix}%"))
-            .order_by(WarehouseReservation.reservation_number.desc())
-            .limit(1)
-        )
-        if latest is None:
-            return f"{prefix}0001"
-        suffix = latest.removeprefix(prefix)
-        try:
-            next_value = int(suffix) + 1
-        except ValueError:
-            next_value = 1
-        return f"{prefix}{next_value:04d}"
+    def _next_prefixed_number(self, column, prefix: str) -> str:
+        existing_values = self._db.scalars(
+            select(column).where(column.like(f"{prefix}%"))
+        ).all()
+        max_value = 0
+        for value in existing_values:
+            suffix = str(value).removeprefix(prefix)
+            if suffix.isdigit():
+                max_value = max(max_value, int(suffix))
+        return f"{prefix}{max_value + 1:04d}"
 
-        return f"{prefix}{next_value:04d}"
+    def _generate_reservation_number(self) -> str:
+        return self._next_prefixed_number(WarehouseReservation.reservation_number, "WMSD-RES-")
 
     def _generate_issue_document_number(self) -> str:
-        prefix = "WMSD-ISR-"
-        latest = self._db.scalar(
-            select(WarehouseDocument.document_no)
-            .where(WarehouseDocument.document_no.like(f"{prefix}%"))
-            .order_by(WarehouseDocument.document_no.desc())
-            .limit(1)
-        )
-        if latest is None:
-            return f"{prefix}0001"
-        suffix = latest.removeprefix(prefix)
-        try:
-            next_value = int(suffix) + 1
-        except ValueError:
-            next_value = 1
-        return f"{prefix}{next_value:04d}"
+        return self._next_prefixed_number(WarehouseDocument.document_no, "WMSD-ISR-")
 
     def _generate_return_document_number(self) -> str:
-        prefix = "WMSD-RSR-"
-        latest = self._db.scalar(
-            select(WarehouseDocument.document_no)
-            .where(WarehouseDocument.document_no.like(f"{prefix}%"))
-            .order_by(WarehouseDocument.document_no.desc())
-            .limit(1)
-        )
-        if latest is None:
-            return f"{prefix}0001"
-        suffix = latest.removeprefix(prefix)
-        try:
-            next_value = int(suffix) + 1
-        except ValueError:
-            next_value = 1
-        return f"{prefix}{next_value:04d}"
+        return self._next_prefixed_number(WarehouseDocument.document_no, "WMSD-RSR-")
+
+    def _flush_new_document(
+        self,
+        *,
+        explicit_document_no: str | None,
+        generate_document_no,
+        build_document,
+    ) -> WarehouseDocument:
+        if explicit_document_no:
+            document_no = normalize_code(explicit_document_no)
+            self._ensure_document_no_available(document_no)
+            document = build_document(document_no)
+            try:
+                with self._db.begin_nested():
+                    self._db.add(document)
+                    self._db.flush()
+            except IntegrityError as exc:
+                raise ConflictError(f"Warehouse document {document_no} already exists.") from exc
+            return document
+
+        last_exc: IntegrityError | None = None
+        for _ in range(10):
+            document_no = generate_document_no()
+            document = build_document(document_no)
+            try:
+                with self._db.begin_nested():
+                    self._db.add(document)
+                    self._db.flush()
+                return document
+            except IntegrityError as exc:
+                last_exc = exc
+        raise ConflictError("Unable to allocate a unique warehouse document number.") from last_exc
 
     def _ensure_document_no_available(self, document_no: str) -> None:
         existing = self._db.scalar(select(WarehouseDocument.id).where(WarehouseDocument.document_no == document_no))
@@ -467,6 +467,11 @@ class WarehouseReservationService:
         *,
         actor_user_id: int,
     ) -> WarehouseDocumentPublic:
+        self._db.execute(
+            select(WarehouseReservation.id)
+            .where(WarehouseReservation.id == reservation_id)
+            .with_for_update()
+        )
         warehouse_reservation = self.get_warehouse_reservation(reservation_id)
 
         if not warehouse_reservation.is_active:
@@ -509,34 +514,31 @@ class WarehouseReservationService:
             return self._get_document_public(existing_issue.id)
 
 
-        document_no = (
-            normalize_code(payload.document_no) if payload.document_no else self._generate_issue_document_number()
-        )
-        self._ensure_document_no_available(document_no)
-
         posting_date = date.today()
         remarks = payload.remarks or f"Issued from warehouse reservation {warehouse_reservation.reservation_number}"
 
-        document = WarehouseDocument(
-            document_no=document_no,
-            document_type="ISSUE_RESERVATION",
-            status="OPEN",
-            plant_id=warehouse_reservation.plant_id,
-            warehouse_id=warehouse_id,
-            source_system="MANUAL",
-            external_reference_no=warehouse_reservation.reservation_number,
-            posting_date=posting_date,
-            document_date=posting_date,
-            requested_by_user_id=actor_user_id,
-            remarks=remarks,
-            meta_json={
-                "source": "warehouse_reservation",
-                "warehouse_reservation_id": str(warehouse_reservation.id),
-                "warehouse_reservation_number": warehouse_reservation.reservation_number,
-            },
+        document = self._flush_new_document(
+            explicit_document_no=payload.document_no,
+            generate_document_no=self._generate_issue_document_number,
+            build_document=lambda doc_no: WarehouseDocument(
+                document_no=doc_no,
+                document_type="ISSUE_RESERVATION",
+                status="OPEN",
+                plant_id=warehouse_reservation.plant_id,
+                warehouse_id=warehouse_id,
+                source_system="MANUAL",
+                external_reference_no=warehouse_reservation.reservation_number,
+                posting_date=posting_date,
+                document_date=posting_date,
+                requested_by_user_id=actor_user_id,
+                remarks=remarks,
+                meta_json={
+                    "source": "warehouse_reservation",
+                    "warehouse_reservation_id": str(warehouse_reservation.id),
+                    "warehouse_reservation_number": warehouse_reservation.reservation_number,
+                },
+            ),
         )
-        self._db.add(document)
-        self._db.flush()
 
         for item in sorted(open_items, key=lambda row: row.line_no):
             self._db.add(
@@ -631,34 +633,31 @@ class WarehouseReservationService:
                 f"Movement type {movement_type.movement_code} is not valid for reservation returns."
             )
 
-        document_no = (
-            normalize_code(payload.document_no) if payload.document_no else self._generate_return_document_number()
-        )
-        self._ensure_document_no_available(document_no)
-
         posting_date = date.today()
         remarks = payload.remarks or f"Return from warehouse reservation {warehouse_reservation.reservation_number}"
 
-        document = WarehouseDocument(
-            document_no=document_no,
-            document_type="RETURN_RESERVATION",
-            status="OPEN",
-            plant_id=warehouse_reservation.plant_id,
-            warehouse_id=warehouse_reservation.warehouse_id,
-            source_system="MANUAL",
-            external_reference_no=warehouse_reservation.reservation_number,
-            posting_date=posting_date,
-            document_date=posting_date,
-            requested_by_user_id=actor_user_id,
-            remarks=remarks,
-            meta_json={
-                "source": "warehouse_reservation",
-                "warehouse_reservation_id": str(warehouse_reservation.id),
-                "warehouse_reservation_number": warehouse_reservation.reservation_number,
-            },
+        document = self._flush_new_document(
+            explicit_document_no=payload.document_no,
+            generate_document_no=self._generate_return_document_number,
+            build_document=lambda doc_no: WarehouseDocument(
+                document_no=doc_no,
+                document_type="RETURN_RESERVATION",
+                status="OPEN",
+                plant_id=warehouse_reservation.plant_id,
+                warehouse_id=warehouse_reservation.warehouse_id,
+                source_system="MANUAL",
+                external_reference_no=warehouse_reservation.reservation_number,
+                posting_date=posting_date,
+                document_date=posting_date,
+                requested_by_user_id=actor_user_id,
+                remarks=remarks,
+                meta_json={
+                    "source": "warehouse_reservation",
+                    "warehouse_reservation_id": str(warehouse_reservation.id),
+                    "warehouse_reservation_number": warehouse_reservation.reservation_number,
+                },
+            ),
         )
-        self._db.add(document)
-        self._db.flush()
 
         for reservation_item, quantity, to_bin_code in line_specs:
             destination_bin = ops._get_bin_by_code(to_bin_code)

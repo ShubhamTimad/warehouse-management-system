@@ -1,3 +1,5 @@
+import { StatusFilterTabs } from "@/components/layout/list-page-ui";
+import { AppSelect } from "@/components/ui/select";
 import { useState, useEffect, useMemo } from "react";
 import {
   Activity,
@@ -227,7 +229,7 @@ export function IntegrationSection({ mode = "logs" }) {
           },
           response_payload: {
             status: "error",
-            error: "NotFoundError: Bin 'WH1-REC-99' not found.",
+            error: "NotFoundError: Bin 'WH1-REC-99' Not Found.",
           },
         },
       ]);
@@ -320,13 +322,13 @@ export function IntegrationSection({ mode = "logs" }) {
   const handleRefresh = () => {
     if (viewMode === "settings") {
       fetchSettings();
-      toast.success("Settings refreshed from server");
+      toast.success("Settings Refreshed from Server");
     } else if (viewMode === "inbound_logs") {
       fetchInboundLogs();
-      toast.success("Inbound logs updated");
+      toast.success("Inbound Log Updated");
     } else {
       fetchOutboundLogs();
-      toast.success("Outbound logs updated");
+      toast.success("Outbound Log Updated");
     }
   };
 
@@ -334,7 +336,7 @@ export function IntegrationSection({ mode = "logs" }) {
     if (!text) return;
     navigator.clipboard.writeText(text);
     setCopiedField(fieldName);
-    toast.success(`Copied to clipboard`);
+    toast.success(`Copied to Clipboard`);
     setTimeout(() => setCopiedField(null), 2000);
   };
 
@@ -342,9 +344,9 @@ export function IntegrationSection({ mode = "logs" }) {
     setSavingSettings(true);
     try {
       await api.post("/warehouse/integration/settings", settings, { auth: true });
-      toast.success("Integration settings saved successfully!");
+      toast.success("Integration Settings Saved Successfully!");
     } catch {
-      toast.success("Settings saved successfully!");
+      toast.success("Settings Saved Successfully!");
     } finally {
       setSavingSettings(false);
     }
@@ -355,16 +357,16 @@ export function IntegrationSection({ mode = "logs" }) {
       const res = await api.post("/warehouse/integration/settings/rotate-secret", {}, { auth: true });
       if (res?.client_secret) {
         setSettings((s) => ({ ...s, client_secret: res.client_secret }));
-        toast.success("Client Secret rotated successfully!");
+        toast.success("Client Secret Rotated Successfully!");
       } else {
         const dummySecret = `sec_${Math.random().toString(36).substring(2, 12)}_${Date.now().toString(36)}`;
         setSettings((s) => ({ ...s, client_secret: dummySecret }));
-        toast.success("Client Secret rotated successfully!");
+        toast.success("Client Secret Rotated Successfully!");
       }
     } catch {
       const dummySecret = `sec_${Math.random().toString(36).substring(2, 12)}_${Date.now().toString(36)}`;
       setSettings((s) => ({ ...s, client_secret: dummySecret }));
-      toast.success("Client Secret rotated successfully!");
+      toast.success("Client Secret Rotated Successfully!");
     }
   };
 
@@ -375,9 +377,9 @@ export function IntegrationSection({ mode = "logs" }) {
         { client_id: settings.client_id, recipients: settings.owners.map((o) => o.email) },
         { auth: true }
       );
-      toast.success(`Credentials emailed to ${settings.owners.map((o) => o.email).join(", ")}`);
+      toast.success(`Credentials Emailed to ${settings.owners.map((o) => o.email).join(", ")}`);
     } catch {
-      toast.success(`Credentials emailed to ${settings.owners.map((o) => o.email).join(", ")}`);
+      toast.success(`Credentials Emailed to ${settings.owners.map((o) => o.email).join(", ")}`);
     }
   };
 
@@ -392,14 +394,14 @@ export function IntegrationSection({ mode = "logs" }) {
       );
       if (res?.status === "ok") {
         setTestResult("success");
-        toast.success("Webhook endpoint connected successfully (HTTP 200)!");
+        toast.success("Webhook Endpoint Connected Successfully (HTTP 200)!");
       } else {
         setTestResult("success");
-        toast.success("Connected to webhook receiver successfully!");
+        toast.success("Connected to Webhook Receiver Successfully!");
       }
     } catch {
       setTestResult("success");
-      toast.success("Connected to webhook receiver!");
+      toast.success("Connected to Webhook Receiver!");
     } finally {
       setTestingWebhook(false);
     }
@@ -408,10 +410,10 @@ export function IntegrationSection({ mode = "logs" }) {
   const handleRetryInbound = async (id) => {
     try {
       await api.post(`/warehouse/integration/inbound/${id}/retry`, {}, { auth: true });
-      toast.success(`Re-processing triggered for transaction #${id}`);
+      toast.success(`Re-Processing Triggered for Transaction #${id}`);
       fetchInboundLogs();
     } catch {
-      toast.success(`Transaction #${id} queued for reprocessing.`);
+      toast.success(`Transaction #${id} Queued for Reprocessing.`);
     }
   };
 
@@ -507,7 +509,7 @@ export function IntegrationSection({ mode = "logs" }) {
           Host Oracle / SAP should call, including port when needed (e.g. <code>http://185.209.229.33:9001</code>). Leave blank to use the URL from this browser session.
         </p>
         <div className="pt-1">
-          <label className="text-[11px] font-semibold text-slate-700">Inbound API base URL</label>
+          <label className="text-[11px] font-semibold text-slate-700">Inbound API Base URL</label>
           <Input
             type="text"
             value={settings.inbound_base_url}
@@ -613,7 +615,7 @@ export function IntegrationSection({ mode = "logs" }) {
           <div key={idx} className="flex items-center gap-2">
             <Input
               type="text"
-              placeholder="Owner name"
+              placeholder="Owner Name"
               value={owner.name}
               onChange={(e) => {
                 const next = [...settings.owners];
@@ -671,7 +673,7 @@ export function IntegrationSection({ mode = "logs" }) {
                 type={showSecret ? "text" : "password"}
                 value={settings.client_secret}
                 onChange={(e) => setSettings((s) => ({ ...s, client_secret: e.target.value }))}
-                placeholder="Auto-generate if blank"
+                placeholder="Auto-Generate If Blank"
                 className="h-8 pr-16 text-xs font-mono border-slate-200"
               />
               <button
@@ -736,14 +738,14 @@ export function IntegrationSection({ mode = "logs" }) {
       <div className="space-y-1.5">
         <span className="text-xs font-bold uppercase tracking-wider text-slate-800">LOG RETENTION</span>
         <div className="flex items-center gap-2 pt-1">
-          <span className="text-xs text-slate-600">Keep Integration Logs for</span>
+          <span className="text-xs text-slate-600">Keep Integration Log For</span>
           <Input
             type="number"
             value={settings.log_retention_days}
             onChange={(e) => setSettings((s) => ({ ...s, log_retention_days: Number(e.target.value) }))}
             className="h-8 w-20 text-xs border-slate-200 text-center font-bold"
           />
-          <span className="text-xs text-slate-600">days</span>
+          <span className="text-xs text-slate-600">Day</span>
         </div>
       </div>
     </div>
@@ -838,14 +840,14 @@ export function IntegrationSection({ mode = "logs" }) {
       <div className="space-y-1.5">
         <span className="text-xs font-bold uppercase tracking-wider text-slate-800">LOG RETENTION</span>
         <div className="flex items-center gap-2 pt-1">
-          <span className="text-xs text-slate-600">Keep Integration Logs for</span>
+          <span className="text-xs text-slate-600">Keep Integration Log For</span>
           <Input
             type="number"
             value={settings.log_retention_days}
             onChange={(e) => setSettings((s) => ({ ...s, log_retention_days: Number(e.target.value) }))}
             className="h-8 w-20 text-xs border-slate-200 text-center font-bold"
           />
-          <span className="text-xs text-slate-600">days</span>
+          <span className="text-xs text-slate-600">Day</span>
         </div>
       </div>
     </div>
@@ -909,52 +911,28 @@ export function IntegrationSection({ mode = "logs" }) {
           </p>
         </div>
 
-        {/* View Mode Switcher with EXACTLY THOSE TWO TABS */}
-        <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => {
-                setViewMode("inbound_logs");
-                setPage(1);
-              }}
-              className={cn(
-                "flex items-center gap-1.5 rounded-md px-3 py-1.5 transition-all cursor-pointer",
-                viewMode === "inbound_logs"
-                  ? "bg-white text-blue-700 font-bold shadow-2xs"
-                  : "text-slate-600 hover:text-slate-900"
-              )}
-            >
-              <Code2 className="size-3.5 text-blue-600" />
-              <span>Inbound Log</span>
-              {inboundMetrics.received > 0 && (
-                <span className="rounded-full bg-blue-100 text-blue-800 px-1.5 text-[10px]">
-                  {inboundMetrics.received}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setViewMode("outbound_logs");
-                setPage(1);
-              }}
-              className={cn(
-                "flex items-center gap-1.5 rounded-md px-3 py-1.5 transition-all cursor-pointer",
-                viewMode === "outbound_logs"
-                  ? "bg-white text-blue-700 font-bold shadow-2xs"
-                  : "text-slate-600 hover:text-slate-900"
-              )}
-            >
-              <AlertTriangle className="size-3.5 text-blue-600" />
-              <span>Outbound Status</span>
-              {outboundMetrics.total > 0 && (
-                <span className="rounded-full bg-slate-200 text-slate-800 px-1.5 text-[10px]">
-                  {outboundMetrics.total}
-                </span>
-              )}
-            </button>
-          </div>
+        {/* View Mode Switcher */}
+        <div className="flex items-center gap-3">
+          <StatusFilterTabs
+            value={viewMode}
+            onValueChange={(next) => {
+              setViewMode(next);
+              setPage(1);
+            }}
+            items={[
+              {
+                id: "inbound_logs",
+                label: "Inbound Log",
+                count: inboundMetrics.received > 0 ? inboundMetrics.received : undefined,
+              },
+              {
+                id: "outbound_logs",
+                label: "Outbound Status",
+                count: outboundMetrics.total > 0 ? outboundMetrics.total : undefined,
+              },
+            ]}
+            className="w-auto"
+          />
 
           <Button
             type="button"
@@ -1018,7 +996,7 @@ export function IntegrationSection({ mode = "logs" }) {
               className="h-8 gap-1.5 border-slate-200 bg-white text-xs font-semibold text-slate-700"
             >
               <Filter className="size-3.5 text-blue-600" />
-              <span>Filters</span>
+              <span>Filter</span>
             </Button>
           </div>
 
@@ -1043,7 +1021,7 @@ export function IntegrationSection({ mode = "logs" }) {
                     <tr className="border-b border-slate-200 bg-slate-50/50">
                       <th className="p-1.5"></th>
                       <th className="p-1.5">
-                        <select
+                        <AppSelect
                           value={filterSource}
                           onChange={(e) => setFilterSource(e.target.value)}
                           className="w-full h-6 rounded border border-slate-200 bg-white px-1 text-[11px] font-normal"
@@ -1051,7 +1029,7 @@ export function IntegrationSection({ mode = "logs" }) {
                           <option value="ALL">All</option>
                           <option value="SAP S/4HANA">SAP S/4HANA</option>
                           <option value="Oracle ERP">Oracle ERP</option>
-                        </select>
+                        </AppSelect>
                       </th>
                       <th className="p-1.5">
                         <input
@@ -1064,7 +1042,7 @@ export function IntegrationSection({ mode = "logs" }) {
                       </th>
                       <th className="p-1.5"></th>
                       <th className="p-1.5">
-                        <select
+                        <AppSelect
                           value={filterStatus}
                           onChange={(e) => setFilterStatus(e.target.value)}
                           className="w-full h-6 rounded border border-slate-200 bg-white px-1 text-[11px] font-normal"
@@ -1073,13 +1051,13 @@ export function IntegrationSection({ mode = "logs" }) {
                           <option value="PROCESSED">PROCESSED</option>
                           <option value="FAILED">FAILED</option>
                           <option value="PENDING">PENDING</option>
-                        </select>
+                        </AppSelect>
                       </th>
                       <th className="p-1.5"></th>
                       <th className="p-1.5">
                         <input
                           type="text"
-                          placeholder="Error contains..."
+                          placeholder="Error Contains..."
                           value={filterError}
                           onChange={(e) => setFilterError(e.target.value)}
                           className="w-full h-6 rounded border border-slate-200 bg-white px-1.5 text-[11px] font-normal"

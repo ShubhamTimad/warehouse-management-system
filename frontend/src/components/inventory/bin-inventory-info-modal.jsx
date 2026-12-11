@@ -96,7 +96,7 @@ export function BinInventoryInfoModal({ binCode, open, onClose }) {
       .catch((err) => {
         if (!cancelled) {
           setError(
-            err instanceof Error ? err.message : "Unable to load bin inventory."
+            err instanceof Error ? err.message : "Unable to Load Bin Inventory."
           );
         }
       })

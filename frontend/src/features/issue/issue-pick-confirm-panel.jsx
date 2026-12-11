@@ -166,8 +166,8 @@ export function IssuePickConfirmPanel({
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
       <AdminPanel
-        title="Pick task"
-        description="Issue execution task summary."
+        title="Pick Task"
+        description="Issue Execution Task Summary."
         onBack={onBack}
       >
         <dl className="divide-y divide-border/50">
@@ -199,8 +199,8 @@ export function IssuePickConfirmPanel({
       </AdminPanel>
 
       <AdminPanel
-        title="Confirm pick & scan material"
-        description="Scan material / serial QR code, select stock source, and confirm picked quantity."
+        title="Confirm Pick &amp; Scan Material"
+        description="Scan Material / Serial QR Code, Select Stock Source, and Confirm Picked Quantity."
       >
         <div className="space-y-4 p-4">
           {/* Material & Serial QR Scan Box */}
@@ -326,7 +326,7 @@ export function IssuePickConfirmPanel({
             <Input
               value={sourceBinId}
               onChange={(event) => setSourceBinId(event.target.value)}
-              placeholder="Select a candidate or paste bin UUID"
+              placeholder="Select a Candidate or Paste Bin UUID"
             />
           </label>
           <label className="block space-y-1.5 text-sm">
@@ -347,7 +347,7 @@ export function IssuePickConfirmPanel({
             <Input
               value={storageUnitId}
               onChange={(event) => setStorageUnitId(event.target.value)}
-              placeholder="Optional storage unit UUID"
+              placeholder="Optional Storage Unit UUID"
             />
           </label>
 

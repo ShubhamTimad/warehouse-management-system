@@ -10,6 +10,7 @@ import {
   AdminDataTable,
   AdminTableBodyRow,
   AdminTablePagination,
+  StatusFilterTabs,
 } from "@/components/layout/list-page-ui";
 import {
   AdminPillBadge,
@@ -17,7 +18,7 @@ import {
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-  DetailBackButton,
+  DetailPageHeader,
 } from"@/components/layout/admin-ui";
 import { Button } from"@/components/ui/button";
 import { Input } from"@/components/ui/input";
@@ -344,8 +345,8 @@ export function ReturnAgainstMasterSection({
           value: `${selectedSource.plant_code ||"Plant"} / ${selectedSource.warehouse_code ||"Warehouse"}`,
         },
         {
-          label:"Total Line Items",
-          value: `${(selectedSource.items || []).length} items`,
+          label:"Total Line Item",
+          value: `${(selectedSource.items || []).length} Item`,
         },
       ],
       description: `${docTypeLabel} ${sourceNumber} registered in system for material issuance and return tracking.`,
@@ -506,7 +507,7 @@ export function ReturnAgainstMasterSection({
               label:"Issued Qty",
               value: formatQuantityWithUom(issuedQty, item.uom),
             },
-            { label:"Picked From Storage Bin", value: sourceBin },
+            { label:"Picked from Storage Bin", value: sourceBin },
             {
               label:"Current Net on Floor",
               value: formatQuantityWithUom(netIssued, item.uom),
@@ -613,20 +614,21 @@ export function ReturnAgainstMasterSection({
 
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
+        <DetailPageHeader
+          title={sourceNumber}
+          status={<StatusBadge status={returnSourceStatus(selectedSource)} />}
+          onBack={backToList}
+        />
         <div className="rounded-xl border border-border/70 bg-card p-5 shadow-2xs space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <DetailBackButton onClick={backToList} className="-ml-1" />
-              <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
-                <ClipboardList className="size-4" />
-              </div>
-              <h2 className="text-sm font-bold text-foreground">
-                {sourceType ==="order"
-                  ?"Warehouse Order Return"
-                  :"Warehouse Reservation Return"}
-              </h2>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
+              <ClipboardList className="size-4" />
             </div>
-            <StatusBadge status={returnSourceStatus(selectedSource)} />
+            <h2 className="text-sm font-bold text-foreground">
+              {sourceType ==="order"
+                ?"Warehouse Order Return"
+                :"Warehouse Reservation Return"}
+            </h2>
           </div>
 
           {detailLoading ? (
@@ -746,14 +748,14 @@ export function ReturnAgainstMasterSection({
               </h2>
             </div>
             <span className="text-xs font-medium text-muted-foreground">
-              {auditEvents.length} {auditEvents.length === 1 ?"record" :"records"}
+              {auditEvents.length} Record
             </span>
           </div>
 
           <div className="pt-2">
             <AuditLogTimeline
               items={sortAuditEventsNewestFirst(auditEvents)}
-              emptyText="No return or issue audit records found."
+              emptyText="No Return Or Issue Audit Record Found."
             />
           </div>
         </div>
@@ -777,40 +779,11 @@ export function ReturnAgainstMasterSection({
       className="min-h-[20rem] flex-1"
       contentClassName="flex min-h-0 flex-1 flex-col"
     >
-      <div className="flex flex-wrap items-center justify-between border-b border-border/60 bg-muted/20 px-4 py-2">
-        <div className="flex items-center gap-1">
-          {tabs.map((tab) => {
-            const isActive = tabFilter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setTabFilter(tab.id)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
-                  isActive
-                    ? "bg-background text-foreground shadow-xs border border-border/80"
-                    : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
-                )}
-              >
-                <span>{tab.label}</span>
-                {tab.count != null ? (
-                  <span
-                    className={cn(
-                      "rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums",
-                      isActive
-                        ? "bg-primary/10 text-primary"
-                        : "bg-muted text-muted-foreground",
-                    )}
-                  >
-                    {tab.count}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <StatusFilterTabs
+        value={tabFilter}
+        onValueChange={setTabFilter}
+        items={tabs}
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-4 py-3">
         <div className="relative min-w-[14rem] flex-1">
@@ -824,45 +797,11 @@ export function ReturnAgainstMasterSection({
             onChange={(event) => setSearch(event.target.value)}
             placeholder={
               sourceType === "order"
-                ? "Search orders for return..."
-                : "Search reservations for return..."
+                ? "Search Order for Return..."
+                : "Search Reservation for Return..."
             }
             className="pl-9"
           />
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span>From</span>
-            <Input
-              type="date"
-              value={fromDate || ""}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="h-9 w-36 text-xs bg-background"
-            />
-          </div>
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span>To</span>
-            <Input
-              type="date"
-              value={toDate || ""}
-              min={fromDate || undefined}
-              onChange={(e) => setToDate(e.target.value)}
-              className="h-9 w-36 text-xs bg-background"
-            />
-          </div>
-          {(fromDate || toDate) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setFromDate("");
-                setToDate("");
-              }}
-              className="h-9 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              Clear
-            </Button>
-          )}
         </div>
       </div>
 

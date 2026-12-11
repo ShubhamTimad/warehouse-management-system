@@ -447,7 +447,7 @@ export function MaterialDocViewerModal({
                 size="sm"
                 onClick={handlePrint}
                 className="h-8 gap-1.5 text-xs font-semibold cursor-pointer border-border/80"
-                title="Print document"
+                title="Print Document"
               >
                 <Printer className="size-3.5" />
                 <span className="hidden sm:inline">Print</span>
@@ -458,7 +458,7 @@ export function MaterialDocViewerModal({
                 size="sm"
                 onClick={handleDownload}
                 className="h-8 gap-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer shadow-xs"
-                title="Download file"
+                title="Download File"
               >
                 <Download className="size-3.5" />
                 <span className="hidden sm:inline">Download</span>
@@ -470,7 +470,7 @@ export function MaterialDocViewerModal({
                 size="icon"
                 onClick={onClose}
                 className="size-8 rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
-                title="Close viewer (Esc)"
+                title="Close Viewer (Esc)"
               >
                 <X className="size-4" />
               </Button>
@@ -519,7 +519,7 @@ export function MaterialDocViewerModal({
               {pdfLoading ? (
                 <div className="flex flex-col items-center justify-center py-24 gap-3">
                   <div className="size-8 animate-spin rounded-full border-3 border-blue-600 border-t-transparent" />
-                  <p className="text-sm font-medium text-muted-foreground">Opening uploaded PDF…</p>
+                  <p className="text-sm font-medium text-muted-foreground">Opening Uploaded PDF…</p>
                 </div>
               ) : null}
 
@@ -599,7 +599,7 @@ export function MaterialDocViewerModal({
                   </span>
                 </div>
                 {textLoading ? (
-                  <p className="text-center py-12 text-sm text-muted-foreground">Loading text content…</p>
+                  <p className="text-center py-12 text-sm text-muted-foreground">Loading Text Content…</p>
                 ) : (
                   <pre className="text-xs font-mono leading-relaxed whitespace-pre-wrap break-all text-foreground overflow-auto max-h-[60vh]">
                     {textContent}
@@ -615,7 +615,7 @@ export function MaterialDocViewerModal({
               {spreadsheetLoading ? (
                 <div className="flex flex-col items-center justify-center py-24 gap-3">
                   <div className="size-8 animate-spin rounded-full border-3 border-emerald-600 border-t-transparent" />
-                  <p className="text-sm font-medium text-muted-foreground">Opening Excel spreadsheet…</p>
+                  <p className="text-sm font-medium text-muted-foreground">Opening Excel Spreadsheet…</p>
                 </div>
               ) : null}
 

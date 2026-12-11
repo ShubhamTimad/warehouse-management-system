@@ -7,10 +7,19 @@
   --app-form-gap: 1rem; /* 16px */
   --app-control-height: 2.25rem; /* 36px */
   --app-table-row-height: 3.25rem; /* 52px — airy rows like reference tables */
-  --app-radius-surface: 0.625rem; /* 10px */
+  --app-radius-surface: 0.5rem; /* 8px */
   --app-shadow-surface: 0 1px 2px rgb(15 23 42 / 0.04), 0 4px 14px rgb(15 23 42 / 0.06);
   --app-shadow-elevated: 0 8px 24px rgb(15 23 42 / 0.08);
-  --app-canvas: oklch(0.985 0.002 260);
+  --app-canvas: #F8F9FB;
+  /* Shell header + page padding + detail toolbar */
+  --app-detail-chrome-offset: 10.5rem;
+}
+
+@media (max-width: 1439px) {
+  :root {
+    --app-page-padding: 0.75rem; /* 12px — reclaim sidebar gutter on compact screens */
+    --app-card-padding: 0.75rem; /* 12px */
+  }
 }
 
 @layer utilities {
@@ -22,11 +31,13 @@
     display: flex;
     flex-direction: column;
     gap: var(--app-section-gap);
+    width: 100%;
+    min-width: 0;
   }
 
   .app-page-heading {
     font-size: 1.125rem;
-    font-weight: 600;
+    font-weight: 700;
     letter-spacing: -0.02em;
     line-height: 1.3;
     color: var(--foreground);
@@ -40,7 +51,7 @@
 
   .app-section-heading {
     font-size: 0.9375rem;
-    font-weight: 600;
+    font-weight: 700;
     letter-spacing: -0.01em;
     line-height: 1.35;
     color: var(--foreground);
@@ -111,7 +122,9 @@
   }
 
   .app-panel {
-    overflow: hidden;
+    /* visible so long form panels are not clipped inside flex scroll shells;
+       list/table cards that need clipping set overflow-hidden themselves. */
+    overflow: visible;
     border-radius: var(--app-radius-surface);
     border: 1px solid var(--border);
     background-color: var(--card);
@@ -120,7 +133,8 @@
 
   .app-panel-header {
     display: flex;
-    align-items: center;
+    flex-shrink: 0;
+    align-items: flex-start;
     justify-content: space-between;
     gap: var(--app-grid-gap);
     border-bottom: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
@@ -131,7 +145,7 @@
 
   .app-panel-title {
     font-size: 0.875rem;
-    font-weight: 600;
+    font-weight: 700;
     line-height: 1.35;
     color: var(--foreground);
   }
@@ -140,7 +154,7 @@
     margin-top: 0.125rem;
     font-size: 0.75rem;
     line-height: 1.45;
-    color: #000000;
+    color: var(--foreground);
   }
 
   .app-kpi-card {
@@ -155,7 +169,7 @@
     font-size: 0.75rem;
     font-weight: 500;
     line-height: 1.35;
-    color: #000000;
+    color: var(--foreground);
   }
 
   .app-kpi-value {
@@ -165,10 +179,6 @@
     letter-spacing: -0.02em;
     line-height: 1.2;
     font-variant-numeric: tabular-nums;
-  }
-
-  .app-hero-stat {
-    background-color: var(--card);
   }
 
   .app-chart-card {
@@ -181,29 +191,7 @@
 
   .app-table-wrap {
     position: relative;
-    overflow-x: auto;
-    overflow-y: visible;
-    width: 100%;
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--border) 90%, transparent) transparent;
-  }
-
-  .app-table-wrap::-webkit-scrollbar {
-    height: 7px;
-    width: 7px;
-  }
-
-  .app-table-wrap::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  .app-table-wrap::-webkit-scrollbar-thumb {
-    background: color-mix(in srgb, var(--border) 90%, transparent);
-    border-radius: 9999px;
-  }
-
-  .app-table-wrap::-webkit-scrollbar-thumb:hover {
-    background: var(--muted-foreground);
+    overflow: auto;
   }
 
   .app-table-head-sticky thead {
@@ -227,7 +215,7 @@
     text-align: center;
     font-size: 0.875rem;
     line-height: 1.55;
-    color: #000000;
+    color: var(--muted-foreground);
   }
 
   .app-form-stack {
@@ -247,6 +235,17 @@
     font-weight: 500;
     line-height: 1.3;
     color: var(--foreground);
+  }
+
+  /* Native <select>: inset chevron (browser default sits flush on rounded edges). */
+  .admin-select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 2.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1rem 1rem;
   }
 
   .app-toolbar {
@@ -273,12 +272,46 @@
   .app-data-table-wrap {
     flex: 1 1 0%;
     min-height: 0;
-    overflow: auto;
+    overflow-x: auto;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--muted-foreground) 45%, transparent)
+      color-mix(in srgb, var(--muted) 55%, var(--card));
     -webkit-overflow-scrolling: touch;
-    overscroll-behavior: auto;
+    overscroll-behavior-x: contain;
+    /* Allow vertical chaining to the page when this wrap isn't height-constrained. */
+    overscroll-behavior-y: auto;
+  }
+
+  /* Force classic always-visible scrollbars (macOS/iOS overlay bars hide by default). */
+  .app-data-table-wrap::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  .app-data-table-wrap::-webkit-scrollbar-track {
+    background: color-mix(in srgb, var(--muted) 55%, var(--card));
+  }
+
+  .app-data-table-wrap::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    background-color: color-mix(in srgb, var(--muted-foreground) 45%, transparent);
+  }
+
+  .app-data-table-wrap::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
+  }
+
+  .app-data-table-wrap::-webkit-scrollbar-corner {
+    background: color-mix(in srgb, var(--muted) 55%, var(--card));
   }
 
   .app-data-table-card {
+    min-width: 0;
+    max-width: 100%;
     overflow: hidden;
     border-radius: calc(var(--app-radius-surface) + 2px);
     border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
@@ -288,59 +321,63 @@
       0 6px 20px rgb(15 23 42 / 0.05);
   }
 
+  /* Parent scrollport owns both axes so the H-bar stays at the visible bottom. */
   .app-data-table-wrap .app-table-wrap {
-    overflow-x: auto;
-    overflow-y: visible;
+    overflow: visible;
   }
 
   .app-data-table-wrap table {
+    /* Grow past the viewport so overflow-x on .app-data-table-wrap can scroll. */
+    width: max-content;
+    min-width: 100%;
     border-collapse: separate;
     border-spacing: 0;
   }
 
   .app-data-table-wrap thead {
-    background: #f8fafc;
+    background: color-mix(in srgb, var(--muted) 48%, var(--card));
   }
 
   .app-data-table-wrap thead th {
     height: auto;
-    padding: 0.875rem 1.25rem;
-    border-bottom: 1px solid #e2e8f0;
+    min-width: 8.5rem;
+    padding: 0.75rem 1.25rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
     font-size: 0.75rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: #0f172a !important;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: color-mix(in srgb, var(--muted-foreground) 92%, transparent);
     white-space: nowrap;
   }
 
-  .app-data-table-wrap thead th * {
-    color: inherit !important;
+  /* Compact column-filter row — keep density when Filter is open */
+  .app-data-table-wrap thead tr.app-table-filter-row th {
+    height: 2.5rem;
+    min-height: 2.5rem;
+    padding: 0.25rem 0.5rem;
+    font-size: inherit;
+    font-weight: inherit;
+    letter-spacing: normal;
+    text-transform: none;
+    vertical-align: middle;
+  }
+
+  .app-data-table-wrap thead th:has([role="checkbox"]),
+  .app-data-table-wrap tbody td:has([role="checkbox"]),
+  .app-data-table-wrap thead tr.app-table-filter-row th:first-child:empty {
+    min-width: 2.75rem;
+    width: 2.75rem;
   }
 
   .app-data-table-wrap tbody td {
     height: auto;
-    padding: 0.875rem 1.25rem;
-    border-bottom: 1px solid #f1f5f9;
+    min-width: 8.5rem;
+    min-height: var(--app-table-row-height);
+    padding: 0.9375rem 1.25rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 42%, transparent);
     vertical-align: middle;
-    font-family: inherit;
     font-size: 0.875rem;
-    font-weight: 500;
-    color: #0f172a;
     line-height: 1.45;
-  }
-
-  /* List values share one typeface; badges/buttons keep their own colors. */
-  .app-data-table-wrap tbody td .font-mono {
-    font-family: inherit !important;
-  }
-
-  /* Default list text stays near-black even when utility classes are lighter. */
-  .app-data-table-wrap tbody td.text-slate-700,
-  .app-data-table-wrap tbody td.text-slate-600,
-  .app-data-table-wrap tbody td.text-slate-500,
-  .app-data-table-wrap tbody td.text-muted-foreground {
-    color: #0f172a !important;
   }
 
   .app-data-table-wrap thead tr {
@@ -355,12 +392,16 @@
     position: sticky;
     top: 0;
     z-index: 2;
-    background: #f8fafc;
-    box-shadow: 0 1px 0 #e2e8f0;
+    background: color-mix(in srgb, var(--muted) 52%, var(--card));
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--border) 75%, transparent);
   }
 
   .app-data-table-wrap .app-table-head-sticky thead tr:hover {
-    background: #f8fafc;
+    background: color-mix(in srgb, var(--muted) 52%, var(--card));
+  }
+
+  .app-data-table-wrap .app-table-head-sticky thead th {
+    background: color-mix(in srgb, var(--muted) 52%, var(--card));
   }
 
   .app-table-row-interactive {
@@ -368,21 +409,93 @@
   }
 
   .app-table-row-interactive:hover {
-    background-color: #eff6ff !important; /* blue-50 */
+    background: color-mix(in srgb, var(--muted) 30%, transparent);
   }
 
   .app-table-row-interactive[data-state="selected"] {
-    background-color: #dbeafe !important; /* blue-100 */
+    background: color-mix(in srgb, var(--primary) 6%, var(--card));
   }
 
   .app-table-row-interactive[data-state="selected"]:hover {
-    background-color: #bfdbfe !important; /* blue-200 */
+    background: color-mix(in srgb, var(--primary) 9%, var(--card));
+  }
+
+  /* Group-by cluster: continuous left accent; breaks only when a new group starts */
+  .app-data-table-wrap tbody tr.app-table-row-group-cluster > td:first-child {
+    position: relative;
+  }
+
+  .app-data-table-wrap tbody tr.app-table-row-group-cluster > td:first-child::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    /* Dark brand red — whole group shares this (or soft via accent-soft). */
+    background: var(--primary);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .app-data-table-wrap tbody tr.app-table-row-group-joined-above > td:first-child::before {
+    top: -1px;
+  }
+
+  .app-data-table-wrap tbody tr.app-table-row-group-joined-below > td {
+    border-bottom: none;
+  }
+
+  .app-data-table-wrap tbody tr.app-table-row-group-joined-below > td:first-child::before {
+    bottom: -1px;
+  }
+
+  /* Parent/child assembly: left rail + muted child rows */
+  .app-data-table-wrap tbody tr.app-table-row-assembly-cluster > td:first-child {
+    position: relative;
+  }
+
+  .app-data-table-wrap tbody tr.app-table-row-assembly-cluster > td:first-child::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--primary);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* After both cluster rails so soft tone wins for group-by and assemblies. */
+  .app-data-table-wrap tbody tr.app-table-row-accent-soft > td:first-child::before {
+    background: color-mix(in srgb, var(--primary) 45%, white);
+  }
+
+  .app-data-table-wrap tbody tr.app-table-row-assembly-joined-above > td:first-child::before {
+    top: -1px;
+  }
+
+  .app-data-table-wrap tbody tr.app-table-row-assembly-joined-below > td {
+    border-bottom-color: color-mix(in srgb, var(--border) 55%, transparent);
+  }
+
+  .app-data-table-wrap tbody tr.app-table-row-assembly-joined-below > td:first-child::before {
+    bottom: -1px;
+  }
+
+  .app-data-table-wrap tbody tr.app-table-row-assembly-child {
+    background: color-mix(in srgb, var(--muted) 35%, var(--card));
+  }
+
+  .app-data-table-wrap tbody tr.app-table-row-assembly-child[data-state="selected"] {
+    background: color-mix(in srgb, var(--primary) 9%, var(--card));
   }
 
   .app-tabs-shell {
     display: flex;
     flex-direction: column;
-    gap: var(--app-section-gap);
+    gap: var(--app-grid-gap);
   }
 
   .app-tabs-bar {
@@ -399,11 +512,15 @@
     background: color-mix(in srgb, var(--muted) 18%, var(--card));
     padding: 0.75rem 1.25rem;
     font-size: 0.8125rem;
-    color: var(--foreground);
+    color: var(--muted-foreground);
   }
 
   .app-list-page-header {
     margin-bottom: 0.125rem;
+  }
+
+  .app-page:has(.app-detail-page-header, .app-detail-back-button) > .app-list-page-header {
+    display: none;
   }
 
   .app-list-page-header .app-page-heading {

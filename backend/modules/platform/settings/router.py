@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
@@ -15,6 +15,7 @@ from modules.platform.settings.schema import (
     SessionIdleSettingsPublic,
     WarehouseCodeSettingsPublic,
 )
+from modules.platform.settings.brand_logo import delete_brand_logo, save_brand_logo
 from modules.platform.settings.service import SettingsService
 
 router = APIRouter(prefix="/settings", tags=["settings"])
@@ -144,3 +145,24 @@ def put_warehouse_code_settings(
     _: Annotated[None, Depends(require_permission("settings.update"))],
 ) -> WarehouseCodeSettingsPublic:
     return svc.put_warehouse_code_settings(payload)
+
+
+@router.put("/brand-logo")
+async def put_brand_logo(
+    _: Annotated[None, Depends(require_permission("settings.update"))],
+    file: UploadFile = File(...),
+) -> dict[str, object]:
+    content = await file.read()
+    try:
+        version = save_brand_logo(content, file.content_type or "")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"configured": True, "version": version}
+
+
+@router.delete("/brand-logo")
+def remove_brand_logo(
+    _: Annotated[None, Depends(require_permission("settings.update"))],
+) -> dict[str, object]:
+    delete_brand_logo()
+    return {"configured": False, "version": None}

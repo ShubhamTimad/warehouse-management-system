@@ -129,7 +129,7 @@ export function WorkspaceReturnSection({
         remarks: `Confirmed return for line ${displayLineNo(line.line_no)}`,
       });
 
-      toast.success("Return putaway confirmed.");
+      toast.success("Return Putaway Confirmed.");
       await loadReturnData();
       const refreshed = await orderService.getWarehouseOrderById(selectedOrder.id);
       setSelectedOrder(refreshed);
@@ -161,7 +161,7 @@ export function WorkspaceReturnSection({
         remarks: `Confirmed return for line ${displayLineNo(line.line_no)}`,
       });
 
-      toast.success("Return putaway confirmed.");
+      toast.success("Return Putaway Confirmed.");
       await loadReturnData();
       const refreshed = await orderService.getWarehouseReservationById(selectedReservation.id);
       setSelectedReservation(refreshed);
@@ -231,8 +231,8 @@ export function WorkspaceReturnSection({
   return (
     <div className="flex flex-col gap-[var(--app-section-gap)]">
       <AdminPanel
-        title="Supplier return process"
-        description="Supplier returns list"
+        title="Supplier Return Process"
+        description="Supplier Returns List"
         contentClassName="p-4"
       >
         <p className="rounded-lg border border-border/70 bg-muted/15 px-4 py-3 text-sm text-muted-foreground">
@@ -240,7 +240,7 @@ export function WorkspaceReturnSection({
         </p>
       </AdminPanel>
 
-      <AdminDataTable title="Supplier returns">
+      <AdminDataTable title="Supplier Returns">
         <Table>
           <TableHeader>
             <AdminTableHeaderRow>
