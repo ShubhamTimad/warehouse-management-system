@@ -238,6 +238,7 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
         sourceType,
         sourceId: item.id,
         displayNumber: getDisplayNumber(sourceType, item),
+        initialSource: item,
       });
     },
     [navigation, sourceType],

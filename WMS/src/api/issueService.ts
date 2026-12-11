@@ -300,10 +300,13 @@ class IssueService {
       }
     }
 
-    let tasks = await this.listTasks(100, {
-      task_type: 'PICK',
-      status: 'OPEN',
-    });
+    let [tasks, candidates] = await Promise.all([
+      this.listTasks(100, {
+        task_type: 'PICK',
+        status: 'OPEN',
+      }),
+      this.getCandidates(issueDocument.id),
+    ]);
     const hasOpenPickTasks = tasks.some(
       task =>
         task.document_id === issueDocument!.id &&
@@ -322,8 +325,6 @@ class IssueService {
         });
       }
     }
-
-    const candidates = await this.getCandidates(issueDocument.id);
 
     return {issueDocument, tasks, candidates};
   }

@@ -2,11 +2,13 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } fro
 import {
   ActivityIndicator,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  ToastAndroid,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -66,26 +68,31 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     route.params?.sourceType ?? 'reservation';
   const sourceId: string = route.params?.sourceId;
   const displayNumber: string = route.params?.displayNumber ?? '';
+  const initialSource: SourceMaster | null =
+    route.params?.initialSource ?? null;
 
   const title =
     sourceType === 'order'
       ? `Issue Order ${displayNumber}`
       : `Issue Reservation ${displayNumber}`;
 
-  const [source, setSource] = useState<SourceMaster | null>(null);
+  const [source, setSource] = useState<SourceMaster | null>(initialSource);
   const [issueDocumentId, setIssueDocumentId] = useState<string | null>(null);
   const [tasks, setTasks] = useState<WarehouseTask[]>([]);
   const [candidates, setCandidates] = useState<IssueStockCandidate[]>([]);
   const [, setInventoryQuants] = useState<InventoryQuant[]>(
     [],
   );
-  const [preparing, setPreparing] = useState(true);
+  const [preparing, setPreparing] = useState(!initialSource);
   const [confirming, setConfirming] = useState(false);
   const [binLoading, setBinLoading] = useState(false);
 
-  const [selectedLine, setSelectedLine] = useState<MasterLineItem | null>(
-    null,
-  );
+  const [selectedLine, setSelectedLine] = useState<MasterLineItem | null>(() => {
+    const open = (initialSource?.items ?? []).filter(
+      item => lineOpenQuantity(item) > 0,
+    );
+    return open[0] ?? null;
+  });
   const [materialScanValue, setMaterialScanValue] = useState('');
   const [materialScanned, setMaterialScanned] = useState(false);
   const [sourceBinCode, setSourceBinCode] = useState('');
@@ -101,6 +108,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
   const [linePickerOpen, setLinePickerOpen] = useState(false);
   const [lineSearch, setLineSearch] = useState('');
   const [suggestedBinPickerOpen, setSuggestedBinPickerOpen] = useState(false);
+  const [suggestedBinSearch, setSuggestedBinSearch] = useState('');
   const [selectedSuggestedBin, setSelectedSuggestedBin] =
     useState<IssueStockCandidate | null>(null);
 
@@ -125,7 +133,11 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
   }, [navigation, title]);
 
   const handleIssueSuccessClose = () => {
+    const isCompleted = Boolean(issueSuccess?.completed);
     setIssueSuccess(null);
+    if (!isCompleted) {
+      return;
+    }
     if (navigation.canGoBack()) {
       navigation.goBack();
     } else {
@@ -246,12 +258,40 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     if (!selectedLine) {
       return [];
     }
-    return candidates.filter(
-      candidate =>
-        candidate.material_code === selectedLine.material_code &&
-        Boolean(candidate.bin_code),
-    );
+    const byBin = new Map<string, IssueStockCandidate>();
+    for (const candidate of candidates) {
+      if (
+        candidate.material_code !== selectedLine.material_code ||
+        !candidate.bin_code
+      ) {
+        continue;
+      }
+      const key = candidate.bin_code.trim().toUpperCase();
+      const existing = byBin.get(key);
+      if (!existing) {
+        byBin.set(key, { ...candidate });
+      } else {
+        const sum =
+          (Number(existing.available_qty) || 0) +
+          (Number(candidate.available_qty) || 0);
+        byBin.set(key, {
+          ...existing,
+          available_qty: String(Number(sum.toFixed(3))),
+        });
+      }
+    }
+    return Array.from(byBin.values());
   }, [candidates, selectedLine]);
+
+  const filteredCandidates = useMemo(() => {
+    const query = suggestedBinSearch.trim().toLowerCase();
+    if (!query) {
+      return lineCandidates;
+    }
+    return lineCandidates.filter(candidate =>
+      String(candidate.bin_code || '').toLowerCase().includes(query),
+    );
+  }, [lineCandidates, suggestedBinSearch]);
 
   useEffect(() => {
     if (lineCandidates.length > 0) {
@@ -269,18 +309,19 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
   }, [lineCandidates]);
 
   const formatMaterialLineLabel = (line: MasterLineItem) => {
-    const desc = [line.material_code, line.material_name]
+    return [line.material_code, line.material_name]
       .map(value => String(value || '').trim())
       .filter(Boolean)
-      .join('. ');
-    return line.line_no != null ? `${line.line_no}. ${desc}` : desc;
+      .join(' - ');
   };
 
-  const formatCandidateLabel = (candidate: IssueStockCandidate, index: number) => {
+  const formatCandidateLabel = (candidate: IssueStockCandidate) => {
     const bin = candidate.bin_code || '—';
-    const qty = candidate.available_qty != null ? ` (Avail: ${candidate.available_qty})` : '';
-    const rank = candidate.fifo_rank ?? index + 1;
-    return `${bin}${qty}${rank === 1 ? ' · FIFO #1' : ` · FIFO #${rank}`}`;
+    const numericQty = Number(candidate.available_qty);
+    const qty = Number.isFinite(numericQty)
+      ? ` (Available: ${Number(numericQty.toFixed(3))})`
+      : '';
+    return `${bin}${qty}`;
   };
 
   const resetScanState = () => {
@@ -315,10 +356,21 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
 
   const prepareExecution = useCallback(async () => {
     try {
-      setPreparing(true);
+      setPreparing(!initialSource);
       setFeedback(null);
 
-      const loadedSource = await refreshSource();
+      const loadedSource = initialSource ?? (await refreshSource());
+      const nextOpen = (loadedSource.items ?? []).filter(
+        item => lineOpenQuantity(item) > 0,
+      );
+      if (nextOpen.length > 0) {
+        setSelectedLine(prev =>
+          prev && nextOpen.some(line => line.id === prev.id)
+            ? prev
+            : nextOpen[0],
+        );
+      }
+
       const result = await IssueService.prepareIssueExecution(
         sourceType,
         loadedSource,
@@ -327,13 +379,6 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
       setIssueDocumentId(result.issueDocument.id);
       setTasks(result.tasks);
       setCandidates(result.candidates);
-
-      const nextOpen = (loadedSource.items ?? []).filter(
-        item => lineOpenQuantity(item) > 0,
-      );
-      if (nextOpen.length === 1) {
-        setSelectedLine(nextOpen[0]);
-      }
     } catch (error: any) {
       setFeedback({
         type: 'error',
@@ -345,7 +390,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     } finally {
       setPreparing(false);
     }
-  }, [refreshSource, sourceType]);
+  }, [initialSource, refreshSource, sourceType]);
 
   useEffect(() => {
     prepareExecution();
@@ -405,26 +450,23 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
           scannedSerials.length >= requiredSerialCount &&
           requiredSerialCount > 0
         ) {
-          setFeedback({
-            type: 'success',
-            text: `${resolution.message} All required serials scanned. You can confirm the issue.`,
-          });
+          showSuccessToast(
+            `${resolution.message} All required serials scanned. You can confirm the issue.`,
+          );
         } else {
-          setFeedback({
-            type: 'success',
-            text: `${resolution.message} Scan serial QR one by one before confirming.`,
-          });
+          showSuccessToast(
+            `${resolution.message} Scan serial QR one by one before confirming.`,
+          );
         }
       } else {
         if (!confirmQty.trim()) {
           setConfirmQty(String(resolution.suggestedQty));
         }
-        setFeedback({
-          type: 'success',
-          text: materialScanned
+        showSuccessToast(
+          materialScanned
             ? `${resolution.message} Ready to confirm issue.`
             : `${resolution.message} Scan material QR to confirm.`,
-        });
+        );
       }
     } catch (error: any) {
       setFeedback({
@@ -435,6 +477,13 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
       setBinLoading(false);
     }
   };
+
+  const showSuccessToast = useCallback((message: string) => {
+    setFeedback(null);
+    if (Platform.OS === 'android') {
+      ToastAndroid.show(message, ToastAndroid.SHORT);
+    }
+  }, []);
 
   const onRfidInputChange = (text: string) => {
     if (text.includes('\n') || text.includes('\r')) {
@@ -507,10 +556,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         scannedSerials.length >= requiredSerialCount &&
         requiredSerialCount > 0
       ) {
-        setFeedback({
-          type: 'success',
-          text: 'All required serials have already been scanned.',
-        });
+        showSuccessToast('All required serials have already been scanned.');
         return;
       }
 
@@ -521,15 +567,11 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
       setConfirmQty(String(nextSerials.length));
 
       if (nextSerials.length >= requiredSerialCount) {
-        setFeedback({
-          type: 'success',
-          text: 'All required serials scanned. You can confirm the issue.',
-        });
+        showSuccessToast('All required serials scanned. You can confirm the issue.');
       } else {
-        setFeedback({
-          type: 'success',
-          text: `Serial ${cleanSn} verified (${nextSerials.length} / ${requiredSerialCount}).`,
-        });
+        showSuccessToast(
+          `Serial ${cleanSn} verified (${nextSerials.length} / ${requiredSerialCount}).`,
+        );
       }
       return;
     }
@@ -561,12 +603,11 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     if (!confirmQty.trim() && maxQty > 0) {
       setConfirmQty(String(maxQty));
     }
-    setFeedback({
-      type: 'success',
-      text: binScanned
+    showSuccessToast(
+      binScanned
         ? `${displayValue} verified. Ready to confirm issue.`
         : `${displayValue} verified. Enter quantity and scan bin.`,
-    });
+    );
   };
 
   const onMaterialInputChange = (text: string) => {
@@ -678,7 +719,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         } catch (_) {}
 
         setIssueSuccess({
-          title: `${sourceType === 'order' ? 'Order' : 'Reservation'} Issued`,
+          title: 'Line Item Issued',
           message:
             'The pick was confirmed successfully.\nThere are still items remaining to issue.',
           completed: false,
@@ -705,6 +746,12 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         });
       }
       resetScanState();
+      if (stillOpen) {
+        const nextOpenLines = (refreshed.items ?? []).filter(
+          item => lineOpenQuantity(item) > 0,
+        );
+        setSelectedLine(nextOpenLines[0] ?? null);
+      }
     } catch (error: any) {
       setFeedback({
         type: 'error',
@@ -718,15 +765,15 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
   const successRows: SuccessSummaryRow[] = [];
   if (issueSuccess?.documentNo) {
     successRows.push({
-      label: sourceType === 'order' ? 'Order No: ' : 'Reservation: ',
+      label: sourceType === 'order' ? 'Order No: ' : 'Reservation No: ',
       value: issueSuccess.documentNo,
     });
   }
   if (issueSuccess?.materialCode) {
-    successRows.push({ label: 'Material: ', value: issueSuccess.materialCode });
+    successRows.push({ label: 'Material Code: ', value: issueSuccess.materialCode });
   }
   if (issueSuccess?.fromBin) {
-    successRows.push({ label: 'From Bin: ', value: issueSuccess.fromBin });
+    successRows.push({ label: 'Source Bin: ', value: issueSuccess.fromBin });
   }
   if (issueSuccess?.qty !== undefined) {
     successRows.push({
@@ -742,7 +789,6 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     <SuccessSummaryModal
       visible={issueSuccess != null}
       title={issueSuccess?.title ?? ''}
-      message={issueSuccess?.message}
       layout="lines"
       rows={successRows}
       onDone={handleIssueSuccessClose}
@@ -760,12 +806,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     );
   }
 
-  const scanStepLabel =
-    trackingType === 'SERIAL'
-      ? 'Serial Scan'
-      : trackingType === 'BATCH'
-        ? 'Batch Scan'
-        : 'Material Scan';
+  const scanStepLabel = trackingType === 'SERIAL' ? 'Serial Scan' : 'Material Scan';
   const docKind = sourceType === 'order' ? 'Order' : 'Reservation';
   const docTitle =
     selectedLine?.line_no == null
@@ -859,7 +900,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
             </View>
           ) : null}
 
-          <DetailFieldRow label={`Material Line (${openLines.length})`}>
+          <DetailFieldRow label="Line Item">
             <TouchableOpacity
               style={styles.dropdownTrigger}
               activeOpacity={0.75}
@@ -890,7 +931,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
                   applyMaterialScan(materialScanValue.trim());
                 }
               }}
-              placeholder="Scan or enter material"
+              placeholder="Scan Material"
               placeholderTextColor={selectedLine ? Colors.placeholder : '#9CA3AF'}
               editable={
                 Boolean(selectedLine) &&
@@ -937,22 +978,15 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
               ]}
               activeOpacity={0.75}
               disabled={lineCandidates.length === 0}
-              onPress={() => setSuggestedBinPickerOpen(true)}>
+              onPress={() => {
+                setSuggestedBinSearch('');
+                setSuggestedBinPickerOpen(true);
+              }}>
               <Text style={styles.dropdownTriggerText} numberOfLines={1}>
                 {selectedSuggestedBin
-                  ? formatCandidateLabel(
-                      selectedSuggestedBin,
-                      Math.max(
-                        0,
-                        lineCandidates.findIndex(
-                          c =>
-                            c.bin_id === selectedSuggestedBin.bin_id &&
-                            c.bin_code === selectedSuggestedBin.bin_code,
-                        ),
-                      ),
-                    )
+                  ? formatCandidateLabel(selectedSuggestedBin)
                   : lineCandidates.length > 0
-                    ? 'Select suggested bin (FIFO)'
+                    ? 'Select suggested bin'
                     : 'No suggested bins'}
               </Text>
               <Text style={styles.dropdownChevron}>▾</Text>
@@ -1049,7 +1083,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
             onPress={e => e.stopPropagation()}>
             <View style={styles.pickerHeader}>
               <Text style={styles.pickerTitle}>
-                Select Material Line ({openLines.length})
+                Select Line Item
               </Text>
               <TouchableOpacity onPress={() => setLinePickerOpen(false)}>
                 <Text style={styles.pickerCloseText}>Close</Text>
@@ -1100,7 +1134,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         </Pressable>
       </Modal>
 
-      {/* SUGGESTED BIN (FIFO) PICKER MODAL */}
+      {/* SUGGESTED BIN PICKER MODAL */}
       <Modal
         visible={suggestedBinPickerOpen}
         transparent
@@ -1114,16 +1148,25 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
             onPress={e => e.stopPropagation()}>
             <View style={styles.pickerHeader}>
               <Text style={styles.pickerTitle}>
-                Suggested Bins (FIFO) ({lineCandidates.length})
+                Suggested Bins ({lineCandidates.length})
               </Text>
               <TouchableOpacity onPress={() => setSuggestedBinPickerOpen(false)}>
                 <Text style={styles.pickerCloseText}>Close</Text>
               </TouchableOpacity>
             </View>
+            <TextInput
+              value={suggestedBinSearch}
+              onChangeText={setSuggestedBinSearch}
+              placeholder="Search bin code..."
+              placeholderTextColor={Colors.placeholder}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              style={styles.pickerSearch}
+            />
             <ScrollView
               style={styles.pickerList}
               keyboardShouldPersistTaps="handled">
-              {lineCandidates.map((candidate, index) => {
+              {filteredCandidates.map((candidate, index) => {
                 const active =
                   selectedSuggestedBin?.bin_id === candidate.bin_id &&
                   selectedSuggestedBin?.bin_code === candidate.bin_code;
@@ -1145,13 +1188,13 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
                         active && styles.pickerOptionTextSelected,
                       ]}
                       numberOfLines={2}>
-                      {formatCandidateLabel(candidate, index)}
+                      {formatCandidateLabel(candidate)}
                     </Text>
                   </TouchableOpacity>
                 );
               })}
-              {lineCandidates.length === 0 ? (
-                <Text style={styles.pickerEmpty}>No suggested bins</Text>
+              {filteredCandidates.length === 0 ? (
+                <Text style={styles.pickerEmpty}>No matching bins</Text>
               ) : null}
             </ScrollView>
           </Pressable>
@@ -1423,16 +1466,17 @@ const styles = StyleSheet.create({
   },
   dropdownTrigger: {
     flex: 1,
-    minWidth: 0,
-    height: 40,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radius.sm,
-    paddingHorizontal: 10,
+    minHeight: 40,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.surface,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 8,
   },
   dropdownTriggerText: {
     flex: 1,
@@ -1441,19 +1485,17 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   dropdownChevron: {
-    marginLeft: 8,
     fontSize: 14,
-    color: '#6B7280',
+    color: Colors.textSecondary,
   },
   pickerHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
   },
   pickerCloseText: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 14,
+    fontWeight: '600',
     color: Colors.primary,
   },
   lineSelect: {
@@ -1481,56 +1523,59 @@ const styles = StyleSheet.create({
   },
   pickerOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
-    justifyContent: 'center',
-    padding: 24,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
   },
   pickerSheet: {
-    maxHeight: '70%',
-    backgroundColor: Colors.white,
-    borderRadius: Radius.md,
-    padding: 12,
+    backgroundColor: Colors.surface,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 20,
+    gap: 10,
   },
   pickerTitle: {
     fontSize: 15,
     fontWeight: '700',
     color: Colors.text,
-    marginBottom: 8,
   },
   pickerSearch: {
-    height: 36,
+    height: 40,
     borderWidth: 1,
     borderColor: Colors.border,
     borderRadius: Radius.sm,
-    paddingHorizontal: 10,
-    marginBottom: 8,
-    fontSize: 14,
+    paddingHorizontal: 12,
+    fontSize: 13,
     color: Colors.text,
+    backgroundColor: '#F8FAFC',
   },
   pickerList: {
-    maxHeight: 280,
+    maxHeight: 210,
   },
   pickerOption: {
     paddingVertical: 10,
-    paddingHorizontal: 8,
+    paddingHorizontal: 12,
     borderRadius: Radius.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
   },
   pickerOptionSelected: {
     backgroundColor: '#EFF6FF',
   },
   pickerOptionText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 13,
     color: Colors.text,
   },
   pickerOptionTextSelected: {
+    fontWeight: '700',
     color: Colors.primary,
   },
   pickerEmpty: {
-    padding: 12,
     textAlign: 'center',
     color: Colors.textSecondary,
     fontSize: 13,
+    paddingVertical: 16,
   },
   lineChipScroll: {
     flexGrow: 0,
