@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Modal,
   Platform,
   Pressable,
@@ -49,6 +50,18 @@ import { Colors, Radius } from '../../constants';
 type ScannerTarget = 'material' | 'bin' | null;
 
 type SourceMaster = WarehouseOrder | WarehouseReservation;
+
+type LineScanDraft = {
+  materialScanValue: string;
+  materialScanned: boolean;
+  sourceBinCode: string;
+  sourceBinId: string;
+  storageUnitId: string | null;
+  binScanned: boolean;
+  confirmQty: string;
+  rfidBinInput: string;
+  scannedSerials: string[];
+};
 
 type IssueSuccessData = {
   title: string;
@@ -111,6 +124,9 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
   const [suggestedBinSearch, setSuggestedBinSearch] = useState('');
   const [selectedSuggestedBin, setSelectedSuggestedBin] =
     useState<IssueStockCandidate | null>(null);
+  const [lineDrafts, setLineDrafts] = useState<Record<string, LineScanDraft>>(
+    {},
+  );
 
   useEffect(() => {
     if (scannedSerials.length === 0) {
@@ -221,38 +237,129 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     );
   }, [selectedLine, selectedTask]);
 
-  const canConfirmPick = useMemo(() => {
-    if (!selectedLine || !selectedTask) return false;
-    if (!binScanned || !sourceBinId.trim()) return false;
-    if (confirming) return false;
+  const getLineTrackingType = useCallback((line: MasterLineItem) => {
+    const anyLine = line as any;
+    const rawTracking = String(
+      anyLine.tracking_type ||
+        anyLine.material_tracking_type ||
+        anyLine.tracking_mode ||
+        '',
+    )
+      .trim()
+      .toUpperCase();
+    if (
+      anyLine.is_serial_managed ||
+      anyLine.serial_managed ||
+      rawTracking === 'SERIAL' ||
+      rawTracking === 'SERIAL_MANAGED'
+    ) {
+      return 'SERIAL' as const;
+    }
+    if (
+      anyLine.is_batch_managed ||
+      anyLine.batch_managed ||
+      rawTracking === 'BATCH' ||
+      rawTracking === 'BATCH_MANAGED'
+    ) {
+      return 'BATCH' as const;
+    }
+    return 'STANDARD' as const;
+  }, []);
 
-    if (trackingType === 'SERIAL') {
-      return (
-        scannedSerials.length > 0 &&
-        scannedSerials.length <= requiredSerialCount
+  const readyEntries = useMemo(() => {
+    const entries: Array<{
+      line: MasterLineItem;
+      task: WarehouseTask;
+      draft: LineScanDraft;
+      qty: number;
+      tracking: 'SERIAL' | 'BATCH' | 'STANDARD';
+    }> = [];
+
+    for (const line of openLines) {
+      const task = findOpenTaskForLine(tasks, line, issueDocumentId);
+      if (!task) {
+        continue;
+      }
+      const draft: LineScanDraft | undefined =
+        selectedLine?.id === line.id
+          ? {
+              materialScanValue,
+              materialScanned,
+              sourceBinCode,
+              sourceBinId,
+              storageUnitId,
+              binScanned,
+              confirmQty,
+              rfidBinInput,
+              scannedSerials,
+            }
+          : lineDrafts[line.id];
+      if (!draft || !draft.binScanned || !draft.sourceBinId.trim()) {
+        continue;
+      }
+
+      const remainingLine = lineOpenQuantity(line);
+      const remainingTask = taskRemainingQuantity(task);
+      const lineMax = Math.min(
+        remainingLine,
+        remainingTask > 0 ? remainingTask : remainingLine,
       );
+      const tracking = getLineTrackingType(line);
+
+      if (tracking === 'SERIAL') {
+        if (
+          draft.scannedSerials.length > 0 &&
+          draft.scannedSerials.length <= lineMax
+        ) {
+          entries.push({
+            line,
+            task,
+            draft,
+            qty: draft.scannedSerials.length,
+            tracking,
+          });
+        }
+      } else {
+        const qty = Number(draft.confirmQty);
+        if (
+          draft.materialScanned &&
+          Number.isFinite(qty) &&
+          qty > 0 &&
+          qty <= lineMax
+        ) {
+          entries.push({ line, task, draft, qty, tracking });
+        }
+      }
     }
 
-    const qty = Number(confirmQty);
-    return (
-      materialScanned &&
-      Number.isFinite(qty) &&
-      qty > 0 &&
-      qty <= maxQty
-    );
+    return entries;
   }, [
-    selectedLine,
-    selectedTask,
-    binScanned,
-    sourceBinId,
-    confirming,
-    trackingType,
-    scannedSerials.length,
-    requiredSerialCount,
-    confirmQty,
+    openLines,
+    tasks,
+    issueDocumentId,
+    selectedLine?.id,
+    materialScanValue,
     materialScanned,
-    maxQty,
+    sourceBinCode,
+    sourceBinId,
+    storageUnitId,
+    binScanned,
+    confirmQty,
+    rfidBinInput,
+    scannedSerials,
+    lineDrafts,
+    getLineTrackingType,
   ]);
+
+  const readyLineIds = useMemo(
+    () => new Set(readyEntries.map(entry => entry.line.id)),
+    [readyEntries],
+  );
+
+  const canConfirmPick = useMemo(
+    () => readyEntries.length > 0 && !confirming && !preparing,
+    [readyEntries.length, confirming, preparing],
+  );
 
   const lineCandidates = useMemo(() => {
     if (!selectedLine) {
@@ -340,8 +447,37 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
   };
 
   const handleSelectLine = (line: MasterLineItem) => {
+    if (selectedLine && selectedLine.id !== line.id) {
+      const currentDraft: LineScanDraft = {
+        materialScanValue,
+        materialScanned,
+        sourceBinCode,
+        sourceBinId,
+        storageUnitId,
+        binScanned,
+        confirmQty,
+        rfidBinInput,
+        scannedSerials,
+      };
+      setLineDrafts(prev => ({ ...prev, [selectedLine.id]: currentDraft }));
+    }
+
+    const saved = lineDrafts[line.id];
     setSelectedLine(line);
-    resetScanState();
+    if (saved) {
+      setMaterialScanValue(saved.materialScanValue);
+      setMaterialScanned(saved.materialScanned);
+      setSourceBinCode(saved.sourceBinCode);
+      setSourceBinId(saved.sourceBinId);
+      setStorageUnitId(saved.storageUnitId);
+      setBinScanned(saved.binScanned);
+      setConfirmQty(saved.confirmQty);
+      setRfidBinInput(saved.rfidBinInput);
+      setScannedSerials(saved.scannedSerials);
+      setSerialsExpanded(false);
+    } else {
+      resetScanState();
+    }
     setFeedback(null);
   };
 
@@ -636,76 +772,52 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     }
   };
 
-  const handleConfirmPick = async () => {
-    if (!selectedLine || !selectedTask) {
-      setFeedback({
-        type: 'error',
-        text: 'Issue execution is still preparing. Wait and try again.',
-      });
-      return;
-    }
-
-    if (!sourceBinId.trim()) {
-      setFeedback({
-        type: 'error',
-        text: 'Scan a source bin before confirming.',
-      });
-      return;
-    }
-
-    const qty =
-      trackingType === 'SERIAL' ? scannedSerials.length : Number(confirmQty);
-
-    if (trackingType === 'SERIAL') {
-      if (scannedSerials.length === 0) {
-        setFeedback({
-          type: 'error',
-          text: 'Scan at least one serial before confirming.',
-        });
-        return;
-      }
-    } else {
-      if (!Number.isFinite(qty) || qty <= 0) {
-        setFeedback({
-          type: 'error',
-          text: 'Enter a valid quantity.',
-        });
-        return;
-      }
-    }
-
-    if (qty > requiredSerialCount) {
-      setFeedback({
-        type: 'error',
-        text: `Quantity cannot exceed remaining issue quantity (${requiredSerialCount}).`,
-      });
-      return;
-    }
-
+  const executeConfirmPicks = async (
+    entries: typeof readyEntries,
+  ) => {
     try {
       setConfirming(true);
       setFeedback(null);
 
-      const payload = {
-        source_bin_id: sourceBinId,
-        storage_unit_id: storageUnitId,
-        confirmed_qty: qty,
-        ...(trackingType === 'SERIAL' && scannedSerials.length > 0
-          ? { serial_numbers: scannedSerials }
-          : {}),
-      };
-
-      await IssueService.confirmPick(selectedTask.id, payload);
+      for (const entry of entries) {
+        const payload = {
+          source_bin_id: entry.draft.sourceBinId,
+          storage_unit_id: entry.draft.storageUnitId,
+          confirmed_qty: entry.qty,
+          ...(entry.tracking === 'SERIAL' &&
+          entry.draft.scannedSerials.length > 0
+            ? { serial_numbers: entry.draft.scannedSerials }
+            : {}),
+        };
+        await IssueService.confirmPick(entry.task.id, payload);
+      }
 
       const refreshed = await refreshSource();
       const stillOpen = (refreshed.items ?? []).some(
         item => lineOpenQuantity(item) > 0,
       );
 
+      const firstEntry = entries[0];
+      const multiCount = entries.length;
       const matName =
-        (selectedLine as any)?.material_description ||
-        (selectedLine as any)?.material_name ||
+        (firstEntry?.line as any)?.material_description ||
+        (firstEntry?.line as any)?.material_name ||
         '';
+      const summaryMaterial =
+        multiCount > 1
+          ? `${multiCount} Line Items`
+          : firstEntry?.line.material_code;
+      const summaryBin =
+        multiCount > 1
+          ? Array.from(
+              new Set(
+                entries.map(
+                  e => e.draft.sourceBinCode || e.draft.sourceBinId,
+                ),
+              ),
+            ).join(', ')
+          : firstEntry?.draft.sourceBinCode || firstEntry?.draft.sourceBinId;
+      const totalQty = entries.reduce((acc, e) => acc + e.qty, 0);
 
       if (stillOpen) {
         try {
@@ -719,16 +831,16 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         } catch (_) {}
 
         setIssueSuccess({
-          title: 'Line Item Issued',
+          title: multiCount > 1 ? 'Line Items Issued' : 'Line Item Issued',
           message:
             'The pick was confirmed successfully.\nThere are still items remaining to issue.',
           completed: false,
           documentNo: displayNumber,
-          materialCode: selectedLine.material_code,
+          materialCode: summaryMaterial,
           materialName: matName,
-          fromBin: sourceBinCode || sourceBinId,
-          qty: qty,
-          uom: selectedLine.uom || 'EA',
+          fromBin: summaryBin,
+          qty: multiCount > 1 ? totalQty : firstEntry?.qty,
+          uom: multiCount > 1 ? '' : firstEntry?.line.uom || 'EA',
           status: 'IN PROGRESS',
         });
       } else {
@@ -737,14 +849,16 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
           message: `Stock has been issued successfully against ${sourceType === 'order' ? 'order' : 'reservation'}.`,
           completed: true,
           documentNo: displayNumber,
-          materialCode: selectedLine.material_code,
+          materialCode: summaryMaterial,
           materialName: matName,
-          fromBin: sourceBinCode || sourceBinId,
-          qty: qty,
-          uom: selectedLine.uom || 'EA',
+          fromBin: summaryBin,
+          qty: multiCount > 1 ? totalQty : firstEntry?.qty,
+          uom: multiCount > 1 ? '' : firstEntry?.line.uom || 'EA',
           status: 'COMPLETED',
         });
       }
+
+      setLineDrafts({});
       resetScanState();
       if (stillOpen) {
         const nextOpenLines = (refreshed.items ?? []).filter(
@@ -760,6 +874,35 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     } finally {
       setConfirming(false);
     }
+  };
+
+  const handleConfirmPick = async () => {
+    if (readyEntries.length === 0) {
+      setFeedback({
+        type: 'error',
+        text: 'Scan material, quantity, and source bin for at least one line item before confirming.',
+      });
+      return;
+    }
+
+    if (readyEntries.length < openLines.length) {
+      Alert.alert(
+        'Incomplete Line Items',
+        'All Line Items are not processed yet. Do you want to still complete?',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Confirm',
+            onPress: () => {
+              executeConfirmPicks(readyEntries);
+            },
+          },
+        ],
+      );
+      return;
+    }
+
+    await executeConfirmPicks(readyEntries);
   };
 
   const successRows: SuccessSummaryRow[] = [];
@@ -1121,6 +1264,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
                         active && styles.pickerOptionTextSelected,
                       ]}
                       numberOfLines={2}>
+                      {readyLineIds.has(line.id) ? '✓ ' : ''}
                       {formatMaterialLineLabel(line)}
                     </Text>
                   </TouchableOpacity>
