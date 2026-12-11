@@ -18,6 +18,22 @@ function asList<T>(data: unknown): T[] {
   return [];
 }
 
+export type ReturnReservationListFilters = {
+  search?: string;
+  date_from?: string;
+  date_to?: string;
+  sort_by?: string;
+  sort_order?: 'asc' | 'desc';
+  returnable_only?: boolean;
+};
+
+export type ReturnReservationListPage = {
+  items: WarehouseReservation[];
+  total: number;
+  skip: number;
+  limit: number;
+};
+
 class ReturnService {
   async listOrders(limit = 200): Promise<WarehouseOrder[]> {
     const response = await api.get(ENDPOINTS.ORDERS.LIST, {
@@ -31,6 +47,49 @@ class ReturnService {
       params: {limit},
     });
     return asList<WarehouseReservation>(response.data);
+  }
+
+  async listReservationsPage(
+    limit = 30,
+    offset = 0,
+    filters: ReturnReservationListFilters = {},
+  ): Promise<ReturnReservationListPage> {
+    const params: Record<string, string | number | boolean> = {
+      limit,
+      offset,
+    };
+    if (filters.search) {
+      params.search = filters.search;
+    }
+    if (filters.date_from) {
+      params.date_from = filters.date_from;
+    }
+    if (filters.date_to) {
+      params.date_to = filters.date_to;
+    }
+    if (filters.sort_by) {
+      params.sort_by = filters.sort_by;
+    }
+    if (filters.sort_order) {
+      params.sort_order = filters.sort_order;
+    }
+    if (filters.returnable_only) {
+      params.returnable_only = true;
+    }
+
+    const response = await api.get(ENDPOINTS.RESERVATIONS.LIST, {params});
+    const data = response.data ?? {};
+    const items: WarehouseReservation[] = Array.isArray(data.items)
+      ? data.items
+      : [];
+    const total =
+      typeof data.total === 'number' ? data.total : items.length;
+    return {
+      items,
+      total,
+      skip: typeof data.skip === 'number' ? data.skip : offset,
+      limit: typeof data.limit === 'number' ? data.limit : limit,
+    };
   }
 
   async getOrder(orderId: string): Promise<WarehouseOrder> {

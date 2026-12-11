@@ -115,17 +115,35 @@ class IssueService {
     return response.data;
   }
 
-  async listIssueOrderDocuments(): Promise<WarehouseDocument[]> {
+  async listIssueOrderDocuments(
+    externalReferenceNo?: string,
+  ): Promise<WarehouseDocument[]> {
+    const params: Record<string, string | number> = {
+      limit: 50,
+      status: 'OPEN',
+    };
+    if (externalReferenceNo) {
+      params.external_reference_no = externalReferenceNo;
+    }
     const response = await api.get(ENDPOINTS.ISSUES.ORDER_DOCUMENTS, {
-      params: {limit: 100},
+      params,
     });
     return Array.isArray(response.data) ? response.data : [];
   }
 
-  async listIssueReservationDocuments(): Promise<WarehouseDocument[]> {
+  async listIssueReservationDocuments(
+    externalReferenceNo?: string,
+  ): Promise<WarehouseDocument[]> {
+    const params: Record<string, string | number> = {
+      limit: 50,
+      status: 'OPEN',
+    };
+    if (externalReferenceNo) {
+      params.external_reference_no = externalReferenceNo;
+    }
     const response = await api.get(
       ENDPOINTS.ISSUES.RESERVATION_DOCUMENTS,
-      {params: {limit: 100}},
+      {params},
     );
     return Array.isArray(response.data) ? response.data : [];
   }
@@ -164,9 +182,19 @@ class IssueService {
     return Array.isArray(response.data) ? response.data : [];
   }
 
-  async listTasks(limit = 200): Promise<WarehouseTask[]> {
+  async listTasks(
+    limit = 200,
+    filters?: {task_type?: string; status?: string},
+  ): Promise<WarehouseTask[]> {
+    const params: Record<string, string | number> = {limit};
+    if (filters?.task_type) {
+      params.task_type = filters.task_type;
+    }
+    if (filters?.status) {
+      params.status = filters.status;
+    }
     const response = await api.get(ENDPOINTS.TASKS.LIST, {
-      params: {limit},
+      params,
     });
     return Array.isArray(response.data) ? response.data : [];
   }
@@ -235,10 +263,15 @@ class IssueService {
     tasks: WarehouseTask[];
     candidates: IssueStockCandidate[];
   }> {
+    const refNo =
+      sourceType === 'order'
+        ? (source as WarehouseOrder).order_number
+        : (source as WarehouseReservation).reservation_number;
+
     const issueDocs =
       sourceType === 'order'
-        ? await this.listIssueOrderDocuments()
-        : await this.listIssueReservationDocuments();
+        ? await this.listIssueOrderDocuments(refNo)
+        : await this.listIssueReservationDocuments(refNo);
 
     let issueDocument =
       sourceType === 'order'
@@ -267,7 +300,10 @@ class IssueService {
       }
     }
 
-    let tasks = await this.listTasks();
+    let tasks = await this.listTasks(100, {
+      task_type: 'PICK',
+      status: 'OPEN',
+    });
     const hasOpenPickTasks = tasks.some(
       task =>
         task.document_id === issueDocument!.id &&
@@ -276,8 +312,15 @@ class IssueService {
     );
 
     if (!hasOpenPickTasks) {
-      await this.createPickTasks(issueDocument.id);
-      tasks = await this.listTasks();
+      const created = await this.createPickTasks(issueDocument.id);
+      if (created.length > 0) {
+        tasks = created;
+      } else {
+        tasks = await this.listTasks(100, {
+          task_type: 'PICK',
+          status: 'OPEN',
+        });
+      }
     }
 
     const candidates = await this.getCandidates(issueDocument.id);

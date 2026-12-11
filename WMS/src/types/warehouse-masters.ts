@@ -76,4 +76,6 @@ export type IssueStockCandidate = {
   available_qty: string;
   remaining_qty: string;
   material_code: string;
+  fifo_rank?: number | null;
+  is_fifo_suggested?: boolean;
 };

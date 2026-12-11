@@ -422,6 +422,7 @@ class WarehouseReservationService:
         status: str | None = None,
         process_type: str | None = None,
         open_only: bool = False,
+        returnable_only: bool = False,
         search: str | None = None,
         material_code: str | None = None,
         date_from: date | None = None,
@@ -459,6 +460,12 @@ class WarehouseReservationService:
                     )
                 )
             )
+        if returnable_only:
+            filters.append(
+                WarehouseReservation.items.any(
+                    WarehouseReservationItem.issued_quantity > WarehouseReservationItem.returned_quantity
+                )
+            )
         if material_code is not None and material_code.strip():
             normalized_material = normalize_code(material_code)
             filters.append(
@@ -472,22 +479,7 @@ class WarehouseReservationService:
             filters.append(WarehouseReservation.reservation_date <= date_to)
         if search is not None and search.strip():
             normalized = f"%{search.strip()}%"
-            filters.append(
-                or_(
-                    WarehouseReservation.reservation_number.ilike(normalized),
-                    WarehouseReservation.external_reference_no.ilike(normalized),
-                    WarehouseReservation.remarks.ilike(normalized),
-                    WarehouseReservation.warehouse.has(Warehouse.warehouse_code.ilike(normalized)),
-                    WarehouseReservation.items.any(
-                        WarehouseReservationItem.material.has(
-                            or_(
-                                Material.material_code.ilike(normalized),
-                                Material.material_name.ilike(normalized),
-                            )
-                        )
-                    ),
-                )
-            )
+            filters.append(WarehouseReservation.reservation_number.ilike(normalized))
 
         count_stmt = select(func.count()).select_from(WarehouseReservation)
         list_stmt = self._base_query()
