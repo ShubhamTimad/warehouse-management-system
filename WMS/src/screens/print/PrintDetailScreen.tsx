@@ -224,7 +224,7 @@ export default function PrintDetailScreen({
     0,
     lines.findIndex(line => line.item_id === item?.item_id),
   );
-  const selectedLineLabel = `${selectedLineIndex + 1}. ${materialLabel || 'Material'}`;
+  const selectedLineLabel = materialLabel || 'Material';
   const codeFormatLabel =
     CODE_FORMAT_OPTIONS.find(option => option.key === codeFormat)?.label ||
     'QR Code';
@@ -237,7 +237,7 @@ export default function PrintDetailScreen({
         if (!query) {
           return true;
         }
-        const label = `${index + 1}. ${materialLabelFor(line)}`.toLowerCase();
+        const label = materialLabelFor(line).toLowerCase();
         return label.includes(query);
       });
   }, [lines, lineItemSearch]);
@@ -466,7 +466,7 @@ export default function PrintDetailScreen({
                           selected && styles.pickerOptionTextSelected,
                         ]}
                         numberOfLines={2}>
-                        {`${index + 1}. ${materialLabelFor(line) || 'Material'}`}
+                        {materialLabelFor(line) || 'Material'}
                       </Text>
                     </TouchableOpacity>
                   );

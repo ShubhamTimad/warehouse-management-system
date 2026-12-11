@@ -81,9 +81,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
   const [label, setLabel] = useState<WarehouseLabelItem | null>(
     () => lines[0] ?? initialLabel ?? null,
   );
-  const [labelCountInput, setLabelCountInput] = useState<string>(() =>
-    String(Math.max(1, Number((lines[0] ?? initialLabel)?.label_count) || 1)),
-  );
+  const [labelCountInput, setLabelCountInput] = useState<string>('1');
   const [loadingDetail, setLoadingDetail] = useState(
     () => lines.length === 0 && Boolean(documentId),
   );
@@ -128,9 +126,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         setLabel(first);
         if (first) {
           setCodeFormat(resolveCodeFormat(first));
-          setLabelCountInput(
-            String(Math.max(1, Number(first.label_count) || 1)),
-          );
+          setLabelCountInput('1');
         }
       })
       .catch(error => {
@@ -197,14 +193,9 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
   }, [label, isSerialManaged, lines]);
 
   useEffect(() => {
-    if (!isSerialManaged) {
-      setSelectedSerialIds([]);
-      return;
-    }
-    setSelectedSerialIds(
-      siblingSerialLabels.map(entry => String(entry.id || entry.label_no)),
-    );
-  }, [isSerialManaged, label?.document_item_id, label?.id, siblingSerialLabels]);
+    setSelectedSerialIds([]);
+    setSerialSearch('');
+  }, [isSerialManaged, label?.document_item_id, label?.id]);
 
   const selectedSerialLabels = useMemo(() => {
     if (!isSerialManaged) {
@@ -332,7 +323,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
           line.document_item_id === label?.document_item_id),
     ),
   );
-  const selectedLineLabel = `${selectedLineIndex + 1}. ${materialLabel || 'Material'}`;
+  const selectedLineLabel = materialLabel || 'Material';
   const codeFormatLabel =
     CODE_FORMAT_OPTIONS.find(option => option.key === codeFormat)?.label ||
     'QR Code';
@@ -345,7 +336,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         if (!query) {
           return true;
         }
-        const text = `${index + 1}. ${materialLabelFor(line)}`.toLowerCase();
+        const text = materialLabelFor(line).toLowerCase();
         return text.includes(query);
       });
   }, [displayLines, lineItemSearch]);
@@ -353,7 +344,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
   const selectMaterial = (line: WarehouseLabelItem) => {
     setLabel(line);
     setCodeFormat(resolveCodeFormat(line));
-    setLabelCountInput(String(Math.max(1, Number(line.label_count) || 1)));
+    setLabelCountInput('1');
     setLineItemSearch('');
     setLineItemsOpen(false);
   };
@@ -679,7 +670,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
                           selected && styles.pickerOptionTextSelected,
                         ]}
                         numberOfLines={2}>
-                        {`${index + 1}. ${materialLabelFor(line) || 'Material'}`}
+                        {materialLabelFor(line) || 'Material'}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -1172,19 +1163,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: Colors.text,
-  },
-  countInput: {
-    width: 72,
-    height: 36,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radius.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 0,
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.text,
-    backgroundColor: Colors.white,
   },
   otherInput: {
     marginLeft: 142,

@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   RefreshControl,
@@ -13,6 +13,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ReturnService from '../../api/returnService';
 import { ListPanel } from '../../components/common/ListPanel';
 import { ListFilterBar } from '../../components/common/ListFilterBar';
+import {
+  ListViewSettingsModal,
+  toIsoDate,
+  type ListViewSettings,
+  type SortOption,
+} from '../../components/common/ListViewSettingsModal';
 import type {
   MasterSourceType,
   WarehouseOrder,
@@ -26,6 +32,21 @@ import {
 import { Colors } from '../../constants';
 
 type SourceMaster = WarehouseOrder | WarehouseReservation;
+type ReturnSortBy = 'reservation_number';
+
+const DEFAULT_SETTINGS: ListViewSettings<ReturnSortBy> = {
+  sortOrder: 'asc',
+  sortBy: 'reservation_number',
+  material: null,
+  dateFrom: '',
+  dateTo: '',
+};
+
+const SORT_OPTIONS: SortOption<ReturnSortBy>[] = [
+  { value: 'reservation_number', label: 'Reservation No' },
+];
+
+const PAGE_SIZE = 30;
 
 function getDisplayNumber(
   sourceType: MasterSourceType,
@@ -102,149 +123,187 @@ export default function ReturnMasterListScreen({ navigation, route }: any) {
       : 'Return Against Reservation';
 
   const [searchText, setSearchText] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [items, setItems] = useState<SourceMaster[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [settings, setSettings] = useState<ListViewSettings<ReturnSortBy>>(DEFAULT_SETTINGS);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const requestIdRef = useRef(0);
+  const offsetRef = useRef(0);
+  const hasMoreRef = useRef(true);
+  const fetchingRef = useRef(false);
+  const hasLoadedOnceRef = useRef(false);
 
   useLayoutEffect(() => {
     navigation.setOptions({ title });
   }, [navigation, title]);
 
-  const loadItems = useCallback(async () => {
-    const rows =
-      sourceType === 'order'
-        ? await ReturnService.listOrders(200)
-        : await ReturnService.listReservations(200);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchText.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchText]);
 
-    const filtered = rows
-      .filter(row => hasReturnableLines(row))
-      .sort(
-        (left, right) =>
-          getDisplayDate(sourceType, right).localeCompare(
-            getDisplayDate(sourceType, left),
-          ) ||
-          getDisplayNumber(sourceType, left).localeCompare(
-            getDisplayNumber(sourceType, right),
-          ),
-      );
+  const buildFilterParams = useCallback(() => {
+    return {
+      returnable_only: true,
+      search: debouncedSearch || undefined,
+      date_from: toIsoDate(settings.dateFrom),
+      date_to: toIsoDate(settings.dateTo),
+      sort_by: settings.sortBy,
+      sort_order: settings.sortOrder,
+    };
+  }, [debouncedSearch, settings]);
 
-    setItems(filtered);
-  }, [sourceType]);
+  const loadPage = useCallback(
+    async (reset = false) => {
+      if (!reset && (fetchingRef.current || !hasMoreRef.current)) {
+        return;
+      }
+
+      fetchingRef.current = true;
+      if (reset) {
+        offsetRef.current = 0;
+        hasMoreRef.current = true;
+        setErrorText(null);
+        if (!hasLoadedOnceRef.current) {
+          setLoading(true);
+        }
+      } else {
+        setLoadingMore(true);
+      }
+
+      const nextOffset = reset ? 0 : offsetRef.current;
+      const reqId = ++requestIdRef.current;
+
+      try {
+        if (sourceType === 'order') {
+          const rows = await ReturnService.listOrders(200);
+          if (reqId !== requestIdRef.current) {
+            return;
+          }
+          const filtered = rows.filter(row => hasReturnableLines(row));
+          hasLoadedOnceRef.current = true;
+          hasMoreRef.current = false;
+          offsetRef.current = filtered.length;
+          setItems(filtered);
+          return;
+        }
+
+        const page = await ReturnService.listReservationsPage(
+          PAGE_SIZE,
+          nextOffset,
+          buildFilterParams(),
+        );
+        if (reqId !== requestIdRef.current) {
+          return;
+        }
+
+        hasLoadedOnceRef.current = true;
+        const nextLoaded = nextOffset + page.items.length;
+        offsetRef.current = nextLoaded;
+        hasMoreRef.current =
+          page.items.length === PAGE_SIZE && nextLoaded < page.total;
+
+        setItems(current => {
+          const returnable = page.items.filter(row => hasReturnableLines(row));
+          const merged = reset ? returnable : [...current, ...returnable];
+          const seen = new Set<string>();
+          return merged.filter(row => {
+            if (seen.has(row.id)) {
+              return false;
+            }
+            seen.add(row.id);
+            return true;
+          });
+        });
+      } catch (error: any) {
+        console.log('Return list load error:', error);
+        if (reqId === requestIdRef.current && reset) {
+          setItems([]);
+          setErrorText(
+            error?.response?.data?.detail ||
+              'Unable to load returnable reservations.',
+          );
+        }
+        hasMoreRef.current = false;
+      } finally {
+        if (reqId === requestIdRef.current) {
+          fetchingRef.current = false;
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [buildFilterParams, sourceType],
+  );
 
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-
-      (async () => {
-        try {
-          setLoading(true);
-          setErrorText(null);
-          await loadItems();
-        } catch (error: any) {
-          console.log('Return list load error:', error);
-          if (active) {
-            setItems([]);
-            setErrorText(
-              error?.response?.data?.detail ||
-              'Unable to load returnable reservations.',
-            );
-          }
-        } finally {
-          if (active) {
-            setLoading(false);
-          }
-        }
-      })();
-
-      return () => {
-        active = false;
-      };
-    }, [loadItems]),
+      loadPage(true);
+    }, [loadPage]),
   );
 
-  const filteredData = useMemo(() => {
-    const normalized = searchText.trim().toLowerCase();
-    if (!normalized) {
-      return items;
-    }
+  const activeFilterCount =
+    (settings.sortOrder !== DEFAULT_SETTINGS.sortOrder ||
+    settings.sortBy !== DEFAULT_SETTINGS.sortBy
+      ? 1
+      : 0) +
+    (settings.dateFrom.trim() || settings.dateTo.trim() ? 1 : 0);
 
-    return items.filter(item => {
-      const number = getDisplayNumber(sourceType, item).toLowerCase();
-      const materials = masterLines(item)
-        .map(line => `${line.material_code} ${line.material_name}`)
-        .join(' ')
-        .toLowerCase();
-      return (
-        number.includes(normalized) ||
-        materials.includes(normalized) ||
-        (item.warehouse_code ?? '').toLowerCase().includes(normalized)
-      );
-    });
-  }, [items, searchText, sourceType]);
+  const filterActive = activeFilterCount > 0;
 
   const onRefresh = async () => {
     try {
       setRefreshing(true);
-      setErrorText(null);
-      await loadItems();
-    } catch (error: any) {
-      setErrorText(
-        error?.response?.data?.detail ||
-        'Unable to refresh returnable reservations.',
-      );
+      await loadPage(true);
     } finally {
       setRefreshing(false);
     }
   };
 
-  const renderItem = ({ item }: { item: SourceMaster }) => {
-    const number = getDisplayNumber(sourceType, item);
-    const returnableLines = masterLines(item).filter(
-      line => returnableQuantity(line) > 0,
-    );
-    const onlyLine =
-      returnableLines.length === 1 ? returnableLines[0] : undefined;
-    const lineLabel = `${returnableLines.length} ${
-      returnableLines.length === 1 ? 'returnable line' : 'returnable lines'
-    }`;
-    const dateLabel = formatListDate(getDisplayDate(sourceType, item));
-    const qtyLabel =
-      onlyLine != null
-        ? `${returnableQuantity(onlyLine)} ${onlyLine.uom}`.trim()
-        : '';
+  const openDetail = useCallback(
+    (item: SourceMaster) => {
+      navigation.navigate('ReturnMasterDetail', {
+        sourceType,
+        sourceId: item.id,
+        displayNumber: getDisplayNumber(sourceType, item),
+      });
+    },
+    [navigation, sourceType],
+  );
 
-    const material = onlyLine
-      ? [onlyLine.material_code, onlyLine.material_name]
-          .map(value => String(value || '').trim())
-          .filter(Boolean)
-          .join(' - ')
-      : lineLabel;
+  const renderItem = useCallback(
+    ({ item }: { item: SourceMaster }) => {
+      const number = getDisplayNumber(sourceType, item);
+      const dateLabel = formatListDate(getDisplayDate(sourceType, item));
 
-    return (
-      <TouchableOpacity
-        style={styles.row}
-        activeOpacity={0.7}
-        onPress={() =>
-          navigation.navigate('ReturnMasterDetail', {
-            sourceType,
-            sourceId: item.id,
-            displayNumber: number,
-          })
-        }>
-        <View style={styles.rowTop}>
-          <Text style={styles.grNo}>{number || '—'}</Text>
-          <Text style={styles.date}>
+      return (
+        <TouchableOpacity
+          style={styles.row}
+          activeOpacity={0.7}
+          onPress={() => openDetail(item)}>
+          <View style={styles.rowTop}>
+            <Text style={styles.grNo}>
+              <Text style={styles.fieldTitle}>
+                {sourceType === 'order' ? 'Order No: ' : 'Reservation No: '}
+              </Text>
+              {number || '—'}
+            </Text>
+            {dateLabel ? <Text style={styles.date}>{dateLabel}</Text> : null}
+          </View>
+          <Text style={styles.line}>
+            <Text style={styles.fieldTitle}>Status: </Text>
             {formatReturnStatus(returnSourceStatus(item))}
           </Text>
-        </View>
-        {material ? <Text style={styles.line}>{material}</Text> : null}
-        {qtyLabel ? <Text style={styles.line}>Returnable Quantity: {qtyLabel}</Text> : null}
-        <Text style={styles.line}>{item.warehouse_code || '—'}</Text>
-        {dateLabel ? <Text style={styles.line}>{dateLabel}</Text> : null}
-      </TouchableOpacity>
-    );
-  };
+        </TouchableOpacity>
+      );
+    },
+    [openDetail, sourceType],
+  );
 
   if (loading) {
     return (
@@ -256,7 +315,13 @@ export default function ReturnMasterListScreen({ navigation, route }: any) {
 
   return (
     <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-      <ListFilterBar value={searchText} onChangeText={setSearchText} />
+      <ListFilterBar
+        value={searchText}
+        onChangeText={setSearchText}
+        filterActive={filterActive}
+        filterCount={activeFilterCount}
+        onFilterPress={() => setSettingsOpen(true)}
+      />
 
       {errorText ? (
         <View style={styles.errorBox}>
@@ -265,12 +330,26 @@ export default function ReturnMasterListScreen({ navigation, route }: any) {
       ) : null}
 
       <ListPanel
-        data={filteredData}
+        data={items}
         renderItem={renderItem}
         keyExtractor={item => item.id}
-        emptyText={`No ${
-          sourceType === 'order' ? 'orders' : 'reservations'
-        } with returnable material lines.`}
+        onEndReached={() => loadPage(false)}
+        ListFooterComponent={
+          loadingMore ? (
+            <ActivityIndicator
+              size="small"
+              color={Colors.primary}
+              style={{ paddingVertical: 12 }}
+            />
+          ) : null
+        }
+        emptyText={
+          searchText.trim() || filterActive
+            ? `No matching ${sourceType === 'order' ? 'orders' : 'reservations'}.`
+            : `No ${
+                sourceType === 'order' ? 'orders' : 'reservations'
+              } with returnable material lines.`
+        }
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -278,6 +357,16 @@ export default function ReturnMasterListScreen({ navigation, route }: any) {
             tintColor={Colors.primary}
           />
         }
+      />
+
+      <ListViewSettingsModal
+        visible={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        settings={settings}
+        onChange={setSettings}
+        onClearAll={() => setSettings(DEFAULT_SETTINGS)}
+        sortOptions={SORT_OPTIONS}
+        filterFields={[]}
       />
     </View>
   );
@@ -332,6 +421,10 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: '#6B7280',
   },
+  fieldTitle: {
+    fontWeight: '700',
+    color: '#1A1A1A',
+  },
   line: {
     marginTop: 3,
     fontSize: 13,
@@ -339,4 +432,3 @@ const styles = StyleSheet.create({
     color: '#374151',
   },
 });
-

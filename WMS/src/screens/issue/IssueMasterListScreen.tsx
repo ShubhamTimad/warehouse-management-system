@@ -310,7 +310,7 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
         }
         emptyText={
           searchText.trim() || filterActive
-            ? `No matching ${sourceType === 'order' ? 'orders' : 'reservations'}.`
+            ? 'No Data Found'
             : `No open ${
                 sourceType === 'order' ? 'orders' : 'reservations'
               } available for issue.`

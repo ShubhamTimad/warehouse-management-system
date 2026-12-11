@@ -120,6 +120,11 @@ export function ListViewSettingsModal<TSortBy extends string>({
 
   const chooseDate = (time: number) => {
     const date = new Date(time);
+    const pickedSortDay =
+      date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+    if (pickedSortDay > todaySortDay) {
+      return;
+    }
     const text = `${String(date.getDate()).padStart(2, '0')}.${String(date.getMonth() + 1).padStart(2, '0')}.${date.getFullYear()}`;
     const pickedDay = dateSortValue(text);
     onChange(current => {
@@ -163,6 +168,16 @@ export function ListViewSettingsModal<TSortBy extends string>({
     }
     return weeks;
   }, [visibleMonth]);
+
+  const now = new Date();
+  const todayYear = now.getFullYear();
+  const todayMonth = now.getMonth();
+  const todaySortDay = todayYear * 10000 + (todayMonth + 1) * 100 + now.getDate();
+  const canGoNext = monthPickerOpen
+    ? visibleMonth.getFullYear() < todayYear
+    : visibleMonth.getFullYear() < todayYear ||
+      (visibleMonth.getFullYear() === todayYear &&
+        visibleMonth.getMonth() < todayMonth);
 
   const selectedFromDay = dateSortValue(settings.dateFrom);
   const selectedToDay = dateSortValue(settings.dateTo);
@@ -362,24 +377,41 @@ export function ListViewSettingsModal<TSortBy extends string>({
                     <TouchableOpacity
                       style={styles.calendarNavBtn}
                       activeOpacity={0.6}
+                      disabled={!canGoNext}
                       onPress={() =>
-                        setVisibleMonth(current =>
-                          monthPickerOpen
-                            ? new Date(current.getFullYear() + 1, current.getMonth(), 1)
-                            : new Date(current.getFullYear(), current.getMonth() + 1, 1),
-                        )
+                        setVisibleMonth(current => {
+                          if (monthPickerOpen) {
+                            const nextYear = Math.min(todayYear, current.getFullYear() + 1);
+                            const nextMonth =
+                              nextYear === todayYear
+                                ? Math.min(todayMonth, current.getMonth())
+                                : current.getMonth();
+                            return new Date(nextYear, nextMonth, 1);
+                          }
+                          return new Date(current.getFullYear(), current.getMonth() + 1, 1);
+                        })
                       }>
-                      <Text style={styles.calendarNav}>›</Text>
+                      <Text
+                        style={[
+                          styles.calendarNav,
+                          !canGoNext && styles.calendarNavDisabled,
+                        ]}>
+                        ›
+                      </Text>
                     </TouchableOpacity>
                   </View>
                   {monthPickerOpen ? (
                     <View style={styles.monthGrid}>
                       {MONTH_NAMES.map((name, idx) => {
                         const isCurrent = visibleMonth.getMonth() === idx;
+                        const isFutureMonth =
+                          visibleMonth.getFullYear() > todayYear ||
+                          (visibleMonth.getFullYear() === todayYear && idx > todayMonth);
                         return (
                           <TouchableOpacity
                             key={name}
                             activeOpacity={0.7}
+                            disabled={isFutureMonth}
                             style={[
                               styles.monthCell,
                               isCurrent && styles.monthCellSelected,
@@ -394,6 +426,7 @@ export function ListViewSettingsModal<TSortBy extends string>({
                               style={[
                                 styles.monthCellText,
                                 isCurrent && styles.monthCellTextSelected,
+                                isFutureMonth && styles.dayTextDisabled,
                               ]}>
                               {name}
                             </Text>
@@ -424,6 +457,8 @@ export function ListViewSettingsModal<TSortBy extends string>({
                               selectedToDay != null &&
                               cell.sortDay > selectedFromDay &&
                               cell.sortDay < selectedToDay;
+                            const isFuture =
+                              cell.sortDay != null && cell.sortDay > todaySortDay;
                             return (
                               <TouchableOpacity
                                 key={cell.key}
@@ -432,12 +467,18 @@ export function ListViewSettingsModal<TSortBy extends string>({
                                   styles.dayCell,
                                   isBetween && styles.dayCellInRange,
                                 ]}
-                                disabled={cell.day == null}
-                                onPress={() => cell.time != null && chooseDate(cell.time)}>
+                                disabled={cell.day == null || isFuture}
+                                onPress={() =>
+                                  !isFuture && cell.time != null && chooseDate(cell.time)
+                                }>
                                 <View style={[styles.dayCircle, isEdge && styles.daySelected]}>
                                   <Text
                                     style={
-                                      isEdge ? styles.dayTextSelected : styles.dayText
+                                      isEdge
+                                        ? styles.dayTextSelected
+                                        : isFuture
+                                          ? styles.dayTextDisabled
+                                          : styles.dayText
                                     }>
                                     {cell.day ?? ''}
                                   </Text>
@@ -895,6 +936,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#2B6CB0',
   },
+  calendarNavDisabled: {
+    color: '#D1D5DB',
+  },
   calendarTitleBtn: {
     paddingHorizontal: 8,
     paddingVertical: 4,
@@ -966,5 +1010,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: Colors.white,
+  },
+  dayTextDisabled: {
+    fontSize: 12,
+    color: '#D1D5DB',
   },
 });

@@ -100,6 +100,9 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
   const [serialsExpanded, setSerialsExpanded] = useState(false);
   const [linePickerOpen, setLinePickerOpen] = useState(false);
   const [lineSearch, setLineSearch] = useState('');
+  const [suggestedBinPickerOpen, setSuggestedBinPickerOpen] = useState(false);
+  const [selectedSuggestedBin, setSelectedSuggestedBin] =
+    useState<IssueStockCandidate | null>(null);
 
   useEffect(() => {
     if (scannedSerials.length === 0) {
@@ -239,6 +242,47 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     maxQty,
   ]);
 
+  const lineCandidates = useMemo(() => {
+    if (!selectedLine) {
+      return [];
+    }
+    return candidates.filter(
+      candidate =>
+        candidate.material_code === selectedLine.material_code &&
+        Boolean(candidate.bin_code),
+    );
+  }, [candidates, selectedLine]);
+
+  useEffect(() => {
+    if (lineCandidates.length > 0) {
+      setSelectedSuggestedBin(prev =>
+        prev &&
+        lineCandidates.some(
+          c => c.bin_id === prev.bin_id && c.bin_code === prev.bin_code,
+        )
+          ? prev
+          : lineCandidates[0],
+      );
+    } else {
+      setSelectedSuggestedBin(null);
+    }
+  }, [lineCandidates]);
+
+  const formatMaterialLineLabel = (line: MasterLineItem) => {
+    const desc = [line.material_code, line.material_name]
+      .map(value => String(value || '').trim())
+      .filter(Boolean)
+      .join('. ');
+    return line.line_no != null ? `${line.line_no}. ${desc}` : desc;
+  };
+
+  const formatCandidateLabel = (candidate: IssueStockCandidate, index: number) => {
+    const bin = candidate.bin_code || '—';
+    const qty = candidate.available_qty != null ? ` (Avail: ${candidate.available_qty})` : '';
+    const rank = candidate.fifo_rank ?? index + 1;
+    return `${bin}${qty}${rank === 1 ? ' · FIFO #1' : ` · FIFO #${rank}`}`;
+  };
+
   const resetScanState = () => {
     setMaterialScanValue('');
     setMaterialScanned(false);
@@ -251,6 +295,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     setRfidBinInput('');
     setScannedSerials([]);
     setSerialsExpanded(false);
+    setSelectedSuggestedBin(null);
   };
 
   const handleSelectLine = (line: MasterLineItem) => {
@@ -352,8 +397,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
       setSourceBinId(binId);
       setStorageUnitId(resolution.storageUnitId);
       setBinScanned(true);
-      setMaterialScanValue('');
-      setMaterialScanned(false);
+      setRfidBinInput(resolution.binCode);
 
       if (trackingType === 'SERIAL') {
         setConfirmQty(String(scannedSerials.length));
@@ -363,22 +407,23 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         ) {
           setFeedback({
             type: 'success',
-            text: 'All required serials scanned. You can confirm the issue.',
+            text: `${resolution.message} All required serials scanned. You can confirm the issue.`,
           });
         } else {
           setFeedback({
             type: 'success',
-            text: `${resolution.message} Scan serial QR one by one before confirming the selected issue quantity.`,
+            text: `${resolution.message} Scan serial QR one by one before confirming.`,
           });
         }
       } else {
-        setConfirmQty(String(resolution.suggestedQty));
+        if (!confirmQty.trim()) {
+          setConfirmQty(String(resolution.suggestedQty));
+        }
         setFeedback({
           type: 'success',
-          text:
-            trackingType === 'BATCH'
-              ? `${resolution.message} Scan batch QR next.`
-              : `${resolution.message} Scan material QR next.`,
+          text: materialScanned
+            ? `${resolution.message} Ready to confirm issue.`
+            : `${resolution.message} Scan material QR to confirm.`,
         });
       }
     } catch (error: any) {
@@ -433,14 +478,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     if (!selectedLine) {
       setFeedback({
         type: 'error',
-        text: 'Select an open line first.',
-      });
-      return;
-    }
-    if (!binScanned) {
-      setFeedback({
-        type: 'error',
-        text: 'Validate the source bin first (same as web).',
+        text: 'Select a material line first.',
       });
       return;
     }
@@ -520,9 +558,14 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         : serialNormalized || normalized || scanValue.trim().toUpperCase();
     setMaterialScanValue(displayValue);
     setMaterialScanned(true);
+    if (!confirmQty.trim() && maxQty > 0) {
+      setConfirmQty(String(maxQty));
+    }
     setFeedback({
       type: 'success',
-      text: `${displayValue} verified. Enter qty and confirm pick.`,
+      text: binScanned
+        ? `${displayValue} verified. Ready to confirm issue.`
+        : `${displayValue} verified. Enter quantity and scan bin.`,
     });
   };
 
@@ -722,7 +765,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
       ? 'Serial Scan'
       : trackingType === 'BATCH'
         ? 'Batch Scan'
-        : 'Mat. QR Scan';
+        : 'Material Scan';
   const docKind = sourceType === 'order' ? 'Order' : 'Reservation';
   const docTitle =
     selectedLine?.line_no == null
@@ -777,7 +820,9 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
         <DetailSheet>
-          <Text style={styles.grTitle}>{docTitle}</Text>
+          <DetailFieldRow label={sourceType === 'order' ? 'Order NO' : 'Reservation NO'}>
+            <DetailValue>{displayNumber || '—'}</DetailValue>
+          </DetailFieldRow>
 
           {preparing ? (
             <Text style={styles.preparingInline}>
@@ -814,46 +859,113 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
             </View>
           ) : null}
 
-          {openLines.length > 1 ? (
+          <DetailFieldRow label={`Material Line (${openLines.length})`}>
             <TouchableOpacity
-              style={styles.lineSelect}
-              activeOpacity={0.85}
+              style={styles.dropdownTrigger}
+              activeOpacity={0.75}
               onPress={() => {
                 setLineSearch('');
                 setLinePickerOpen(true);
               }}>
-              <Text style={styles.lineSelectText} numberOfLines={1}>
+              <Text style={styles.dropdownTriggerText} numberOfLines={1}>
                 {selectedLine
-                  ? `${selectedLine.material_code} · Line ${selectedLine.line_no}`
-                  : 'Select line'}
+                  ? formatMaterialLineLabel(selectedLine)
+                  : 'Select material line'}
               </Text>
-              <Text style={styles.lineSelectChevron}>▾</Text>
+              <Text style={styles.dropdownChevron}>▾</Text>
             </TouchableOpacity>
-          ) : null}
-
-          <DetailFieldRow label="Material">
-            <DetailValue>{materialLabel || '—'}</DetailValue>
           </DetailFieldRow>
 
-          {movementLabel ? (
-            <DetailFieldRow label="Movement">
-              <DetailValue>{movementLabel}</DetailValue>
-            </DetailFieldRow>
-          ) : null}
+          <DetailFieldRow label={scanStepLabel}>
+            <TextInput
+              style={[
+                styles.textInput,
+                !selectedLine ? styles.textInputDisabled : styles.textInputActive,
+                trackingType !== 'SERIAL' && materialScanned && styles.textInputVerified,
+              ]}
+              value={materialScanValue}
+              onChangeText={onMaterialInputChange}
+              onSubmitEditing={() => {
+                if (materialScanValue.trim()) {
+                  applyMaterialScan(materialScanValue.trim());
+                }
+              }}
+              placeholder="Scan or enter material"
+              placeholderTextColor={selectedLine ? Colors.placeholder : '#9CA3AF'}
+              editable={
+                Boolean(selectedLine) &&
+                (trackingType !== 'SERIAL' || maxQty === 0 || scannedSerials.length < maxQty)
+              }
+              autoCapitalize="characters"
+              autoCorrect={false}
+              returnKeyType="done"
+            />
+            <CameraScanButton
+              onPress={() => setScannerTarget('material')}
+              disabled={
+                !selectedLine ||
+                (trackingType === 'SERIAL' && maxQty > 0 && scannedSerials.length >= maxQty)
+              }
+              label=""
+              compact
+            />
+          </DetailFieldRow>
 
-          {costElement ? (
-            <DetailFieldRow label="Cost Element">
-              <DetailValue>{costElement}</DetailValue>
-            </DetailFieldRow>
-          ) : null}
+          <DetailFieldRow label="Quantity">
+            <TextInput
+              style={[
+                styles.qtyInput,
+                trackingType === 'SERIAL' || !selectedLine
+                  ? styles.qtyInputReadOnly
+                  : styles.textInputActive,
+              ]}
+              editable={trackingType !== 'SERIAL' && Boolean(selectedLine)}
+              keyboardType="decimal-pad"
+              value={trackingType === 'SERIAL' ? String(scannedSerials.length) : confirmQty}
+              onChangeText={setConfirmQty}
+              placeholder="0"
+              placeholderTextColor={Colors.placeholder}
+            />
+            <Text style={styles.uomText}>{selectedLine?.uom || 'NOS'}</Text>
+          </DetailFieldRow>
 
-          <DetailFieldRow label="From Bin">
+          <DetailFieldRow label="Suggested Bin">
+            <TouchableOpacity
+              style={[
+                styles.dropdownTrigger,
+                lineCandidates.length === 0 && styles.textInputDisabled,
+              ]}
+              activeOpacity={0.75}
+              disabled={lineCandidates.length === 0}
+              onPress={() => setSuggestedBinPickerOpen(true)}>
+              <Text style={styles.dropdownTriggerText} numberOfLines={1}>
+                {selectedSuggestedBin
+                  ? formatCandidateLabel(
+                      selectedSuggestedBin,
+                      Math.max(
+                        0,
+                        lineCandidates.findIndex(
+                          c =>
+                            c.bin_id === selectedSuggestedBin.bin_id &&
+                            c.bin_code === selectedSuggestedBin.bin_code,
+                        ),
+                      ),
+                    )
+                  : lineCandidates.length > 0
+                    ? 'Select suggested bin (FIFO)'
+                    : 'No suggested bins'}
+              </Text>
+              <Text style={styles.dropdownChevron}>▾</Text>
+            </TouchableOpacity>
+          </DetailFieldRow>
+
+          <DetailFieldRow label="Bin Scan">
             <RfidTextField
               style={styles.noMarginField}
               showLabel={false}
               neutral
               compact
-              placeholder="Search"
+              placeholder="Scan bin"
               value={rfidBinInput}
               onChangeText={onRfidInputChange}
               editable={Boolean(selectedLine)}
@@ -872,67 +984,6 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
               disabled={!selectedLine || binLoading}
               label=""
               compact
-            />
-          </DetailFieldRow>
-
-          <DetailFieldRow label={scanStepLabel}>
-            <TextInput
-              style={[
-                styles.textInput,
-                !binScanned ? styles.textInputDisabled : styles.textInputActive,
-                trackingType !== 'SERIAL' && materialScanned && styles.textInputVerified,
-              ]}
-              value={materialScanValue}
-              onChangeText={onMaterialInputChange}
-              onSubmitEditing={() => {
-                if (materialScanValue.trim()) {
-                  applyMaterialScan(materialScanValue.trim());
-                }
-              }}
-              placeholder="Search"
-              placeholderTextColor={binScanned ? Colors.placeholder : '#9CA3AF'}
-              editable={
-                binScanned &&
-                (trackingType !== 'SERIAL' || maxQty === 0 || scannedSerials.length < maxQty)
-              }
-              autoCapitalize="characters"
-              autoCorrect={false}
-              returnKeyType="done"
-            />
-            <CameraScanButton
-              onPress={() => setScannerTarget('material')}
-              disabled={
-                !binScanned ||
-                (trackingType === 'SERIAL' && maxQty > 0 && scannedSerials.length >= maxQty)
-              }
-              label=""
-              compact
-            />
-          </DetailFieldRow>
-
-          <DetailFieldRow label="Quantity">
-            <TextInput
-              style={[
-                styles.qtyInput,
-                trackingType === 'SERIAL' || !materialScanned
-                  ? styles.qtyInputReadOnly
-                  : styles.textInputActive,
-              ]}
-              editable={trackingType !== 'SERIAL' && materialScanned}
-              keyboardType="decimal-pad"
-              value={trackingType === 'SERIAL' ? String(scannedSerials.length) : confirmQty}
-              onChangeText={setConfirmQty}
-              placeholder="0"
-              placeholderTextColor={Colors.placeholder}
-            />
-            <Text style={styles.uomText}>{selectedLine?.uom || 'NOS'}</Text>
-          </DetailFieldRow>
-
-          <DetailFieldRow label="Item Text">
-            <TextInput
-              style={styles.itemTextInput}
-              value={itemText}
-              editable={false}
             />
           </DetailFieldRow>
 
@@ -984,6 +1035,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         </DetailSheet>
       </ScrollView>
 
+      {/* MATERIAL LINE PICKER MODAL */}
       <Modal
         visible={linePickerOpen}
         transparent
@@ -992,13 +1044,22 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         <Pressable
           style={styles.pickerOverlay}
           onPress={() => setLinePickerOpen(false)}>
-          <Pressable style={styles.pickerSheet} onPress={() => {}}>
-            <Text style={styles.pickerTitle}>Select line</Text>
+          <Pressable
+            style={styles.pickerSheet}
+            onPress={e => e.stopPropagation()}>
+            <View style={styles.pickerHeader}>
+              <Text style={styles.pickerTitle}>
+                Select Material Line ({openLines.length})
+              </Text>
+              <TouchableOpacity onPress={() => setLinePickerOpen(false)}>
+                <Text style={styles.pickerCloseText}>Close</Text>
+              </TouchableOpacity>
+            </View>
             <TextInput
               value={lineSearch}
               onChangeText={setLineSearch}
-              placeholder="Search"
-              placeholderTextColor="#9AA3B2"
+              placeholder="Search material code or description..."
+              placeholderTextColor={Colors.placeholder}
               autoCapitalize="none"
               autoCorrect={false}
               style={styles.pickerSearch}
@@ -1015,6 +1076,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
                       styles.pickerOption,
                       active && styles.pickerOptionSelected,
                     ]}
+                    activeOpacity={0.75}
                     onPress={() => {
                       handleSelectLine(line);
                       setLinePickerOpen(false);
@@ -1023,14 +1085,73 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
                       style={[
                         styles.pickerOptionText,
                         active && styles.pickerOptionTextSelected,
-                      ]}>
-                      {line.material_code} · Line {line.line_no}
+                      ]}
+                      numberOfLines={2}>
+                      {formatMaterialLineLabel(line)}
                     </Text>
                   </TouchableOpacity>
                 );
               })}
               {pickerLines.length === 0 ? (
                 <Text style={styles.pickerEmpty}>No matching lines</Text>
+              ) : null}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* SUGGESTED BIN (FIFO) PICKER MODAL */}
+      <Modal
+        visible={suggestedBinPickerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSuggestedBinPickerOpen(false)}>
+        <Pressable
+          style={styles.pickerOverlay}
+          onPress={() => setSuggestedBinPickerOpen(false)}>
+          <Pressable
+            style={styles.pickerSheet}
+            onPress={e => e.stopPropagation()}>
+            <View style={styles.pickerHeader}>
+              <Text style={styles.pickerTitle}>
+                Suggested Bins (FIFO) ({lineCandidates.length})
+              </Text>
+              <TouchableOpacity onPress={() => setSuggestedBinPickerOpen(false)}>
+                <Text style={styles.pickerCloseText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView
+              style={styles.pickerList}
+              keyboardShouldPersistTaps="handled">
+              {lineCandidates.map((candidate, index) => {
+                const active =
+                  selectedSuggestedBin?.bin_id === candidate.bin_id &&
+                  selectedSuggestedBin?.bin_code === candidate.bin_code;
+                return (
+                  <TouchableOpacity
+                    key={`${candidate.bin_id || candidate.bin_code}-${index}`}
+                    style={[
+                      styles.pickerOption,
+                      active && styles.pickerOptionSelected,
+                    ]}
+                    activeOpacity={0.75}
+                    onPress={() => {
+                      setSelectedSuggestedBin(candidate);
+                      setSuggestedBinPickerOpen(false);
+                    }}>
+                    <Text
+                      style={[
+                        styles.pickerOptionText,
+                        active && styles.pickerOptionTextSelected,
+                      ]}
+                      numberOfLines={2}>
+                      {formatCandidateLabel(candidate, index)}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+              {lineCandidates.length === 0 ? (
+                <Text style={styles.pickerEmpty}>No suggested bins</Text>
               ) : null}
             </ScrollView>
           </Pressable>
@@ -1299,6 +1420,41 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.success,
     letterSpacing: 0,
+  },
+  dropdownTrigger: {
+    flex: 1,
+    minWidth: 0,
+    height: 40,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: Colors.white,
+  },
+  dropdownTriggerText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  dropdownChevron: {
+    marginLeft: 8,
+    fontSize: 14,
+    color: '#6B7280',
+  },
+  pickerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  pickerCloseText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.primary,
   },
   lineSelect: {
     height: 36,
