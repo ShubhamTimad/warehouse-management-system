@@ -348,7 +348,7 @@ export default function PrintDetailScreen({
         <DetailSheet>
           <Text style={styles.grTitle}>{formatGrLabel(item)}</Text>
 
-          <DetailFieldRow label={`Line Item (${lines.length})`} compact>
+          <DetailFieldRow label="Line Item" compact>
             <TouchableOpacity
               style={styles.sizeSelect}
               onPress={() => setLineItemsOpen(true)}
@@ -427,7 +427,7 @@ export default function PrintDetailScreen({
           onPress={() => setLineItemsOpen(false)}>
           <Pressable style={styles.pickerSheet} onPress={() => { }}>
             <Text style={styles.pickerTitle}>
-              Select Line Item ({lines.length})
+              Select Line Item
             </Text>
             <View style={styles.lineItemSearchWrap}>
               <TextInput

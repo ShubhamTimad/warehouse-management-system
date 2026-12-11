@@ -453,13 +453,6 @@ class WarehouseReservationService:
             filters.append(
                 WarehouseReservation.items.any(WarehouseReservationItem.open_quantity > Decimal("0"))
             )
-            filters.append(
-                not_(
-                    WarehouseReservation.items.any(
-                        WarehouseReservationItem.issued_quantity > Decimal("0")
-                    )
-                )
-            )
         if returnable_only:
             filters.append(
                 WarehouseReservation.items.any(

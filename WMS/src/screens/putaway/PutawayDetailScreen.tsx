@@ -647,7 +647,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
             <DetailValue>{documentNo || routeDocumentNo || '—'}</DetailValue>
           </DetailFieldRow>
 
-          <DetailFieldRow label={`Material Line (${tasks.length})`}>
+          <DetailFieldRow label="Line Item">
             <TouchableOpacity
               style={styles.dropdownTrigger}
               activeOpacity={0.75}
@@ -820,7 +820,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
             onPress={e => e.stopPropagation()}>
             <View style={styles.pickerHeader}>
               <Text style={styles.pickerTitle}>
-                Select Material Line ({tasks.length})
+                Select Line Item
               </Text>
               <TouchableOpacity onPress={() => setLinePickerOpen(false)}>
                 <Text style={styles.pickerCloseText}>Close</Text>

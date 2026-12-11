@@ -488,7 +488,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         <DetailSheet>
           <Text style={styles.grTitle}>{formatGrLabel(label)}</Text>
 
-          <DetailFieldRow label={`Line Item (${displayLines.length})`} compact>
+          <DetailFieldRow label="Line Item" compact>
             <TouchableOpacity
               style={styles.sizeSelect}
               onPress={() => setLineItemsOpen(true)}
@@ -631,7 +631,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
           onPress={() => setLineItemsOpen(false)}>
           <Pressable style={styles.pickerSheet} onPress={() => { }}>
             <Text style={styles.pickerTitle}>
-              Select Line Item ({displayLines.length})
+              Select Line Item
             </Text>
             <View style={styles.lineItemSearchWrap}>
               <TextInput
