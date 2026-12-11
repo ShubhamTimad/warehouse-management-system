@@ -271,6 +271,8 @@ export default function EmptyBinScreen() {
         onClearAll={() => setSettings(DEFAULT_SETTINGS)}
         sortOptions={SORT_OPTIONS}
         filterFields={FILTER_FIELDS}
+        showSortTab={false}
+        showDateTab={false}
       />
     </View>
   );
