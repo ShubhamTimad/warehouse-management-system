@@ -3,7 +3,11 @@ import { InteractionManager } from 'react-native';
 import { api } from './config';
 import { ENDPOINTS } from './endpoints';
 
-export type FilterKind = 'materials' | 'suppliers';
+export type FilterKind =
+  | 'materials'
+  | 'suppliers'
+  | 'racks'
+  | 'storage_locations';
 
 type FilterOptionRow = {
   code: string;
@@ -25,10 +29,14 @@ class FilterService {
   private cache: Record<FilterKind, string[]> = {
     materials: [],
     suppliers: [],
+    racks: [],
+    storage_locations: [],
   };
   private hasMore: Record<FilterKind, boolean> = {
     materials: true,
     suppliers: true,
+    racks: true,
+    storage_locations: true,
   };
   private prefetched = false;
   private prefetchPromise: Promise<void> | null = null;
