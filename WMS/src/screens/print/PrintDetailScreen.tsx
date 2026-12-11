@@ -427,7 +427,7 @@ export default function PrintDetailScreen({
           onPress={() => setLineItemsOpen(false)}>
           <Pressable style={styles.pickerSheet} onPress={() => { }}>
             <Text style={styles.pickerTitle}>
-              Select line item ({lines.length})
+              Select Line Item ({lines.length})
             </Text>
             <View style={styles.lineItemSearchWrap}>
               <TextInput
@@ -488,7 +488,7 @@ export default function PrintDetailScreen({
           style={styles.pickerOverlay}
           onPress={() => setFormatPickerOpen(false)}>
           <Pressable style={styles.pickerSheet} onPress={() => { }}>
-            <Text style={styles.pickerTitle}>Select code format</Text>
+            <Text style={styles.pickerTitle}>Select Code Format</Text>
             {CODE_FORMAT_OPTIONS.map(option => {
               const selected = codeFormat === option.key;
               return (
@@ -525,7 +525,7 @@ export default function PrintDetailScreen({
           style={styles.pickerOverlay}
           onPress={() => setSizePickerOpen(false)}>
           <Pressable style={styles.pickerSheet} onPress={() => { }}>
-            <Text style={styles.pickerTitle}>Select size</Text>
+            <Text style={styles.pickerTitle}>Select Size</Text>
             {LABEL_SIZE_OPTIONS.map(option => {
               const selected = labelSize === option.key;
               return (
@@ -561,11 +561,11 @@ export default function PrintDetailScreen({
         <View style={styles.previewOverlay}>
           <View style={styles.previewSheet}>
             <View style={styles.previewHeader}>
-              <Text style={styles.previewTitle}>Label preview</Text>
+              <Text style={styles.previewTitle}>Label Preview</Text>
               <TouchableOpacity
                 onPress={() => setPreviewOpen(false)}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <Text style={styles.previewClose}>Close</Text>
+                <Text style={styles.previewClose}>✕</Text>
               </TouchableOpacity>
             </View>
             {previewLoading ? (
@@ -585,7 +585,7 @@ export default function PrintDetailScreen({
                 codeFormat={codeFormat}
                 isSerialManaged={isItemSerialManaged(item)}
                 labelSize={labelSize}
-                metaText={`${formatLabelSizeLabel(labelSize)} · ${copyCount} ${copyCount === 1 ? 'label' : 'labels'}`}
+                metaText={`${formatLabelSizeLabel(labelSize)} · ${copyCount} ${copyCount === 1 ? 'Label' : 'Labels'}`}
               />
             )}
           </View>
@@ -1002,9 +1002,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0,
   },
   previewClose: {
-    fontSize: 13,
+    fontSize: 18,
     fontWeight: '700',
-    color: Colors.primary,
+    color: Colors.textSecondary,
     letterSpacing: 0,
   },
   previewContent: {

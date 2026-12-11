@@ -26,7 +26,7 @@ import { Colors } from '../../constants';
 type PrintSortBy = 'gr_no' | 'supplier';
 
 const DEFAULT_SETTINGS: ListViewSettings<PrintSortBy> = {
-  sortOrder: 'asc',
+  sortOrder: 'desc',
   sortBy: 'gr_no',
   material: null,
   supplier: null,
@@ -44,7 +44,7 @@ const FILTER_FIELDS: FilterFieldConfig[] = [
     key: 'supplier',
     kind: 'suppliers',
     label: 'Supplier-Supplier Name',
-    placeholder: 'Search supplier...',
+    placeholder: 'Search Supplier...',
   },
 ];
 
@@ -56,7 +56,7 @@ function formatListDate(value?: string | null) {
   const raw = String(value).trim();
   const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (iso) {
-    return `${iso[3]}.${iso[2]}.${iso[1]}`;
+    return `${iso[3]}/${iso[2]}/${iso[1]}`;
   }
 
   const date = new Date(raw);
@@ -66,7 +66,7 @@ function formatListDate(value?: string | null) {
 
   const day = String(date.getDate()).padStart(2, '0');
   const month = String(date.getMonth() + 1).padStart(2, '0');
-  return `${day}.${month}.${date.getFullYear()}`;
+  return `${day}/${month}/${date.getFullYear()}`;
 }
 
 function formatSupplier(item: any) {
@@ -106,16 +106,13 @@ export default function PrintScreen({ navigation }: any) {
   }, [search]);
 
   const buildFilterParams = useCallback(() => {
-    const isCustomSort =
-      settings.sortOrder !== DEFAULT_SETTINGS.sortOrder ||
-      settings.sortBy !== DEFAULT_SETTINGS.sortBy;
     return {
       search: debouncedSearch || undefined,
       supplier_code: extractFilterCode(settings.supplier),
       date_from: toIsoDate(settings.dateFrom),
       date_to: toIsoDate(settings.dateTo),
-      sort_by: isCustomSort ? settings.sortBy : undefined,
-      sort_order: isCustomSort ? settings.sortOrder : undefined,
+      sort_by: settings.sortBy,
+      sort_order: settings.sortOrder,
     };
   }, [debouncedSearch, settings]);
 
@@ -228,11 +225,11 @@ export default function PrintScreen({ navigation }: any) {
             {supplier}
           </Text>
           <Text style={styles.line}>
-            <Text style={styles.fieldTitle}>Pending Items: </Text>
+            <Text style={styles.fieldTitle}>Pending Item: </Text>
             {item.pending_items ?? 0}
           </Text>
           <Text style={styles.line}>
-            <Text style={styles.fieldTitle}>Total Items: </Text>
+            <Text style={styles.fieldTitle}>Total Item: </Text>
             {item.total_items ?? item.pending_items ?? 0}
           </Text>
         </TouchableOpacity>
@@ -275,7 +272,7 @@ export default function PrintScreen({ navigation }: any) {
         }
         emptyText={
           search.trim() || filterActive
-            ? 'No matching goods receipts.'
+            ? 'No Data Found'
             : 'No pending labels found.'
         }
       />

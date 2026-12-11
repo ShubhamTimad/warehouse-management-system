@@ -2746,7 +2746,9 @@ class WarehouseOpsService:
                 func.max(func.coalesce(WarehouseLabel.last_printed_at, WarehouseLabel.created_at)).label("last_printed_at"),
                 Supplier.supplier_code.label("supplier_code"),
                 Supplier.supplier_name.label("supplier_name"),
-                func.count(WarehouseLabel.id).label("printed_items"),
+                func.count(
+                    func.distinct(func.coalesce(WarehouseLabel.document_item_id, WarehouseLabel.id))
+                ).label("printed_items"),
             )
             .join(WarehouseDocument, WarehouseDocument.id == WarehouseLabel.document_id)
             .outerjoin(Material, Material.id == WarehouseLabel.material_id)
