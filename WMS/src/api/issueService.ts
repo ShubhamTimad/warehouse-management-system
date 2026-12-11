@@ -301,9 +301,8 @@ class IssueService {
     }
 
     let [tasks, candidates] = await Promise.all([
-      this.listTasks(100, {
+      this.listTasks(500, {
         task_type: 'PICK',
-        status: 'OPEN',
       }),
       this.getCandidates(issueDocument.id),
     ]);
@@ -319,9 +318,8 @@ class IssueService {
       if (created.length > 0) {
         tasks = created;
       } else {
-        tasks = await this.listTasks(100, {
+        tasks = await this.listTasks(500, {
           task_type: 'PICK',
-          status: 'OPEN',
         });
       }
     }

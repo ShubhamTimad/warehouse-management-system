@@ -308,6 +308,8 @@ class FilterOptionPublic(BaseModel):
 class WarehouseFiltersPublic(BaseModel):
     materials: list[FilterOptionPublic] = Field(default_factory=list)
     suppliers: list[FilterOptionPublic] = Field(default_factory=list)
+    racks: list[FilterOptionPublic] = Field(default_factory=list)
+    storage_locations: list[FilterOptionPublic] = Field(default_factory=list)
 
 
 class WarehouseLabelSummaryPublic(BaseModel):

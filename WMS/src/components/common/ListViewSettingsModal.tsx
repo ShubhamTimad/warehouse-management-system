@@ -21,6 +21,8 @@ export type ListViewSettings<TSortBy extends string = string> = {
   material: string | null;
   supplier?: string | null;
   status?: string | null;
+  rack?: string | null;
+  storageLocation?: string | null;
   dateFrom: string;
   dateTo: string;
 };
@@ -31,7 +33,7 @@ export type SortOption<TSortBy extends string = string> = {
 };
 
 export type FilterFieldConfig = {
-  key: 'material' | 'supplier' | 'status';
+  key: 'material' | 'supplier' | 'status' | 'rack' | 'storageLocation';
   kind?: FilterKind;
   label: string;
   placeholder: string;
@@ -46,6 +48,7 @@ type ListViewSettingsModalProps<TSortBy extends string> = {
   onClearAll: () => void;
   sortOptions: SortOption<TSortBy>[];
   filterFields?: FilterFieldConfig[];
+  showDateTab?: boolean;
 };
 
 const MONTH_NAMES = [
@@ -106,7 +109,7 @@ export function ListViewSettingsModal<TSortBy extends string>({
   ],
 }: ListViewSettingsModalProps<TSortBy>) {
   const [settingsTab, setSettingsTab] = useState<'sort' | 'filter' | 'date'>('sort');
-  const [filterField, setFilterField] = useState<'material' | 'supplier' | 'status' | null>(null);
+  const [filterField, setFilterField] = useState<FilterFieldConfig['key'] | null>(null);
   const [visibleMonth, setVisibleMonth] = useState(() => new Date());
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
 

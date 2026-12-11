@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Modal,
   Platform,
   Pressable,
@@ -46,6 +47,15 @@ import { Colors, Radius } from '../../constants';
 
 type ScannerTarget = 'material' | 'bin' | null;
 type SourceMaster = WarehouseOrder | WarehouseReservation;
+type LineScanDraft = {
+  materialScanValue: string;
+  materialScanned: boolean;
+  scannedSerials: string[];
+  returnBinCode: string;
+  binScanned: boolean;
+  returnQty: string;
+  rfidBinInput: string;
+};
 
 function isSerialManagedLine(line: MasterLineItem | null): boolean {
   if (!line) return false;
@@ -97,6 +107,9 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
   const [rfidBinInput, setRfidBinInput] = useState('');
   const [linePickerOpen, setLinePickerOpen] = useState(false);
   const [lineSearch, setLineSearch] = useState('');
+  const [lineDrafts, setLineDrafts] = useState<Record<string, LineScanDraft>>(
+    {},
+  );
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -115,7 +128,11 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
   } | null>(null);
 
   const handleReturnSuccessClose = () => {
+    const isCompleted = Boolean(returnSuccess?.completed);
     setReturnSuccess(null);
+    if (!isCompleted) {
+      return;
+    }
     if (navigation.canGoBack()) {
       navigation.goBack();
     } else {
@@ -157,37 +174,74 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
   const serialManaged = isSerialManagedLine(selectedLine);
   const maxQty = selectedLine ? returnableQuantity(selectedLine) : 0;
 
-  const canConfirmReturn = useMemo(() => {
-    if (!selectedLine || !source) return false;
-    if (!binScanned || !returnBinCode.trim()) return false;
-    if (posting) return false;
+  const readyEntries = useMemo(() => {
+    const entries: Array<{
+      line: MasterLineItem;
+      draft: LineScanDraft;
+      qty: number;
+    }> = [];
 
-    if (serialManaged) {
-      return (
-        scannedSerials.length > 0 &&
-        scannedSerials.length <= maxQty
-      );
+    for (const line of returnableLines) {
+      const draft: LineScanDraft | undefined =
+        selectedLine?.id === line.id
+          ? {
+              materialScanValue,
+              materialScanned,
+              scannedSerials,
+              returnBinCode,
+              binScanned,
+              returnQty,
+              rfidBinInput,
+            }
+          : lineDrafts[line.id];
+      if (!draft || !draft.binScanned || !draft.returnBinCode.trim()) {
+        continue;
+      }
+
+      const lineMax = returnableQuantity(line);
+      if (isSerialManagedLine(line)) {
+        if (
+          draft.scannedSerials.length > 0 &&
+          draft.scannedSerials.length <= lineMax
+        ) {
+          entries.push({ line, draft, qty: draft.scannedSerials.length });
+        }
+      } else {
+        const qty = Number(draft.returnQty);
+        if (
+          draft.materialScanned &&
+          Number.isFinite(qty) &&
+          qty > 0 &&
+          qty <= lineMax
+        ) {
+          entries.push({ line, draft, qty });
+        }
+      }
     }
 
-    const qty = Number(returnQty);
-    return (
-      materialScanned &&
-      Number.isFinite(qty) &&
-      qty > 0 &&
-      qty <= maxQty
-    );
+    return entries;
   }, [
-    selectedLine,
-    source,
-    binScanned,
-    returnBinCode,
-    posting,
-    serialManaged,
-    scannedSerials.length,
-    maxQty,
-    returnQty,
+    returnableLines,
+    selectedLine?.id,
+    materialScanValue,
     materialScanned,
+    scannedSerials,
+    returnBinCode,
+    binScanned,
+    returnQty,
+    rfidBinInput,
+    lineDrafts,
   ]);
+
+  const readyLineIds = useMemo(
+    () => new Set(readyEntries.map(entry => entry.line.id)),
+    [readyEntries],
+  );
+
+  const canConfirmReturn = useMemo(
+    () => Boolean(source) && readyEntries.length > 0 && !posting,
+    [source, readyEntries.length, posting],
+  );
 
   const loadSource = useCallback(async () => {
     const loaded =
@@ -259,8 +313,33 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
   };
 
   const selectLine = (line: MasterLineItem) => {
-    resetScanState(false);
+    if (selectedLine && selectedLine.id !== line.id) {
+      const currentDraft: LineScanDraft = {
+        materialScanValue,
+        materialScanned,
+        scannedSerials,
+        returnBinCode,
+        binScanned,
+        returnQty,
+        rfidBinInput,
+      };
+      setLineDrafts(prev => ({ ...prev, [selectedLine.id]: currentDraft }));
+    }
+
+    const saved = lineDrafts[line.id];
     setSelectedLine(line);
+    if (saved) {
+      setMaterialScanValue(saved.materialScanValue);
+      setMaterialScanned(saved.materialScanned);
+      setScannedSerials(saved.scannedSerials);
+      setSerialsExpanded(false);
+      setReturnBinCode(saved.returnBinCode);
+      setBinScanned(saved.binScanned);
+      setReturnQty(saved.returnQty);
+      setRfidBinInput(saved.rfidBinInput);
+    } else {
+      resetScanState(true);
+    }
     setFeedback(null);
   };
 
@@ -411,7 +490,9 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
       serialManaged
         ? `Bin ${binCode} verified.`
         : materialScanned
-          ? `Bin ${binCode} verified. Ready to confirm return.`
+          ? returnableLines.length > 1
+            ? `Bin ${binCode} verified. Scan another material or tap Confirm Return.`
+            : `Bin ${binCode} verified. Ready to confirm return.`
           : `Bin ${binCode} verified. Scan material to confirm.`,
     );
   };
@@ -485,7 +566,9 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     }
     showSuccessToast(
       binScanned
-        ? `${line.material_code} verified. Ready to confirm return.`
+        ? returnableLines.length > 1
+          ? `${line.material_code} verified. Scan another material or tap Confirm Return.`
+          : `${line.material_code} verified. Ready to confirm return.`
         : `${line.material_code} verified. Enter quantity and scan bin.`,
     );
   };
@@ -514,53 +597,8 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     }
   };
 
-  const handleConfirmReturn = async () => {
-    if (!selectedLine || !source) {
-      setFeedback({
-        type: 'error',
-        text: 'Select a line before confirming return.',
-      });
-      return;
-    }
-    if (!returnBinCode.trim()) {
-      setFeedback({
-        type: 'error',
-        text: 'Scan the return destination bin first.',
-      });
-      return;
-    }
-    if (serialManaged && scannedSerials.length < 1) {
-      setFeedback({
-        type: 'error',
-        text: 'Scan at least one serial before confirming.',
-      });
-      return;
-    }
-    if (!serialManaged && !materialScanned) {
-      setFeedback({
-        type: 'error',
-        text: 'Scan / validate material before confirming.',
-      });
-      return;
-    }
-
-    const qty = Number(returnQty);
-    if (!Number.isFinite(qty) || qty <= 0) {
-      setFeedback({ type: 'error', text: 'Enter a valid return quantity.' });
-      return;
-    }
-    if (qty > maxQty) {
-      setFeedback({
-        type: 'error',
-        text: `Return quantity cannot exceed ${maxQty}.`,
-      });
-      return;
-    }
-    if (serialManaged && scannedSerials.length !== qty) {
-      setFeedback({
-        type: 'error',
-        text: `Scan ${qty} serial(s). Currently: ${scannedSerials.length}.`,
-      });
+  const executeConfirmReturns = async (entries: typeof readyEntries) => {
+    if (!source) {
       return;
     }
 
@@ -568,50 +606,75 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
       setPosting(true);
       setFeedback(null);
 
-      const refreshed = await ReturnService.postReturn(sourceType, source, {
-        lineItemId: selectedLine.id,
-        quantity: String(qty),
-        toBinCode: returnBinCode.trim(),
-        materialCode: selectedLine.material_code,
-      });
+      let currentSource: SourceMaster = source;
+      for (const entry of entries) {
+        currentSource = await ReturnService.postReturn(
+          sourceType,
+          currentSource,
+          {
+            lineItemId: entry.line.id,
+            quantity: String(entry.qty),
+            toBinCode: entry.draft.returnBinCode.trim(),
+            materialCode: entry.line.material_code,
+          },
+        );
+      }
 
-      setSource(refreshed);
+      setSource(currentSource);
+      setLineDrafts({});
       resetScanState(false);
 
-      const stillReturnable = refreshed.items.some(
+      const remainingLines = masterLines(currentSource).filter(
         item => returnableQuantity(item) > 0,
       );
+      const stillReturnable = remainingLines.length > 0;
+      if (stillReturnable) {
+        setSelectedLine(remainingLines[0] ?? null);
+      }
 
+      const firstEntry = entries[0];
+      const multiCount = entries.length;
       const matName =
-        (selectedLine as any).material_description ||
-        (selectedLine as any).material_name ||
+        (firstEntry?.line as any)?.material_description ||
+        (firstEntry?.line as any)?.material_name ||
         '';
+      const summaryMaterial =
+        multiCount > 1
+          ? `${multiCount} Line Items`
+          : firstEntry?.line.material_code;
+      const summaryBin =
+        multiCount > 1
+          ? Array.from(
+              new Set(entries.map(e => e.draft.returnBinCode.trim())),
+            ).join(', ')
+          : firstEntry?.draft.returnBinCode.trim();
+      const totalQty = entries.reduce((acc, e) => acc + e.qty, 0);
 
       if (stillReturnable) {
         setReturnSuccess({
-          title: 'Return Confirmed!',
+          title: multiCount > 1 ? 'Line Items Returned' : 'Line Item Returned',
           message:
             'The return was posted successfully.\nThere are still items remaining to return.',
           completed: false,
           documentNo: displayNumber,
-          materialCode: selectedLine.material_code,
+          materialCode: summaryMaterial,
           materialName: matName,
-          toBin: returnBinCode.trim(),
-          qty,
-          uom: selectedLine.uom || 'EA',
+          toBin: summaryBin,
+          qty: multiCount > 1 ? totalQty : firstEntry?.qty,
+          uom: multiCount > 1 ? '' : firstEntry?.line.uom || 'EA',
           status: 'IN PROGRESS',
         });
       } else {
         setReturnSuccess({
-          title: `${sourceType === 'order' ? 'Order' : 'Reservation'} Return Completed!`,
-          message: `Inventory has been returned successfully against ${(sourceType === 'order' ? 'order' : 'reservation')}.`,
+          title: `${sourceType === 'order' ? 'Order' : 'Reservation'} Returned`,
+          message: `Inventory has been returned successfully against ${sourceType === 'order' ? 'order' : 'reservation'}.`,
           completed: true,
           documentNo: displayNumber,
-          materialCode: selectedLine.material_code,
+          materialCode: summaryMaterial,
           materialName: matName,
-          toBin: returnBinCode.trim(),
-          qty,
-          uom: selectedLine.uom || 'EA',
+          toBin: summaryBin,
+          qty: multiCount > 1 ? totalQty : firstEntry?.qty,
+          uom: multiCount > 1 ? '' : firstEntry?.line.uom || 'EA',
           status: 'COMPLETED',
         });
       }
@@ -623,6 +686,35 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     } finally {
       setPosting(false);
     }
+  };
+
+  const handleConfirmReturn = async () => {
+    if (!source || readyEntries.length === 0) {
+      setFeedback({
+        type: 'error',
+        text: 'Scan material, quantity, and destination bin for at least one line item before confirming.',
+      });
+      return;
+    }
+
+    if (readyEntries.length < returnableLines.length) {
+      Alert.alert(
+        'Incomplete Line Items',
+        'All Line Items are not processed yet. Do you want to still complete?',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Confirm',
+            onPress: () => {
+              executeConfirmReturns(readyEntries);
+            },
+          },
+        ],
+      );
+      return;
+    }
+
+    await executeConfirmReturns(readyEntries);
   };
 
   if (loading) {
@@ -960,6 +1052,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
                     key={line.id}
                     style={[
                       styles.pickerOption,
+                      styles.pickerOptionRow,
                       active && styles.pickerOptionSelected,
                     ]}
                     onPress={() => {
@@ -969,11 +1062,15 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
                     <Text
                       style={[
                         styles.pickerOptionText,
+                        styles.pickerOptionTextFlex,
                         active && styles.pickerOptionTextSelected,
                       ]}
                       numberOfLines={1}>
                       {formatLineItemLabel(line)}
                     </Text>
+                    {readyLineIds.has(line.id) ? (
+                      <Text style={styles.pickerScannedTick}>✓</Text>
+                    ) : null}
                   </TouchableOpacity>
                 );
               })}
@@ -1190,6 +1287,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: Radius.sm,
     marginBottom: 4,
+  },
+  pickerOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  pickerOptionTextFlex: {
+    flex: 1,
+  },
+  pickerScannedTick: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#15803D',
   },
   pickerOptionSelected: {
     backgroundColor: '#EFF6FF',

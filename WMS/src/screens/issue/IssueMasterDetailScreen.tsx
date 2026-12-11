@@ -269,7 +269,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
   const readyEntries = useMemo(() => {
     const entries: Array<{
       line: MasterLineItem;
-      task: WarehouseTask;
+      task: WarehouseTask | null;
       draft: LineScanDraft;
       qty: number;
       tracking: 'SERIAL' | 'BATCH' | 'STANDARD';
@@ -277,9 +277,6 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
 
     for (const line of openLines) {
       const task = findOpenTaskForLine(tasks, line, issueDocumentId);
-      if (!task) {
-        continue;
-      }
       const draft: LineScanDraft | undefined =
         selectedLine?.id === line.id
           ? {
@@ -299,7 +296,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
       }
 
       const remainingLine = lineOpenQuantity(line);
-      const remainingTask = taskRemainingQuantity(task);
+      const remainingTask = task ? taskRemainingQuantity(task) : remainingLine;
       const lineMax = Math.min(
         remainingLine,
         remainingTask > 0 ? remainingTask : remainingLine,
@@ -600,7 +597,9 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         }
         showSuccessToast(
           materialScanned
-            ? `${resolution.message} Ready to confirm issue.`
+            ? openLines.length > 1
+              ? `${resolution.message} Scan another material or tap Confirm Issue.`
+              : `${resolution.message} Ready to confirm issue.`
             : `${resolution.message} Scan material QR to confirm.`,
         );
       }
@@ -741,7 +740,9 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     }
     showSuccessToast(
       binScanned
-        ? `${displayValue} verified. Ready to confirm issue.`
+        ? openLines.length > 1
+          ? `${displayValue} verified. Scan another material or tap Confirm Issue.`
+          : `${displayValue} verified. Ready to confirm issue.`
         : `${displayValue} verified. Enter quantity and scan bin.`,
     );
   };
@@ -779,7 +780,29 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
       setConfirming(true);
       setFeedback(null);
 
+      let activeTasks = tasks;
+      let activeDocId = issueDocumentId;
+      if (entries.some(e => !e.task) && source) {
+        const prepared = await IssueService.prepareIssueExecution(
+          sourceType,
+          source,
+        );
+        activeDocId = prepared.issueDocument.id;
+        activeTasks = prepared.tasks;
+        setIssueDocumentId(activeDocId);
+        setTasks(activeTasks);
+        setCandidates(prepared.candidates);
+      }
+
       for (const entry of entries) {
+        const task =
+          entry.task ??
+          findOpenTaskForLine(activeTasks, entry.line, activeDocId);
+        if (!task) {
+          throw new Error(
+            `No open pick task found for ${entry.line.material_code}.`,
+          );
+        }
         const payload = {
           source_bin_id: entry.draft.sourceBinId,
           storage_unit_id: entry.draft.storageUnitId,
@@ -789,7 +812,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
             ? { serial_numbers: entry.draft.scannedSerials }
             : {}),
         };
-        await IssueService.confirmPick(entry.task.id, payload);
+        await IssueService.confirmPick(task.id, payload);
       }
 
       const refreshed = await refreshSource();
@@ -1251,6 +1274,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
                     key={line.id}
                     style={[
                       styles.pickerOption,
+                      styles.pickerOptionRow,
                       active && styles.pickerOptionSelected,
                     ]}
                     activeOpacity={0.75}
@@ -1261,12 +1285,15 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
                     <Text
                       style={[
                         styles.pickerOptionText,
+                        styles.pickerOptionTextFlex,
                         active && styles.pickerOptionTextSelected,
                       ]}
                       numberOfLines={2}>
-                      {readyLineIds.has(line.id) ? '✓ ' : ''}
                       {formatMaterialLineLabel(line)}
                     </Text>
+                    {readyLineIds.has(line.id) ? (
+                      <Text style={styles.pickerScannedTick}>✓</Text>
+                    ) : null}
                   </TouchableOpacity>
                 );
               })}
@@ -1696,6 +1723,20 @@ const styles = StyleSheet.create({
   },
   pickerList: {
     maxHeight: 210,
+  },
+  pickerOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  pickerOptionTextFlex: {
+    flex: 1,
+  },
+  pickerScannedTick: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#15803D',
   },
   pickerOption: {
     paddingVertical: 10,

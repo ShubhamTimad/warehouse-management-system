@@ -2610,8 +2610,12 @@ class WarehouseOpsService:
         *,
         warehouse_id: uuid.UUID | None = None,
         warehouse_code: str | None = None,
+        rack_code: str | None = None,
         storage_location_id: uuid.UUID | None = None,
         storage_location_code: str | None = None,
+        search: str | None = None,
+        sort_by: str | None = None,
+        sort_order: str | None = None,
         offset: int = 0,
         limit: int = 500,
         permitted_warehouse_ids: set[uuid.UUID] | None = None,
@@ -2625,6 +2629,16 @@ class WarehouseOpsService:
             .distinct()
         )
 
+        order_desc = (sort_order or "").strip().lower() == "desc"
+        sort_key = (sort_by or "bin_code").strip().lower()
+        if sort_key == "rack_code":
+            primary_col = Rack.rack_code
+        elif sort_key == "storage_location_code":
+            primary_col = StorageLocation.storage_location_code
+        else:
+            primary_col = Bin.bin_code
+        order_expr = primary_col.desc() if order_desc else primary_col.asc()
+
         stmt = (
             select(Bin, StorageLocation, Warehouse, OrgUnit, Rack)
             .join(StorageLocation, StorageLocation.id == Bin.storage_location_id)
@@ -2632,7 +2646,7 @@ class WarehouseOpsService:
             .join(OrgUnit, OrgUnit.id == Warehouse.plant_id)
             .outerjoin(Rack, Rack.id == Bin.rack_id)
             .where(~Bin.id.in_(occupied_bin_ids))
-            .order_by(Warehouse.warehouse_code.asc(), StorageLocation.storage_location_code.asc(), Bin.bin_code.asc())
+            .order_by(order_expr, Bin.bin_code.asc())
             .offset(offset)
             .limit(limit)
         )
@@ -2640,10 +2654,23 @@ class WarehouseOpsService:
             stmt = stmt.where(Warehouse.id == warehouse_id)
         if warehouse_code is not None:
             stmt = stmt.where(Warehouse.warehouse_code == warehouse_code.strip().upper())
+        if rack_code is not None and rack_code.strip():
+            stmt = stmt.where(Rack.rack_code == rack_code.strip().upper())
         if storage_location_id is not None:
             stmt = stmt.where(StorageLocation.id == storage_location_id)
         if storage_location_code is not None:
             stmt = stmt.where(StorageLocation.storage_location_code == storage_location_code.strip().upper())
+        if search is not None and search.strip():
+            pattern = f"%{search.strip()}%"
+            stmt = stmt.where(
+                or_(
+                    Bin.bin_code.ilike(pattern),
+                    Rack.rack_code.ilike(pattern),
+                    StorageLocation.storage_location_code.ilike(pattern),
+                    Warehouse.warehouse_code.ilike(pattern),
+                    OrgUnit.code.ilike(pattern),
+                )
+            )
         if permitted_warehouse_ids is not None:
             if not permitted_warehouse_ids:
                 return []
@@ -2685,6 +2712,8 @@ class WarehouseOpsService:
 
         materials: list[FilterOptionPublic] = []
         suppliers: list[FilterOptionPublic] = []
+        racks: list[FilterOptionPublic] = []
+        storage_locations: list[FilterOptionPublic] = []
 
         if kind in {"all", "materials"}:
             mat_stmt = (
@@ -2724,7 +2753,51 @@ class WarehouseOpsService:
                 for code, name in sup_rows
             ]
 
-        return WarehouseFiltersPublic(materials=materials, suppliers=suppliers)
+        if kind in {"all", "racks"}:
+            rack_stmt = (
+                select(Rack.rack_code, Rack.rack_name)
+                .order_by(Rack.rack_code.asc())
+            )
+            if term is not None:
+                rack_stmt = rack_stmt.where(
+                    or_(
+                        Rack.rack_code.ilike(term),
+                        Rack.rack_name.ilike(term),
+                    )
+                )
+            rack_rows = self._db.execute(rack_stmt.offset(offset).limit(limit)).all()
+            racks = [
+                FilterOptionPublic(code=code, name=name or "")
+                for code, name in rack_rows
+            ]
+
+        if kind in {"all", "storage_locations"}:
+            loc_stmt = (
+                select(
+                    StorageLocation.storage_location_code,
+                    StorageLocation.storage_location_name,
+                )
+                .order_by(StorageLocation.storage_location_code.asc())
+            )
+            if term is not None:
+                loc_stmt = loc_stmt.where(
+                    or_(
+                        StorageLocation.storage_location_code.ilike(term),
+                        StorageLocation.storage_location_name.ilike(term),
+                    )
+                )
+            loc_rows = self._db.execute(loc_stmt.offset(offset).limit(limit)).all()
+            storage_locations = [
+                FilterOptionPublic(code=code, name=name or "")
+                for code, name in loc_rows
+            ]
+
+        return WarehouseFiltersPublic(
+            materials=materials,
+            suppliers=suppliers,
+            racks=racks,
+            storage_locations=storage_locations,
+        )
 
     def list_label_summary(
         self,

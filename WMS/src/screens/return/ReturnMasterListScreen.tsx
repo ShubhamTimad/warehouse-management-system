@@ -281,6 +281,9 @@ export default function ReturnMasterListScreen({ navigation, route }: any) {
     ({ item }: { item: SourceMaster }) => {
       const number = getDisplayNumber(sourceType, item);
       const dateLabel = formatListDate(getDisplayDate(sourceType, item));
+      const lineCount = masterLines(item).filter(
+        line => returnableQuantity(line) > 0,
+      ).length;
 
       return (
         <TouchableOpacity
@@ -296,6 +299,10 @@ export default function ReturnMasterListScreen({ navigation, route }: any) {
             </Text>
             {dateLabel ? <Text style={styles.date}>{dateLabel}</Text> : null}
           </View>
+          <Text style={styles.line}>
+            <Text style={styles.fieldTitle}>Line Item: </Text>
+            {lineCount}
+          </Text>
           <Text style={styles.line}>
             <Text style={styles.fieldTitle}>Status: </Text>
             {formatReturnStatus(returnSourceStatus(item))}
