@@ -48,6 +48,7 @@ type ListViewSettingsModalProps<TSortBy extends string> = {
   onClearAll: () => void;
   sortOptions: SortOption<TSortBy>[];
   filterFields?: FilterFieldConfig[];
+  showSortTab?: boolean;
   showDateTab?: boolean;
 };
 
@@ -107,19 +108,26 @@ export function ListViewSettingsModal<TSortBy extends string>({
       placeholder: 'Search material...',
     },
   ],
+  showSortTab = true,
+  showDateTab = true,
 }: ListViewSettingsModalProps<TSortBy>) {
-  const [settingsTab, setSettingsTab] = useState<'sort' | 'filter' | 'date'>('sort');
+  const defaultTab: 'sort' | 'filter' | 'date' = showSortTab
+    ? 'sort'
+    : filterFields.length > 0
+      ? 'filter'
+      : 'date';
+  const [settingsTab, setSettingsTab] = useState<'sort' | 'filter' | 'date'>(defaultTab);
   const [filterField, setFilterField] = useState<FilterFieldConfig['key'] | null>(null);
   const [visibleMonth, setVisibleMonth] = useState(() => new Date());
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
 
   useEffect(() => {
     if (visible) {
-      setSettingsTab('sort');
+      setSettingsTab(defaultTab);
       setFilterField(null);
       setMonthPickerOpen(false);
     }
-  }, [visible]);
+  }, [visible, defaultTab]);
 
   const chooseDate = (time: number) => {
     const date = new Date(time);
@@ -212,25 +220,31 @@ export function ListViewSettingsModal<TSortBy extends string>({
             </TouchableOpacity>
           </View>
 
-          <View style={styles.tabRow}>
-            <TouchableOpacity
-              style={[styles.tabButton, settingsTab === 'sort' && styles.tabButtonSelected]}
-              onPress={() => setSettingsTab('sort')}>
-              <SortIcon color={settingsTab === 'sort' ? '#FFFFFF' : '#2B6CB0'} />
-            </TouchableOpacity>
-            {filterFields.length > 0 ? (
-              <TouchableOpacity
-                style={[styles.tabButton, settingsTab === 'filter' && styles.tabButtonSelected]}
-                onPress={() => setSettingsTab('filter')}>
-                <FilterTabIcon color={settingsTab === 'filter' ? '#FFFFFF' : '#2B6CB0'} />
-              </TouchableOpacity>
-            ) : null}
-            <TouchableOpacity
-              style={[styles.tabButton, settingsTab === 'date' && styles.tabButtonSelected]}
-              onPress={() => setSettingsTab('date')}>
-              <DateTabIcon color={settingsTab === 'date' ? '#FFFFFF' : '#2B6CB0'} />
-            </TouchableOpacity>
-          </View>
+          {(showSortTab ? 1 : 0) + (filterFields.length > 0 ? 1 : 0) + (showDateTab ? 1 : 0) > 1 ? (
+            <View style={styles.tabRow}>
+              {showSortTab ? (
+                <TouchableOpacity
+                  style={[styles.tabButton, settingsTab === 'sort' && styles.tabButtonSelected]}
+                  onPress={() => setSettingsTab('sort')}>
+                  <SortIcon color={settingsTab === 'sort' ? '#FFFFFF' : '#2B6CB0'} />
+                </TouchableOpacity>
+              ) : null}
+              {filterFields.length > 0 ? (
+                <TouchableOpacity
+                  style={[styles.tabButton, settingsTab === 'filter' && styles.tabButtonSelected]}
+                  onPress={() => setSettingsTab('filter')}>
+                  <FilterTabIcon color={settingsTab === 'filter' ? '#FFFFFF' : '#2B6CB0'} />
+                </TouchableOpacity>
+              ) : null}
+              {showDateTab ? (
+                <TouchableOpacity
+                  style={[styles.tabButton, settingsTab === 'date' && styles.tabButtonSelected]}
+                  onPress={() => setSettingsTab('date')}>
+                  <DateTabIcon color={settingsTab === 'date' ? '#FFFFFF' : '#2B6CB0'} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ) : null}
 
           <View style={styles.settingsBody}>
             {settingsTab === 'sort' ? (
@@ -262,12 +276,7 @@ export function ListViewSettingsModal<TSortBy extends string>({
               <>
                 <Text style={styles.sectionLabel}>Filter By</Text>
                 {filterFields.map(field => {
-                  const currentValue =
-                    field.key === 'material'
-                      ? settings.material
-                      : field.key === 'status'
-                        ? (settings.status ?? null)
-                        : (settings.supplier ?? null);
+                  const currentValue = settings[field.key] ?? null;
                   const displayValue =
                     currentValue && field.options
                       ? field.options.find(opt => opt.value === currentValue)?.label || currentValue
