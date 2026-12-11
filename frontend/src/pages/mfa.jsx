@@ -64,11 +64,11 @@ export function MfaPage() {
       await auth.completeMfaSetup(setupToken, otp);
       navigate(getLoginRoute(target), {
         replace: true,
-        state: { message: "MFA setup completed. Sign in again to continue." },
+        state: { message: "MFA Setup Completed. Sign in Again to Continue." },
       });
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "Unable to verify OTP.",
+        caught instanceof Error ? caught.message : "Unable to Verify OTP.",
       );
     } finally {
       setSubmitting(false);
@@ -87,7 +87,7 @@ export function MfaPage() {
       >
         {loading ? (
           <Alert>
-            <AlertDescription>Preparing MFA challenge...</AlertDescription>
+            <AlertDescription>Preparing MFA Challenge...</AlertDescription>
           </Alert>
         ) : null}
         {message ? (

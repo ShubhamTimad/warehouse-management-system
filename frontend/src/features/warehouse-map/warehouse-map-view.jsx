@@ -1,3 +1,4 @@
+import { AppSelect } from "@/components/ui/select";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import {
   ArrowDown,
@@ -547,7 +548,7 @@ export function WarehouseMapView({
       setFloorElements(finalElements);
       setHasUnsavedLayout(false);
     } catch {
-      toast.error("Failed to load warehouse layout");
+      toast.error("Failed to Load Warehouse Layout");
     } finally {
       setLoading(false);
     }
@@ -672,9 +673,9 @@ export function WarehouseMapView({
       }
 
       setHasUnsavedLayout(false);
-      toast.success("Full warehouse floor layout saved!");
+      toast.success("Full Warehouse Floor Layout Saved!");
     } catch {
-      toast.error("Failed to save layout to server (saved locally)");
+      toast.error("Failed to Save Layout to Server (Saved Locally)");
     } finally {
       setSavingLayout(false);
     }
@@ -687,7 +688,7 @@ export function WarehouseMapView({
     setFloorElements(defaultElements);
     setRackPositions(defaultRacks);
     setHasUnsavedLayout(true);
-    toast.success("Standard warehouse blueprint generated with S.L. zones, walking paths, and docks! Click 'Save Layout' to keep.");
+    toast.success("Standard Warehouse Blueprint Generated with S.L. Zones, Walking Paths, and Docks! Click 'Save Layout' to Keep.");
   }
 
   // Rotate rack or floor element
@@ -1070,7 +1071,7 @@ export function WarehouseMapView({
     setSelectedFloorElementId(elemWithPos.id);
     setHasUnsavedLayout(true);
     setIsAddElementModalOpen(false);
-    toast.success(`Added ${newElement.name} to warehouse floor`);
+    toast.success(`Added ${newElement.name} to Warehouse Floor`);
   }
 
   // Delete floor element
@@ -1079,7 +1080,7 @@ export function WarehouseMapView({
     setFloorElements((prev) => prev.filter((el) => el.id !== elementId));
     if (selectedFloorElementId === elementId) setSelectedFloorElementId(null);
     setHasUnsavedLayout(true);
-    toast.info("Floor element removed");
+    toast.info("Floor Element Removed");
   }
 
   // Update floor element properties
@@ -1087,7 +1088,7 @@ export function WarehouseMapView({
     setFloorElements((prev) => prev.map((el) => (el.id === updated.id ? updated : el)));
     setElementBeingEdited(null);
     setHasUnsavedLayout(true);
-    toast.success("Updated element properties");
+    toast.success("Updated Element Properties");
   }
 
   // Handle created rack from Add Rack modal
@@ -1112,7 +1113,7 @@ export function WarehouseMapView({
 
     setHasUnsavedLayout(true);
     setIsAddRackOpen(false);
-    toast.success(`Rack ${rack.rack_code} and ${newBins.length} bins generated!`);
+    toast.success(`Rack ${rack.rack_code} and ${newBins.length} Bins Generated!`);
   }
 
   return (
@@ -1125,7 +1126,7 @@ export function WarehouseMapView({
           <div className="flex items-center gap-1.5 bg-background border border-border/70 rounded-lg px-2.5 py-1 shadow-xs">
             <WarehouseIcon className="size-4 text-primary" />
             <span className="text-xs font-semibold text-muted-foreground">WH:</span>
-            <select
+            <AppSelect
               value={selectedWarehouseCode}
               onChange={(e) => setSelectedWarehouseCode(e.target.value)}
               className="h-7 border-none bg-transparent text-xs font-bold text-foreground focus:outline-none cursor-pointer"
@@ -1135,14 +1136,14 @@ export function WarehouseMapView({
                   {wh.code} {wh.name ? `— ${wh.name}` : ""}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </div>
 
           {/* Storage Location Filter */}
           {storageLocations.length > 0 && (
             <div className="flex items-center gap-1.5 bg-background border border-border/70 rounded-lg px-2.5 py-1 shadow-xs">
               <Building2 className="size-3.5 text-muted-foreground" />
-              <select
+              <AppSelect
                 value={selectedLocationId}
                 onChange={(e) => setSelectedLocationId(e.target.value)}
                 className="h-7 border-none bg-transparent text-xs font-medium text-foreground focus:outline-none cursor-pointer"
@@ -1153,7 +1154,7 @@ export function WarehouseMapView({
                     {loc.storage_location_name || loc.storage_location_code}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           )}
 
@@ -1262,7 +1263,7 @@ export function WarehouseMapView({
               size="icon"
               className="size-7"
               onClick={handleZoomOut}
-              title="Zoom out"
+              title="Zoom Out"
             >
               <ZoomOut className="size-3.5" />
             </Button>
@@ -1275,7 +1276,7 @@ export function WarehouseMapView({
               size="icon"
               className="size-7"
               onClick={handleZoomIn}
-              title="Zoom in"
+              title="Zoom In"
             >
               <ZoomIn className="size-3.5" />
             </Button>
@@ -1285,7 +1286,7 @@ export function WarehouseMapView({
               size="icon"
               className="size-7"
               onClick={handleResetView}
-              title="Reset view (100%)"
+              title="Reset View (100%)"
             >
               <RefreshCw className="size-3" />
             </Button>
@@ -1295,7 +1296,7 @@ export function WarehouseMapView({
               size="icon"
               className="size-7 text-primary hover:text-primary font-bold"
               onClick={handleFitToScreen}
-              title="Fit whole warehouse floor to screen (Key: 0)"
+              title="Fit Whole Warehouse Floor to Screen (Key: 0)"
             >
               <Maximize2 className="size-3.5" />
             </Button>
@@ -1364,7 +1365,7 @@ export function WarehouseMapView({
                 size="sm"
                 className="h-8 gap-1.5 text-xs font-semibold text-primary border-primary/40 bg-primary/5 hover:bg-primary/10"
                 onClick={handleGenerateBlueprint}
-                title="Generate standard full warehouse blueprint with S.L. zones, aisles, and docks"
+                title="Generate Standard Full Warehouse Blueprint with S.L. Zones, Aisles, and Docks"
               >
                 <Sparkles className="size-3.5" />
                 Auto-Blueprint
@@ -1470,7 +1471,7 @@ export function WarehouseMapView({
         {loading ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/60 backdrop-blur-xs z-20">
             <Loader2 className="size-8 text-primary animate-spin" />
-            <p className="text-sm font-medium text-foreground">Loading warehouse floor map & layout...</p>
+            <p className="text-sm font-medium text-foreground">Loading Warehouse Floor Map &amp; Layout...</p>
           </div>
         ) : null}
 
@@ -1554,7 +1555,7 @@ export function WarehouseMapView({
                               setElementBeingEdited(elem);
                             }}
                             className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
-                            title="Edit properties"
+                            title="Edit Properties"
                           >
                             <Pencil className="size-3" />
                           </button>
@@ -1660,7 +1661,7 @@ export function WarehouseMapView({
                           type="button"
                           onClick={(e) => handleDeleteFloorElement(elem.id, e)}
                           className="p-1 rounded text-destructive hover:bg-destructive/10"
-                          title="Delete walkway"
+                          title="Delete Walkway"
                         >
                           <Trash2 className="size-3" />
                         </button>
@@ -1743,7 +1744,7 @@ export function WarehouseMapView({
                               setElementBeingEdited(elem);
                             }}
                             className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
-                            title="Edit properties"
+                            title="Edit Properties"
                           >
                             <Pencil className="size-3" />
                           </button>
@@ -1751,7 +1752,7 @@ export function WarehouseMapView({
                             type="button"
                             onClick={(e) => handleDeleteFloorElement(elem.id, e)}
                             className="p-1 rounded text-destructive hover:bg-destructive/10"
-                            title="Delete element"
+                            title="Delete Element"
                           >
                             <Trash2 className="size-3" />
                           </button>
@@ -1985,7 +1986,7 @@ export function WarehouseMapView({
               size="icon"
               className="size-7"
               onClick={handleZoomOut}
-              title="Zoom out (-)"
+              title="Zoom Out (-)"
             >
               <ZoomOut className="size-3.5" />
             </Button>
@@ -2193,7 +2194,7 @@ function RackElevationModal({ rack, bins, binStockMap, onClose, onNavigateToBinS
             <div className="space-y-3">
               <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between border-b pb-2">
                 <span>Shelf Level & Bin Matrix (Top Shelf to Ground)</span>
-                <span>Click any bin to view inventory</span>
+                <span>Click Any Bin to View Inventory</span>
               </div>
 
               {matrix.map((row) => (
@@ -2344,7 +2345,7 @@ function AddFloorElementModal({ storageLocations = [], onClose, onAdd }) {
   function handleSubmit(e) {
     e.preventDefault();
     if (!name.trim()) {
-      toast.error("Please enter a name");
+      toast.error("Please Enter a Name");
       return;
     }
 
@@ -2536,7 +2537,7 @@ function AddFloorElementModal({ storageLocations = [], onClose, onAdd }) {
                 <label className="text-xs font-semibold text-foreground">
                   Link to Database Storage Location (S.L.)
                 </label>
-                <select
+                <AppSelect
                   value={storageLocationId}
                   onChange={(e) => {
                     const id = e.target.value;
@@ -2554,7 +2555,7 @@ function AddFloorElementModal({ storageLocations = [], onClose, onAdd }) {
                       {loc.storage_location_name || loc.storage_location_code} ({loc.storage_location_code})
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </div>
             )}
 
@@ -2586,7 +2587,7 @@ function AddFloorElementModal({ storageLocations = [], onClose, onAdd }) {
               </div>
               <div className="space-y-1">
                 <label className="text-[11px] font-medium text-muted-foreground">Theme Color</label>
-                <select
+                <AppSelect
                   value={color}
                   onChange={(e) => setColor(e.target.value)}
                   className="w-full h-8 rounded-md border border-input bg-background px-2 text-xs font-medium"
@@ -2598,7 +2599,7 @@ function AddFloorElementModal({ storageLocations = [], onClose, onAdd }) {
                   <option value="purple">Purple</option>
                   <option value="cyan">Cyan / Teal</option>
                   <option value="slate">Industrial Slate</option>
-                </select>
+                </AppSelect>
               </div>
             </div>
           </div>
@@ -2648,7 +2649,7 @@ function EditFloorElementModal({ element, storageLocations = [], onClose, onSave
           <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-muted/30">
             <div>
               <h2 className="text-base font-bold text-foreground">Edit Floor Element</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">Customize label, dimensions, and color.</p>
+              <p className="text-xs text-muted-foreground mt-0.5">Customize Label, Dimensions, and Color.</p>
             </div>
             <Button type="button" variant="ghost" size="icon" className="size-8" onClick={onClose}>
               <X className="size-4" />
@@ -2670,7 +2671,7 @@ function EditFloorElementModal({ element, storageLocations = [], onClose, onSave
             {element.type === "storage_location" && storageLocations.length > 0 && (
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-foreground">Linked Database Storage Location</label>
-                <select
+                <AppSelect
                   value={storageLocationId}
                   onChange={(e) => setStorageLocationId(e.target.value)}
                   className="w-full h-9 rounded-md border border-input bg-background px-3 py-1 text-xs font-medium"
@@ -2681,7 +2682,7 @@ function EditFloorElementModal({ element, storageLocations = [], onClose, onSave
                       {loc.storage_location_name || loc.storage_location_code} ({loc.storage_location_code})
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </div>
             )}
 
@@ -2712,7 +2713,7 @@ function EditFloorElementModal({ element, storageLocations = [], onClose, onSave
               </div>
               <div className="space-y-1">
                 <label className="text-[11px] font-medium text-muted-foreground">Color</label>
-                <select
+                <AppSelect
                   value={color}
                   onChange={(e) => setColor(e.target.value)}
                   className="w-full h-8 rounded-md border border-input bg-background px-2 text-xs font-medium"
@@ -2724,7 +2725,7 @@ function EditFloorElementModal({ element, storageLocations = [], onClose, onSave
                   <option value="purple">Purple</option>
                   <option value="cyan">Cyan</option>
                   <option value="slate">Slate</option>
-                </select>
+                </AppSelect>
               </div>
             </div>
           </div>
@@ -2775,11 +2776,11 @@ function AddRackWithBinsModal({ storageLocations = [], onClose, onCreated }) {
   async function handleCreate(e) {
     e.preventDefault();
     if (!rackCode.trim()) {
-      toast.error("Please enter a Rack Code (e.g. RK-A01)");
+      toast.error("Please Enter a Rack Code (e.g. RK-A01)");
       return;
     }
     if (!storageLocationId) {
-      toast.error("Please select a Storage Location");
+      toast.error("Please Select a Storage Location");
       return;
     }
 
@@ -2850,7 +2851,7 @@ function AddRackWithBinsModal({ storageLocations = [], onClose, onCreated }) {
               <label className="text-xs font-semibold text-foreground">
                 Storage Location <span className="text-destructive">*</span>
               </label>
-              <select
+              <AppSelect
                 required
                 value={storageLocationId}
                 onChange={(e) => setStorageLocationId(e.target.value)}
@@ -2862,7 +2863,7 @@ function AddRackWithBinsModal({ storageLocations = [], onClose, onCreated }) {
                     {loc.storage_location_name || loc.storage_location_code} ({loc.storage_location_code})
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
 
             <div className="p-4 rounded-xl border border-border/80 bg-muted/20 space-y-3">
@@ -2875,7 +2876,7 @@ function AddRackWithBinsModal({ storageLocations = [], onClose, onCreated }) {
                   <label className="text-xs text-muted-foreground font-medium">
                     Number of Shelf Levels (A, B, C...)
                   </label>
-                  <select
+                  <AppSelect
                     value={levelsCount}
                     onChange={(e) => setLevelsCount(Number(e.target.value))}
                     className="w-full h-8 rounded-md border border-input bg-background px-2.5 text-xs font-semibold"
@@ -2885,14 +2886,14 @@ function AddRackWithBinsModal({ storageLocations = [], onClose, onCreated }) {
                         {n} Levels ({["A", "B", "C", "D", "E", "F", "G", "H"].slice(0, n).join(", ")})
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
                 </div>
 
                 <div className="space-y-1.5">
                   <label className="text-xs text-muted-foreground font-medium">
                     Positions / Bays per Level
                   </label>
-                  <select
+                  <AppSelect
                     value={baysCount}
                     onChange={(e) => setBaysCount(Number(e.target.value))}
                     className="w-full h-8 rounded-md border border-input bg-background px-2.5 text-xs font-semibold"
@@ -2902,12 +2903,12 @@ function AddRackWithBinsModal({ storageLocations = [], onClose, onCreated }) {
                         {n} Bays ({Array.from({ length: n }, (_, i) => String(i + 1).padStart(2, "0")).join(", ")})
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
                 </div>
               </div>
 
               <div className="pt-2 border-t border-border/50 text-xs">
-                <span className="text-[11px] text-muted-foreground">Sample Bins to be created:</span>
+                <span className="text-[11px] text-muted-foreground">Sample Bins to Be Created:</span>
                 <div className="flex flex-wrap gap-1.5 mt-1 font-mono text-[11px] text-primary">
                   {sampleBins.map((s) => (
                     <span key={s} className="px-1.5 py-0.5 rounded bg-primary/10 border border-primary/20">
@@ -2926,7 +2927,7 @@ function AddRackWithBinsModal({ storageLocations = [], onClose, onCreated }) {
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-foreground">Description (Optional)</label>
               <Input
-                placeholder="e.g. Standard 4-tier pallet rack for raw materials"
+                placeholder="e.g. Standard 4-Tier Pallet Rack for Raw Materials"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 className="text-xs"

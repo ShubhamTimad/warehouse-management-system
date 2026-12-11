@@ -725,7 +725,7 @@ function LegacyWorkspaceTransferSection({
   async function loadBinTransferSourceQuants(binCode) {
     const normalizedBinCode = (binCode ?? binTransferSourceBinCode).trim().toUpperCase();
     if (!normalizedBinCode) {
-      setBinTransferFeedback({ type: "error", text: "Enter or scan a source bin code first." });
+      setBinTransferFeedback({ type: "error", text: "Enter or Scan a Source Bin Code First." });
       return;
     }
 
@@ -874,7 +874,7 @@ function LegacyWorkspaceTransferSection({
     if (normalized === binTransferSourceBinCode.trim().toUpperCase()) {
       setBinTransferFeedback({
         type: "error",
-        text: "Source bin and destination bin cannot be the same.",
+        text: "Source Bin and Destination Bin Cannot Be the Same.",
       });
       return;
     }
@@ -934,7 +934,7 @@ function LegacyWorkspaceTransferSection({
 
   function handleBinTransferDestinationBinScan(scannedValue) {
     if (!selectedBinTransferQuant) {
-      setBinTransferFeedback({ type: "error", text: "Select a material from the source bin first." });
+      setBinTransferFeedback({ type: "error", text: "Select a Material from the Source Bin First." });
       return;
     }
     handleSelectBinTransferDestinationBin(scannedValue);
@@ -978,7 +978,7 @@ function LegacyWorkspaceTransferSection({
 
   async function handleManualSaveBinTransferDraft() {
     if (!binTransferSourceBinCode) {
-      toast.error("Enter or scan a source bin code first.");
+      toast.error("Enter or Scan a Source Bin Code First.");
       return;
     }
     try {
@@ -986,7 +986,7 @@ function LegacyWorkspaceTransferSection({
         status: "Process Saved",
         currentStep: binTransferToBinCode ? "Ready to transfer" : selectedBinTransferQuant ? "Material selected" : "Source bin selected",
       });
-      toast.success("Bin-to-bin transfer progress saved to draft.");
+      toast.success("Bin-to-Bin Transfer Progress Saved to Draft.");
     } catch (caught) {
       toast.error(renderError(caught, "Unable to save draft."));
     }
@@ -1040,7 +1040,7 @@ function LegacyWorkspaceTransferSection({
     if (!selectedBinTransferQuant) {
       setBinTransferFeedback({
         type: "error",
-        text: "Select a material stock position to transfer.",
+        text: "Select a Material Stock Position to Transfer.",
       });
       return;
     }
@@ -1051,7 +1051,7 @@ function LegacyWorkspaceTransferSection({
     if (!normalizedFromBin || !normalizedToBin || !normalizedQuantity || normalizedQuantity <= 0) {
       setBinTransferFeedback({
         type: "error",
-        text: "Please fill source bin, destination bin, and valid quantity.",
+        text: "Please Fill Source Bin, Destination Bin, and Valid Quantity.",
       });
       return;
     }
@@ -1343,12 +1343,12 @@ function LegacyWorkspaceTransferSection({
     if (!selectedSLoc) {
       setStorageLocationTransferFeedback({
         type: "error",
-        text: "Select a source storage location first.",
+        text: "Select a Source Storage Location First.",
       });
       return;
     }
     if (!normalizedBinCode) {
-      setStorageLocationTransferFeedback({ type: "error", text: "Enter or scan a source bin code first." });
+      setStorageLocationTransferFeedback({ type: "error", text: "Enter or Scan a Source Bin Code First." });
       return;
     }
     setStorageLocationTransferSourceQuantsLoading(true);
@@ -1397,7 +1397,7 @@ function LegacyWorkspaceTransferSection({
     if (!storageLocationTransferSourceStorageLocationCode.trim()) {
       setStorageLocationTransferFeedback({
         type: "error",
-        text: "Select a source storage location first.",
+        text: "Select a Source Storage Location First.",
       });
       return;
     }
@@ -1444,7 +1444,7 @@ function LegacyWorkspaceTransferSection({
     if (!storageLocationTransferSourceStorageLocationCode.trim()) {
       setStorageLocationTransferFeedback({
         type: "error",
-        text: "Select a source storage location first.",
+        text: "Select a Source Storage Location First.",
       });
       return;
     }
@@ -1455,25 +1455,25 @@ function LegacyWorkspaceTransferSection({
 
   async function handleStorageLocationTransferDestinationScan(scannedValue) {
     if (!selectedStorageLocationTransferQuant) {
-      setStorageLocationTransferFeedback({ type: "error", text: "Select a material from the source bin first." });
+      setStorageLocationTransferFeedback({ type: "error", text: "Select a Material from the Source Bin First." });
       return;
     }
 
     const normalized = scannedValue.trim().toUpperCase();
     if (!normalized) {
-      setStorageLocationTransferFeedback({ type: "error", text: "Enter or scan a destination bin code first." });
+      setStorageLocationTransferFeedback({ type: "error", text: "Enter or Scan a Destination Bin Code First." });
       return;
     }
 
     if (normalized === storageLocationTransferSourceBinCode.trim().toUpperCase()) {
-      setStorageLocationTransferFeedback({ type: "error", text: "Source bin and destination bin cannot be the same." });
+      setStorageLocationTransferFeedback({ type: "error", text: "Source Bin and Destination Bin Cannot Be the Same." });
       return;
     }
 
     try {
       const destination = await resolveTransferBin(normalized);
       if (!destination) {
-        throw new Error("Unable to resolve destination bin.");
+        throw new Error("Unable to Resolve Destination Bin.");
       }
 
       const sourceSLoc = storageLocationTransferSourceStorageLocationCode || selectedStorageLocationTransferQuant?.storage_location_code || selectedStorageLocationTransferSourceBin?.storage_location_code || "";
@@ -1504,18 +1504,18 @@ function LegacyWorkspaceTransferSection({
   async function onSubmitStorageLocationTransfer(overridePayload) {
     const quant = overridePayload?.quant ?? selectedStorageLocationTransferQuant;
     if (!quant) {
-      setStorageLocationTransferFeedback({ type: "error", text: "Please select a material to transfer." });
+      setStorageLocationTransferFeedback({ type: "error", text: "Please Select a Material to Transfer." });
       return;
     }
     const normalizedQuantity = String(overridePayload?.quantity ?? storageLocationTransferQuantity).trim();
     if (!normalizedQuantity || Number(normalizedQuantity) <= 0) {
-      setStorageLocationTransferFeedback({ type: "error", text: "Please enter a valid transfer quantity." });
+      setStorageLocationTransferFeedback({ type: "error", text: "Please Enter a Valid Transfer Quantity." });
       return;
     }
     const normalizedFromBin = (overridePayload?.sourceBinCode ?? storageLocationTransferSourceBinCode).trim().toUpperCase();
     const normalizedToBin = (overridePayload?.destinationBinCode ?? storageLocationTransferToBinCode).trim().toUpperCase();
     if (!normalizedToBin) {
-      setStorageLocationTransferFeedback({ type: "error", text: "Please specify a destination bin." });
+      setStorageLocationTransferFeedback({ type: "error", text: "Please Specify a Destination Bin." });
       return;
     }
     const fromSLoc = (overridePayload?.sourceStorageLocationCode ?? storageLocationTransferSourceStorageLocationCode ?? quant.storage_location_code ?? "").trim().toUpperCase();
@@ -1560,7 +1560,7 @@ function LegacyWorkspaceTransferSection({
       setSelectedStorageLocationTransferQuantId("");
       setStorageLocationTransferQuantity("");
       setStorageLocationTransferToBinCode("");
-      toast.success("Storage location transfer completed successfully.");
+      toast.success("Storage Location Transfer Completed Successfully.");
       void loadReferenceData();
     } catch (err) {
       setStorageLocationTransferFeedback({ type: "error", text: renderError(err, "Storage location transfer failed") });

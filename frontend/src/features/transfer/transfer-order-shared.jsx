@@ -13,7 +13,7 @@ import {
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-  DetailBackButton,
+  DetailPageHeader,
 } from "@/components/layout/admin-ui";
 import { AdminTableBodyRow } from "@/components/layout/list-page-ui";
 import { TransferInfoGrid } from "@/features/transfer/transfer-document-detail";
@@ -344,8 +344,8 @@ export function TransferOrderLineRow({
           size="icon"
           disabled={!canRemove || busy}
           onClick={onRemove}
-          aria-label="Remove line"
-          title="Remove line"
+          aria-label="Remove Line"
+          title="Remove Line"
           className="h-7 w-7 text-black hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 dark:text-white"
         >
           <Trash2 className="size-4" />
@@ -638,7 +638,7 @@ export function TransferOrderDetailView({
         label: "Date / Time",
         content: formatTransferOrderDateTime(detail.created_at),
       },
-      { key: "items", label: "Line Items", content: lineCount },
+      { key: "items", label: "Line Item", content: lineCount },
       {
         key: "status",
         label: "Status",
@@ -663,7 +663,7 @@ export function TransferOrderDetailView({
         label: "Storage Location",
         content: detail.source_storage_location_code || "—",
       },
-      { key: "items", label: "Line Items", content: lineCount },
+      { key: "items", label: "Line Item", content: lineCount },
       { key: "remarks", label: "Remark", content: detail.remarks || "—" },
     ];
   } else if (detail.transfer_type === "STORAGE_LOCATION") {
@@ -742,16 +742,8 @@ export function TransferOrderDetailView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <DetailPageHeader title={title} onBack={onBack} />
       <AdminPanel className="p-4" contentClassName="space-y-5">
-        <div className="flex min-w-0 items-center gap-2">
-          <DetailBackButton
-            onClick={onBack}
-            className="-ml-2 text-foreground hover:text-foreground"
-          />
-          <h2 className="text-base font-bold tracking-tight text-foreground">
-            {title}
-          </h2>
-        </div>
 
         <TransferInfoGrid cells={[...row1, ...row2]} colsClass={colsClass} />
 

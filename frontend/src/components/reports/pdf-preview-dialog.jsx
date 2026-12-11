@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { Download, X } from "lucide-react";
+import { Download } from "lucide-react";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { PageLoader } from "@/components/ui/page-loader";
 
 if (typeof window !== "undefined") {
   pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(workerUrl, window.location.origin).toString();
@@ -51,7 +53,11 @@ export function PdfPreviewDialog({ open, title = "Report", blob, filename, onClo
     renderPages()
       .catch((err) => {
         if (!cancelled) {
-          setError(err?.message ? `Unable to show this report preview. ${err.message}` : "Unable to show this report preview.");
+          setError(
+            err?.message
+              ? `Unable to Show This Report Preview. ${err.message}`
+              : "Unable to Show This Report Preview.",
+          );
         }
       })
       .finally(() => {
@@ -65,42 +71,39 @@ export function PdfPreviewDialog({ open, title = "Report", blob, filename, onClo
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose?.()}>
-      <DialogContent className="flex h-[93vh] w-[94vw] max-w-[820px] flex-col gap-2 overflow-hidden bg-slate-100 p-3 sm:max-w-[820px]">
-        <DialogHeader className="shrink-0 flex flex-row items-center justify-between pr-8 border-b pb-2">
-          <div>
-            <DialogTitle className="text-base font-bold text-foreground">{title}</DialogTitle>
-            <DialogDescription className="sr-only">Report preview</DialogDescription>
-          </div>
-          {blob && onDownload ? (
-            <Button
-              type="button"
-              size="sm"
-              onClick={onDownload}
-              className="gap-1.5 h-8 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs mr-4"
-            >
-              <Download className="size-3.5" />
-              Download PDF
-            </Button>
-          ) : null}
+      <DialogContent className="flex max-h-[90vh] w-[94vw] max-w-[1160px] flex-col gap-0 overflow-hidden p-0 sm:max-w-[1160px]">
+        <DialogHeader className="shrink-0 pr-12">
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription className="sr-only">Report Preview</DialogDescription>
         </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-auto rounded-md border border-border/70 bg-slate-200/70 p-2">
-          {loading ? (
-            <p className="py-16 text-center text-sm text-muted-foreground">Opening report…</p>
+        <div className="min-h-0 flex-1 overflow-y-auto bg-muted/40 p-4">
+          {loading ? <PageLoader className="min-h-60" /> : null}
+          {error ? (
+            <p className="py-16 text-center text-sm text-destructive">{error}</p>
           ) : null}
-          {error ? <p className="py-16 text-center text-sm text-destructive">{error}</p> : null}
           {!loading && !error
             ? pages.map((src, index) => (
                 <img
                   key={index}
                   src={src}
-                  alt={`${title} page ${index + 1}`}
-                  className="mx-auto mb-3 block h-auto w-full bg-white shadow-md last:mb-0"
+                  alt={`${title} Page ${index + 1}`}
+                  className="mx-auto mb-4 block h-auto w-full rounded-sm border border-border/60 bg-white shadow-sm last:mb-0"
                 />
               ))
             : null}
         </div>
+        <DialogFooter className="shrink-0">
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            Close
+          </Button>
+          {blob && onDownload ? (
+            <Button type="button" size="sm" onClick={onDownload} className="gap-1.5">
+              <Download className="size-3.5" />
+              Download PDF
+            </Button>
+          ) : null}
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
-

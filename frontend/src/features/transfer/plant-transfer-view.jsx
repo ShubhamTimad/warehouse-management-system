@@ -796,12 +796,12 @@ export function PlantTransferInboundView({
     const qty = Number.parseFloat(rawQty);
 
     if (isNaN(qty) || qty <= 0) {
-      toast.error("Please enter a valid transfer quantity (> 0).");
+      toast.error("Please Enter a Valid Transfer Quantity (> 0).");
       return;
     }
 
     if (qty > Number.parseFloat(quant.available_qty)) {
-      toast.error(`Quantity cannot exceed available stock (${quant.available_qty} ${quant.uom}).`);
+      toast.error(`Quantity Cannot Exceed Available Stock (${quant.available_qty} ${quant.uom}).`);
       return;
     }
 
@@ -836,12 +836,12 @@ export function PlantTransferInboundView({
     });
 
     scannerAudio.playSuccess();
-    toast.success(`Added ${quant.material_code} (${qty} ${quant.uom}) to outbound list.`);
+    toast.success(`Added ${quant.material_code} (${qty} ${quant.uom}) to Outbound List.`);
   }
 
   function removeTransferItem(itemId) {
     setLockedTransferItems((prev) => prev.filter((i) => i.id !== itemId));
-    toast.info("Item removed from manifest.");
+    toast.info("Item Removed from Manifest.");
   }
 
   async function handleSerialScan(rawInput) {
@@ -849,7 +849,7 @@ export function PlantTransferInboundView({
     if (!clean) return;
 
     if (!selectedSourceBin) {
-      toast.error("Please select a source bin first.");
+      toast.error("Please Select a Source Bin First.");
       return;
     }
 
@@ -900,7 +900,7 @@ export function PlantTransferInboundView({
     } catch (e) { }
 
     scannerAudio.playError();
-    toast.error(`Serial / Material '${clean}' not found in ${selectedSourceBin}.`);
+    toast.error(`Serial / Material '${clean}' Not Found in ${selectedSourceBin}.`);
   }
 
   async function handleLookupSrLocation(query) {
@@ -926,7 +926,7 @@ export function PlantTransferInboundView({
         setSrLookupResult({ found: false, message: `SR No. '${clean}' was not found in any bin.` });
       }
     } catch (err) {
-      setSrLookupResult({ found: false, message: "Lookup query failed." });
+      setSrLookupResult({ found: false, message: "Lookup Query Failed." });
     } finally {
       setSrLookupLoading(false);
     }
@@ -934,11 +934,11 @@ export function PlantTransferInboundView({
 
   async function handleDispatchTransfer() {
     if (lockedTransferItems.length === 0) {
-      toast.error("Please add at least 1 item to the transfer manifest.");
+      toast.error("Please Add at Least 1 Item to the Transfer Manifest.");
       return;
     }
     if (!selectedDestinationPlant) {
-      toast.error("Please select a destination plant.");
+      toast.error("Please Select a Destination Plant.");
       return;
     }
 
@@ -959,7 +959,7 @@ export function PlantTransferInboundView({
         reference_no: referenceNo.trim() || undefined,
         remarks: remarks.trim() || undefined,
       });
-      toast.success("Transfer order dispatched in-transit to destination plant.");
+      toast.success("Transfer Order Dispatched in-Transit to Destination Plant.");
       backToList();
     } catch (err) {
       setCreationFeedback({
@@ -1012,17 +1012,17 @@ export function PlantTransferInboundView({
     if (unverifiedItem) {
       setVerificationStatus((prev) => ({ ...prev, [unverifiedItem.id]: true }));
       scannerAudio.playSuccess();
-      toast.success(`Verified item: ${unverifiedItem.material_code || "Material"}`);
+      toast.success(`Verified Item: ${unverifiedItem.material_code || "Material"}`);
       setDestinationRescanInput("");
     } else {
       scannerAudio.playError();
-      toast.error(`Scanned code '${clean}' does not match any pending transfer item.`);
+      toast.error(`Scanned Code '${clean}' Does Not Match Any Pending Transfer Item.`);
     }
   }
 
   async function handleConfirmReceipt() {
     if (!destinationBinInput.trim()) {
-      toast.error("Please enter or scan a destination putaway bin.");
+      toast.error("Please Enter or Scan a Destination Putaway Bin.");
       return;
     }
 
@@ -1032,7 +1032,7 @@ export function PlantTransferInboundView({
         destination_bin_code: destinationBinInput.trim().toUpperCase(),
       });
       scannerAudio.playSuccess();
-      toast.success(`Inbound transfer received and putaway into ${destinationBinInput}!`);
+      toast.success(`Inbound Transfer Received and Putaway Into ${destinationBinInput}!`);
       backToList();
     } catch (err) {
       setReceivingFeedback({
@@ -1050,7 +1050,7 @@ export function PlantTransferInboundView({
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <AdminPanel
           title="Dispatch Plant-to-Plant Transfer"
-          description="Create and dispatch a multi-item transfer order from your plant to another plant"
+          description="Create and Dispatch a Multi-Item Transfer Order from Your Plant to Another Plant"
           onBack={backToList}
           headerActions={
             <span className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
@@ -1202,7 +1202,7 @@ export function PlantTransferInboundView({
                           handleSourceBinSelect(selectedSourceBin);
                         }
                       }}
-                      placeholder="Scan / enter bin code..."
+                      placeholder="Scan / Enter Bin Code..."
                       disabled={isListLocked}
                       className="font-mono text-sm uppercase"
                     />
@@ -1229,7 +1229,7 @@ export function PlantTransferInboundView({
                     }}
                     options={sourceBinOptions.map((bin) => ({
                       value: bin.bin_code,
-                      label: `${bin.bin_code} (${bin.item_count} items with stock)`,
+                      label: `${bin.bin_code} (${bin.item_count} Item with Stock)`,
                       searchText: bin.bin_code,
                     }))}
                   />
@@ -1330,7 +1330,7 @@ export function PlantTransferInboundView({
                             handleSerialScan(serialScanInput);
                           }
                         }}
-                        placeholder="Scan SR No. belonging to source bin..."
+                        placeholder="Scan SR No. Belonging to Source Bin..."
                         disabled={!selectedSourceBin || isListLocked}
                         className="font-mono text-xs bg-background h-9"
                       />
@@ -1356,7 +1356,7 @@ export function PlantTransferInboundView({
                 {/* Stock Quants List in Source Bin */}
                 {!isListLocked && selectedSourceBin ? (
                   <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
-                    <p className="text-[11px] font-semibold text-muted-foreground">Source Bin Stock Items:</p>
+                    <p className="text-[11px] font-semibold text-muted-foreground">Source Bin Stock Item:</p>
                     {sourceQuants.map((quant) => {
                       const draftQty = quantDraftQtyMap[quant.id] ?? String(quant.available_qty || 1);
                       return (
@@ -1381,7 +1381,7 @@ export function PlantTransferInboundView({
 
                           {quant.is_serial_managed ? null : (
                             <div className="flex items-center gap-2 pt-1 border-t border-border/40">
-                              <span className="text-[11px] text-muted-foreground shrink-0 font-medium">Qty to transfer:</span>
+                              <span className="text-[11px] text-muted-foreground shrink-0 font-medium">Qty to Transfer:</span>
                               <Input
                                 type="number"
                                 min="0.001"
@@ -1418,7 +1418,7 @@ export function PlantTransferInboundView({
                 >
                   <div className="flex shrink-0 items-center justify-between">
                     <span className="text-xs font-bold text-foreground">
-                      Transfer Items ({lockedTransferItems.length} items / SR)
+                      Transfer Item ({lockedTransferItems.length} Item / SR)
                     </span>
                     {lockedTransferItems.length > 0 && (
                       <Button
@@ -1435,7 +1435,7 @@ export function PlantTransferInboundView({
                   </div>
 
                   {lockedTransferItems.length === 0 ? (
-                    <p className="text-xs text-muted-foreground italic py-2">No items added to transfer list yet.</p>
+                    <p className="text-xs text-muted-foreground italic py-2">No Item Added to Transfer List Yet.</p>
                   ) : (
                     <div
                       className={cn("space-y-1.5 overflow-y-auto overscroll-contain",
@@ -1502,7 +1502,7 @@ export function PlantTransferInboundView({
                   <SearchableSelect
                     value={selectedDestinationPlant}
                     disabled={!isListLocked}
-                    placeholder="-- Choose destination plant --"
+                    placeholder="-- Choose Destination Plant --"
                     searchPlaceholder="Type to search…"
                     onChange={(next) => setSelectedDestinationPlant(next)}
                     options={availableTargetPlants.map((plant) => ({
@@ -1527,7 +1527,7 @@ export function PlantTransferInboundView({
                 <div className="space-y-1">
                   <label className="text-[11px] font-bold uppercase text-muted-foreground">Dispatch Remarks</label>
                   <Input
-                    placeholder="e.g. Inter-plant highway truck transfer..."
+                    placeholder="e.g. Inter-Plant Highway Truck Transfer..."
                     value={remarks}
                     onChange={(e) => setRemarks(e.target.value)}
                     disabled={!isListLocked}
@@ -1722,7 +1722,7 @@ export function PlantTransferInboundView({
                       ref={destinationBinInputRef}
                       value={destinationBinInput}
                       onChange={(e) => setDestinationBinInput(e.target.value.toUpperCase())}
-                      placeholder="Scan / enter destination bin code..."
+                      placeholder="Scan / Enter Destination Bin Code..."
                       className="font-mono text-sm uppercase"
                     />
                     <ScanPillButton onClick={() => setCameraScanTarget("dest-bin")} />
@@ -1838,7 +1838,7 @@ export function PlantTransferInboundView({
                         handleDestinationRescan(destinationRescanInput);
                       }
                     }}
-                    placeholder="Scan SR No. / material QR to verify..."
+                    placeholder="Scan SR No. / Material QR to Verify..."
                     disabled={!destinationBinInput.trim()}
                     className="font-mono text-xs"
                   />
@@ -1969,7 +1969,7 @@ export function PlantTransferInboundView({
       },
       {
         key: "line_items",
-        label: "Line Items",
+        label: "Line Item",
         content: (
           <span className="tabular-nums">
             {selectedPlantTransfer.item_count ?? plantItems.length ?? 0}
@@ -1992,7 +1992,7 @@ export function PlantTransferInboundView({
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <AdminPanel
           title={`Plant Transfer: ${selectedPlantTransfer.document_no}`}
-          description="Plant-to-plant transfer material details"
+          description="Plant-to-Plant Transfer Material Detail"
           onBack={backToList}
           headerActions={
             <TransferStatusPill status={selectedPlantTransfer.status || "OPEN"} />
@@ -2037,7 +2037,7 @@ export function PlantTransferInboundView({
                       </AdminTableBodyRow>
                     ))
                   ) : (
-                    <AdminTableEmptyRow colSpan={5}>No material lines on this transfer order.</AdminTableEmptyRow>
+                    <AdminTableEmptyRow colSpan={5}>No Material Lines on This Transfer Order.</AdminTableEmptyRow>
                   )}
                 </TableBody>
               </Table>
@@ -2097,7 +2097,7 @@ export function PlantTransferInboundView({
             <AdminTableHeadCell>Origin Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Destination Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
-            <AdminTableHeadCell className="!text-left">Items</AdminTableHeadCell>
+            <AdminTableHeadCell className="!text-left">Item</AdminTableHeadCell>
             <AdminTableHeadCell>Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>

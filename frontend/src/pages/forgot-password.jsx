@@ -1,117 +1,121 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, CheckCircle2 } from "lucide-react";
+import { toast } from "sonner";
+
+import { AUTH_BUTTON_CLASS, AUTH_INPUT_CLASS, AUTH_LABEL_CLASS } from "@/components/auth/auth-field-styles";
 import { AuthFormShell } from "@/components/auth/auth-form-shell";
 import { AppAuthMarketingLayout } from "@/components/layout/app-auth-marketing-layout";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 
+function isValidEmail(value) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+}
+
 export function ForgotPasswordPage() {
   const [searchParams] = useSearchParams();
   const target = searchParams.get("target") || "workspace";
+  const loginRoute = target === "admin" ? "/admin/login" : "/workspace/login";
 
   const [email, setEmail] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [successMessage, setSuccessMessage] = useState(null);
   const [error, setError] = useState(null);
-  const [sent, setSent] = useState(false);
 
-  async function handleSubmit(event) {
+  async function onSubmit(event) {
     event.preventDefault();
-    if (!email.trim()) return;
-
-    setSubmitting(true);
     setError(null);
+    const eNorm = email.trim().toLowerCase();
+    if (!eNorm) {
+      setError("Enter the Email for Your Account.");
+      return;
+    }
+    if (!isValidEmail(eNorm)) {
+      setError("Enter a Valid Email Address.");
+      return;
+    }
 
+    setIsSubmitting(true);
     try {
-      await api.post("/auth/forgot-password", { email: email.trim() });
-      setSent(true);
+      const res = await api.post("/auth/forgot-password", { email: eNorm });
+      setSuccessMessage(
+        res?.message ?? "A Password Reset Link Has Been Sent to Your Registered Email Address.",
+      );
+      setSubmitted(true);
+      toast.success("Password Reset Link Sent Successfully.");
     } catch (caught) {
-      setError(
+      const message =
         caught instanceof Error
           ? caught.message
-          : "Failed to send password reset email. Please try again."
-      );
+          : "Request Failed. Try Again Later.";
+      setError(message);
+      toast.error(message);
     } finally {
-      setSubmitting(false);
+      setIsSubmitting(false);
     }
   }
 
-  const loginRoute = target === "admin" ? "/admin/login" : "/workspace/login";
-
   return (
     <AppAuthMarketingLayout variant={target}>
-      <AuthFormShell
-        title="Forgot Password"
-        description=""
-      >
-        {sent ? (
-          <div className="space-y-5 text-center">
-            <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400">
-              <CheckCircle2 className="size-7" />
-            </div>
-
-            <div className="space-y-2">
-              <h3 className="text-base font-semibold text-foreground">
-                Check Your Inbox
-              </h3>
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                If an account exists for <strong className="text-foreground">{email}</strong>, you will receive a password reset link shortly.
-              </p>
-            </div>
-
-            <div className="pt-2">
-              <Link to={loginRoute}>
-                <Button variant="outline" className="h-12 w-full gap-2 rounded-[10px]">
-                  <ArrowLeft className="size-4" /> Back to Sign In
-                </Button>
-              </Link>
+      <AuthFormShell title="Forgot Password">
+        {submitted ? (
+          <div className="space-y-4 text-sm leading-relaxed text-muted-foreground">
+            <p className="text-foreground">{successMessage}</p>
+            <p>The link expires after a limited time. Check your spam folder if you do not see it.</p>
+            <div className="flex flex-col gap-2 pt-1 sm:flex-row">
+              <Button asChild variant="outline" className="h-10 flex-1">
+                <Link to={loginRoute}>Back to Sign In</Link>
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                className="h-10 flex-1"
+                onClick={() => {
+                  setSubmitted(false);
+                  setSuccessMessage(null);
+                  setError(null);
+                }}
+              >
+                Use a Different Email
+              </Button>
             </div>
           </div>
         ) : (
-          <form className="space-y-5" onSubmit={handleSubmit}>
+          <form onSubmit={onSubmit} className="space-y-5">
             {error ? (
               <Alert variant="destructive">
+                <AlertTitle>Could Not Send Reset Link</AlertTitle>
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             ) : null}
-
-            <div className="space-y-2">
-              <Label htmlFor="email" className="text-sm font-semibold text-slate-900">
+            <div className="app-form-field">
+              <Label htmlFor="forgot-email" className={AUTH_LABEL_CLASS}>
                 Email
               </Label>
               <Input
-                id="email"
+                id="forgot-email"
                 type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="Enter your email address"
                 autoComplete="email"
-                className="h-12 rounded-[10px] border-slate-300/90 bg-white px-4 text-sm text-slate-900 shadow-none placeholder:text-slate-400 focus-visible:border-[#1d6bf3] focus-visible:ring-2 focus-visible:ring-[#1d6bf3]/20"
+                placeholder="Enter Your Email Address"
+                value={email}
+                onChange={(ev) => setEmail(ev.target.value)}
+                disabled={isSubmitting}
+                className={AUTH_INPUT_CLASS}
                 required
               />
             </div>
-
-            <div className="pt-1">
-              <Button
-                type="submit"
-                className="h-12 w-full rounded-[10px] bg-[#1d6bf3] hover:bg-[#1557d0] text-white font-semibold shadow-sm text-sm cursor-pointer"
-                disabled={submitting}
-              >
-                {submitting ? "Sending Link..." : "Send Reset Link"}
-              </Button>
-            </div>
-
-            <div className="pt-1 text-center">
-              <Link
-                to={loginRoute}
-                className="text-sm font-semibold text-[#1d6bf3] hover:text-[#1557d0] hover:underline"
-              >
+            <Button type="submit" className={AUTH_BUTTON_CLASS} disabled={isSubmitting}>
+              {isSubmitting ? "Sending…" : "Send Reset Link"}
+            </Button>
+            <p className="text-center text-sm">
+              <Link to={loginRoute} className="font-medium text-primary underline-offset-2 hover:underline">
                 Back to Sign In
               </Link>
-            </div>
+            </p>
           </form>
         )}
       </AuthFormShell>

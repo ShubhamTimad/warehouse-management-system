@@ -61,7 +61,7 @@ const CREATE_DIALOG_META = {
 
 const EDIT_DIALOG_META = {
   plants: {
-    title: "Edit plant",
+    title: "Edit Plant",
     description: "",
     submitLabel: "Save",
     workingKey: "update-plant",
@@ -106,7 +106,7 @@ const EDIT_DIALOG_META = {
 
 function plantSelectOptions(plants) {
   return [
-    { value: "", label: "Select a plant" },
+    { value: "", label: "Select a Plant" },
     ...plants.map((plant) => ({
       value: String(plant.id),
       label: `${plant.code} · ${plant.name}`,
@@ -116,7 +116,7 @@ function plantSelectOptions(plants) {
 
 function warehouseSelectOptions(warehouses) {
   return [
-    { value: "", label: "Select a warehouse" },
+    { value: "", label: "Select a Warehouse" },
     ...warehouses.map((warehouse) => ({
       value: warehouse.id,
       label: `${warehouse.warehouse_code} · ${warehouse.warehouse_name}`,
@@ -126,7 +126,7 @@ function warehouseSelectOptions(warehouses) {
 
 function storageLocationSelectOptions(locations) {
   return [
-    { value: "", label: "Select a storage location" },
+    { value: "", label: "Select a Storage Location" },
     ...locations.map((location) => ({
       value: location.id,
       label: `${location.storage_location_code} · ${location.storage_location_name}`,
@@ -136,7 +136,7 @@ function storageLocationSelectOptions(locations) {
 
 function rackSelectOptions(racks) {
   return [
-    { value: "", label: "Select a rack" },
+    { value: "", label: "Select a Rack" },
     ...racks.map((rack) => ({
       value: rack.id,
       label: `${rack.rack_code} · ${rack.rack_name}`,
@@ -373,7 +373,7 @@ export function MasterSetupCreateDialog({
               />
             </MasterField>
           </MasterDialogSection>
-          <MasterDialogSection title="Warehouse Details">
+          <MasterDialogSection title="Warehouse Detail">
             <MasterFormGrid>
               <MasterField label="Warehouse Code" required>
                 <Input
@@ -408,7 +408,7 @@ export function MasterSetupCreateDialog({
                       description: event.target.value,
                     }))
                   }
-                  placeholder="Optional notes"
+                  placeholder="Optional Note"
                 />
               </MasterField>
               <div className="md:col-span-2 flex items-center justify-between rounded-lg border border-border/80 bg-muted/30 p-3">
@@ -510,7 +510,7 @@ export function MasterSetupCreateDialog({
                       storage_location_name: event.target.value,
                     }))
                   }
-                  placeholder="e.g. Bulk storage"
+                  placeholder="e.g. Bulk Storage"
                 />
               </MasterField>
               <MasterField label="Description" className="md:col-span-2">
@@ -522,7 +522,7 @@ export function MasterSetupCreateDialog({
                       description: event.target.value,
                     }))
                   }
-                  placeholder="Optional notes"
+                  placeholder="Optional Note"
                 />
               </MasterField>
             </MasterFormGrid>
@@ -618,7 +618,7 @@ export function MasterSetupCreateDialog({
                       description: event.target.value,
                     }))
                   }
-                  placeholder="Optional notes"
+                  placeholder="Optional Note"
                 />
               </MasterField>
             </MasterFormGrid>
@@ -719,7 +719,7 @@ export function MasterSetupCreateDialog({
                       bin_name: event.target.value,
                     }))
                   }
-                  placeholder="e.g. Pick face 01"
+                  placeholder="e.g. Pick Face 01"
                 />
               </MasterField>
               <MasterField label="Description" className="md:col-span-2">
@@ -731,7 +731,7 @@ export function MasterSetupCreateDialog({
                       description: event.target.value,
                     }))
                   }
-                  placeholder="Optional notes"
+                  placeholder="Optional Note"
                 />
               </MasterField>
             </MasterFormGrid>

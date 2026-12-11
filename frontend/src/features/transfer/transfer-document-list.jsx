@@ -197,7 +197,7 @@ export function TransferDocumentListPanel({
               {isSl ?"Destination SLoc" :"Destination Bin"}
             </AdminTableHeadCell>
             <AdminTableHeadCell>Posting Date</AdminTableHeadCell>
-            <AdminTableHeadCell className="!text-left">Items</AdminTableHeadCell>
+            <AdminTableHeadCell className="!text-left">Item</AdminTableHeadCell>
             <AdminTableHeadCell>Action</AdminTableHeadCell>
           </AdminTableHeaderRow>
         </TableHeader>

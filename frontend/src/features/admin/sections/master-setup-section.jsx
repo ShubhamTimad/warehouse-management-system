@@ -155,7 +155,7 @@ export function MasterSetupSection({
     () => [
       {
         value:"",
-        label:"All warehouses (first 200)",
+        label:"All Warehouses (First 200)",
         searchText:"all warehouses",
       },
       ...sortedWarehouses.map((warehouse) => {
@@ -595,7 +595,7 @@ export function MasterSetupSection({
                   <AdminTableHeadCell>Code</AdminTableHeadCell>
                   <AdminTableHeadCell>Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Created</AdminTableHeadCell>
-                  <AdminTableHeadCell className="!text-left w-24">Actions</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left w-24">Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -698,7 +698,7 @@ export function MasterSetupSection({
                   <AdminTableHeadCell>Quality Inspection</AdminTableHeadCell>
                   <AdminTableHeadCell>RFID Mode</AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
-                  <AdminTableHeadCell className="!text-left w-24">Actions</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left w-24">Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -833,7 +833,7 @@ export function MasterSetupSection({
                   <AdminTableHeadCell className="w-20 !text-left">
                     QR
                   </AdminTableHeadCell>
-                  <AdminTableHeadCell className="!text-left w-24">Actions</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left w-24">Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -962,14 +962,14 @@ export function MasterSetupSection({
                   <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
                   <AdminTableHeadCell>Rack Code</AdminTableHeadCell>
                   <AdminTableHeadCell>Rack Name</AdminTableHeadCell>
-                  <AdminTableHeadCell>Storage location</AdminTableHeadCell>
+                  <AdminTableHeadCell>Storage Location</AdminTableHeadCell>
                   <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
                   <AdminTableHeadCell>Plant</AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
                   <AdminTableHeadCell className="w-20 !text-left">
                     QR
                   </AdminTableHeadCell>
-                  <AdminTableHeadCell className="!text-left w-24">Actions</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left w-24">Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -1111,7 +1111,7 @@ export function MasterSetupSection({
                       }
                     }}
                     options={warehouseFilterOptions}
-                    placeholder="Filter by warehouse"
+                    placeholder="Filter by Warehouse"
                     searchPlaceholder="Search warehouse…"
                     disabled={binFilterLoading}
                   />
@@ -1126,14 +1126,14 @@ export function MasterSetupSection({
                   <AdminTableHeadCell>Bin</AdminTableHeadCell>
                   <AdminTableHeadCell>Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Rack</AdminTableHeadCell>
-                  <AdminTableHeadCell>Storage location</AdminTableHeadCell>
+                  <AdminTableHeadCell>Storage Location</AdminTableHeadCell>
                   <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
                   <AdminTableHeadCell>Plant</AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
                   <AdminTableHeadCell className="w-20 !text-left">
                     QR
                   </AdminTableHeadCell>
-                  <AdminTableHeadCell className="!text-left w-24">Actions</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left w-24">Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>
@@ -1287,7 +1287,7 @@ export function MasterSetupSection({
                   <AdminTableHeadCell>Supplier Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Display Name</AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
-                  <AdminTableHeadCell className="!text-left w-24">Actions</AdminTableHeadCell>
+                  <AdminTableHeadCell className="!text-left w-24">Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
               </TableHeader>
               <TableBody>

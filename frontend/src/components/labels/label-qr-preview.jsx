@@ -29,7 +29,7 @@ export function LabelQrPreview({ value, size = 200 }) {
       bgColor="#ffffff"
       fgColor="#101018"
       role="img"
-      aria-label="Label QR code"
+      aria-label="Label QR Code"
     />
   );
 }

@@ -63,7 +63,7 @@ export function EmailSettingsSection({ userEmail = "" }) {
         });
       }
     } catch {
-      toast.error("Failed to load email delivery configuration.");
+      toast.error("Failed to Load Email Delivery Configuration.");
     } finally {
       setLoading(false);
     }
@@ -87,7 +87,7 @@ export function EmailSettingsSection({ userEmail = "" }) {
         smtp_port: 587,
         smtp_use_tls: true,
       }));
-      toast.info("Applied Google / Gmail SMTP preset (Port 587 with TLS).");
+      toast.info("Applied Google / Gmail SMTP Preset (Port 587 with TLS).");
     } else if (preset === "office365") {
       setForm((prev) => ({
         ...prev,
@@ -95,7 +95,7 @@ export function EmailSettingsSection({ userEmail = "" }) {
         smtp_port: 587,
         smtp_use_tls: true,
       }));
-      toast.info("Applied Microsoft Office 365 SMTP preset (Port 587 with TLS).");
+      toast.info("Applied Microsoft Office 365 SMTP Preset (Port 587 with TLS).");
     }
   };
 
@@ -120,7 +120,7 @@ export function EmailSettingsSection({ userEmail = "" }) {
         smtp_password: "",
         password_configured: Boolean(updated.password_configured),
       }));
-      toast.success("Email configuration saved successfully!");
+      toast.success("Email Configuration Saved Successfully!");
     } catch (err) {
       const msg = err?.response?.data?.detail || err?.message || "Failed to save email settings";
       toast.error(msg);
@@ -131,7 +131,7 @@ export function EmailSettingsSection({ userEmail = "" }) {
 
   const handleSendTest = async () => {
     if (!testEmailRecipient || !testEmailRecipient.includes("@")) {
-      toast.error("Please enter a valid recipient email address for the test.");
+      toast.error("Please Enter a Valid Recipient Email Address for the Test.");
       return;
     }
     setTesting(true);
@@ -151,7 +151,7 @@ export function EmailSettingsSection({ userEmail = "" }) {
         success: true,
         message: `Test email sent successfully to ${res.to_email || testEmailRecipient}! Please check your inbox.`,
       });
-      toast.success("Test email delivered successfully!");
+      toast.success("Test Email Delivered Successfully!");
     } catch (err) {
       const msg = err?.response?.data?.detail || err?.message || "SMTP delivery failed";
       setTestResult({
@@ -279,7 +279,7 @@ export function EmailSettingsSection({ userEmail = "" }) {
                 placeholder="e.g. smtp.gmail.com"
                 className="h-8 text-xs font-mono border-slate-200"
               />
-              <p className="text-[10px] text-slate-400">Hostname or IP address of your mail server</p>
+              <p className="text-[10px] text-slate-400">Hostname or IP Address of Your Mail Server</p>
             </div>
 
             <div className="space-y-1">
@@ -317,7 +317,7 @@ export function EmailSettingsSection({ userEmail = "" }) {
                 placeholder="e.g. alerts@company.com"
                 className="h-8 text-xs font-mono border-slate-200"
               />
-              <p className="text-[10px] text-slate-400">Account login or full email address</p>
+              <p className="text-[10px] text-slate-400">Account Login or Full Email Address</p>
             </div>
 
             <div className="space-y-1">
@@ -387,7 +387,7 @@ export function EmailSettingsSection({ userEmail = "" }) {
                 placeholder={form.smtp_username || "noreply@company.com"}
                 className="h-8 text-xs font-mono border-slate-200"
               />
-              <p className="text-[10px] text-slate-400">Leave blank to use the SMTP username email</p>
+              <p className="text-[10px] text-slate-400">Leave Blank to Use the SMTP Username Email</p>
             </div>
 
             <div className="space-y-1">
@@ -399,7 +399,7 @@ export function EmailSettingsSection({ userEmail = "" }) {
                 placeholder="WMS Notification System"
                 className="h-8 text-xs border-slate-200"
               />
-              <p className="text-[10px] text-slate-400">Display name shown in the recipient inbox</p>
+              <p className="text-[10px] text-slate-400">Display Name Shown in the Recipient Inbox</p>
             </div>
           </div>
         </div>

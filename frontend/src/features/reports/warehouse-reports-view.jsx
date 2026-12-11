@@ -277,20 +277,20 @@ export function WarehouseReportsView({
 
   function validateDates(dateFrom, dateTo) {
     if (!warehouseCode) {
-      toast.error("Select a warehouse first.");
+      toast.error("Select a Warehouse First.");
       return false;
     }
     if (!dateFrom || !dateTo) {
-      toast.error("Select from date and to date.");
+      toast.error("Select from Date and to Date.");
       return false;
     }
     if (dateFrom > dateTo) {
-      toast.error("From date cannot be later than to date.");
+      toast.error("From Date Cannot Be Later Than to Date.");
       return false;
     }
     const today = getTodayDateString();
     if (dateFrom > today || dateTo > today) {
-      toast.error("Dates cannot be after today.");
+      toast.error("Dates Cannot Be After Today.");
       return false;
     }
     return true;
@@ -349,13 +349,13 @@ export function WarehouseReportsView({
   async function handleGenerateExcel(reportKey, filterConfig) {
     const { fields, dateFrom, dateTo, isTodayOnly, piNo } = filterConfig;
     if (!warehouseCode) {
-      toast.error("Select a warehouse first.");
+      toast.error("Select a Warehouse First.");
       return;
     }
 
     if (reportKey === "pi") {
       if (!piNo && !dateFrom) {
-        toast.error("Please select a PI Document to export report.");
+        toast.error("Please Select a PI Document to Export Report.");
         return;
       }
     } else {
@@ -412,7 +412,7 @@ export function WarehouseReportsView({
         excelRows,
         config.title,
       );
-      toast.success(`${config.title} Excel downloaded.`);
+      toast.success(`${config.title} Excel Downloaded.`);
       setModalReportKey(null);
     } catch (err) {
       toast.error(renderError(err, "Failed to generate Excel report"));
@@ -424,13 +424,13 @@ export function WarehouseReportsView({
   async function handleGeneratePdf(reportKey, filterConfig, isDownload) {
     const { fields, dateFrom, dateTo, isTodayOnly, piNo } = filterConfig;
     if (!warehouseCode) {
-      toast.error("Select a warehouse first.");
+      toast.error("Select a Warehouse First.");
       return;
     }
 
     if (reportKey === "pi") {
       if (!piNo && !dateFrom) {
-        toast.error("Please select a PI Document to view report.");
+        toast.error("Please Select a PI Document to View Report.");
         return;
       }
     } else {
@@ -457,7 +457,7 @@ export function WarehouseReportsView({
 
       if (isDownload) {
         downloadBlob(blob, getPdfFilename(reportKey, dateFrom, dateTo, piNo));
-        toast.success(`${config.title} PDF downloaded.`);
+        toast.success(`${config.title} PDF Downloaded.`);
         setModalReportKey(null);
         return;
       }
@@ -539,7 +539,7 @@ export function WarehouseReportsView({
               [modalReportKey]: config,
             }));
             setModalReportKey(null);
-            toast.success("Filters applied.");
+            toast.success("Filter Applied.");
           }}
         />
       ) : null}
@@ -559,7 +559,7 @@ export function WarehouseReportsView({
             ? () => {
                 const state = reportStateMap[activePreviewReportKey];
                 downloadBlob(previewBlob, getPdfFilename(activePreviewReportKey, state.dateFrom, state.dateTo, state.piNo));
-                toast.success("PDF report downloaded.");
+                toast.success("PDF Report Downloaded.");
               }
             : undefined
         }

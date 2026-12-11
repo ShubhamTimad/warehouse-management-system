@@ -1,3 +1,4 @@
+import { AppSelect } from "@/components/ui/select";
 import {
   ArrowLeft,
   ChevronDown,
@@ -38,16 +39,16 @@ function formatFileSize(bytes) {
 function compressImage(file, { maxWidth = 1200, maxHeight = 1200, quality = 0.82 } = {}) {
   return new Promise((resolve, reject) => {
     if (!file || !file.type.startsWith("image/")) {
-      reject(new Error("File is not an image"));
+      reject(new Error("File Is Not an Image"));
       return;
     }
 
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Failed to read image file"));
+    reader.onerror = () => reject(new Error("Failed to Read Image File"));
     reader.onload = (e) => {
       const rawDataUrl = e.target?.result;
       if (!rawDataUrl || typeof rawDataUrl !== "string") {
-        reject(new Error("Empty image payload"));
+        reject(new Error("Empty Image Payload"));
         return;
       }
 
@@ -112,11 +113,11 @@ const UOM_OPTIONS = [
 
 const GROUP_OPTIONS = [
   { value: "", label: "Select Material Group" },
-  { value: "SPARE", label: "SPARE - Spare parts" },
-  { value: "RAW", label: "RAW - Raw material" },
-  { value: "FG", label: "FG - Finished goods" },
+  { value: "SPARE", label: "SPARE - Spare Parts" },
+  { value: "RAW", label: "RAW - Raw Material" },
+  { value: "FG", label: "FG - Finished Goods" },
   { value: "PKG", label: "PKG - Packaging" },
-  { value: "SEM", label: "SEM - Semi-finished" },
+  { value: "SEM", label: "SEM - Semi-Finished" },
   { value: "CON", label: "CON - Consumable" },
 ];
 
@@ -193,11 +194,11 @@ export function MaterialMasterCreateView({
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      toast.error("Please select a valid image file (JPG, PNG, WebP).");
+      toast.error("Please Select a Valid Image File (JPG, PNG, WebP).");
       return;
     }
     if (file.size > 25 * 1024 * 1024) {
-      toast.error("Image file is too large (maximum 25MB).");
+      toast.error("Image File Is Too Large (Maximum 25MB).");
       return;
     }
 
@@ -211,7 +212,7 @@ export function MaterialMasterCreateView({
         }));
       }
     } catch {
-      toast.error("Failed to process image file. Please try another image.");
+      toast.error("Failed to Process Image File. Please Try Another Image.");
     } finally {
       setIsUploadingImage(false);
     }
@@ -240,7 +241,7 @@ export function MaterialMasterCreateView({
     const validFiles = [];
     for (const file of files) {
       if (file.size > MAX_FILE_SIZE) {
-        toast.error(`"${file.name}" exceeds the 15MB limit and was skipped.`);
+        toast.error(`"${file.name}" Exceeds the 15MB Limit and Was Skipped.`);
       } else {
         validFiles.push(file);
       }
@@ -261,7 +262,7 @@ export function MaterialMasterCreateView({
               type: file.type,
             });
           };
-          reader.onerror = () => reject(new Error(`Failed to read ${file.name}`));
+          reader.onerror = () => reject(new Error(`Failed to Read ${file.name}`));
           reader.readAsDataURL(file);
         });
 
@@ -297,7 +298,7 @@ export function MaterialMasterCreateView({
           : `Attached ${validFiles.length} files successfully.`
       );
     } catch {
-      toast.error("Failed to read one or more attachment files.");
+      toast.error("Failed to Read One or More Attachment File.");
     } finally {
       setIsUploadingAttachment(false);
       if (attachmentInputRef.current) {
@@ -369,12 +370,12 @@ export function MaterialMasterCreateView({
     const uom = (materialForm.base_uom || "").trim();
 
     if (!code || !name || !uom) {
-      toast.error("Material Code, Description, and Unit of Measure are required.");
+      toast.error("Material Code, Description, and Unit of Measure Are Required.");
       return;
     }
 
     if (isDuplicateCode) {
-      toast.error(`Material code '${code}' already exists. Please choose a different code.`);
+      toast.error(`Material Code '${code}' Already Exists. Please Choose a Different Code.`);
       return;
     }
 
@@ -433,7 +434,7 @@ export function MaterialMasterCreateView({
                 <>
                   <img
                     src={materialForm.image_url}
-                    alt="Material preview"
+                    alt="Material Preview"
                     className="size-full rounded-lg object-cover"
                   />
                   <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-black/30 opacity-0 transition-opacity group-hover:opacity-100">
@@ -524,7 +525,7 @@ export function MaterialMasterCreateView({
             </label>
             <Input
               value={materialForm.material_name || ""}
-              placeholder="e.g. Heavy-duty gear coupling for motor connection."
+              placeholder="e.g. Heavy-Duty Gear Coupling for Motor Connection."
               onChange={(e) =>
                 setMaterialForm((current) => ({
                   ...current,
@@ -544,7 +545,7 @@ export function MaterialMasterCreateView({
               Unit of Measure <span className="text-rose-500">*</span>
             </label>
             <div className="relative">
-              <select
+              <AppSelect
                 value={materialForm.base_uom || ""}
                 onChange={(e) =>
                   setMaterialForm((current) => ({
@@ -562,7 +563,7 @@ export function MaterialMasterCreateView({
                     {opt.label}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
               <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
             </div>
           </div>
@@ -573,7 +574,7 @@ export function MaterialMasterCreateView({
               Material Group
             </label>
             <div className="relative">
-              <select
+              <AppSelect
                 value={materialForm.material_group || ""}
                 onChange={(e) =>
                   setMaterialForm((current) => ({
@@ -588,7 +589,7 @@ export function MaterialMasterCreateView({
                     {opt.label}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
               <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
             </div>
           </div>
@@ -637,7 +638,7 @@ export function MaterialMasterCreateView({
             rows={3}
             maxLength={200}
             value={materialForm.material_description || ""}
-            placeholder="Add detailed technical specifications, dimensions, notes, or storage instructions..."
+            placeholder="Add Detailed Technical Specifications, Dimensions, Note, or Storage Instructions..."
             onChange={(e) =>
               setMaterialForm((current) => ({
                 ...current,
@@ -787,7 +788,7 @@ export function MaterialMasterCreateView({
                         target="_blank"
                         rel="noreferrer"
                         className="flex size-7 items-center justify-center rounded-md border border-blue-200 bg-white text-blue-600 hover:bg-blue-50"
-                        title="Download file"
+                        title="Download File"
                       >
                         <Download className="size-3.5" />
                       </a>
@@ -796,7 +797,7 @@ export function MaterialMasterCreateView({
                         variant="ghost"
                         size="icon"
                         className="size-7 rounded-md text-rose-500 hover:bg-rose-50 hover:text-rose-700"
-                        title="Remove file"
+                        title="Remove File"
                         onClick={(e) => handleRemoveAttachment(idx, e)}
                       >
                         <X className="size-3.5" />
@@ -871,7 +872,7 @@ export function MaterialMasterCreateView({
           {isUploadingAttachment && (
             <div className="flex items-center gap-2 text-xs text-blue-600 font-medium py-1">
               <Loader2 className="size-3.5 animate-spin" />
-              <span>Processing attached files...</span>
+              <span>Processing Attached File...</span>
             </div>
           )}
         </div>

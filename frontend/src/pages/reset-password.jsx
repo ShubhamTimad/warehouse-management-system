@@ -22,17 +22,17 @@ export function ResetPasswordPage() {
   async function handleSubmit(event) {
     event.preventDefault();
     if (!token) {
-      setError("Invalid or missing reset token. Please request a new password reset link.");
+      setError("Invalid or Missing Reset Token. Please Request a New Password Reset Link.");
       return;
     }
 
     if (password !== confirmPassword) {
-      setError("Passwords do not match. Please verify your entries.");
+      setError("Passwords Do Not Match. Please Verify Your Entries.");
       return;
     }
 
     if (password.length < 8) {
-      setError("Password must be at least 8 characters long.");
+      setError("Password Must Be at Least 8 Characters Long.");
       return;
     }
 
@@ -61,10 +61,10 @@ export function ResetPasswordPage() {
       <AppAuthMarketingLayout variant="workspace">
         <AuthFormShell
           title="Invalid Reset Link"
-          description="The password reset link is invalid or incomplete."
+          description="The Password Reset Link Is Invalid or Incomplete."
         >
           <div className="space-y-4 text-center">
-            <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
+            <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--status-danger)_12%,transparent)] text-status-danger">
               <ShieldAlert className="size-7" />
             </div>
             <p className="text-sm text-muted-foreground">
@@ -83,11 +83,11 @@ export function ResetPasswordPage() {
     <AppAuthMarketingLayout variant="workspace">
       <AuthFormShell
         title="Set New Password"
-        description="Please choose a strong password for your account."
+        description="Please Choose a Strong Password for Your Account."
       >
         {success ? (
           <div className="space-y-5 text-center">
-            <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400">
+            <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--status-success)_12%,transparent)] text-status-success">
               <CheckCircle2 className="size-7" />
             </div>
 
@@ -102,7 +102,7 @@ export function ResetPasswordPage() {
 
             <div className="pt-2">
               <Link to="/workspace/login">
-                <Button className="w-full">Sign In Now</Button>
+                <Button className="w-full">Sign in Now</Button>
               </Link>
             </div>
           </div>
@@ -120,7 +120,7 @@ export function ResetPasswordPage() {
                 id="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                placeholder="At least 8 characters"
+                placeholder="At Least 8 Characters"
                 className="h-11"
                 required
               />
@@ -132,7 +132,7 @@ export function ResetPasswordPage() {
                 id="confirmPassword"
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}
-                placeholder="Re-enter new password"
+                placeholder="Re-Enter New Password"
                 className="h-11"
                 required
               />

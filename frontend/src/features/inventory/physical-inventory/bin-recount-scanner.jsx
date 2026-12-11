@@ -66,7 +66,7 @@ export function BinRecountScanner({
   async function handleScanBin(codeToScan) {
     const cleanBin = (codeToScan || binInput).trim();
     if (!cleanBin) {
-      toast.error("Please enter or scan a Bin Code.");
+      toast.error("Please Enter or Scan a Bin Code.");
       return;
     }
     setLoading(true);
@@ -81,7 +81,7 @@ export function BinRecountScanner({
       setSelectedMaterial(null);
       setMaterialInput("");
       setCountedSerials([]);
-      toast.success(`Bin ${response.bin_code} validated (${response.total_recount_items} items requiring recount).`);
+      toast.success(`Bin ${response.bin_code} Validated (${response.total_recount_items} Item Requiring Recount).`);
     } catch (err) {
       toast.error(renderError(err, "Failed to validate bin"));
     } finally {
@@ -93,7 +93,7 @@ export function BinRecountScanner({
     if (!activeBinData) return;
     const cleanMat = (codeToScan || materialInput).trim();
     if (!cleanMat) {
-      toast.error("Please enter or scan a Material barcode or code.");
+      toast.error("Please Enter or Scan a Material Barcode or Code.");
       return;
     }
     setLoading(true);
@@ -117,7 +117,7 @@ export function BinRecountScanner({
         !existingSerials.includes(cleanUpper)
       ) {
         existingSerials = [...existingSerials, cleanUpper];
-        toast.success(`Scanned serial: ${cleanUpper} (Count: ${existingSerials.length})`);
+        toast.success(`Scanned Serial: ${cleanUpper} (Count: ${existingSerials.length})`);
       }
       setCountedSerials(existingSerials);
       setRecountQty(
@@ -158,7 +158,7 @@ export function BinRecountScanner({
       return;
     }
     if (countedSerials.includes(cleanSerial)) {
-      toast.info(`Serial ${cleanSerial} is already counted.`);
+      toast.info(`Serial ${cleanSerial} Is Already Counted.`);
       setSerialScanInput("");
       return;
     }
@@ -166,7 +166,7 @@ export function BinRecountScanner({
     setCountedSerials(updated);
     setRecountQty(updated.length);
     setSerialScanInput("");
-    toast.success(`Scanned serial: ${cleanSerial} (Count: ${updated.length} / ${systemSerials.length})`);
+    toast.success(`Scanned Serial: ${cleanSerial} (Count: ${updated.length} / ${systemSerials.length})`);
   }
 
   function handleToggleRecountSerial(serialCode) {
@@ -188,7 +188,7 @@ export function BinRecountScanner({
 
   async function handleSaveRecount() {
     if (!selectedMaterial || recountQty === "" || Number(recountQty) < 0) {
-      toast.error("Please enter a valid non-negative recount quantity.");
+      toast.error("Please Enter a Valid Non-Negative Recount Quantity.");
       return;
     }
     setLoading(true);
@@ -237,7 +237,7 @@ export function BinRecountScanner({
         setCountedSerials([]);
         setRecountQty("");
         setRecountRemarks("");
-        toast.info("All recount materials in this bin have been processed! You can now Complete Bin.");
+        toast.info("All Recount Materials in This Bin Have Been Processed! You Can Now Complete Bin.");
       }
     } catch (err) {
       toast.error(renderError(err, "Failed to save recount quantity"));
@@ -255,9 +255,9 @@ export function BinRecountScanner({
         { bin_id: activeBinData.bin_id },
         { auth: true }
       );
-      toast.success(`Bin ${activeBinData.bin_code} recount completed!`);
+      toast.success(`Bin ${activeBinData.bin_code} Recount Completed!`);
       if (updatedDoc.status === "PENDING_APPROVAL") {
-        toast.success("All bins and items recounted! Document moved to PENDING_APPROVAL.");
+        toast.success("All Bins and Item Recounted! Document Moved to PENDING_APPROVAL.");
       }
       onRecountComplete?.(updatedDoc);
       // Reset for next bin or close
@@ -273,7 +273,7 @@ export function BinRecountScanner({
 
   async function handleRecordDiscrepancy() {
     if (!activeBinData || !discrepancyMaterialCode.trim() || Number(discrepancyQty) <= 0) {
-      toast.error("Please enter a valid material code and positive quantity.");
+      toast.error("Please Enter a Valid Material Code and Positive Quantity.");
       return;
     }
     setLoading(true);
@@ -288,7 +288,7 @@ export function BinRecountScanner({
         },
         { auth: true }
       );
-      toast.success(`Discrepancy recorded for material ${discrepancyMaterialCode.toUpperCase()}.`);
+      toast.success(`Discrepancy Recorded for Material ${discrepancyMaterialCode.toUpperCase()}.`);
       setIsDiscrepancyModalOpen(false);
       setDiscrepancyMaterialCode("");
       setDiscrepancyQty("");
@@ -377,7 +377,7 @@ export function BinRecountScanner({
                   ref={binInputRef}
                   value={binInput}
                   onChange={(e) => setBinInput(e.target.value.toUpperCase())}
-                  placeholder="Scan or enter Bin code (e.g. BIN-A-01-02)"
+                  placeholder="Scan or Enter Bin Code (e.g. BIN-a-01-02)"
                   className="pl-11 h-12 text-base font-mono uppercase"
                   disabled={loading}
                 />
@@ -436,7 +436,7 @@ export function BinRecountScanner({
                     ref={materialInputRef}
                     value={materialInput}
                     onChange={(e) => setMaterialInput(e.target.value.toUpperCase())}
-                    placeholder="Scan Material barcode/code..."
+                    placeholder="Scan Material Barcode/Code..."
                     className="h-10 text-sm font-mono uppercase bg-white"
                   />
                   <Button
@@ -650,7 +650,7 @@ export function BinRecountScanner({
                                   ref={serialInputRef}
                                   value={serialScanInput}
                                   onChange={(e) => setSerialScanInput(e.target.value.toUpperCase())}
-                                  placeholder="Scan serial barcode (e.g. SN-000180)..."
+                                  placeholder="Scan Serial Barcode (e.g. SN-000180)..."
                                   className="h-11 text-sm font-mono uppercase bg-white border-purple-300 shadow-inner"
                                   autoFocus
                                 />
@@ -679,7 +679,7 @@ export function BinRecountScanner({
                                   {missingSerials.length === 0 && countedSerials.length > 0 ? (
                                     <span className="text-emerald-700 font-bold">✓ All {countedSerials.length} serials scanned & verified!</span>
                                   ) : (
-                                    <span>Missing from scan: <strong>{missingSerials.length}</strong> serial(s)</span>
+                                    <span>Missing from Scan: <strong>{missingSerials.length}</strong> Serial(s)</span>
                                   )}
                                 </span>
                                 {countedSerials.length > 0 ? (
@@ -709,7 +709,7 @@ export function BinRecountScanner({
                                           key={sn}
                                           onClick={() => handleToggleRecountSerial(sn)}
                                           className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-emerald-100 border border-emerald-300 px-2 py-0.5 text-xs font-mono font-semibold text-emerald-900 hover:bg-emerald-200"
-                                          title="Click to remove from count"
+                                          title="Click to Remove from Count"
                                         >
                                           ✓ {sn}
                                           <X className="size-3 text-emerald-700" />
@@ -966,7 +966,7 @@ export function BinRecountScanner({
                 <Input
                   value={discrepancyRemarks}
                   onChange={(e) => setDiscrepancyRemarks(e.target.value)}
-                  placeholder="Reason / observations..."
+                  placeholder="Reason / Observations..."
                 />
               </div>
 

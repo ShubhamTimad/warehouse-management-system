@@ -3,7 +3,7 @@ from typing import Annotated
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
@@ -40,6 +40,7 @@ from modules.errors import NotFoundError
 from modules.platform.emails.public_url import frontend_base_url
 from modules.platform.settings.service import SettingsService
 from modules.platform.settings.schema import AuthPolicyPublic, SessionIdleSettingsPublic
+from modules.platform.settings.brand_logo import find_brand_logo
 from modules.platform.settings.session_idle import get_session_idle_timeout_minutes
 
 router = APIRouter(tags=["auth"])
@@ -61,6 +62,24 @@ def public_auth_policy(db: Session = Depends(get_db)) -> AuthPolicyPublic:
 def public_session_policy() -> SessionIdleSettingsPublic:
     """Idle timeout for client auto sign-out (minutes, org-wide)."""
     return SessionIdleSettingsPublic(idle_timeout_minutes=get_session_idle_timeout_minutes())
+
+
+@router.get("/auth/brand-logo/meta")
+def public_brand_logo_meta() -> dict[str, object]:
+    found = find_brand_logo()
+    if not found:
+        return {"configured": False, "version": None}
+    return {"configured": True, "version": found[2]}
+
+
+@router.get("/auth/brand-logo")
+def public_brand_logo(v: str | None = None):
+    found = find_brand_logo()
+    if not found:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Brand logo not configured")
+    path, media_type, _ = found
+    headers = {"Cache-Control": "public, max-age=31536000, immutable"} if v else {"Cache-Control": "no-cache"}
+    return FileResponse(path, media_type=media_type, headers=headers)
 
 
 async def get_login_payload(request: Request) -> LoginRequest:

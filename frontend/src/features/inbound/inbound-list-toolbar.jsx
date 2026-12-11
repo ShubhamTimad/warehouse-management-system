@@ -61,7 +61,7 @@ export function InboundListToolbar({
               size="sm"
               className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
               onClick={onClearDateFilter}
-              title="Clear date filter"
+              title="Clear Date Filter"
             >
               <X className="mr-1 size-3.5" />
               Clear

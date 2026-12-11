@@ -2,7 +2,9 @@ import { FormEvent, useMemo, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { AuthFormShell } from "@/components/auth/auth-form-shell";
+import { AUTH_BUTTON_CLASS, AUTH_INPUT_CLASS, AUTH_LABEL_CLASS, AUTH_PASSWORD_CLASS } from "@/components/auth/auth-field-styles";
 import { AppAuthMarketingLayout } from "@/components/layout/app-auth-marketing-layout";
+import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -86,7 +88,7 @@ function LoginFormPage({ target }) {
     } catch (caught) {
       setIdentifier("");
       setPassword("");
-      setError(caught instanceof Error ? caught.message : "Unable to sign in.");
+      setError(caught instanceof Error ? caught.message : "Unable to Sign In.");
     } finally {
       setSubmitting(false);
     }
@@ -95,8 +97,7 @@ function LoginFormPage({ target }) {
   return (
     <AppAuthMarketingLayout variant={target}>
       <AuthFormShell
-        title={copy.panelTitle}
-        description={copy.panelDescription}
+        title="Login"
         footer={
           copy.helperHref && copy.helperLabel ? (
             <Link
@@ -119,8 +120,8 @@ function LoginFormPage({ target }) {
           </Alert>
         ) : null}
         <form className="space-y-5" onSubmit={handleSubmit}>
-          <div className="space-y-2">
-            <Label htmlFor="identifier" className="text-sm font-semibold text-black">
+          <div className="app-form-field">
+            <Label htmlFor="identifier" className={AUTH_LABEL_CLASS}>
               Email or Username
             </Label>
             <Input
@@ -130,19 +131,20 @@ function LoginFormPage({ target }) {
               onKeyDown={blockSpaceKey}
               placeholder="Enter Email or Username"
               autoComplete="username"
-              className="h-12 rounded-[10px] border-slate-300/90 bg-white px-4 text-sm text-slate-900 shadow-none placeholder:text-slate-400 focus-visible:border-[#1d6bf3] focus-visible:ring-2 focus-visible:ring-[#1d6bf3]/20"
+              className={AUTH_INPUT_CLASS}
               required
             />
           </div>
 
-          <div className="space-y-2">
+          <div className="app-form-field">
             <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="password" className="text-sm font-semibold text-black">
+              <Label htmlFor="password" className={AUTH_LABEL_CLASS}>
                 Password
               </Label>
               <Link
                 to={`/forgot-password?target=${target}`}
-                className="text-sm font-semibold text-[#1d6bf3] hover:text-[#1557d0] hover:underline"
+                className="text-[12px] sm:text-[13px] font-semibold text-primary underline-offset-2 hover:underline"
+                tabIndex={-1}
               >
                 Forgot Password?
               </Link>
@@ -154,20 +156,18 @@ function LoginFormPage({ target }) {
               onKeyDown={blockSpaceKey}
               placeholder="Enter Password"
               autoComplete="current-password"
-              className="h-12 rounded-[10px] border-slate-300/90 bg-white pl-4 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:border-[#1d6bf3] focus-visible:ring-2 focus-visible:ring-[#1d6bf3]/20"
+              className={AUTH_PASSWORD_CLASS}
               required
             />
           </div>
 
-          <div className="pt-2 pb-1">
-            <Button
-              type="submit"
-              className="h-12 w-full rounded-[10px] bg-[#1d6bf3] hover:bg-[#1557d0] text-white font-semibold shadow-sm text-sm cursor-pointer"
-              disabled={submitting}
-            >
-              {submitting ? "Signing in..." : copy.submitLabel}
-            </Button>
-          </div>
+          <Button
+            type="submit"
+            className={cn(AUTH_BUTTON_CLASS, "cursor-pointer")}
+            disabled={submitting}
+          >
+            {submitting ? "Signing In..." : "Sign In"}
+          </Button>
         </form>
       </AuthFormShell>
     </AppAuthMarketingLayout>
@@ -184,8 +184,8 @@ export function LoginChooserPage() {
   return (
     <AppAuthMarketingLayout variant="chooser">
       <AuthFormShell
-        title="Choose Sign-In Method"
-        description="Select the portal that matches your role."
+        title="Choose Sign-in Method"
+        description="Select the Portal That Matches Your Role."
       >
         <div className="space-y-3">
           <Link
@@ -193,8 +193,8 @@ export function LoginChooserPage() {
             className="flex items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 p-4 transition-colors hover:bg-primary/10"
           >
             <div>
-              <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                Warehouse operations
+              <p className="text-[11px] font-semibold tracking-wide text-muted-foreground">
+                Warehouse Operations
               </p>
               <p className="font-semibold text-foreground">
                 Warehouse User Sign-In
@@ -210,8 +210,8 @@ export function LoginChooserPage() {
             className="flex items-center justify-between gap-3 rounded-xl border border-border p-4 transition-colors hover:bg-muted/40"
           >
             <div>
-              <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                Platform administration
+              <p className="text-[11px] font-semibold tracking-wide text-muted-foreground">
+                Platform Administration
               </p>
               <p className="font-semibold text-foreground">Admin Sign-In</p>
               <p className="text-xs text-muted-foreground">
