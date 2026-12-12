@@ -13,10 +13,6 @@ from modules.warehouse.reservations.model import WarehouseReservation, Warehouse
 def _status_from_items(items: list) -> str:
     if not items:
         return "OPEN"
-    # Any issue closes the reservation, even when only part of the reserved qty was issued.
-    # A later return must not reopen it.
-    if any(Decimal(item.issued_quantity or 0) > Decimal("0") for item in items):
-        return "CLOSED"
     if all(Decimal(item.open_quantity or 0) <= Decimal("0") for item in items):
         return "CLOSED"
     return "OPEN"
@@ -108,9 +104,6 @@ def _refresh_reservation_status(db: Session, warehouse_reservation_id: uuid.UUID
         return
 
     items = list(warehouse_reservation.items)
-    if any(Decimal(item.issued_quantity or 0) > Decimal("0") for item in items):
-        for item in items:
-            item.open_quantity = Decimal("0")
     warehouse_reservation.status = _status_from_items(items)
 
 
@@ -130,12 +123,7 @@ def apply_issue_pick_to_reservation(
         return
 
     reservation_item.issued_quantity = Decimal(reservation_item.issued_quantity) + quantity
-    # Partial issue still closes the reservation and its issue document.
-    _close_reservation_after_issue(
-        db,
-        reservation_item.warehouse_reservation_id,
-        current_document_item=document_item,
-    )
+    reservation_item.open_quantity = Decimal("0")
 
     # Decrement allocated_qty on the quant from which stock was picked
     if source_bin_id is not None:
@@ -151,6 +139,20 @@ def apply_issue_pick_to_reservation(
             quant.allocated_qty = max(Decimal("0"), Decimal(quant.allocated_qty or 0) - quantity)
 
     _refresh_reservation_status(db, reservation_item.warehouse_reservation_id)
+    warehouse_reservation = db.scalar(
+        select(WarehouseReservation).where(
+            WarehouseReservation.id == reservation_item.warehouse_reservation_id
+        )
+    )
+    if warehouse_reservation is not None and warehouse_reservation.status == "CLOSED":
+        _close_linked_issue_documents(
+            db,
+            document_type="ISSUE_RESERVATION",
+            reference_no=warehouse_reservation.reservation_number,
+            document_id_key="warehouse_reservation_id",
+            parent_id=warehouse_reservation.id,
+            current_document_item=document_item,
+        )
     from core import redis_cache
 
     redis_cache.delete_prefix(f"{redis_cache.CACHE_PREFIX}:reservations:")

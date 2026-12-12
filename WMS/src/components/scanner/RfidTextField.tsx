@@ -34,6 +34,7 @@ type RfidTextFieldProps = {
   showLabel?: boolean;
   neutral?: boolean;
   compact?: boolean;
+  showClear?: boolean;
 };
 
 type UHFModuleType = {
@@ -74,6 +75,7 @@ export function RfidTextField({
   showLabel = true,
   neutral = false,
   compact = false,
+  showClear = true,
 }: RfidTextFieldProps) {
   const [isFocused, setIsFocused] = useState(false);
   const onChangeTextRef = useRef(onChangeText);
@@ -261,7 +263,7 @@ export function RfidTextField({
             textAlignVertical="center"
             accessibilityLabel="RFID tag"
           />
-          {hasText && editable && (
+          {showClear && hasText && editable && (
             <TouchableOpacity
               style={styles.clearButton}
               onPress={handleClear}

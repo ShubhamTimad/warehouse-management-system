@@ -20,6 +20,9 @@ export type ListViewSettings<TSortBy extends string = string> = {
   sortBy: TSortBy;
   material: string | null;
   supplier?: string | null;
+  status?: string | null;
+  rack?: string | null;
+  storageLocation?: string | null;
   dateFrom: string;
   dateTo: string;
 };
@@ -30,10 +33,11 @@ export type SortOption<TSortBy extends string = string> = {
 };
 
 export type FilterFieldConfig = {
-  key: 'material' | 'supplier';
-  kind: FilterKind;
+  key: 'material' | 'supplier' | 'status' | 'rack' | 'storageLocation';
+  kind?: FilterKind;
   label: string;
   placeholder: string;
+  options?: { value: string; label: string }[];
 };
 
 type ListViewSettingsModalProps<TSortBy extends string> = {
@@ -44,6 +48,8 @@ type ListViewSettingsModalProps<TSortBy extends string> = {
   onClearAll: () => void;
   sortOptions: SortOption<TSortBy>[];
   filterFields?: FilterFieldConfig[];
+  showSortTab?: boolean;
+  showDateTab?: boolean;
 };
 
 const MONTH_NAMES = [
@@ -102,22 +108,34 @@ export function ListViewSettingsModal<TSortBy extends string>({
       placeholder: 'Search material...',
     },
   ],
+  showSortTab = true,
+  showDateTab = true,
 }: ListViewSettingsModalProps<TSortBy>) {
-  const [settingsTab, setSettingsTab] = useState<'sort' | 'filter' | 'date'>('sort');
-  const [filterField, setFilterField] = useState<'material' | 'supplier' | null>(null);
+  const defaultTab: 'sort' | 'filter' | 'date' = showSortTab
+    ? 'sort'
+    : filterFields.length > 0
+      ? 'filter'
+      : 'date';
+  const [settingsTab, setSettingsTab] = useState<'sort' | 'filter' | 'date'>(defaultTab);
+  const [filterField, setFilterField] = useState<FilterFieldConfig['key'] | null>(null);
   const [visibleMonth, setVisibleMonth] = useState(() => new Date());
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
 
   useEffect(() => {
     if (visible) {
-      setSettingsTab('sort');
+      setSettingsTab(defaultTab);
       setFilterField(null);
       setMonthPickerOpen(false);
     }
-  }, [visible]);
+  }, [visible, defaultTab]);
 
   const chooseDate = (time: number) => {
     const date = new Date(time);
+    const pickedSortDay =
+      date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+    if (pickedSortDay > todaySortDay) {
+      return;
+    }
     const text = `${String(date.getDate()).padStart(2, '0')}.${String(date.getMonth() + 1).padStart(2, '0')}.${date.getFullYear()}`;
     const pickedDay = dateSortValue(text);
     onChange(current => {
@@ -162,6 +180,16 @@ export function ListViewSettingsModal<TSortBy extends string>({
     return weeks;
   }, [visibleMonth]);
 
+  const now = new Date();
+  const todayYear = now.getFullYear();
+  const todayMonth = now.getMonth();
+  const todaySortDay = todayYear * 10000 + (todayMonth + 1) * 100 + now.getDate();
+  const canGoNext = monthPickerOpen
+    ? visibleMonth.getFullYear() < todayYear
+    : visibleMonth.getFullYear() < todayYear ||
+      (visibleMonth.getFullYear() === todayYear &&
+        visibleMonth.getMonth() < todayMonth);
+
   const selectedFromDay = dateSortValue(settings.dateFrom);
   const selectedToDay = dateSortValue(settings.dateTo);
   const dateRangeText = settings.dateTo
@@ -192,25 +220,31 @@ export function ListViewSettingsModal<TSortBy extends string>({
             </TouchableOpacity>
           </View>
 
-          <View style={styles.tabRow}>
-            <TouchableOpacity
-              style={[styles.tabButton, settingsTab === 'sort' && styles.tabButtonSelected]}
-              onPress={() => setSettingsTab('sort')}>
-              <SortIcon color={settingsTab === 'sort' ? '#FFFFFF' : '#2B6CB0'} />
-            </TouchableOpacity>
-            {filterFields.length > 0 ? (
-              <TouchableOpacity
-                style={[styles.tabButton, settingsTab === 'filter' && styles.tabButtonSelected]}
-                onPress={() => setSettingsTab('filter')}>
-                <FilterTabIcon color={settingsTab === 'filter' ? '#FFFFFF' : '#2B6CB0'} />
-              </TouchableOpacity>
-            ) : null}
-            <TouchableOpacity
-              style={[styles.tabButton, settingsTab === 'date' && styles.tabButtonSelected]}
-              onPress={() => setSettingsTab('date')}>
-              <DateTabIcon color={settingsTab === 'date' ? '#FFFFFF' : '#2B6CB0'} />
-            </TouchableOpacity>
-          </View>
+          {(showSortTab ? 1 : 0) + (filterFields.length > 0 ? 1 : 0) + (showDateTab ? 1 : 0) > 1 ? (
+            <View style={styles.tabRow}>
+              {showSortTab ? (
+                <TouchableOpacity
+                  style={[styles.tabButton, settingsTab === 'sort' && styles.tabButtonSelected]}
+                  onPress={() => setSettingsTab('sort')}>
+                  <SortIcon color={settingsTab === 'sort' ? '#FFFFFF' : '#2B6CB0'} />
+                </TouchableOpacity>
+              ) : null}
+              {filterFields.length > 0 ? (
+                <TouchableOpacity
+                  style={[styles.tabButton, settingsTab === 'filter' && styles.tabButtonSelected]}
+                  onPress={() => setSettingsTab('filter')}>
+                  <FilterTabIcon color={settingsTab === 'filter' ? '#FFFFFF' : '#2B6CB0'} />
+                </TouchableOpacity>
+              ) : null}
+              {showDateTab ? (
+                <TouchableOpacity
+                  style={[styles.tabButton, settingsTab === 'date' && styles.tabButtonSelected]}
+                  onPress={() => setSettingsTab('date')}>
+                  <DateTabIcon color={settingsTab === 'date' ? '#FFFFFF' : '#2B6CB0'} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ) : null}
 
           <View style={styles.settingsBody}>
             {settingsTab === 'sort' ? (
@@ -242,8 +276,11 @@ export function ListViewSettingsModal<TSortBy extends string>({
               <>
                 <Text style={styles.sectionLabel}>Filter By</Text>
                 {filterFields.map(field => {
-                  const currentValue =
-                    field.key === 'material' ? settings.material : (settings.supplier ?? null);
+                  const currentValue = settings[field.key] ?? null;
+                  const displayValue =
+                    currentValue && field.options
+                      ? field.options.find(opt => opt.value === currentValue)?.label || currentValue
+                      : currentValue;
                   const isSingleField = filterFields.length === 1;
                   const isExpanded = isSingleField || filterField === field.key;
                   return (
@@ -257,19 +294,40 @@ export function ListViewSettingsModal<TSortBy extends string>({
                           }
                         }}>
                         <Text style={styles.filterRowText}>{field.label}</Text>
-                        {currentValue ? (
-                          <Text style={styles.filterRowValue}>{currentValue}</Text>
+                        {displayValue ? (
+                          <Text style={styles.filterRowValue}>{displayValue}</Text>
                         ) : null}
                       </TouchableOpacity>
                       {isExpanded ? (
-                        <ValueList
-                          kind={field.kind}
-                          selected={currentValue}
-                          placeholder={field.placeholder}
-                          onSelect={value =>
-                            onChange(current => ({ ...current, [field.key]: value }))
-                          }
-                        />
+                        field.options ? (
+                          <View style={{ marginTop: 4, marginBottom: 4 }}>
+                            {field.options.map(option => {
+                              const selected = currentValue === option.value;
+                              return (
+                                <SettingsRadio
+                                  key={option.value}
+                                  label={option.label}
+                                  selected={selected}
+                                  onPress={() =>
+                                    onChange(current => ({
+                                      ...current,
+                                      [field.key]: selected ? null : option.value,
+                                    }))
+                                  }
+                                />
+                              );
+                            })}
+                          </View>
+                        ) : field.kind ? (
+                          <ValueList
+                            kind={field.kind}
+                            selected={currentValue}
+                            placeholder={field.placeholder}
+                            onSelect={value =>
+                              onChange(current => ({ ...current, [field.key]: value }))
+                            }
+                          />
+                        ) : null
                       ) : null}
                     </React.Fragment>
                   );
@@ -299,7 +357,7 @@ export function ListViewSettingsModal<TSortBy extends string>({
                         }))
                       }
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                      <Text style={styles.clearDateText}>Clear</Text>
+                      <Text style={styles.clearDateText}>✕</Text>
                     </TouchableOpacity>
                   ) : null}
                 </View>
@@ -331,24 +389,41 @@ export function ListViewSettingsModal<TSortBy extends string>({
                     <TouchableOpacity
                       style={styles.calendarNavBtn}
                       activeOpacity={0.6}
+                      disabled={!canGoNext}
                       onPress={() =>
-                        setVisibleMonth(current =>
-                          monthPickerOpen
-                            ? new Date(current.getFullYear() + 1, current.getMonth(), 1)
-                            : new Date(current.getFullYear(), current.getMonth() + 1, 1),
-                        )
+                        setVisibleMonth(current => {
+                          if (monthPickerOpen) {
+                            const nextYear = Math.min(todayYear, current.getFullYear() + 1);
+                            const nextMonth =
+                              nextYear === todayYear
+                                ? Math.min(todayMonth, current.getMonth())
+                                : current.getMonth();
+                            return new Date(nextYear, nextMonth, 1);
+                          }
+                          return new Date(current.getFullYear(), current.getMonth() + 1, 1);
+                        })
                       }>
-                      <Text style={styles.calendarNav}>›</Text>
+                      <Text
+                        style={[
+                          styles.calendarNav,
+                          !canGoNext && styles.calendarNavDisabled,
+                        ]}>
+                        ›
+                      </Text>
                     </TouchableOpacity>
                   </View>
                   {monthPickerOpen ? (
                     <View style={styles.monthGrid}>
                       {MONTH_NAMES.map((name, idx) => {
                         const isCurrent = visibleMonth.getMonth() === idx;
+                        const isFutureMonth =
+                          visibleMonth.getFullYear() > todayYear ||
+                          (visibleMonth.getFullYear() === todayYear && idx > todayMonth);
                         return (
                           <TouchableOpacity
                             key={name}
                             activeOpacity={0.7}
+                            disabled={isFutureMonth}
                             style={[
                               styles.monthCell,
                               isCurrent && styles.monthCellSelected,
@@ -363,6 +438,7 @@ export function ListViewSettingsModal<TSortBy extends string>({
                               style={[
                                 styles.monthCellText,
                                 isCurrent && styles.monthCellTextSelected,
+                                isFutureMonth && styles.dayTextDisabled,
                               ]}>
                               {name}
                             </Text>
@@ -393,6 +469,8 @@ export function ListViewSettingsModal<TSortBy extends string>({
                               selectedToDay != null &&
                               cell.sortDay > selectedFromDay &&
                               cell.sortDay < selectedToDay;
+                            const isFuture =
+                              cell.sortDay != null && cell.sortDay > todaySortDay;
                             return (
                               <TouchableOpacity
                                 key={cell.key}
@@ -401,12 +479,18 @@ export function ListViewSettingsModal<TSortBy extends string>({
                                   styles.dayCell,
                                   isBetween && styles.dayCellInRange,
                                 ]}
-                                disabled={cell.day == null}
-                                onPress={() => cell.time != null && chooseDate(cell.time)}>
+                                disabled={cell.day == null || isFuture}
+                                onPress={() =>
+                                  !isFuture && cell.time != null && chooseDate(cell.time)
+                                }>
                                 <View style={[styles.dayCircle, isEdge && styles.daySelected]}>
                                   <Text
                                     style={
-                                      isEdge ? styles.dayTextSelected : styles.dayText
+                                      isEdge
+                                        ? styles.dayTextSelected
+                                        : isFuture
+                                          ? styles.dayTextDisabled
+                                          : styles.dayText
                                     }>
                                     {cell.day ?? ''}
                                   </Text>
@@ -837,7 +921,7 @@ const styles = StyleSheet.create({
     fontWeight: '400',
   },
   clearDateText: {
-    fontSize: 12,
+    fontSize: 15,
     fontWeight: '700',
     color: '#DC2626',
   },
@@ -863,6 +947,9 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '700',
     color: '#2B6CB0',
+  },
+  calendarNavDisabled: {
+    color: '#D1D5DB',
   },
   calendarTitleBtn: {
     paddingHorizontal: 8,
@@ -935,5 +1022,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: Colors.white,
+  },
+  dayTextDisabled: {
+    fontSize: 12,
+    color: '#D1D5DB',
   },
 });

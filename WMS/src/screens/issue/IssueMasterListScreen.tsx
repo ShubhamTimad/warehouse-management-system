@@ -238,6 +238,7 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
         sourceType,
         sourceId: item.id,
         displayNumber: getDisplayNumber(sourceType, item),
+        initialSource: item,
       });
     },
     [navigation, sourceType],
@@ -310,7 +311,7 @@ export default function IssueMasterListScreen({ navigation, route }: any) {
         }
         emptyText={
           searchText.trim() || filterActive
-            ? `No matching ${sourceType === 'order' ? 'orders' : 'reservations'}.`
+            ? 'No Data Found'
             : `No open ${
                 sourceType === 'order' ? 'orders' : 'reservations'
               } available for issue.`

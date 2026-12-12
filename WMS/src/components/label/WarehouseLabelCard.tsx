@@ -114,7 +114,7 @@ export function WarehouseLabelCard({
           <LabelQrPreview value={qrPayload} size={layout.qrSize} />
         )}
         <Text style={[styles.fieldLabel, { marginTop: 6 }]}>
-          {isSerial ? 'SERIAL NO.' : 'BATCH'}
+          {isSerial ? 'SERIAL NO.' : 'BATCH CODE'}
         </Text>
         <Text style={styles.microValueText} numberOfLines={1}>
           {displaySerialOrBatch}
@@ -135,7 +135,11 @@ export function WarehouseLabelCard({
           />
         </View>
       ) : null}
-      <View style={[styles.topSection, !layout.showQuantity && styles.topSectionNoBottom]}>
+      <View
+        style={[
+          styles.topSection,
+          (!layout.showQuantity || isBarcode) && styles.topSectionNoBottom,
+        ]}>
         {!isBarcode ? (
           <View style={[styles.qrWrapper, { width: layout.qrWrapperWidth }]}>
             <LabelQrPreview value={qrPayload} size={layout.qrSize} />
@@ -160,7 +164,7 @@ export function WarehouseLabelCard({
           ) : (
             <>
               <Text style={[styles.fieldLabel, { marginTop: 12 }]}>
-                {isSerial ? 'SERIAL NO.' : 'BATCH'}
+                {isSerial ? 'SERIAL NO.' : 'BATCH CODE'}
               </Text>
               <Text style={styles.materialDescText} numberOfLines={1}>
                 {displaySerialOrBatch}
@@ -174,7 +178,7 @@ export function WarehouseLabelCard({
         <View style={styles.bottomSection}>
           <View style={styles.bottomFullCol}>
             <Text style={styles.fieldLabel}>
-              {isSerial ? 'SERIAL NO.' : 'BATCH'}
+              {isSerial ? 'SERIAL NO.' : 'BATCH CODE'}
             </Text>
             <Text style={styles.bottomValueText} numberOfLines={1}>
               {displaySerialOrBatch}

@@ -1,4 +1,4 @@
-import {Alert} from 'react-native';
+import {Alert, Platform, ToastAndroid} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {clearCachedAccessToken} from '../api/config';
@@ -81,6 +81,12 @@ export async function forceLogout(reason: LogoutReason) {
       'Session expired',
       'Your session has expired. Please sign in again.',
     );
+  } else if (reason === 'manual') {
+    if (Platform.OS === 'android') {
+      ToastAndroid.show('Logged out successfully', ToastAndroid.SHORT);
+    } else {
+      Alert.alert('Logged out', 'Logged out successfully');
+    }
   }
 
   loggingOut = false;

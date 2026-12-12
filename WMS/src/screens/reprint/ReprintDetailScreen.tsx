@@ -81,6 +81,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
   const [label, setLabel] = useState<WarehouseLabelItem | null>(
     () => lines[0] ?? initialLabel ?? null,
   );
+  const [labelCountInput, setLabelCountInput] = useState<string>('1');
   const [loadingDetail, setLoadingDetail] = useState(
     () => lines.length === 0 && Boolean(documentId),
   );
@@ -94,6 +95,9 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
   const [printerName, setPrinterName] = useState('');
   const [lineItemsOpen, setLineItemsOpen] = useState(false);
   const [lineItemSearch, setLineItemSearch] = useState('');
+  const [serialPickerOpen, setSerialPickerOpen] = useState(false);
+  const [serialSearch, setSerialSearch] = useState('');
+  const [selectedSerialIds, setSelectedSerialIds] = useState<string[]>([]);
   const [sizePickerOpen, setSizePickerOpen] = useState(false);
   const [formatPickerOpen, setFormatPickerOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -122,6 +126,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         setLabel(first);
         if (first) {
           setCodeFormat(resolveCodeFormat(first));
+          setLabelCountInput('1');
         }
       })
       .catch(error => {
@@ -177,13 +182,81 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
     packTypeText && unitPerPackText
       ? `${packTypeText} (${unitPerPackText} / pack)`
       : packTypeText || (unitPerPackText ? `${unitPerPackText} / pack` : '—');
-  const copyCount = Math.max(1, Number(label?.label_count) || 1);
+  const isSerialManaged = Boolean(label && isItemSerialManaged(label));
+  const siblingSerialLabels = useMemo(() => {
+    if (!label || !isSerialManaged) {
+      return [];
+    }
+    return label.document_item_id
+      ? lines.filter(line => line.document_item_id === label.document_item_id)
+      : [label];
+  }, [label, isSerialManaged, lines]);
+
+  useEffect(() => {
+    setSelectedSerialIds([]);
+    setSerialSearch('');
+  }, [isSerialManaged, label?.document_item_id, label?.id]);
+
+  const selectedSerialLabels = useMemo(() => {
+    if (!isSerialManaged) {
+      return [];
+    }
+    const selectedSet = new Set(selectedSerialIds);
+    return siblingSerialLabels.filter(entry =>
+      selectedSet.has(String(entry.id || entry.label_no)),
+    );
+  }, [isSerialManaged, siblingSerialLabels, selectedSerialIds]);
+
+  const filteredSerialLabels = useMemo(() => {
+    const query = serialSearch.trim().toLowerCase();
+    if (!query) {
+      return siblingSerialLabels;
+    }
+    return siblingSerialLabels.filter(entry => {
+      const serialText = String(
+        entry.serial_number || entry.serial_no || entry.label_no || '',
+      ).toLowerCase();
+      return serialText.includes(query);
+    });
+  }, [siblingSerialLabels, serialSearch]);
+
+  const serialSelectionLabel = useMemo(() => {
+    const total = siblingSerialLabels.length;
+    const count = selectedSerialLabels.length;
+    if (count === 0) {
+      return 'Select serial numbers';
+    }
+    if (count === total) {
+      return `All (${total})`;
+    }
+    if (count === 1) {
+      const only = selectedSerialLabels[0];
+      return String(only.serial_number || only.serial_no || only.label_no || '1 selected');
+    }
+    return `${count} of ${total} selected`;
+  }, [siblingSerialLabels.length, selectedSerialLabels]);
+
+  const toggleSerialSelection = (entry: WarehouseLabelItem) => {
+    const key = String(entry.id || entry.label_no);
+    setSelectedSerialIds(current =>
+      current.includes(key)
+        ? current.filter(item => item !== key)
+        : [...current, key],
+    );
+  };
+
+  const parsedCountInput = parseInt(labelCountInput.replace(/[^0-9]/g, ''), 10);
+  const copyCount = isSerialManaged
+    ? selectedSerialLabels.length
+    : Number.isFinite(parsedCountInput) && parsedCountInput > 0
+      ? parsedCountInput
+      : 0;
+  const previewCopyCount = Math.max(1, copyCount);
   const previewLabels = useMemo<PreviewLabelItem[]>(() => {
     if (!label) {
       return [];
     }
-    const serialManaged = isItemSerialManaged(label);
-    if (!serialManaged) {
+    if (!isSerialManaged) {
       return [
         {
           key: `reprint-${label.id}`,
@@ -197,32 +270,19 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
       ];
     }
 
-    const siblingLabels = label.document_item_id
-      ? lines.filter(line => line.document_item_id === label.document_item_id)
-      : [label];
+    const serialsToPreview =
+      selectedSerialLabels.length > 0 ? selectedSerialLabels : siblingSerialLabels;
 
-    if (siblingLabels.length > 1) {
-      return siblingLabels.map((entry, index) => ({
-        key: `reprint-${entry.id}`,
-        labelRef: `Label ${index + 1} of ${siblingLabels.length}`,
-        quantity: entry.quantity,
-        serialNumber: entry.serial_number || entry.serial_no || null,
-        barcodeValue: entry.barcode_value || entry.label_no,
-        labelNo: entry.label_no,
-        qrPayload: buildLabelQrPayloadFromLabel(entry),
-      }));
-    }
-
-    return Array.from({ length: copyCount }, (_, index) => ({
-      key: `reprint-${label.id}-${index + 1}`,
-      labelRef: `Label ${index + 1} of ${copyCount}`,
-      quantity: label.quantity,
-      serialNumber: label.serial_number || label.serial_no || null,
-      barcodeValue: label.barcode_value || label.label_no,
-      labelNo: label.label_no,
-      qrPayload,
+    return serialsToPreview.map((entry, index) => ({
+      key: `reprint-${entry.id || entry.label_no}-${index}`,
+      labelRef: `Label ${index + 1} of ${serialsToPreview.length}`,
+      quantity: entry.quantity,
+      serialNumber: entry.serial_number || entry.serial_no || null,
+      barcodeValue: entry.barcode_value || entry.label_no,
+      labelNo: entry.label_no,
+      qrPayload: buildLabelQrPayloadFromLabel(entry),
     }));
-  }, [label, lines, copyCount, qrPayload]);
+  }, [label, isSerialManaged, selectedSerialLabels, siblingSerialLabels, qrPayload]);
 
   useEffect(() => {
     if (codeFormat !== 'BARCODE') {
@@ -235,35 +295,56 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
       }
     });
   }, [codeFormat, previewLabels]);
+  const displayLines = useMemo(() => {
+    const seen = new Set<string>();
+    const unique: WarehouseLabelItem[] = [];
+    for (const line of lines) {
+      const key = line.document_item_id
+        ? `item:${line.document_item_id}`
+        : `line:${line.line_no ?? ''}:${line.material_code ?? ''}:${line.batch_code ?? ''}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(line);
+      }
+    }
+    return unique;
+  }, [lines]);
+
   const effectiveReason =
     reprintReason === 'Other' ? otherReason.trim() : reprintReason.trim();
-  const canSubmit = effectiveReason.length > 0;
+  const canSubmit = effectiveReason.length > 0 && copyCount >= 1;
   const materialLabel = materialLabelFor(label);
   const selectedLineIndex = Math.max(
     0,
-    lines.findIndex(line => line.id === label?.id),
+    displayLines.findIndex(
+      line =>
+        line.id === label?.id ||
+        (Boolean(line.document_item_id) &&
+          line.document_item_id === label?.document_item_id),
+    ),
   );
-  const selectedLineLabel = `${selectedLineIndex + 1}. ${materialLabel || 'Material'}`;
+  const selectedLineLabel = materialLabel || 'Material';
   const codeFormatLabel =
     CODE_FORMAT_OPTIONS.find(option => option.key === codeFormat)?.label ||
     'QR Code';
 
   const filteredLines = useMemo(() => {
     const query = lineItemSearch.trim().toLowerCase();
-    return lines
+    return displayLines
       .map((line, index) => ({ line, index }))
       .filter(({ line, index }) => {
         if (!query) {
           return true;
         }
-        const text = `${index + 1}. ${materialLabelFor(line)}`.toLowerCase();
+        const text = materialLabelFor(line).toLowerCase();
         return text.includes(query);
       });
-  }, [lines, lineItemSearch]);
+  }, [displayLines, lineItemSearch]);
 
   const selectMaterial = (line: WarehouseLabelItem) => {
     setLabel(line);
     setCodeFormat(resolveCodeFormat(line));
+    setLabelCountInput('1');
     setLineItemSearch('');
     setLineItemsOpen(false);
   };
@@ -310,7 +391,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
       ),
     );
 
-    if (lines.length > 1) {
+    if (displayLines.length > 1) {
       Alert.alert(
         'Success',
         'Label reprinted successfully. You can select another material from this GR or go back.',
@@ -330,15 +411,34 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
     if (!label || reprinting || !validateReason()) {
       return;
     }
+    if (isSerialManaged && selectedSerialLabels.length < 1) {
+      Alert.alert('Validation', 'Please select at least one serial number to reprint.');
+      return;
+    }
+    if (!isSerialManaged && copyCount < 1) {
+      Alert.alert('Validation', 'Please enter a valid label count (at least 1).');
+      return;
+    }
 
     try {
       setReprinting(true);
-      await LabelService.reprint({
-        label_no: label.label_no,
-        reason: effectiveReason,
-        copies: copyCount,
-      });
-      await handleReprinted(copyCount);
+      if (isSerialManaged) {
+        for (const entry of selectedSerialLabels) {
+          await LabelService.reprint({
+            label_no: entry.label_no,
+            reason: effectiveReason,
+            copies: 1,
+          });
+        }
+        await handleReprinted(selectedSerialLabels.length);
+      } else {
+        await LabelService.reprint({
+          label_no: label.label_no,
+          reason: effectiveReason,
+          copies: copyCount,
+        });
+        await handleReprinted(copyCount);
+      }
     } catch (error: any) {
       const message =
         typeof error?.response?.data?.detail === 'string'
@@ -388,7 +488,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
         <DetailSheet>
           <Text style={styles.grTitle}>{formatGrLabel(label)}</Text>
 
-          <DetailFieldRow label={`Line Item (${lines.length})`} compact>
+          <DetailFieldRow label="Line Item" compact>
             <TouchableOpacity
               style={styles.sizeSelect}
               onPress={() => setLineItemsOpen(true)}
@@ -403,6 +503,25 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
           <DetailFieldRow label="Material" compact>
             <DetailValue compact>{materialLabel || '—'}</DetailValue>
           </DetailFieldRow>
+
+          {isSerialManaged ? (
+            <DetailFieldRow label="Serial No." compact required>
+              <TouchableOpacity
+                style={styles.sizeSelect}
+                onPress={() => setSerialPickerOpen(true)}
+                activeOpacity={0.85}>
+                <Text
+                  style={[
+                    styles.sizeSelectText,
+                    selectedSerialLabels.length === 0 && styles.selectPlaceholder,
+                  ]}
+                  numberOfLines={1}>
+                  {serialSelectionLabel}
+                </Text>
+                <Text style={styles.selectChevron}>▾</Text>
+              </TouchableOpacity>
+            </DetailFieldRow>
+          ) : null}
 
           <DetailFieldRow label="Received Quantity" compact>
             <DetailValue compact>{quantityLabel}</DetailValue>
@@ -437,7 +556,21 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
           </DetailFieldRow>
 
           <DetailFieldRow label="Label Count" compact>
-            <DetailValue compact>{String(copyCount)}</DetailValue>
+            {isSerialManaged ? (
+              <DetailValue compact>{String(copyCount)}</DetailValue>
+            ) : (
+              <TextInput
+                style={styles.countInput}
+                value={labelCountInput}
+                onChangeText={text =>
+                  setLabelCountInput(text.replace(/[^0-9]/g, ''))
+                }
+                keyboardType="number-pad"
+                placeholder="Enter count"
+                placeholderTextColor={Colors.placeholder}
+                returnKeyType="done"
+              />
+            )}
           </DetailFieldRow>
 
           <DetailFieldRow label="Reason" compact required>
@@ -498,7 +631,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
           onPress={() => setLineItemsOpen(false)}>
           <Pressable style={styles.pickerSheet} onPress={() => { }}>
             <Text style={styles.pickerTitle}>
-              Select line item ({lines.length})
+              Select Line Item
             </Text>
             <View style={styles.lineItemSearchWrap}>
               <TextInput
@@ -537,7 +670,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
                           selected && styles.pickerOptionTextSelected,
                         ]}
                         numberOfLines={2}>
-                        {`${index + 1}. ${materialLabelFor(line) || 'Material'}`}
+                        {materialLabelFor(line) || 'Material'}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -551,6 +684,107 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
       </Modal>
 
       <Modal
+        visible={serialPickerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSerialPickerOpen(false)}>
+        <Pressable
+          style={styles.pickerOverlay}
+          onPress={() => setSerialPickerOpen(false)}>
+          <Pressable style={styles.pickerSheet} onPress={() => {}}>
+            <View style={styles.serialModalHeader}>
+              <Text style={styles.pickerTitle}>
+                Select Serial No. ({selectedSerialLabels.length}/{siblingSerialLabels.length})
+              </Text>
+              <View style={styles.serialBulkActions}>
+                <TouchableOpacity
+                  onPress={() =>
+                    setSelectedSerialIds(
+                      siblingSerialLabels.map(entry =>
+                        String(entry.id || entry.label_no),
+                      ),
+                    )
+                  }
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+                  <Text style={styles.serialBulkText}>Select All</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setSelectedSerialIds([])}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+                  <Text style={styles.serialBulkClearText}>Clear</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+            <View style={styles.lineItemSearchWrap}>
+              <TextInput
+                value={serialSearch}
+                onChangeText={setSerialSearch}
+                placeholder="Search serial no..."
+                placeholderTextColor="#9CA3AF"
+                style={styles.lineItemSearchInput}
+                autoCorrect={false}
+              />
+              {serialSearch ? (
+                <TouchableOpacity
+                  onPress={() => setSerialSearch('')}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <Text style={styles.lineItemSearchClear}>✕</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+            <ScrollView
+              style={styles.materialList}
+              keyboardShouldPersistTaps="handled">
+              {filteredSerialLabels.length ? (
+                filteredSerialLabels.map((entry, index) => {
+                  const key = String(entry.id || entry.label_no);
+                  const checked = selectedSerialIds.includes(key);
+                  const serialText = String(
+                    entry.serial_number || entry.serial_no || entry.label_no || `Serial ${index + 1}`,
+                  );
+                  return (
+                    <TouchableOpacity
+                      key={key}
+                      style={[
+                        styles.serialOption,
+                        checked && styles.pickerOptionSelected,
+                      ]}
+                      onPress={() => toggleSerialSelection(entry)}>
+                      <View
+                        style={[
+                          styles.serialCheckbox,
+                          checked && styles.serialCheckboxChecked,
+                        ]}>
+                        {checked ? (
+                          <Text style={styles.serialCheckboxMark}>✓</Text>
+                        ) : null}
+                      </View>
+                      <Text
+                        style={[
+                          styles.pickerOptionText,
+                          checked && styles.pickerOptionTextSelected,
+                        ]}
+                        numberOfLines={1}>
+                        {serialText}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })
+              ) : (
+                <Text style={styles.lineItemEmpty}>No matching serial numbers</Text>
+              )}
+            </ScrollView>
+            <TouchableOpacity
+              style={styles.serialDoneBtn}
+              onPress={() => setSerialPickerOpen(false)}
+              activeOpacity={0.85}>
+              <Text style={styles.serialDoneBtnText}>Done</Text>
+            </TouchableOpacity>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal
         visible={formatPickerOpen}
         transparent
         animationType="fade"
@@ -559,7 +793,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
           style={styles.pickerOverlay}
           onPress={() => setFormatPickerOpen(false)}>
           <Pressable style={styles.pickerSheet} onPress={() => { }}>
-            <Text style={styles.pickerTitle}>Select code format</Text>
+            <Text style={styles.pickerTitle}>Select Code Format</Text>
             {CODE_FORMAT_OPTIONS.map(option => {
               const selected = codeFormat === option.key;
               return (
@@ -596,7 +830,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
           style={styles.pickerOverlay}
           onPress={() => setReasonPickerOpen(false)}>
           <Pressable style={styles.pickerSheet} onPress={() => { }}>
-            <Text style={styles.pickerTitle}>Select reason</Text>
+            <Text style={styles.pickerTitle}>Select Reason</Text>
             {REPRINT_REASON_OPTIONS.map(option => {
               const selected = reprintReason === option;
               return (
@@ -636,7 +870,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
           style={styles.pickerOverlay}
           onPress={() => setSizePickerOpen(false)}>
           <Pressable style={styles.pickerSheet} onPress={() => { }}>
-            <Text style={styles.pickerTitle}>Select size</Text>
+            <Text style={styles.pickerTitle}>Select Size</Text>
             {LABEL_SIZE_OPTIONS.map(option => {
               const selected = labelSize === option.key;
               return (
@@ -692,7 +926,7 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
               codeFormat={codeFormat}
               isSerialManaged={isItemSerialManaged(label)}
               labelSize={labelSize}
-                metaText={`${formatLabelSizeLabel(labelSize)} · ${copyCount} ${copyCount === 1 ? 'label' : 'labels'}${effectiveReason ? ` · ${effectiveReason}` : ''}`}
+                metaText={`${formatLabelSizeLabel(labelSize)} · ${previewCopyCount} ${previewCopyCount === 1 ? 'Label' : 'Labels'}${effectiveReason ? ` · ${effectiveReason}` : ''}`}
             />
           </View>
         </View>
@@ -820,6 +1054,68 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textSecondary,
   },
+  serialModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  serialBulkActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  serialBulkText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: Colors.primary,
+  },
+  serialBulkClearText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  serialOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: Radius.sm,
+    marginBottom: 4,
+  },
+  serialCheckbox: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.white,
+  },
+  serialCheckboxChecked: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primary,
+  },
+  serialCheckboxMark: {
+    color: Colors.white,
+    fontSize: 12,
+    fontWeight: '700',
+    lineHeight: 14,
+  },
+  serialDoneBtn: {
+    marginTop: 10,
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.sm,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  serialDoneBtnText: {
+    color: Colors.white,
+    fontSize: 14,
+    fontWeight: '700',
+  },
   lineItemOption: {
     paddingHorizontal: 12,
     paddingVertical: 9,
@@ -849,14 +1145,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     backgroundColor: Colors.white,
   },
-  sizeSelectText: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.text,
-  },
   countInput: {
-    width: 72,
+    flex: 1,
     height: 36,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -867,6 +1157,12 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: Colors.text,
     backgroundColor: Colors.white,
+  },
+  sizeSelectText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.text,
   },
   otherInput: {
     marginLeft: 142,

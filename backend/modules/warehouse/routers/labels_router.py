@@ -82,7 +82,7 @@ def list_warehouse_filters(
     response: Response,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
     _: Annotated[CurrentUser, Depends(get_current_user)],
-    type: str = Query(default="all", pattern="^(all|materials|suppliers)$"),
+    type: str = Query(default="all", pattern="^(all|materials|suppliers|racks|storage_locations)$"),
     search: str | None = Query(default=None),
     skip: int = Query(default=0, ge=0),
     offset: int | None = Query(default=None, ge=0),
