@@ -1,0 +1,1263 @@
+openapi: 3.1.0
+info:
+  title: WMS Transfer Orders Test Contract
+  version: '2026-12-11'
+paths:
+  /warehouse/transfer-orders:
+    get:
+      tags:
+      - transfer-orders
+      summary: List Orders
+      operationId: list_orders_warehouse_transfer_orders_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Status
+      - name: transfer_type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Transfer Type
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 20
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrderPublic'
+                title: Response List Orders Warehouse Transfer Orders Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - transfer-orders
+      summary: Create Order
+      operationId: create_order_warehouse_transfer_orders_post
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPublic'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /warehouse/transfer-orders/options:
+    get:
+      tags:
+      - transfer-orders
+      summary: Options
+      operationId: options_warehouse_transfer_orders_options_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - HTTPBearer: []
+  /warehouse/transfer-orders/source-stock:
+    get:
+      tags:
+      - transfer-orders
+      summary: Source Stock
+      operationId: source_stock_warehouse_transfer_orders_source_stock_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: warehouse_code
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          title: Warehouse Code
+      - name: storage_location_code
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Storage Location Code
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /warehouse/transfer-orders/source-bins:
+    get:
+      tags:
+      - transfer-orders
+      summary: Source Bins
+      operationId: source_bins_warehouse_transfer_orders_source_bins_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: warehouse_code
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          title: Warehouse Code
+      - name: material_code
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          title: Material Code
+      - name: storage_location_code
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Storage Location Code
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /warehouse/transfer-orders/{order_id}:
+    get:
+      tags:
+      - transfer-orders
+      summary: Get Order
+      operationId: get_order_warehouse_transfer_orders__order_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPublic'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    patch:
+      tags:
+      - transfer-orders
+      summary: Edit Order
+      operationId: edit_order_warehouse_transfer_orders__order_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderCreate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPublic'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /warehouse/transfer-orders/{order_id}/release:
+    post:
+      tags:
+      - transfer-orders
+      summary: Release Order
+      operationId: release_order_warehouse_transfer_orders__order_id__release_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPublic'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /warehouse/transfer-orders/{order_id}/scan:
+    post:
+      tags:
+      - transfer-orders
+      summary: Scan
+      operationId: scan_warehouse_transfer_orders__order_id__scan_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScanCreate'
+            examples:
+              scan:
+                summary: Save a new source scan
+                description: Client-generated UUID for this action. Generate a new UUID for each new action; reuse the same
+                  UUID and identical body only when retrying that action. Do not copy an order ID, item ID or scan ID into
+                  this field.
+                value:
+                  request_id: 70000000-0000-4000-8000-000000000001
+                  order_item_id: 22222222-2222-4222-8222-222222222222
+                  material_code: EP1011
+                  quantity: '1'
+                  source_bin_code: BIN_05
+                  serial_numbers: []
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderActionPublic'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /warehouse/transfer-orders/{order_id}/scans/{scan_id}:
+    delete:
+      tags:
+      - transfer-orders
+      summary: Delete Scan
+      operationId: delete_scan_warehouse_transfer_orders__order_id__scans__scan_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      - name: scan_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Scan Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPublic'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /warehouse/transfer-orders/{order_id}/scans/{scan_id}/destination:
+    patch:
+      tags:
+      - transfer-orders
+      summary: Scan Destination
+      operationId: scan_destination_warehouse_transfer_orders__order_id__scans__scan_id__destination_patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      - name: scan_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Scan Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DestinationScan'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPublic'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /warehouse/transfer-orders/{order_id}/confirm:
+    post:
+      tags:
+      - transfer-orders
+      summary: Confirm
+      operationId: confirm_warehouse_transfer_orders__order_id__confirm_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Execute'
+            examples:
+              confirm:
+                summary: Confirm a Bin or Storage Location transfer
+                description: Client-generated UUID for this action. Generate a new UUID for each new action; reuse the same
+                  UUID and identical body only when retrying that action. Do not copy an order ID, item ID or scan ID into
+                  this field.
+                value:
+                  request_id: 70000000-0000-4000-8000-000000000002
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderActionPublic'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /warehouse/transfer-orders/{order_id}/dispatch:
+    post:
+      tags:
+      - transfer-orders
+      summary: Dispatch
+      operationId: dispatch_warehouse_transfer_orders__order_id__dispatch_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Execute'
+            examples:
+              dispatch:
+                summary: Dispatch a Warehouse or Plant transfer
+                description: Client-generated UUID for this action. Generate a new UUID for each new action; reuse the same
+                  UUID and identical body only when retrying that action. Do not copy an order ID, item ID or scan ID into
+                  this field.
+                value:
+                  request_id: 70000000-0000-4000-8000-000000000003
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderActionPublic'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /warehouse/transfer-orders/{order_id}/receive:
+    post:
+      tags:
+      - transfer-orders
+      summary: Receive
+      operationId: receive_warehouse_transfer_orders__order_id__receive_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Receipt'
+            examples:
+              receive:
+                summary: Receive one dispatched scan
+                description: Client-generated UUID for this action. Generate a new UUID for each new action; reuse the same
+                  UUID and identical body only when retrying that action. Do not copy an order ID, item ID or scan ID into
+                  this field.
+                value:
+                  request_id: 70000000-0000-4000-8000-000000000004
+                  scan_id: 33333333-3333-4333-8333-333333333333
+                  destination_bin_code: BIN_07
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderActionPublic'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /warehouse/transfer-orders/{order_id}/cancel:
+    post:
+      tags:
+      - transfer-orders
+      summary: Cancel
+      operationId: cancel_warehouse_transfer_orders__order_id__cancel_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPublic'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+components:
+  schemas:
+    DestinationScan:
+      properties:
+        destination_bin_code:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Destination Bin Code
+      additionalProperties: false
+      type: object
+      required:
+      - destination_bin_code
+      title: DestinationScan
+    Execute:
+      properties:
+        request_id:
+          type: string
+          format: uuid
+          title: Request Id
+          description: Client-generated UUID for this action. Generate a new UUID for each new action; reuse the same UUID
+            and identical body only when retrying that action. Do not copy an order ID, item ID or scan ID into this field.
+          example: 70000000-0000-4000-8000-000000000002
+      additionalProperties: false
+      type: object
+      required:
+      - request_id
+      title: Execute
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    OrderActionPublic:
+      properties:
+        transfer_type:
+          type: string
+          enum:
+          - BIN
+          - STORAGE_LOCATION
+          - WAREHOUSE
+          - PLANT
+          title: Transfer Type
+        source_warehouse_code:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Source Warehouse Code
+        destination_warehouse_code:
+          anyOf:
+          - type: string
+            maxLength: 64
+            minLength: 1
+          - type: 'null'
+          title: Destination Warehouse Code
+        destination_plant_code:
+          anyOf:
+          - type: string
+            maxLength: 64
+            minLength: 1
+          - type: 'null'
+          title: Destination Plant Code
+        source_storage_location_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Storage Location Code
+        destination_storage_location_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Destination Storage Location Code
+        external_reference_no:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: External Reference No
+        remarks:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Remarks
+        items:
+          items:
+            $ref: '#/components/schemas/OrderLinePublic'
+          type: array
+          title: Items
+        id:
+          type: string
+          format: uuid
+          title: Id
+        order_no:
+          type: string
+          title: Order No
+        status:
+          type: string
+          enum:
+          - DRAFT
+          - RELEASED
+          - IN_PROGRESS
+          - IN_TRANSIT
+          - COMPLETED
+          - CANCELLED
+          title: Status
+        transaction_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Transaction Id
+        transaction_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Transaction Code
+        scans:
+          items:
+            $ref: '#/components/schemas/ScanPublic'
+          type: array
+          title: Scans
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+        request_id:
+          type: string
+          format: uuid
+          title: Request Id
+          description: The client-supplied UUID for this action, echoed on success and exact retries.
+          example: 70000000-0000-4000-8000-000000000002
+      additionalProperties: false
+      type: object
+      required:
+      - transfer_type
+      - source_warehouse_code
+      - items
+      - id
+      - order_no
+      - status
+      - scans
+      - created_at
+      - updated_at
+      - request_id
+      title: OrderActionPublic
+    OrderCreate:
+      properties:
+        transfer_type:
+          type: string
+          enum:
+          - BIN
+          - STORAGE_LOCATION
+          - WAREHOUSE
+          - PLANT
+          title: Transfer Type
+        source_warehouse_code:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Source Warehouse Code
+        destination_warehouse_code:
+          anyOf:
+          - type: string
+            maxLength: 64
+            minLength: 1
+          - type: 'null'
+          title: Destination Warehouse Code
+        destination_plant_code:
+          anyOf:
+          - type: string
+            maxLength: 64
+            minLength: 1
+          - type: 'null'
+          title: Destination Plant Code
+        source_storage_location_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Storage Location Code
+        destination_storage_location_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Destination Storage Location Code
+        external_reference_no:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: External Reference No
+        remarks:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Remarks
+        items:
+          items:
+            $ref: '#/components/schemas/OrderLine'
+          type: array
+          maxItems: 200
+          minItems: 1
+          title: Items
+      additionalProperties: false
+      type: object
+      required:
+      - transfer_type
+      - source_warehouse_code
+      - items
+      title: OrderCreate
+      example:
+        destination_storage_location_code: ENP-SL02
+        destination_warehouse_code: P01-WH01
+        items:
+        - material_code: EP1011
+          quantity: '1'
+          source_bin_code: BIN_05
+          uom: UNIT
+        remarks: Transfer one unit
+        source_storage_location_code: ENP-SL02
+        source_warehouse_code: P01-WH01
+        transfer_type: BIN
+    OrderLine:
+      properties:
+        source_bin_code:
+          anyOf:
+          - type: string
+            maxLength: 64
+            minLength: 1
+          - type: 'null'
+          title: Source Bin Code
+        destination_bin_code:
+          anyOf:
+          - type: string
+            maxLength: 64
+            minLength: 1
+          - type: 'null'
+          title: Destination Bin Code
+        material_code:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Material Code
+        quantity:
+          anyOf:
+          - type: number
+            exclusiveMinimum: 0.0
+          - type: string
+            pattern: ^(?!^[-+.]*$)[+-]?0*(?:\d{0,11}|(?=[\d.]{1,15}0*$)\d{0,11}\.\d{0,3}0*$)
+          title: Quantity
+          example: '1'
+        uom:
+          type: string
+          maxLength: 32
+          minLength: 1
+          title: Uom
+      additionalProperties: false
+      type: object
+      required:
+      - material_code
+      - quantity
+      - uom
+      title: OrderLine
+    OrderLinePublic:
+      properties:
+        source_bin_code:
+          anyOf:
+          - type: string
+            maxLength: 64
+            minLength: 1
+          - type: 'null'
+          title: Source Bin Code
+        destination_bin_code:
+          anyOf:
+          - type: string
+            maxLength: 64
+            minLength: 1
+          - type: 'null'
+          title: Destination Bin Code
+        material_code:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Material Code
+        quantity:
+          type: string
+          pattern: ^(?!^[-+.]*$)[+-]?0*(?:\d{0,11}|(?=[\d.]{1,15}0*$)\d{0,11}\.\d{0,3}0*$)
+          title: Quantity
+          example: '1'
+        uom:
+          type: string
+          maxLength: 32
+          minLength: 1
+          title: Uom
+        id:
+          type: string
+          format: uuid
+          title: Id
+        executed_quantity:
+          type: string
+          pattern: ^(?!^[-+.]*$)[+-]?0*\d*\.?\d*$
+          title: Executed Quantity
+          example: '0'
+        scanned_quantity:
+          type: string
+          pattern: ^(?!^[-+.]*$)[+-]?0*\d*\.?\d*$
+          title: Scanned Quantity
+          example: '0'
+        received_quantity:
+          type: string
+          pattern: ^(?!^[-+.]*$)[+-]?0*\d*\.?\d*$
+          title: Received Quantity
+          example: '0'
+        remaining_quantity:
+          type: string
+          pattern: ^(?!^[-+.]*$)[+-]?0*\d*\.?\d*$
+          title: Remaining Quantity
+          example: '1'
+        cancelled_quantity:
+          type: string
+          pattern: ^(?!^[-+.]*$)[+-]?0*\d*\.?\d*$
+          title: Cancelled Quantity
+          example: '0'
+      additionalProperties: false
+      type: object
+      required:
+      - material_code
+      - quantity
+      - uom
+      - id
+      - executed_quantity
+      - scanned_quantity
+      - received_quantity
+      - remaining_quantity
+      - cancelled_quantity
+      title: OrderLinePublic
+    OrderPublic:
+      properties:
+        transfer_type:
+          type: string
+          enum:
+          - BIN
+          - STORAGE_LOCATION
+          - WAREHOUSE
+          - PLANT
+          title: Transfer Type
+        source_warehouse_code:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Source Warehouse Code
+        destination_warehouse_code:
+          anyOf:
+          - type: string
+            maxLength: 64
+            minLength: 1
+          - type: 'null'
+          title: Destination Warehouse Code
+        destination_plant_code:
+          anyOf:
+          - type: string
+            maxLength: 64
+            minLength: 1
+          - type: 'null'
+          title: Destination Plant Code
+        source_storage_location_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Storage Location Code
+        destination_storage_location_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Destination Storage Location Code
+        external_reference_no:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: External Reference No
+        remarks:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Remarks
+        items:
+          items:
+            $ref: '#/components/schemas/OrderLinePublic'
+          type: array
+          title: Items
+        id:
+          type: string
+          format: uuid
+          title: Id
+        order_no:
+          type: string
+          title: Order No
+        status:
+          type: string
+          enum:
+          - DRAFT
+          - RELEASED
+          - IN_PROGRESS
+          - IN_TRANSIT
+          - COMPLETED
+          - CANCELLED
+          title: Status
+        transaction_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Transaction Id
+        transaction_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Transaction Code
+        scans:
+          items:
+            $ref: '#/components/schemas/ScanPublic'
+          type: array
+          title: Scans
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      additionalProperties: false
+      type: object
+      required:
+      - transfer_type
+      - source_warehouse_code
+      - items
+      - id
+      - order_no
+      - status
+      - scans
+      - created_at
+      - updated_at
+      title: OrderPublic
+      example:
+        created_at: '2026-12-07T10:00:00Z'
+        destination_storage_location_code: ENP-SL02
+        destination_warehouse_code: P01-WH01
+        id: 11111111-1111-4111-8111-111111111111
+        items:
+        - cancelled_quantity: '0'
+          destination_bin_code: BIN_06
+          executed_quantity: '0'
+          id: 22222222-2222-4222-8222-222222222222
+          material_code: EP1011
+          quantity: '1'
+          received_quantity: '0'
+          remaining_quantity: '1'
+          scanned_quantity: '0'
+          source_bin_code: BIN_05
+          uom: UNIT
+        order_no: TRO-EXAMPLE001
+        remarks: Transfer one unit
+        scans: []
+        source_storage_location_code: ENP-SL02
+        source_warehouse_code: P01-WH01
+        status: DRAFT
+        transfer_type: BIN
+        updated_at: '2026-12-07T10:00:00Z'
+    Receipt:
+      properties:
+        request_id:
+          type: string
+          format: uuid
+          title: Request Id
+          description: Client-generated UUID for this action. Generate a new UUID for each new action; reuse the same UUID
+            and identical body only when retrying that action. Do not copy an order ID, item ID or scan ID into this field.
+          example: 70000000-0000-4000-8000-000000000002
+        scan_id:
+          type: string
+          format: uuid
+          title: Scan Id
+        destination_bin_code:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Destination Bin Code
+      additionalProperties: false
+      type: object
+      required:
+      - request_id
+      - scan_id
+      - destination_bin_code
+      title: Receipt
+    ScanCreate:
+      properties:
+        request_id:
+          type: string
+          format: uuid
+          title: Request Id
+          description: Client-generated UUID for this action. Generate a new UUID for each new action; reuse the same UUID
+            and identical body only when retrying that action. Do not copy an order ID, item ID or scan ID into this field.
+          example: 70000000-0000-4000-8000-000000000001
+        order_item_id:
+          type: string
+          format: uuid
+          title: Order Item Id
+        material_code:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Material Code
+        quantity:
+          anyOf:
+          - type: number
+            exclusiveMinimum: 0.0
+          - type: string
+            pattern: ^(?!^[-+.]*$)[+-]?0*(?:\d{0,11}|(?=[\d.]{1,15}0*$)\d{0,11}\.\d{0,3}0*$)
+          title: Quantity
+          example: '1'
+        source_bin_code:
+          anyOf:
+          - type: string
+            maxLength: 64
+            minLength: 1
+          - type: 'null'
+          title: Source Bin Code
+        destination_bin_code:
+          anyOf:
+          - type: string
+            maxLength: 64
+            minLength: 1
+          - type: 'null'
+          title: Destination Bin Code
+        quant_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Quant Id
+        batch_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Batch Code
+        su_no:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Su No
+        serial_numbers:
+          items:
+            type: string
+          type: array
+          maxItems: 10000
+          title: Serial Numbers
+      additionalProperties: false
+      type: object
+      required:
+      - request_id
+      - order_item_id
+      - material_code
+      - quantity
+      title: ScanCreate
+    ScanPublic:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        order_item_id:
+          type: string
+          format: uuid
+          title: Order Item Id
+        material_code:
+          type: string
+          title: Material Code
+        quantity:
+          type: string
+          pattern: ^(?!^[-+.]*$)[+-]?0*\d*\.?\d*$
+          title: Quantity
+          example: '1'
+        uom:
+          type: string
+          title: Uom
+        source_bin_code:
+          type: string
+          title: Source Bin Code
+        destination_bin_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Destination Bin Code
+        serial_numbers:
+          items:
+            type: string
+          type: array
+          title: Serial Numbers
+        quant_id:
+          type: string
+          format: uuid
+          title: Quant Id
+        batch_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Batch Code
+        su_no:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Su No
+        state:
+          type: string
+          enum:
+          - PENDING
+          - IN_TRANSIT
+          - COMPLETED
+          title: State
+        actor_user_id:
+          type: integer
+          title: Actor User Id
+        posted_by_user_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Posted By User Id
+        received_by_user_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Received By User Id
+        document_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Document Id
+        transaction_no:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Transaction No
+      type: object
+      required:
+      - id
+      - order_item_id
+      - material_code
+      - quantity
+      - uom
+      - source_bin_code
+      - destination_bin_code
+      - serial_numbers
+      - quant_id
+      - batch_code
+      - su_no
+      - state
+      - actor_user_id
+      title: ScanPublic
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+  securitySchemes:
+    HTTPBearer:
+      type: http
+      scheme: bearer
+servers:
+- url: http://127.0.0.1:9006

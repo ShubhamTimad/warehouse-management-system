@@ -1,0 +1,22 @@
+$kind: http-request
+name: 06 Scan destination bin
+method: PATCH
+url: '{{base_url}}/warehouse/transfer-orders/{{warehouse_order_id}}/scans/{{warehouse_scan_id}}/destination'
+order: 6000
+headers:
+- key: Accept
+  value: application/json
+- key: Content-Type
+  value: application/json
+auth:
+  type: bearer
+  credentials:
+  - key: token
+    value: '{{mobile_token}}'
+body:
+  type: json
+  content: "{\n  \"destination_bin_code\": \"{{warehouse_destination_bin_code}}\"\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: pm.test("HTTP 200", function () { pm.response.to.have.status(200); });

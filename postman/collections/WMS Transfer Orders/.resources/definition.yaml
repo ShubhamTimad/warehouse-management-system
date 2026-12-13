@@ -1,0 +1,15 @@
+$kind: collection
+name: WMS Transfer Orders - All 15 APIs
+description: Updated 2026-12-11 from the current routers/models. Import the environment;
+  choose real codes in Setup. All four positive flows move real stock when executed.
+  Edit refreshes item UUIDs. No live API calls were made to generate this package.
+scripts:
+- type: http:beforeRequest
+  language: text/javascript
+  code: "const url = pm.variables.replaceIn(pm.request.url.toString());\nconst raw\
+    \ = pm.request.body && pm.request.body.raw ? pm.variables.replaceIn(pm.request.body.raw)\
+    \ : \"\";\nif (/\\{\\{[^{}]+\\}\\}/.test(url + raw)) throw new Error(\"Unresolved\
+    \ variable: select the environment and run preceding steps.\");\nif (pm.request.method\
+    \ === \"POST\" && /\\/scan$/.test(url) && !pm.variables.get(\"source_quant_id\"\
+    )) {\n  throw new Error(\"Run Setup and select a valid source_quant_id before\
+    \ saving a scan.\");\n}"

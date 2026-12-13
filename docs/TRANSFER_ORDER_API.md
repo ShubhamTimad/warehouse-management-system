@@ -11,10 +11,12 @@ API base: `/warehouse/transfer-orders` (through the web proxy: `/api/warehouse/t
 | Method | Path relative to base | Permission | Behavior |
 |---|---|---|---|
 | GET | `/options` | `warehouse_ops.tasks.view` | Active warehouse and storage location choices; `can_source` indicates source warehouse access |
+| GET | `/source-stock` | `warehouse_ops.tasks.view` | Stocked bins and the materials inside them for a source warehouse/SLoc |
+| GET | `/source-bins` | `warehouse_ops.tasks.view` | Stocked source bins for a selected material/warehouse/SLoc |
 | POST | `` | `warehouse_ops.tasks.confirm` | Create stock-neutral draft |
 | PATCH | `/{id}` | `warehouse_ops.tasks.confirm` | Replace draft plan; send the full create payload |
 | POST | `/{id}/release` | `warehouse_ops.tasks.confirm` | Release draft for mobile execution; no stock reservation or movement |
-| GET | `` | `warehouse_ops.tasks.view` | List accessible orders; filters `status`, `transfer_type`; `limit` 1–500 (default 100), `offset` ≥ 0 |
+| GET | `` | `warehouse_ops.tasks.view` | List accessible orders; filters `status`, `transfer_type`; `limit` 1–500 (default 20), `offset` ≥ 0 |
 | GET | `/{id}` | `warehouse_ops.tasks.view` | Full plan, saved scans and quantities |
 | POST | `/{id}/scan` | `warehouse_ops.tasks.scan` | Persist a validated source scan, material/serials and quantity |
 | PATCH | `/{id}/scans/{scan_id}/destination` | `warehouse_ops.tasks.scan` | Save scanned destination bin on an unposted scan |
@@ -132,17 +134,19 @@ To calculate how much more can be scanned: `remaining_quantity - scanned_quantit
 
 Use a new UUID `request_id` for each scan/confirm/dispatch/receipt operation. Retry the exact same request ID and body after a network failure. Successful retries return current order state without posting twice. Reusing an ID with a different action/body returns `409`. Deleted scans retain their request ID history so a delayed retry cannot recreate them; use a new ID to scan again.
 
+Successful `POST /{id}/scan`, `/confirm`, `/dispatch` and `/receive` responses contain all existing order fields plus the client-supplied `request_id` at the top level. Exact retries echo the original action UUID even if the order has since progressed. GET/list and planning responses keep the existing `OrderPublic` format without an action request ID. Clients generate and save the UUID with the original body before sending; a new action gets a new UUID, while a retry keeps both unchanged. Swagger has a different example UUID for each action; generate fresh UUIDs for new actions rather than copying resource IDs. No database migration is needed.
+
 Order rows, affected warehouse rows, source stock and serial rows are locked during posting. Legacy service commits are flushed inside the outer transaction so stock and order progress commit together. A failure rolls the whole request back. Stock cache invalidation runs after successful posting. Stock-changing endpoints still validate current availability; scans do not guarantee later stock availability.
 
 Typical errors: `401` unauthenticated, `403` permission/warehouse access denied, `404` missing entity, `409` order state/quantity/serial/bin/retry conflict, `422` malformed request. Legacy stock validation may return `400`.
 
 ## Verification
 
-Run `python3 -m pytest tests/test_transfer_orders.py tests/test_permissions.py -q` from the repository root. Tests use an isolated SQLite database and cover all four transfer types with normal and serial-managed stock, complete source depletion, partial quantities, duplicate requests, mismatched bins/quantities, warehouse access, atomic rollback, and the HTTP draft/release/scan/destination/confirm contract. PostgreSQL concurrency and live mobile-device behavior require deployment testing. Build web using `npm run build` from `frontend/`.
+Run `python3 -m pytest tests/test_transfer_orders.py tests/test_transfer_request_ids.py tests/test_permissions.py -q` from the repository root. Tests use an isolated SQLite database and cover all four transfer types with normal and serial-managed stock, complete source depletion, partial quantities, duplicate requests, mismatched bins/quantities, warehouse access, atomic rollback, and the HTTP draft/release/scan/destination/confirm contract. PostgreSQL concurrency and live mobile-device behavior require deployment testing. Build web using `npm run build` from `frontend/`.
 
 ## Ready-to-use local test data
 
-See [Test data and Postman instructions](test-data/README.md) for all four transfer scenarios using existing local material `EP1011`, source bin `BIN_05`, and one-unit quantities. The package includes copyable JSON, a Postman collection with automatic ID capture, and an empty-token environment. Preparing the package did not move stock; executing its positive scenarios does.
+See the [TXT test guide for all 15 APIs](test-data/TRANSFER_ORDER_API_TEST_GUIDE.txt) and [Postman instructions](test-data/README.md). The package includes JSON bodies, all four transfer workflows, automatic order/item/scan ID capture, and an empty-token environment. Example material/bin codes must be checked against current stock in Setup. Preparing the package did not move stock; executing its positive scenarios does.
 
 ## Source bin selection while creating an order
 

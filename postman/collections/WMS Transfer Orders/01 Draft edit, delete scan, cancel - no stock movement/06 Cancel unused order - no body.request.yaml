@@ -1,0 +1,20 @@
+$kind: http-request
+name: 06 Cancel unused order - no body
+method: POST
+url: '{{base_url}}/warehouse/transfer-orders/{{cleanup_order_id}}/cancel'
+order: 6000
+headers:
+- key: Accept
+  value: application/json
+auth:
+  type: bearer
+  credentials:
+  - key: token
+    value: '{{web_token}}'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", function () { pm.response.to.have.status(200); });
+
+    if (pm.response.code === 200) pm.test("Status CANCELLED", function () { pm.expect(pm.response.json().status).to.eql("CANCELLED");
+    });'

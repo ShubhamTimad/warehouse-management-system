@@ -1,0 +1,42 @@
+$kind: http-request
+name: 01 Create draft
+method: POST
+url: '{{base_url}}/warehouse/transfer-orders'
+order: 1000
+headers:
+- key: Accept
+  value: application/json
+- key: Content-Type
+  value: application/json
+auth:
+  type: bearer
+  credentials:
+  - key: token
+    value: '{{web_token}}'
+body:
+  type: json
+  content: "{\n  \"transfer_type\": \"WAREHOUSE\",\n  \"source_warehouse_code\": \"{{source_warehouse_code}}\",\n  \"destination_warehouse_code\"\
+    : \"{{warehouse_destination_warehouse_code}}\",\n  \"source_storage_location_code\": \"{{source_storage_location_code}}\"\
+    ,\n  \"destination_storage_location_code\": \"{{warehouse_destination_storage_location_code}}\",\n  \"remarks\": \"API\
+    \ test - WAREHOUSE\",\n  \"items\": [\n    {\n      \"source_bin_code\": \"{{source_bin_code}}\",\n      \"material_code\"\
+    : \"{{material_code}}\",\n      \"quantity\": \"{{quantity}}\",\n      \"uom\": \"{{uom}}\"\n    }\n  ]\n}"
+scripts:
+- type: beforeRequest
+  language: text/javascript
+  code: 'pm.environment.unset("warehouse_order_id");
+
+    pm.environment.unset("warehouse_item_id");
+
+    pm.environment.unset("warehouse_scan_id");
+
+    pm.environment.set("warehouse_scan_request_id", pm.variables.replaceIn("{{$guid}}"));
+
+    pm.environment.set("warehouse_execute_request_id", pm.variables.replaceIn("{{$guid}}"));
+
+    pm.environment.set("warehouse_receive_request_id", pm.variables.replaceIn("{{$guid}}"));'
+- type: afterResponse
+  language: text/javascript
+  code: "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });\nif (pm.response.code === 201) pm.test(\"\
+    Status DRAFT\", function () { pm.expect(pm.response.json().status).to.eql(\"DRAFT\"); });\nif (pm.response.code === 201)\
+    \ {\n  const order = pm.response.json();\n  pm.environment.set(\"warehouse_order_id\", order.id);\n  pm.environment.set(\"\
+    warehouse_item_id\", order.items[0].id);\n}"

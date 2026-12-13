@@ -5,6 +5,60 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
+REQUEST_ID_DESCRIPTION = (
+    "Client-generated UUID for this action. Generate a new UUID for each new action; "
+    "reuse the same UUID and identical body only when retrying that action. "
+    "Do not copy an order ID, item ID or scan ID into this field."
+)
+ACTION_REQUEST_IDS = {
+    "scan": "70000000-0000-4000-8000-000000000001",
+    "confirm": "70000000-0000-4000-8000-000000000002",
+    "dispatch": "70000000-0000-4000-8000-000000000003",
+    "receive": "70000000-0000-4000-8000-000000000004",
+}
+ACTION_REQUEST_EXAMPLES = {
+    "scan": {
+        "scan": {
+            "summary": "Save a new source scan",
+            "description": REQUEST_ID_DESCRIPTION,
+            "value": {
+                "request_id": ACTION_REQUEST_IDS["scan"],
+                "order_item_id": "22222222-2222-4222-8222-222222222222",
+                "material_code": "EP1011",
+                "quantity": "1",
+                "source_bin_code": "BIN_05",
+                "serial_numbers": [],
+            },
+        },
+    },
+    "confirm": {
+        "confirm": {
+            "summary": "Confirm a Bin or Storage Location transfer",
+            "description": REQUEST_ID_DESCRIPTION,
+            "value": {"request_id": ACTION_REQUEST_IDS["confirm"]},
+        },
+    },
+    "dispatch": {
+        "dispatch": {
+            "summary": "Dispatch a Warehouse or Plant transfer",
+            "description": REQUEST_ID_DESCRIPTION,
+            "value": {"request_id": ACTION_REQUEST_IDS["dispatch"]},
+        },
+    },
+    "receive": {
+        "receive": {
+            "summary": "Receive one dispatched scan",
+            "description": REQUEST_ID_DESCRIPTION,
+            "value": {
+                "request_id": ACTION_REQUEST_IDS["receive"],
+                "scan_id": "33333333-3333-4333-8333-333333333333",
+                "destination_bin_code": "BIN_07",
+            },
+        },
+    },
+}
+
+
 class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -50,7 +104,9 @@ class OrderCreate(Input):
 
 
 class ScanCreate(Input):
-    request_id: uuid.UUID
+    request_id: uuid.UUID = Field(
+        description=REQUEST_ID_DESCRIPTION, json_schema_extra={"example": ACTION_REQUEST_IDS["scan"]},
+    )
     order_item_id: uuid.UUID
     material_code: str = Field(min_length=1, max_length=64)
     quantity: Decimal = Field(gt=0, max_digits=14, decimal_places=3, json_schema_extra={"example": "1"})
@@ -78,7 +134,9 @@ class ScanCreate(Input):
 
 
 class Execute(Input):
-    request_id: uuid.UUID
+    request_id: uuid.UUID = Field(
+        description=REQUEST_ID_DESCRIPTION, json_schema_extra={"example": ACTION_REQUEST_IDS["confirm"]},
+    )
 
 
 class Receipt(Execute):
@@ -146,3 +204,12 @@ class OrderPublic(OrderCreate):
     scans: list[ScanPublic]
     created_at: datetime
     updated_at: datetime
+
+
+class OrderActionPublic(OrderPublic):
+    # The inherited DRAFT example describes a resource read, rather than an action response.
+    model_config = ConfigDict(json_schema_extra={})
+    request_id: uuid.UUID = Field(
+        description="The client-supplied UUID for this action, echoed on success and exact retries.",
+        json_schema_extra={"example": ACTION_REQUEST_IDS["confirm"]},
+    )

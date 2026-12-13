@@ -52,6 +52,7 @@ function matchesLabelSearch(label, query) {
       label.document_no,
       label.material_code,
       label.material_name,
+      label.pack_type,
       label.batch_code,
       label.su_no,
       label.serial_number,
@@ -146,12 +147,13 @@ export function LabelReprintInboundView({
   function exportList() {
     downloadXlsx(
       "label-reprint-list.xlsx",
-      ["Label No.", "GR No.", "Material Code", "Material Description", "SR no. / Batch no.", "Printed", "Last printed", "Status"],
+      ["Label No.", "GR No.", "Material Code", "Material Description", "Pack Type", "SR no. / Batch no.", "Printed", "Last printed", "Status"],
       filteredLabels.map((label) => [
         label.label_no,
         label.document_no ?? "",
         label.material_code ?? "",
         label.material_name ?? label.material_code ?? "",
+        label.pack_type || "",
         resolveLabelSerialNo(label) || label.batch_code || label.su_no || "",
         label.print_count,
         formatDate(label.last_printed_at),
@@ -181,6 +183,7 @@ export function LabelReprintInboundView({
                 ["GR No.", activeLabel.document_no ??"—"],
                 ["Material Code", activeLabel.material_code],
                 ["Material Description", activeLabel.material_name],
+                ["Pack Type", activeLabel.pack_type || "—"],
                 ["Quantity",
                   formatQuantityWithUom(activeLabel.quantity, activeLabel.uom),
                 ],
@@ -284,7 +287,7 @@ export function LabelReprintInboundView({
           onSearchChange={setSearch}
           filteredCount={filteredLabels.length}
           totalCount={labels.length}
-          placeholder="Search by Label No., GR No., Material Code, Material Description, SR No. / Batch No..."
+          placeholder="Search by Label No., GR No., Material Code, Material Description, Pack Type, SR No. / Batch No..."
           onExport={exportList}
         />
 
@@ -296,6 +299,7 @@ export function LabelReprintInboundView({
               <AdminTableHeadCell>GR No.</AdminTableHeadCell>
               <AdminTableHeadCell>Material Code</AdminTableHeadCell>
               <AdminTableHeadCell>Material Description</AdminTableHeadCell>
+              <AdminTableHeadCell>Pack Type</AdminTableHeadCell>
               <AdminTableHeadCell>SR No. / Batch No.</AdminTableHeadCell>
               <AdminTableHeadCell className="!text-left">
                 Printed
@@ -306,7 +310,7 @@ export function LabelReprintInboundView({
           </TableHeader>
           <TableBody>
             {loading ? (
-              <AdminTableEmptyRow colSpan={9}>
+              <AdminTableEmptyRow colSpan={10}>
                 <PageLoader className="min-h-32" />
               </AdminTableEmptyRow>
             ) : filteredLabels.length ? (
@@ -329,6 +333,9 @@ export function LabelReprintInboundView({
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
                     {label.material_name || label.material_code || "—"}
+                  </AdminTableCell>
+                  <AdminTableCell className={inboundCompactCellClass}>
+                    {label.pack_type || "—"}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
                     {resolveLabelSerialNo(label) || label.batch_code || label.su_no || "—"}
@@ -364,7 +371,7 @@ export function LabelReprintInboundView({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={9}>
+              <AdminTableEmptyRow colSpan={10}>
                 {labels.length
                   ?"No matching printed labels."
                   :"No printed labels are available for reprint."}

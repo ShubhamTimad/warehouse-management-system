@@ -492,6 +492,7 @@ export function pendingLabelItemToDocumentItem(pending, loaded) {
     open_quantity: pending.open_quantity,
     processed_quantity: "0",
     uom: pending.uom,
+    pack_type: pending.pack_type ?? null,
     movement_type_id: null,
     movement_code: null,
     movement_name: null,
@@ -593,7 +594,8 @@ export function formatItemQuantity(item) {
     item.open_quantity != null && item.open_quantity !== ""
       ? item.open_quantity
       : item.quantity;
-  return formatQuantityWithUom(qty, item.uom);
+  const uom = String(item.uom ?? "").trim();
+  return [formatQuantityWithUom(qty), uom].filter(Boolean).join(" ");
 }
 
 export function getPutawayDocumentKey(task) {

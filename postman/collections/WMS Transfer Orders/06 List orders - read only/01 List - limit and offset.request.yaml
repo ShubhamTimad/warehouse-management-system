@@ -1,0 +1,22 @@
+$kind: http-request
+name: 01 List - limit and offset
+method: GET
+url: '{{base_url}}/warehouse/transfer-orders?limit=20&offset=0'
+order: 1000
+headers:
+- key: Accept
+  value: application/json
+auth:
+  type: bearer
+  credentials:
+  - key: token
+    value: '{{web_token}}'
+queryParams:
+- key: limit
+  value: '20'
+- key: offset
+  value: '0'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: pm.test("HTTP 200", function () { pm.response.to.have.status(200); });

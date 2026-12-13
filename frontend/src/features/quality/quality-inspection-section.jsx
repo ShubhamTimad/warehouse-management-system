@@ -375,7 +375,7 @@ export function QualityInspectionSection({
       return;
     }
     if (view === "detail" && String(selectedGroupId) === detailId) return;
-    const match = groups.find(
+    const match = grGroups.find(
       (g) => String(g.id) === detailId || g.document_no === detailId,
     );
     if (match) {
@@ -383,7 +383,7 @@ export function QualityInspectionSection({
       setView("detail");
       onViewChange?.("detail", match.document_no);
     }
-  }, [detailId, groups]);
+  }, [detailId, grGroups]);
 
   function updateLineField(item, updates) {
     setLineFormMap((prev) => ({

@@ -1,0 +1,37 @@
+$kind: http-request
+name: 04 Refresh source quant UUID - never use a sample UUID
+method: GET
+url: '{{base_url}}/warehouse/inventory/quants?warehouse_code={{source_warehouse_code}}&bin_code={{source_bin_code}}&material_code={{material_code}}&limit=500&offset=0'
+order: 4000
+headers:
+- key: Accept
+  value: application/json
+auth:
+  type: bearer
+  credentials:
+  - key: token
+    value: '{{web_token}}'
+description: Helper outside the 15 transfer endpoints. Requires warehouse_ops.inventory.view. Choose a non-serial material
+  for the default empty serial_numbers example.
+queryParams:
+- key: warehouse_code
+  value: '{{source_warehouse_code}}'
+- key: bin_code
+  value: '{{source_bin_code}}'
+- key: material_code
+  value: '{{material_code}}'
+- key: limit
+  value: '500'
+- key: offset
+  value: '0'
+scripts:
+- type: beforeRequest
+  language: text/javascript
+  code: pm.environment.unset("source_quant_id");
+- type: afterResponse
+  language: text/javascript
+  code: "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });\nif (pm.response.code === 200) {\n  const\
+    \ row = pm.response.json().find(function (q) {\n    return q.material_code === pm.variables.get(\"material_code\") &&\
+    \ q.bin_code === pm.variables.get(\"source_bin_code\") &&\n      q.uom === pm.variables.get(\"uom\") && Number(q.available_qty)\
+    \ >= Number(pm.variables.get(\"quantity\"));\n  });\n  pm.test(\"A matching source quant has enough stock for one scenario\"\
+    , function () { pm.expect(row).to.exist; });\n  if (row) pm.environment.set(\"source_quant_id\", row.id);\n}"

@@ -172,6 +172,15 @@ export function LabelPrintInboundView({
     return lineItems[0] ?? null;
   }, [lineItems, selectedGoodsReceiptItem]);
 
+  const packType = String(activeLineItem?.pack_type || activeLineItem?.meta_json?.pack_type || "").trim();
+  const unitsPerPack = activeLineItem?.unit_per_pack
+    ?? activeLineItem?.meta_json?.unit_per_pack
+    ?? scopedPendingPrintItems.find((item) => item.item_id === activeLineItem?.id)?.unit_per_pack;
+  const packUom = String(activeLineItem?.uom || "").trim();
+  const packTypeDisplay = packType && unitsPerPack != null && unitsPerPack !== ""
+    ? `${formatQuantityWithUom(unitsPerPack)}${packUom ? ` ${packUom}` : ""} / ${packType}`
+    : packType || "—";
+
   const activePrintTarget = useMemo(() => {
     if (!activeLineItem) return null;
     if (printTarget?.itemId === activeLineItem.id && printTarget?.isSerialManaged) {
@@ -429,10 +438,10 @@ export function LabelPrintInboundView({
                     </p>
                   </div>
                   <div>
-                    {/* <p className="text-xs font-bold text-black dark:text-white">
-                      Printed Labels
-                    </p> */}
-                    {/* <p className="text-xs font-normal text-black dark:text-white">{printedCount}</p> */}
+                    <p className="text-xs font-bold text-black dark:text-white">Package Type</p>
+                    <p className="text-xs font-normal text-black dark:text-white">
+                      {packTypeDisplay}
+                    </p>
                   </div>
                 </div>
 

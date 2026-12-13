@@ -2,14 +2,16 @@
 from copy import deepcopy
 from typing import Annotated
 import uuid
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Body, Depends, Query
 from core.auth import CurrentUser, get_current_user
 from core.permissions import require_permission
 from modules.errors import ConflictError, NotFoundError
 from modules.warehouse.routers.common import get_actor_user_id, get_warehouse_ops_service, translate_warehouse_error
 from modules.warehouse.service import InvalidWarehouseOperationError, WarehouseOpsService
 from modules.warehouse.services import transfer_orders as service
-from modules.warehouse.transfer_order_schema import OrderCreate, ScanCreate, Execute, Receipt, DestinationScan, OrderPublic
+from modules.warehouse.transfer_order_schema import (
+    ACTION_REQUEST_EXAMPLES, OrderActionPublic, OrderCreate, ScanCreate, Execute, Receipt, DestinationScan, OrderPublic,
+)
 
 router = APIRouter(prefix="/transfer-orders", tags=["transfer-orders"])
 Svc = Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)]
@@ -28,6 +30,11 @@ def run(svc, callback):
     except Exception:
         svc._db.rollback()
         raise
+
+
+def run_action(svc, request_id: uuid.UUID, callback):
+    result = run(svc, callback)
+    return {**result, "request_id": str(request_id)}
 
 
 @router.get("", response_model=list[OrderPublic])
@@ -123,10 +130,11 @@ def release_order(order_id: uuid.UUID, svc: Svc, current: Actor, _: Write):
     return run(svc, release)
 
 
-@router.post("/{order_id}/scan", response_model=OrderPublic)
-def scan(order_id: uuid.UUID, payload: ScanCreate, svc: Svc, current: Actor, _: ScanPermission):
+@router.post("/{order_id}/scan", response_model=OrderActionPublic)
+def scan(order_id: uuid.UUID, payload: Annotated[ScanCreate, Body(openapi_examples=ACTION_REQUEST_EXAMPLES["scan"])],
+         svc: Svc, current: Actor, _: ScanPermission):
     actor = get_actor_user_id(current)
-    return run(svc, lambda: service.add_scan(svc, service.load(svc, order_id, actor, "source"), payload, actor))
+    return run_action(svc, payload.request_id, lambda: service.add_scan(svc, service.load(svc, order_id, actor, "source"), payload, actor))
 
 
 @router.delete("/{order_id}/scans/{scan_id}", response_model=OrderPublic)
@@ -173,22 +181,25 @@ def scan_destination(order_id: uuid.UUID, scan_id: uuid.UUID, payload: Destinati
     return run(svc, update)
 
 
-@router.post("/{order_id}/confirm", response_model=OrderPublic)
-def confirm(order_id: uuid.UUID, payload: Execute, svc: Svc, current: Actor, _: Write):
+@router.post("/{order_id}/confirm", response_model=OrderActionPublic)
+def confirm(order_id: uuid.UUID, payload: Annotated[Execute, Body(openapi_examples=ACTION_REQUEST_EXAMPLES["confirm"])],
+            svc: Svc, current: Actor, _: Write):
     actor = get_actor_user_id(current)
-    return run(svc, lambda: service.post(svc, service.load(svc, order_id, actor, "source"), payload, actor, "confirm"))
+    return run_action(svc, payload.request_id, lambda: service.post(svc, service.load(svc, order_id, actor, "source"), payload, actor, "confirm"))
 
 
-@router.post("/{order_id}/dispatch", response_model=OrderPublic)
-def dispatch(order_id: uuid.UUID, payload: Execute, svc: Svc, current: Actor, _: Write):
+@router.post("/{order_id}/dispatch", response_model=OrderActionPublic)
+def dispatch(order_id: uuid.UUID, payload: Annotated[Execute, Body(openapi_examples=ACTION_REQUEST_EXAMPLES["dispatch"])],
+             svc: Svc, current: Actor, _: Write):
     actor = get_actor_user_id(current)
-    return run(svc, lambda: service.post(svc, service.load(svc, order_id, actor, "source"), payload, actor, "dispatch"))
+    return run_action(svc, payload.request_id, lambda: service.post(svc, service.load(svc, order_id, actor, "source"), payload, actor, "dispatch"))
 
 
-@router.post("/{order_id}/receive", response_model=OrderPublic)
-def receive(order_id: uuid.UUID, payload: Receipt, svc: Svc, current: Actor, _: Write):
+@router.post("/{order_id}/receive", response_model=OrderActionPublic)
+def receive(order_id: uuid.UUID, payload: Annotated[Receipt, Body(openapi_examples=ACTION_REQUEST_EXAMPLES["receive"])],
+            svc: Svc, current: Actor, _: Write):
     actor = get_actor_user_id(current)
-    return run(svc, lambda: service.post(svc, service.load(svc, order_id, actor, "destination"), payload, actor, "receive"))
+    return run_action(svc, payload.request_id, lambda: service.post(svc, service.load(svc, order_id, actor, "destination"), payload, actor, "receive"))
 
 
 @router.post("/{order_id}/cancel", response_model=OrderPublic)

@@ -1,0 +1,20 @@
+$kind: http-request
+name: 05 Delete pending scan - no body
+method: DELETE
+url: '{{base_url}}/warehouse/transfer-orders/{{cleanup_order_id}}/scans/{{cleanup_scan_id}}'
+order: 5000
+headers:
+- key: Accept
+  value: application/json
+auth:
+  type: bearer
+  credentials:
+  - key: token
+    value: '{{mobile_token}}'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", function () { pm.response.to.have.status(200); });
+
+    if (pm.response.code === 200) pm.test("Pending scan removed", function () { pm.expect(pm.response.json().scans.length).to.eql(0);
+    });'

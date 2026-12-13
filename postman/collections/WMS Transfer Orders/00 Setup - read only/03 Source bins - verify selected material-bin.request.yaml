@@ -1,0 +1,24 @@
+$kind: http-request
+name: 03 Source bins - verify selected material/bin
+method: GET
+url: '{{base_url}}/warehouse/transfer-orders/source-bins?warehouse_code={{source_warehouse_code}}&storage_location_code={{source_storage_location_code}}&material_code={{material_code}}'
+order: 3000
+headers:
+- key: Accept
+  value: application/json
+auth:
+  type: bearer
+  credentials:
+  - key: token
+    value: '{{web_token}}'
+queryParams:
+- key: warehouse_code
+  value: '{{source_warehouse_code}}'
+- key: storage_location_code
+  value: '{{source_storage_location_code}}'
+- key: material_code
+  value: '{{material_code}}'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: pm.test("HTTP 200", function () { pm.response.to.have.status(200); });
