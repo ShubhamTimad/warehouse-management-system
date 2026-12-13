@@ -26,7 +26,7 @@ class StartupErrorBoundary extends React.Component {
         <main className="screen-center">
           <div className="loading-panel">
             <div className="form-error">
-              <strong>Application failed to start.</strong>
+              <strong>Application Failed to Start.</strong>
               <div>{this.state.error.message}</div>
             </div>
           </div>
@@ -41,7 +41,7 @@ class StartupErrorBoundary extends React.Component {
 const rootElement = document.getElementById("root");
 
 if (!rootElement) {
-  throw new Error("Root element #root was not found.");
+  throw new Error("Root Element #root Was Not Found.");
 }
 
 ReactDOM.createRoot(rootElement).render(

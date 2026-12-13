@@ -1,0 +1,124 @@
+{
+  "unauthenticated_readme_directory_escape": {
+    "status": 200,
+    "matches_repository_readme": true
+  },
+  "unauthenticated_integration/root": {
+    "read_status": 200,
+    "dummy_secret_exposed": true,
+    "write_status": 200,
+    "setting_modified": true
+  },
+  "unauthenticated_integration/api": {
+    "read_status": 200,
+    "dummy_secret_exposed": true,
+    "write_status": 200,
+    "setting_modified": true
+  },
+  "unauthenticated_logs": {
+    "status": 200,
+    "dummy_bearer_exposed": true
+  },
+  "integration_page_size_bypasses_limit": {
+    "status": 200
+  },
+  "unauthenticated_admin_features": {
+    "patch_status": 200,
+    "delete_status": 204,
+    "deleted": true
+  },
+  "foreign_warehouse_physical_scan_create": {
+    "status": 201
+  },
+  "foreign_warehouse_physical_scan_read": {
+    "status": 200
+  },
+  "foreign_warehouse_inventory_count_create": {
+    "status": 201
+  },
+  "foreign_warehouse_inventory_count_read": {
+    "status": 200
+  },
+  "missing_physical_scan_session": {
+    "status": 500
+  },
+  "missing_supplier_return": {
+    "status": 404
+  },
+  "qi_get_creates_records_outside_requested_warehouse": {
+    "status": 200,
+    "created": 1,
+    "foreign_rows_read": 1,
+    "foreign_status": 200
+  },
+  "foreign_warehouse_labels_read": {
+    "status": 500,
+    "contains_foreign_label": false,
+    "diagnostic": "AttributeError: 'WarehouseDocumentItem' object has no attribute 'pack_type'"
+  },
+  "pending_print_packaging_regression": {
+    "status": 500,
+    "packaging_stored_in_meta_json": true,
+    "orm_has_pack_type": false
+  },
+  "label_print_commits_then_response_fails": {
+    "error": "AttributeError: 'WarehouseDocumentItem' object has no attribute 'pack_type'",
+    "labels_created": 1
+  },
+  "revoked_access_session_rejected": false,
+  "credential_rotation": {
+    "old_still_accepted": true,
+    "new_accepted": false
+  },
+  "outbound_disabled_and_all_receivers_fail": {
+    "attempted_destinations": 4,
+    "status": "SENT_OK"
+  },
+  "retry_only_changes_status": {
+    "inbound_status": "PROCESSED",
+    "documents_created": 0,
+    "outbound_status": "SENT_OK",
+    "outbound_network_attempts": 0
+  },
+  "mfa_enabled_login": {
+    "succeeded": false,
+    "error": "NameError",
+    "missing_symbol": "name 'MfaService' is not defined"
+  },
+  "physical_inventory_history_response": {
+    "stored_events": 1,
+    "returned_events": 0,
+    "returned_counted_serials": 0
+  },
+  "recount_serial_scan": {
+    "succeeded": false,
+    "error": "NameError",
+    "missing_symbol": "name 'MaterialSerial' is not defined"
+  },
+  "missing_supplier_return_pdf": {
+    "status": 500
+  },
+  "mobile_submit_for_approval_path": {
+    "status": 404
+  },
+  "bin_code_only_lookup": {
+    "matching_bins": 2,
+    "selects_foreign_duplicate": false,
+    "warehouse_argument_supported": false
+  },
+  "disabled_account": {
+    "permission_check_allowed": true,
+    "refresh_allowed_with_valid_session": true
+  },
+  "erp_snapshot_quantity_semantics": {
+    "physical": "10",
+    "allocated": "8",
+    "reported_total": "18"
+  },
+  "transfer_with_reserved_stock": {
+    "succeeded": true,
+    "physical": "7.000",
+    "allocated": "8.000"
+  },
+  "captcha_arbitrary_string_accepted": true
+}

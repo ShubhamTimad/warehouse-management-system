@@ -14,11 +14,12 @@ import { ImageLightboxModal } from "@/components/ui/image-lightbox-modal";
 import { MaterialDocViewerModal } from "./material-doc-viewer-modal";
 import { PageLoader } from "@/components/ui/page-loader";
 import {
+  AdminPrimaryButton,
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-  DetailBackButton,
+  DetailPageHeader,
 } from "@/components/layout/admin-ui";
 import {
   AdminTableBodyRow,
@@ -264,58 +265,40 @@ export function MaterialMasterDetailView({
   }, [quants, goodsReceipts, movementHistory, material.base_uom]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
-      {/* 1. HERO HEADER CARD */}
-      <div className="rounded-[var(--app-radius-surface)] border border-border/70 bg-card p-5 shadow-2xs">
-        <div className="flex items-start gap-4">
-          <DetailBackButton
-            onClick={onBack}
-            className="-ml-2 mt-1 shrink-0 text-foreground hover:text-foreground"
-          />
-
-          {/* Material Image */}
-          {material.image_url ? (
-            <button
-              type="button"
-              onClick={() => setIsImageOpen(true)}
-              title="Click to enlarge image"
-              className="group relative size-20 shrink-0 overflow-hidden rounded-2xl border border-border/80 bg-muted/20 shadow-xs transition-all hover:ring-2 hover:ring-primary/50 cursor-pointer text-left"
-            >
-              <img
-                src={material.image_url}
-                alt={material.material_name}
-                className="size-full object-cover transition-transform duration-200 group-hover:scale-105"
-              />
-              <div className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100">
-                <ZoomIn className="size-5 text-white drop-shadow-md" />
-              </div>
-            </button>
-          ) : (
-            <div className="flex size-20 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary border border-primary/20">
-              <Package className="size-8" aria-hidden />
-            </div>
-          )}
-
-          {/* Info */}
-          <div className="min-w-0 flex-1 flex flex-col justify-center">
-            <h1 className="text-xl font-bold tracking-tight text-foreground">
-              {material.material_name}
-            </h1>
+    <div className="flex min-h-0 flex-1 flex-col gap-4 pb-6">
+      <DetailPageHeader
+        title={
+          <div className="flex items-start justify-between gap-4">
+            <span>{material.material_name}</span>
+            {material.image_url ? (
+              <button
+                type="button"
+                onClick={() => setIsImageOpen(true)}
+                title="Click to Enlarge Image"
+                className="group relative size-14 shrink-0 overflow-hidden rounded-lg border border-border/80 bg-card shadow-xs transition-all hover:ring-2 hover:ring-primary/50 cursor-pointer"
+              >
+                <img
+                  src={material.image_url}
+                  alt={material.material_name}
+                  className="size-full object-cover transition-transform duration-200 group-hover:scale-105"
+                />
+                <div className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100">
+                  <ZoomIn className="size-4 text-white drop-shadow-md" />
+                </div>
+              </button>
+            ) : null}
           </div>
-
-          {canEdit && onEdit ? (
-            <Button
-              type="button"
-              size="sm"
-              className="h-8 shrink-0 gap-1.5"
-              onClick={onEdit}
-            >
-              <Pencil className="size-4" aria-hidden />
+        }
+        actions={
+          canEdit && onEdit ? (
+            <AdminPrimaryButton type="button" className="h-9 gap-1.5" onClick={onEdit}>
+              <Pencil className="size-3.5" aria-hidden />
               Edit
-            </Button>
-          ) : null}
-        </div>
-      </div>
+            </AdminPrimaryButton>
+          ) : null
+        }
+        onBack={onBack}
+      />
 
       {/* 2. MATERIAL PROFILE CARD */}
       <div className="rounded-[var(--app-radius-surface)] border border-border/70 bg-card p-5 shadow-2xs space-y-4">
@@ -358,7 +341,7 @@ export function MaterialMasterDetailView({
                         type="button"
                         onClick={() => handleOpenDocViewer(att)}
                         className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/30 px-2.5 py-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 hover:underline transition-all cursor-pointer text-left"
-                        title="Click to view uploaded file"
+                        title="Click to View Uploaded File"
                       >
                         <FileText className="size-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
                         <span className="truncate max-w-[220px]">{att.name || `Attachment ${idx + 1}`}</span>
@@ -370,7 +353,7 @@ export function MaterialMasterDetailView({
                         download={att.name || `${material.material_code}-attachment-${idx + 1}`}
                         target="_blank"
                         rel="noreferrer"
-                        title="Download file"
+                        title="Download File"
                         className="inline-flex size-7 items-center justify-center rounded-md border border-border/60 hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                       >
                         <Download className="size-3.5" />
@@ -432,7 +415,7 @@ export function MaterialMasterDetailView({
             <h2 className="text-sm font-bold text-foreground">Stock by Location</h2>
           </div>
           <span className="text-xs font-medium text-muted-foreground">
-            {stockRows.length} {stockRows.length === 1 ? "entry" : "entries"}
+            {stockRows.length} Entry
           </span>
         </div>
 
@@ -441,13 +424,13 @@ export function MaterialMasterDetailView({
             <AdminTableHeaderRow>
               <AdminTableHeadCell>WH</AdminTableHeadCell>
               <AdminTableHeadCell>SL</AdminTableHeadCell>
-              <AdminTableHeadCell>RACK</AdminTableHeadCell>
-              <AdminTableHeadCell>BIN</AdminTableHeadCell>
+              <AdminTableHeadCell>Rack</AdminTableHeadCell>
+              <AdminTableHeadCell>Bin</AdminTableHeadCell>
               <AdminTableHeadCell>GR No.</AdminTableHeadCell>
-              <AdminTableHeadCell>BATCH</AdminTableHeadCell>
-              <AdminTableHeadCell>MFG</AdminTableHeadCell>
-              <AdminTableHeadCell>EXPIRY</AdminTableHeadCell>
-              <AdminTableHeadCell className="!text-left">AVAILABLE QTY</AdminTableHeadCell>
+              <AdminTableHeadCell>Batch</AdminTableHeadCell>
+              <AdminTableHeadCell>Mfg</AdminTableHeadCell>
+              <AdminTableHeadCell>Expiry</AdminTableHeadCell>
+              <AdminTableHeadCell className="!text-left">Available Qty</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>

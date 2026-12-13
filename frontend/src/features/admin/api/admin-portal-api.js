@@ -1,4 +1,5 @@
 import { api } from "../../../lib/api";
+import { isScanModeRfid, scanModeFromRfid } from "../utils";
 
 export {
   createMaterial,
@@ -295,7 +296,12 @@ export function createWarehouse(warehouseForm) {
     warehouse_name: (warehouseForm.warehouse_name || "").trim(),
     description: warehouseForm.description?.trim() || null,
     is_quality_inspection_enabled: Boolean(warehouseForm.is_quality_inspection_enabled),
-    is_rfid_enabled: Boolean(warehouseForm.is_rfid_enabled),
+    material_scan_mode: scanModeFromRfid(
+      isScanModeRfid(warehouseForm.material_scan_mode, warehouseForm.is_rfid_enabled),
+    ),
+    bin_scan_mode: scanModeFromRfid(
+      isScanModeRfid(warehouseForm.bin_scan_mode, warehouseForm.is_rfid_enabled),
+    ),
   };
 
   return api.post("/admin/warehouses", payload, { auth: true });
@@ -401,8 +407,15 @@ export function updateWarehouse(id, warehouseForm) {
   if (warehouseForm.is_quality_inspection_enabled !== undefined) {
     payload.is_quality_inspection_enabled = Boolean(warehouseForm.is_quality_inspection_enabled);
   }
-  if (warehouseForm.is_rfid_enabled !== undefined) {
-    payload.is_rfid_enabled = Boolean(warehouseForm.is_rfid_enabled);
+  if (warehouseForm.material_scan_mode !== undefined) {
+    payload.material_scan_mode = scanModeFromRfid(
+      isScanModeRfid(warehouseForm.material_scan_mode),
+    );
+  }
+  if (warehouseForm.bin_scan_mode !== undefined) {
+    payload.bin_scan_mode = scanModeFromRfid(
+      isScanModeRfid(warehouseForm.bin_scan_mode),
+    );
   }
   return api.patch(`/admin/warehouses/${id}`, payload, { auth: true });
 }
@@ -412,7 +425,21 @@ export function setWarehouseQualityInspection(id, enabled) {
 }
 
 export function setWarehouseRfid(id, enabled) {
-  return api.patch(`/admin/warehouses/${id}`, { is_rfid_enabled: Boolean(enabled) }, { auth: true });
+  const mode = scanModeFromRfid(enabled);
+  return api.patch(
+    `/admin/warehouses/${id}`,
+    { material_scan_mode: mode, bin_scan_mode: mode },
+    { auth: true },
+  );
+}
+
+export function setWarehouseScanMode(id, field, enabled) {
+  const key = field === "bin" ? "bin_scan_mode" : "material_scan_mode";
+  return api.patch(
+    `/admin/warehouses/${id}`,
+    { [key]: scanModeFromRfid(enabled) },
+    { auth: true },
+  );
 }
 
 export function deleteWarehouse(id) {

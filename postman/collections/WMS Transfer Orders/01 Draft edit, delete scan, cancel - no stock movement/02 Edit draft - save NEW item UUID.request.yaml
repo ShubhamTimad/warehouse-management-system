@@ -1,0 +1,29 @@
+$kind: http-request
+name: 02 Edit draft - save NEW item UUID
+method: PATCH
+url: '{{base_url}}/warehouse/transfer-orders/{{cleanup_order_id}}'
+order: 2000
+headers:
+- key: Accept
+  value: application/json
+- key: Content-Type
+  value: application/json
+auth:
+  type: bearer
+  credentials:
+  - key: token
+    value: '{{web_token}}'
+body:
+  type: json
+  content: "{\n  \"transfer_type\": \"BIN\",\n  \"source_warehouse_code\": \"{{source_warehouse_code}}\",\n  \"destination_warehouse_code\"\
+    : \"{{source_warehouse_code}}\",\n  \"source_storage_location_code\": \"{{source_storage_location_code}}\",\n  \"destination_storage_location_code\"\
+    : \"{{source_storage_location_code}}\",\n  \"remarks\": \"API test - BIN - edited draft\",\n  \"items\": [\n    {\n  \
+    \    \"source_bin_code\": \"{{source_bin_code}}\",\n      \"material_code\": \"{{material_code}}\",\n      \"quantity\"\
+    : \"{{quantity}}\",\n      \"uom\": \"{{uom}}\"\n    }\n  ]\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });\nif (pm.response.code === 200) pm.test(\"\
+    Status DRAFT\", function () { pm.expect(pm.response.json().status).to.eql(\"DRAFT\"); });\nif (pm.response.code === 200)\
+    \ {\n  const order = pm.response.json();\n  pm.environment.set(\"cleanup_order_id\", order.id);\n  pm.environment.set(\"\
+    cleanup_item_id\", order.items[0].id);\n}"

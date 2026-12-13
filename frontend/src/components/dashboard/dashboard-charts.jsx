@@ -26,13 +26,16 @@ import {
 import { AdminTablePagination } from "@/components/layout/list-page-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { AppSelect } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import {
+  GAUGE,
+  GAUGE_HEIGHT,
+  GAUGE_INNER_TRACK_PATH,
+  GAUGE_TRACK_PATH,
+  GAUGE_WIDTH,
+  gaugeArcs,
+} from "@/components/dashboard/dashboard-gauge-math";
 
 function isoDay(value) {
   if (!value) return "";
@@ -110,6 +113,273 @@ function getReservationIsoDate(reservation) {
   return isoDay(raw);
 }
 
+function getTimeframeDates(timeframe) {
+  if (!timeframe || timeframe === "all") return {};
+  const now = new Date();
+  const nowYear = now.getFullYear();
+  const nowMonth = String(now.getMonth() + 1).padStart(2, "0");
+  const todayIso = `${nowYear}-${nowMonth}-${String(now.getDate()).padStart(2, "0")}`;
+
+  if (timeframe === "day") {
+    return { fromDate: todayIso, toDate: todayIso };
+  }
+
+  if (timeframe === "week") {
+    const currentDay = now.getDay();
+    const distanceToMonday = (currentDay + 6) % 7;
+    const monday = new Date(nowYear, now.getMonth(), now.getDate() - distanceToMonday);
+    const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+    const mondayIso = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, "0")}-${String(monday.getDate()).padStart(2, "0")}`;
+    const sundayIso = `${sunday.getFullYear()}-${String(sunday.getMonth() + 1).padStart(2, "0")}-${String(sunday.getDate()).padStart(2, "0")}`;
+    return { fromDate: mondayIso, toDate: sundayIso };
+  }
+
+  if (timeframe === "month") {
+    const lastDayOfMonth = new Date(nowYear, now.getMonth() + 1, 0).getDate();
+    const monthStartIso = `${nowYear}-${nowMonth}-01`;
+    const monthEndIso = `${nowYear}-${nowMonth}-${String(lastDayOfMonth).padStart(2, "0")}`;
+    return { fromDate: monthStartIso, toDate: monthEndIso };
+  }
+
+  return {};
+}
+
+function isReservationInTimeframe(reservation, timeframe) {
+  if (!timeframe || timeframe === "all") return true;
+  const dayStr = getReservationIsoDate(reservation);
+  if (!dayStr) return false;
+
+  const now = new Date();
+  const nowYear = now.getFullYear();
+  const nowMonth = String(now.getMonth() + 1).padStart(2, "0");
+  const todayIso = `${nowYear}-${nowMonth}-${String(now.getDate()).padStart(2, "0")}`;
+
+  if (timeframe === "day") {
+    return dayStr === todayIso;
+  }
+
+  if (timeframe === "week") {
+    const currentDay = now.getDay();
+    const distanceToMonday = (currentDay + 6) % 7;
+    const monday = new Date(nowYear, now.getMonth(), now.getDate() - distanceToMonday);
+    const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+    const mondayIso = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, "0")}-${String(monday.getDate()).padStart(2, "0")}`;
+    const sundayIso = `${sunday.getFullYear()}-${String(sunday.getMonth() + 1).padStart(2, "0")}-${String(sunday.getDate()).padStart(2, "0")}`;
+    return dayStr >= mondayIso && dayStr <= sundayIso;
+  }
+
+  if (timeframe === "month") {
+    const lastDayOfMonth = new Date(nowYear, now.getMonth() + 1, 0).getDate();
+    const monthStartIso = `${nowYear}-${nowMonth}-01`;
+    const monthEndIso = `${nowYear}-${nowMonth}-${String(lastDayOfMonth).padStart(2, "0")}`;
+    return dayStr >= monthStartIso && dayStr <= monthEndIso;
+  }
+
+  return true;
+}
+
+/**
+ * 1. Storage Bin Capacity Donut Chart Component
+ */
+/**
+ * 1. Issued and Reservation Against Order Donut Chart Component
+ */
+function SemiCircleGaugeCard({
+  icon: Icon,
+  title,
+  headerRight = null,
+  kpis = [],
+  segments = [],
+  centerValue = 0,
+  centerLabel = "",
+  onCenterClick,
+  hoveredKey,
+  onHoverKey,
+  className,
+}) {
+  const slices = segments.map((seg) => ({
+    name: seg.key,
+    label: seg.label,
+    value: Number(seg.value) || 0,
+    color: seg.color,
+    onClick: seg.onClick,
+    title: seg.title,
+  }));
+  const total = slices.reduce((sum, sl) => sum + sl.value, 0);
+  const arcs = gaugeArcs(slices);
+  const activeSlice = hoveredKey ? slices.find((sl) => sl.name === hoveredKey) : null;
+  const readoutValue = activeSlice
+    ? Number(activeSlice.value || 0).toLocaleString()
+    : Number(centerValue || 0).toLocaleString();
+  const readoutCaption = activeSlice ? activeSlice.label : centerLabel;
+
+  return (
+    <section
+      className={cn(
+        "@container flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-card shadow-[var(--app-shadow-surface)] transition-shadow duration-200 hover:shadow-[var(--app-shadow-elevated)]",
+        className,
+      )}
+    >
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-muted/15 px-5 py-3.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-primary" aria-hidden>
+            <Icon className="size-[1.125rem]" />
+          </div>
+          <h3 className="truncate text-[15px] leading-snug font-semibold tracking-tight text-foreground">
+            {title}
+          </h3>
+        </div>
+        {headerRight}
+      </div>
+
+      <div className="grid flex-1 grid-cols-1 items-center gap-6 px-5 py-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+        <div className="flex min-w-0 flex-col items-center">
+          <div
+            className={cn("relative w-full max-w-[230px]", onCenterClick && "cursor-pointer")}
+            onClick={() => onCenterClick?.()}
+          >
+            <svg
+              viewBox={`0 0 ${GAUGE_WIDTH} ${GAUGE_HEIGHT}`}
+              className="block h-auto w-full overflow-visible"
+              role="img"
+              aria-label={title}
+            >
+              <path
+                d={GAUGE_INNER_TRACK_PATH}
+                fill="none"
+                stroke="var(--gauge-track)"
+                strokeWidth="1.5"
+                strokeDasharray="3 4"
+                strokeLinecap="round"
+                opacity="0.7"
+              />
+              <path
+                d={GAUGE_TRACK_PATH}
+                fill="none"
+                stroke="var(--gauge-track)"
+                strokeWidth={GAUGE.stroke}
+                strokeLinecap="round"
+              />
+              {arcs.map((arc) => {
+                const seg = slices.find((sl) => sl.name === arc.name);
+                const isActive = hoveredKey === arc.name;
+                const dimmed = hoveredKey != null && !isActive;
+                return (
+                  <path
+                    key={arc.name}
+                    d={arc.d}
+                    fill="none"
+                    stroke={arc.color}
+                    strokeWidth={isActive ? GAUGE.stroke + 2.5 : GAUGE.stroke}
+                    strokeLinecap="round"
+                    opacity={dimmed ? 0.35 : 1}
+                    className="cursor-pointer transition-all duration-200"
+                    onMouseEnter={() => onHoverKey?.(arc.name)}
+                    onMouseLeave={() => onHoverKey?.(null)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      seg?.onClick?.();
+                    }}
+                  />
+                );
+              })}
+            </svg>
+            <div className="pointer-events-none absolute inset-x-0 bottom-1 flex flex-col items-center text-center">
+              <span className="text-[1.75rem] leading-none font-bold tabular-nums tracking-tight text-foreground">
+                {readoutValue}
+              </span>
+              {readoutCaption ? (
+                <span className="mt-1.5 max-w-[9rem] truncate text-xs font-medium text-foreground/65">
+                  {readoutCaption}
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
+            {slices.map((sl) => {
+              const pct = total > 0 ? Math.round((sl.value / total) * 100) : 0;
+              const isActive = hoveredKey === sl.name;
+              return (
+                <button
+                  key={sl.name}
+                  type="button"
+                  onClick={() => sl.onClick?.()}
+                  onMouseEnter={() => onHoverKey?.(sl.name)}
+                  onMouseLeave={() => onHoverKey?.(null)}
+                  className={cn(
+                    "inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-foreground/75 transition-opacity",
+                    hoveredKey != null && !isActive && "opacity-45",
+                  )}
+                >
+                  <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: sl.color }} aria-hidden />
+                  <span>{sl.label}</span>
+                  <span className="tabular-nums text-foreground/55">{pct}%</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2.5">
+          {kpis.map((kpi) => {
+            const seg = slices.find((sl) => sl.name === kpi.key);
+            const isHighlighted = hoveredKey === kpi.key || kpi.active;
+            return (
+              <button
+                key={kpi.key}
+                type="button"
+                onClick={kpi.onClick}
+                onMouseEnter={() => onHoverKey?.(kpi.key)}
+                onMouseLeave={() => onHoverKey?.(null)}
+                title={kpi.title}
+                className={cn(
+                  "flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-left transition-colors duration-150",
+                  isHighlighted
+                    ? "border-border bg-muted/55"
+                    : "border-border/60 bg-muted/20 hover:bg-muted/35",
+                )}
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    className="size-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: seg?.color || "var(--primary)" }}
+                    aria-hidden
+                  />
+                  <span className="truncate text-xs font-medium text-foreground/70">
+                    {kpi.label}
+                  </span>
+                </div>
+                <span className="shrink-0 text-lg leading-none font-bold tabular-nums tracking-tight text-foreground">
+                  {Number(kpi.value || 0).toLocaleString()}
+                </span>
+              </button>
+            );
+          })}
+
+          {centerLabel ? (
+            <button
+              type="button"
+              onClick={() => onCenterClick?.()}
+              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/20 px-3.5 py-2.5 text-left transition-colors duration-150 hover:border-border hover:bg-muted/45"
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="size-2.5 shrink-0 rounded-full bg-foreground/20" aria-hidden />
+                <span className="truncate text-xs font-medium text-foreground/70">
+                  {centerLabel}
+                </span>
+              </div>
+              <span className="shrink-0 text-lg leading-none font-bold tabular-nums tracking-tight text-foreground">
+                {Number(centerValue || 0).toLocaleString()}
+              </span>
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function isReservationInDateRange(reservation, fromDate, toDate) {
   if (!fromDate && !toDate) return true;
   const dayStr = getReservationIsoDate(reservation);
@@ -146,176 +416,138 @@ function ChartDateRangeControls({ fromDate, toDate, onFromChange, onToChange }) 
   );
 }
 
-/**
- * 1. Storage Bin Capacity Donut Chart Component
- */
-/**
- * 1. Issued and Reservation Against Order Donut Chart Component
- */
-function SemiCircleGaugeCard({
-  icon: Icon,
-  title,
-  headerRight = null,
-  kpis = [],
-  segments = [],
-  centerValue = 0,
-  centerLabel = "",
-  onCenterClick,
-  hoveredKey,
-  onHoverKey,
-  className,
-}) {
-  const radius = 96;
-  const halfCircumference = Math.PI * radius;
-  const total = segments.reduce((sum, seg) => sum + (Number(seg.value) || 0), 0);
+function parseLocalIsoDate(value) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const [y, m, d] = value.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
 
-  let runningOffset = 0;
-  const computedSegments = segments.map((seg) => {
-    const val = Number(seg.value) || 0;
-    const arcLength = total > 0 ? (val / total) * halfCircumference : 0;
-    const offset = -runningOffset;
-    runningOffset += arcLength;
-    return { ...seg, val, arcLength, offset };
+function buildReceiptBuckets(receipts, getGrDay, timeframe, fromDate, toDate) {
+  const today = new Date();
+  const hasRange = Boolean(fromDate || toDate);
+  const filteredReceipts = hasRange
+    ? receipts.filter((r) => {
+      const day = getGrDay(r);
+      if (!day) return false;
+      if (fromDate && day < fromDate) return false;
+      if (toDate && day > toDate) return false;
+      return true;
+    })
+    : receipts;
+
+  let start = parseLocalIsoDate(fromDate);
+  let end = parseLocalIsoDate(toDate);
+  if (start && !end) end = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  if (!start && end) start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 6);
+  if (start && end && start > end) [start, end] = [end, start];
+
+  const anchor = end || start || today;
+  const anchorYear = anchor.getFullYear();
+  const anchorMonth = String(anchor.getMonth() + 1).padStart(2, "0");
+
+  const sumMatching = (fromIso, toIso) => {
+    const matching = filteredReceipts.filter((r) => {
+      const day = getGrDay(r);
+      return day && day >= fromIso && day <= toIso;
+    });
+    return {
+      matching,
+      value: matching.reduce((sum, row) => sum + Number(row.count ?? 1), 0),
+    };
+  };
+
+  if (timeframe === "week") {
+    const monthName = anchor.toLocaleString("en-US", { month: "short" });
+    const lastDayOfMonth = new Date(anchorYear, anchor.getMonth() + 1, 0).getDate();
+    const buckets = [
+      { label: "Week 1", subtitle: `Week 1 (${monthName})`, fromDate: `${anchorYear}-${anchorMonth}-01`, toDate: `${anchorYear}-${anchorMonth}-07` },
+      { label: "Week 2", subtitle: `Week 2 (${monthName})`, fromDate: `${anchorYear}-${anchorMonth}-08`, toDate: `${anchorYear}-${anchorMonth}-14` },
+      { label: "Week 3", subtitle: `Week 3 (${monthName})`, fromDate: `${anchorYear}-${anchorMonth}-15`, toDate: `${anchorYear}-${anchorMonth}-21` },
+      { label: "Week 4", subtitle: `Week 4 (${monthName})`, fromDate: `${anchorYear}-${anchorMonth}-22`, toDate: `${anchorYear}-${anchorMonth}-${String(lastDayOfMonth).padStart(2, "0")}` },
+    ];
+    const data = buckets.map((bucket) => {
+      const { matching, value } = sumMatching(bucket.fromDate, bucket.toDate);
+      return { ...bucket, value, receipts: matching };
+    });
+    return {
+      labels: data.map((b) => b.label),
+      data,
+      titleSubtitle: `Good Receipt Trend (${monthName} ${anchorYear})`,
+    };
+  }
+
+  if (timeframe === "month") {
+    const labels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const data = labels.map((label, idx) => {
+      const monthNum = String(idx + 1).padStart(2, "0");
+      const lastDay = new Date(anchorYear, idx + 1, 0).getDate();
+      const bFrom = `${anchorYear}-${monthNum}-01`;
+      const bTo = `${anchorYear}-${monthNum}-${String(lastDay).padStart(2, "0")}`;
+      const { matching, value } = sumMatching(bFrom, bTo);
+      return { label, value, subtitle: `${label} ${anchorYear}`, receipts: matching, fromDate: bFrom, toDate: bTo };
+    });
+    return {
+      labels,
+      data,
+      titleSubtitle: `Good Receipt Trend (${anchorYear})`,
+    };
+  }
+
+  if (timeframe === "year") {
+    const labels = [
+      String(anchorYear - 3),
+      String(anchorYear - 2),
+      String(anchorYear - 1),
+      String(anchorYear),
+    ];
+    const data = labels.map((yearStr) => {
+      const bFrom = `${yearStr}-01-01`;
+      const bTo = `${yearStr}-12-31`;
+      const { matching, value } = sumMatching(bFrom, bTo);
+      return { label: yearStr, value, subtitle: `Year: ${yearStr}`, receipts: matching, fromDate: bFrom, toDate: bTo };
+    });
+    return {
+      labels,
+      data,
+      titleSubtitle: "Good Receipt Trend",
+    };
+  }
+
+  // Day view: rolling 7 days backwards from anchor date (e.g. Wed, Tue, Mon, Sun, Sat, Fri, Thu)
+  const data = Array.from({ length: 7 }, (_, offset) => {
+    const dayDate = new Date(anchorYear, anchor.getMonth(), anchor.getDate() - offset);
+    const label = dayDate.toLocaleDateString("en-US", { weekday: "short" });
+    const dateStr = dayDate.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const dayIso = isoDay(dayDate);
+    const { matching, value } = sumMatching(dayIso, dayIso);
+    return {
+      label,
+      value,
+      subtitle: `${label} (${dateStr})`,
+      receipts: matching,
+      fromDate: dayIso,
+      toDate: dayIso,
+    };
   });
 
-  // Paint non-hovered larger segments first so small active slices and hovered slices stay crisp on top
-  const renderOrder = [...computedSegments]
-    .filter((seg) => seg.val > 0 && seg.arcLength > 0)
-    .sort((a, b) => {
-      const aHov = hoveredKey === a.key ? 1 : 0;
-      const bHov = hoveredKey === b.key ? 1 : 0;
-      if (aHov !== bHov) return aHov - bHov;
-      return b.val - a.val;
-    });
-
-  return (
-    <div
-      className={cn(
-        "flex h-full flex-col rounded-[8px] border border-slate-200/90 bg-white p-2.5 shadow-xs transition-all hover:shadow-md xl:p-3.5",
-        className,
-      )}
-    >
-      {/* Header */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-slate-100 pb-1.5">
-        <div className="flex items-center gap-2">
-          <div className="flex size-6 items-center justify-center rounded-[6px] border border-slate-200 bg-slate-100 text-slate-700 xl:size-7">
-            <Icon className="size-3.5" />
-          </div>
-          <h3 className="text-sm font-bold text-slate-900 xl:text-[15px]">{title}</h3>
-        </div>
-        {headerRight}
-      </div>
-
-      {/* Top KPI Summary Strip */}
-      <div
-        className={cn(
-          "mt-1.5 grid shrink-0 divide-x divide-slate-200/80",
-          kpis.length === 3 ? "grid-cols-3" : "grid-cols-2",
-        )}
-      >
-        {kpis.map((kpi) => {
-          const isHighlighted = hoveredKey === kpi.key || kpi.active;
-          return (
-            <button
-              key={kpi.key}
-              type="button"
-              onClick={kpi.onClick}
-              onMouseEnter={() => onHoverKey?.(kpi.key)}
-              onMouseLeave={() => onHoverKey?.(null)}
-              title={kpi.title}
-              className={cn(
-                "group flex cursor-pointer flex-col items-center justify-center px-2 py-0.5 text-center transition-colors focus:outline-none",
-                isHighlighted && "bg-slate-50/80 rounded-md",
-              )}
-            >
-              <span className="text-base font-extrabold leading-tight tracking-tight text-slate-900 tabular-nums xl:text-lg">
-                {Number(kpi.value || 0).toLocaleString()}
-              </span>
-              <span className="mt-0.5 truncate text-[10px] font-medium text-slate-500 transition-colors group-hover:text-blue-600 xl:text-[11px]">
-                {kpi.label}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Semi-Circle Gauge Arc */}
-      <div className="relative flex min-h-0 flex-1 items-center justify-center pt-1">
-        <div className="relative flex h-full max-h-[156px] w-full max-w-[290px] items-center justify-center [@media(min-height:860px)]:2xl:max-h-[184px] [@media(min-height:860px)]:2xl:max-w-[340px]">
-          <svg className="h-full w-full overflow-visible" viewBox="0 0 236 128">
-            {/* Base Rounded Track */}
-            <path
-              d="M 22 112 A 96 96 0 0 1 214 112"
-              fill="none"
-              stroke="#e2e8f0"
-              strokeWidth="19"
-              strokeLinecap="round"
-            />
-            {renderOrder.map((seg) => {
-              const isHighlighted = hoveredKey === seg.key || seg.active;
-              return (
-                <path
-                  key={seg.key}
-                  d="M 22 112 A 96 96 0 0 1 214 112"
-                  fill="none"
-                  stroke={seg.color}
-                  strokeWidth={isHighlighted ? 22 : 19}
-                  strokeLinecap="round"
-                  strokeDasharray={`${seg.arcLength} ${halfCircumference}`}
-                  strokeDashoffset={seg.offset}
-                  className="cursor-pointer transition-all duration-300 hover:opacity-90"
-                  onMouseEnter={() => onHoverKey?.(seg.key)}
-                  onMouseLeave={() => onHoverKey?.(null)}
-                  onClick={seg.onClick}
-                />
-              );
-            })}
-          </svg>
-
-          {/* Center Value (Count, no percentage) */}
-          <div
-            role={onCenterClick ? "button" : undefined}
-            tabIndex={onCenterClick ? 0 : undefined}
-            onClick={onCenterClick}
-            onKeyDown={(e) => {
-              if (onCenterClick && (e.key === "Enter" || e.key === " ")) {
-                e.preventDefault();
-                onCenterClick();
-              }
-            }}
-            className={cn(
-              "absolute inset-x-0 bottom-2.5 flex flex-col items-center justify-center text-center",
-              onCenterClick ? "cursor-pointer" : "pointer-events-none",
-            )}
-          >
-            <span className="text-lg font-extrabold leading-none tracking-tight text-slate-900 tabular-nums xl:text-xl">
-              {Number(centerValue || 0).toLocaleString()}
-            </span>
-            <span className="mt-1 text-[10px] font-semibold text-slate-600 xl:text-[11px]">
-              {centerLabel}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Bottom Centered Dot Legend */}
-      <div className="mt-1 flex shrink-0 flex-wrap items-center justify-center gap-x-5 gap-y-1 pt-0.5">
-        {segments.map((seg) => (
-          <div
-            key={`legend-${seg.key}`}
-            className="flex select-none items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-slate-700"
-          >
-            <span
-              className="size-2.5 shrink-0 rounded-full"
-              style={{ backgroundColor: seg.color }}
-            />
-            <span>{seg.label}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+  return {
+    labels: data.map((d) => d.label),
+    data,
+    titleSubtitle: "Good Receipt Trend (Last 7 Days)",
+  };
 }
+
+const MOVEMENT_TRANSFER_STACK = [
+  { key: "bin", label: "Bin-to-Bin", color: "#10b981", pageKey: "bin-transfer" },
+  { key: "wh", label: "WH-to-WH", color: "#f97316", pageKey: "warehouse-transfer" },
+  { key: "plant", label: "Plant-to-Plant", color: "#8b5cf6", pageKey: "plant-transfer" },
+];
+
+const MOVEMENT_LEGEND_ITEMS = [
+  { key: "putaway", label: "Putaway Task", color: "#3b82f6" },
+  ...MOVEMENT_TRANSFER_STACK,
+  { key: "reservation", label: "Reservation", color: "#eab308" },
+];
 
 export function IssuedAndReservationChart({
   dailyRows,
@@ -476,127 +708,6 @@ export function StorageCapacityDonutChart({
   return null;
 }
 
-function parseLocalIsoDate(value) {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const [y, m, d] = value.split("-").map(Number);
-  return new Date(y, m - 1, d);
-}
-
-function buildReceiptBuckets(receipts, getGrDay, timeframe, fromDate, toDate) {
-  const today = new Date();
-  const hasRange = Boolean(fromDate || toDate);
-  const filteredReceipts = hasRange
-    ? receipts.filter((r) => {
-      const day = getGrDay(r);
-      if (!day) return false;
-      if (fromDate && day < fromDate) return false;
-      if (toDate && day > toDate) return false;
-      return true;
-    })
-    : receipts;
-
-  let start = parseLocalIsoDate(fromDate);
-  let end = parseLocalIsoDate(toDate);
-  if (start && !end) end = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  if (!start && end) start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 6);
-  if (start && end && start > end) [start, end] = [end, start];
-
-  const anchor = end || start || today;
-  const anchorYear = anchor.getFullYear();
-  const anchorMonth = String(anchor.getMonth() + 1).padStart(2, "0");
-
-  const sumMatching = (fromIso, toIso) => {
-    const matching = filteredReceipts.filter((r) => {
-      const day = getGrDay(r);
-      return day && day >= fromIso && day <= toIso;
-    });
-    return {
-      matching,
-      value: matching.reduce((sum, row) => sum + Number(row.count ?? 1), 0),
-    };
-  };
-
-  if (timeframe === "week") {
-    const monthName = anchor.toLocaleString("en-US", { month: "short" });
-    const lastDayOfMonth = new Date(anchorYear, anchor.getMonth() + 1, 0).getDate();
-    const buckets = [
-      { label: "Week 1", subtitle: `Week 1 (${monthName})`, fromDate: `${anchorYear}-${anchorMonth}-01`, toDate: `${anchorYear}-${anchorMonth}-07` },
-      { label: "Week 2", subtitle: `Week 2 (${monthName})`, fromDate: `${anchorYear}-${anchorMonth}-08`, toDate: `${anchorYear}-${anchorMonth}-14` },
-      { label: "Week 3", subtitle: `Week 3 (${monthName})`, fromDate: `${anchorYear}-${anchorMonth}-15`, toDate: `${anchorYear}-${anchorMonth}-21` },
-      { label: "Week 4", subtitle: `Week 4 (${monthName})`, fromDate: `${anchorYear}-${anchorMonth}-22`, toDate: `${anchorYear}-${anchorMonth}-${String(lastDayOfMonth).padStart(2, "0")}` },
-    ];
-    const data = buckets.map((bucket) => {
-      const { matching, value } = sumMatching(bucket.fromDate, bucket.toDate);
-      return { ...bucket, value, receipts: matching };
-    });
-    return {
-      labels: data.map((b) => b.label),
-      data,
-      titleSubtitle: `Good Receipt Trend (${monthName} ${anchorYear})`,
-    };
-  }
-
-  if (timeframe === "month") {
-    const labels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    const data = labels.map((label, idx) => {
-      const monthNum = String(idx + 1).padStart(2, "0");
-      const lastDay = new Date(anchorYear, idx + 1, 0).getDate();
-      const bFrom = `${anchorYear}-${monthNum}-01`;
-      const bTo = `${anchorYear}-${monthNum}-${String(lastDay).padStart(2, "0")}`;
-      const { matching, value } = sumMatching(bFrom, bTo);
-      return { label, value, subtitle: `${label} ${anchorYear}`, receipts: matching, fromDate: bFrom, toDate: bTo };
-    });
-    return {
-      labels,
-      data,
-      titleSubtitle: `Good Receipt Trend (${anchorYear})`,
-    };
-  }
-
-  if (timeframe === "year") {
-    const labels = [
-      String(anchorYear - 3),
-      String(anchorYear - 2),
-      String(anchorYear - 1),
-      String(anchorYear),
-    ];
-    const data = labels.map((yearStr) => {
-      const bFrom = `${yearStr}-01-01`;
-      const bTo = `${yearStr}-12-31`;
-      const { matching, value } = sumMatching(bFrom, bTo);
-      return { label: yearStr, value, subtitle: `Year: ${yearStr}`, receipts: matching, fromDate: bFrom, toDate: bTo };
-    });
-    return {
-      labels,
-      data,
-      titleSubtitle: "Good Receipt Trend",
-    };
-  }
-
-  // Day view: rolling 7 days backwards from anchor date (e.g. Wed, Tue, Mon, Sun, Sat, Fri, Thu)
-  const data = Array.from({ length: 7 }, (_, offset) => {
-    const dayDate = new Date(anchorYear, anchor.getMonth(), anchor.getDate() - offset);
-    const label = dayDate.toLocaleDateString("en-US", { weekday: "short" });
-    const dateStr = dayDate.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-    const dayIso = isoDay(dayDate);
-    const { matching, value } = sumMatching(dayIso, dayIso);
-    return {
-      label,
-      value,
-      subtitle: `${label} (${dateStr})`,
-      receipts: matching,
-      fromDate: dayIso,
-      toDate: dayIso,
-    };
-  });
-
-  return {
-    labels: data.map((d) => d.label),
-    data,
-    titleSubtitle: "Good Receipt Trend (Last 7 Days)",
-  };
-}
-
 /**
  * 2. Inbound Goods Receipt Receiving Velocity Trend Chart (Bar Chart)
  */
@@ -640,67 +751,34 @@ export function GoodsReceiptTrendChart({
   return (
     <div
       className={cn(
-        "flex h-full flex-col rounded-[8px] border border-slate-200/90 bg-white p-2.5 shadow-xs transition-all hover:shadow-md xl:p-3.5",
+        "flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-card shadow-[var(--app-shadow-surface)] transition-shadow duration-200 hover:shadow-[var(--app-shadow-elevated)]",
         className,
       )}
     >
       {/* Header section with icon, title, subtitle and pill select dropdown */}
-      <div className="mb-1.5 flex items-center justify-between border-b border-slate-100 pb-1.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-muted/15 px-5 py-3.5">
         <div className="flex items-center gap-2">
-          <div className="flex size-6 items-center justify-center rounded-[6px] border border-slate-200 bg-slate-100 text-slate-700 xl:size-7">
-            <BarChart3 className="size-3.5" />
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-primary">
+            <BarChart3 className="size-[1.125rem]" />
           </div>
-          <div>
-            <h3 className="text-sm font-bold leading-snug text-slate-900 xl:text-[15px]">
-              {titleSubtitle || "Good Receipt Trend"}
-            </h3>
-          </div>
+          <h3 className="truncate text-[15px] leading-snug font-semibold tracking-tight text-foreground">
+            {titleSubtitle || "Good Receipt Trend"}
+          </h3>
         </div>
 
-        {/* Clean Dropdown with V Down Arrow (Day, Week, Month, Year) */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-7 gap-1.5 rounded-[6px] border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-slate-50 hover:border-slate-300"
-            >
-              <span>
-                {timeframe === "day"
-                  ? "Day"
-                  : timeframe === "week"
-                    ? "Week"
-                    : timeframe === "month"
-                      ? "Month"
-                      : "Year"}
-              </span>
-              <ChevronDown className="size-3.5 text-slate-500" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-28 p-1">
-            {[
-              { id: "day", label: "Day" },
-              { id: "week", label: "Week" },
-              { id: "month", label: "Month" },
-              { id: "year", label: "Year" },
-            ].map((item) => (
-              <DropdownMenuItem
-                key={item.id}
-                className={cn(
-                  "cursor-pointer text-xs font-medium",
-                  timeframe === item.id && "bg-blue-50 font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400",
-                )}
-                onClick={() => {
-                  setTimeframe(item.id);
-                  setActivePoint(null);
-                }}
-              >
-                {item.label}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <AppSelect
+          value={timeframe}
+          onValueChange={(next) => {
+            setTimeframe(next);
+            setActivePoint(null);
+          }}
+          className="h-8 w-24 text-xs font-semibold"
+        >
+          <option value="day">Day</option>
+          <option value="week">Week</option>
+          <option value="month">Month</option>
+          <option value="year">Year</option>
+        </AppSelect>
       </div>
 
       {/* SVG Bar Chart with Y-Axis scale, grid lines & X-Axis labels */}
@@ -734,7 +812,7 @@ export function GoodsReceiptTrendChart({
                   fill="#0f172a"
                   fontSize="9.5"
                   fontWeight="600"
-                  className="select-none tabular-nums font-mono text-[9px] font-bold fill-slate-900 dark:fill-slate-100"
+                  className="select-none tabular-nums font-mono text-[9px] font-bold fill-foreground"
                 >
                   {v}
                 </text>
@@ -801,7 +879,7 @@ export function GoodsReceiptTrendChart({
                   fill={valueColor}
                   fontSize={valueFontSize}
                   fontWeight={valueFontWeight}
-                  className="pointer-events-none font-mono text-[11px] font-bold tabular-nums select-none fill-slate-900 dark:fill-slate-100 group-hover:fill-blue-600"
+                  className="pointer-events-none font-mono text-[11px] font-bold tabular-nums select-none fill-foreground group-hover:fill-status-info"
                 >
                   {d.value}
                 </text>
@@ -842,8 +920,8 @@ export function GoodsReceiptTrendChart({
                   fontSize={xAxisFontSize}
                   fontWeight="600"
                   className={cn(
-                    "pointer-events-none select-none font-bold text-[10px] fill-slate-900 dark:fill-slate-100 transition-colors",
-                    isHovered && "fill-blue-600 dark:fill-blue-400"
+                    "pointer-events-none select-none font-bold text-[10px] fill-foreground transition-colors",
+                    isHovered && "fill-status-info"
                   )}
                 >
                   {d.label}
@@ -866,7 +944,7 @@ export function GoodsReceiptTrendChart({
           return (
             <div
               className={cn(
-                "pointer-events-none absolute z-30 whitespace-nowrap rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-md transition-transform -translate-x-1/2",
+                "pointer-events-none absolute z-30 whitespace-nowrap rounded-md border border-foreground bg-foreground px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-md transition-transform -translate-x-1/2",
                 isHighBar ? "top-2" : "-translate-y-full"
               )}
               style={{
@@ -875,9 +953,9 @@ export function GoodsReceiptTrendChart({
               }}
             >
               <div className="flex items-center gap-1.5">
-                <span className="font-bold text-blue-400">{current.label}:</span>
+                <span className="font-bold text-status-info">{current.label}:</span>
                 <span className="tabular-nums font-bold text-white">
-                  {count} {count === 1 ? "GR Unit" : "GR Units"}
+                  {count} {count === 1 ? "GR Unit" : "GR Unit"}
                 </span>
               </div>
 
@@ -1087,7 +1165,7 @@ export function StockStatusOverviewChart({
           label: "Low Stock",
           active: selectedStatusFilter === "Low Stock",
           onClick: () => navigateToMaterialStatus("LOW"),
-          title: "Click to view Low Stock materials in Material Master",
+          title: "Click to View Low Stock Material in Material Master",
         },
         {
           key: "out",
@@ -1095,7 +1173,7 @@ export function StockStatusOverviewChart({
           label: "Out of Stock",
           active: selectedStatusFilter === "Out of Stock",
           onClick: () => navigateToMaterialStatus("OUT"),
-          title: "Click to view Out of Stock materials in Material Master",
+          title: "Click to View Out of Stock Material in Material Master",
         },
       ]}
       segments={[
@@ -1106,7 +1184,7 @@ export function StockStatusOverviewChart({
           color: "#f97316",
           active: selectedStatusFilter === "Low Stock",
           onClick: () => navigateToMaterialStatus("LOW"),
-          title: "Click to view Low Stock materials in Material Master",
+          title: "Click to View Low Stock Material in Material Master",
         },
         {
           key: "out",
@@ -1115,7 +1193,7 @@ export function StockStatusOverviewChart({
           color: "#ef4444",
           active: selectedStatusFilter === "Out of Stock",
           onClick: () => navigateToMaterialStatus("OUT"),
-          title: "Click to view Out of Stock materials in Material Master",
+          title: "Click to View Out of Stock Material in Material Master",
         },
       ]}
       centerValue={centerCount}
@@ -1220,19 +1298,19 @@ export function MaterialsRequiringAttentionTable({
     <div
       id="materials-attention-table"
       className={cn(
-        "flex flex-col rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs transition-all hover:shadow-md xl:p-6",
+        "flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-card shadow-[var(--app-shadow-surface)] transition-shadow duration-200 hover:shadow-[var(--app-shadow-elevated)]",
         className,
       )}
     >
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2 xl:pb-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-muted/15 px-5 py-3.5">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+          <h3 className="text-[15px] leading-snug font-semibold tracking-tight text-foreground">
             {statusFilter === "Low Stock"
-              ? "LOW STOCK MATERIALS"
+              ? "Low Stock Material"
               : statusFilter === "Out of Stock"
-                ? "OUT OF STOCK MATERIALS"
-                : "MATERIALS REQUIRING ATTENTION"}
+                ? "Out of Stock Material"
+                : "Material Requiring Attention"}
           </h3>
           <div className="flex items-center gap-1.5">
             <button
@@ -1241,8 +1319,8 @@ export function MaterialsRequiringAttentionTable({
               className={cn(
                 "rounded-md px-2 py-0.5 text-[11px] font-bold transition-all cursor-pointer",
                 statusFilter === "all" || !statusFilter
-                  ? "bg-slate-900 text-white shadow-2xs"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200",
+                  ? "bg-foreground text-white shadow-[var(--app-shadow-surface)]"
+                  : "bg-muted text-foreground hover:bg-muted",
               )}
             >
               ALL ({counts.all})
@@ -1253,8 +1331,8 @@ export function MaterialsRequiringAttentionTable({
               className={cn(
                 "rounded-md px-2 py-0.5 text-[11px] font-bold transition-all cursor-pointer",
                 statusFilter === "Low Stock"
-                  ? "bg-orange-600 text-white shadow-2xs"
-                  : "bg-orange-50 text-orange-700 hover:bg-orange-100 border border-orange-200",
+                  ? "bg-status-warning text-white shadow-[var(--app-shadow-surface)]"
+                  : "bg-status-warning/10 text-status-warning hover:bg-status-warning/10 border border-status-warning/30",
               )}
             >
               Low Stock ({counts.low})
@@ -1265,8 +1343,8 @@ export function MaterialsRequiringAttentionTable({
               className={cn(
                 "rounded-md px-2 py-0.5 text-[11px] font-bold transition-all cursor-pointer",
                 statusFilter === "Out of Stock"
-                  ? "bg-rose-600 text-white shadow-2xs"
-                  : "bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200",
+                  ? "bg-status-danger text-white shadow-[var(--app-shadow-surface)]"
+                  : "bg-status-danger/10 text-status-danger hover:bg-status-danger/10 border border-status-danger/30",
               )}
             >
               Out of Stock ({counts.out})
@@ -1282,7 +1360,7 @@ export function MaterialsRequiringAttentionTable({
               onStatusFilterChange?.("all");
               setCurrentPage(1);
             }}
-            className="text-xs font-bold text-slate-900 hover:text-black dark:text-white dark:hover:text-slate-200 transition-colors cursor-pointer"
+            className="text-xs font-bold text-foreground hover:text-black transition-colors cursor-pointer"
           >
             {showAll ? "Show Attention Only" : "View all warehouse stock"}
           </button>
@@ -1290,24 +1368,24 @@ export function MaterialsRequiringAttentionTable({
       </div>
 
       {/* Table — paginated, no inner scroller */}
-      <div className="my-2 overflow-x-auto rounded-lg border border-slate-200/80">
-        <table className="w-full text-left text-sm text-slate-800">
+      <div className="my-2 overflow-x-auto rounded-lg border border-border">
+        <table className="w-full text-left text-sm text-foreground">
           <thead>
-            <tr className="border-b border-slate-200/80 bg-slate-50/90 dark:bg-slate-850 dark:border-slate-800">
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Material Code</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Material Description</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Warehouse</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Available Qty</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">UOM</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Min. Stock</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Reorder Value</th>
-              <th className="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-black dark:text-white">Status</th>
+            <tr className="border-b border-border bg-muted/40">
+              <th className="whitespace-nowrap px-5 py-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Material Code</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Material Description</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Warehouse</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Available Qty</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">UOM</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Min. Stock</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Reorder Value</th>
+              <th className="whitespace-nowrap px-5 py-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Status</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-border">
             {paginatedRows.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-5 py-10 text-center text-sm text-slate-500">
+                <td colSpan={8} className="px-5 py-10 text-center text-sm text-muted-foreground">
                   No materials requiring attention.
                 </td>
               </tr>
@@ -1322,34 +1400,34 @@ export function MaterialsRequiringAttentionTable({
                   <tr
                     key={row.code}
                     onClick={() => onNavigateToPage?.("material-master", { tab: targetTab })}
-                    className="cursor-pointer transition-colors hover:bg-blue-50/70"
+                    className="cursor-pointer transition-colors hover:bg-status-info/10"
                     title={
                       isOutOfStock
-                        ? `Click to view Out of Stock materials in Material Master`
+                        ? `Click to view Out of Stock material in Material Master`
                         : isLowStock
-                          ? `Click to view Low Stock materials in Material Master`
+                          ? `Click to view Low Stock material in Material Master`
                           : `Click to view in Material Master`
                     }
                   >
-                    <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
+                    <td className="px-5 py-3.5 text-sm font-medium text-foreground">
                       {row.code}
                     </td>
-                    <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
+                    <td className="px-5 py-3.5 text-sm font-medium text-foreground">
                       {row.name}
                     </td>
-                    <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
+                    <td className="px-5 py-3.5 text-sm font-medium text-foreground">
                       {row.warehouse}
                     </td>
-                    <td className={cn("px-5 py-3.5 text-sm font-medium tabular-nums", isQtyAlert ? "text-rose-600 font-semibold" : "text-slate-800 dark:text-slate-100")}>
+                    <td className={cn("px-5 py-3.5 text-sm font-medium tabular-nums", isQtyAlert ? "text-status-danger font-semibold" : "text-foreground")}>
                       {typeof row.qty === "number" ? row.qty.toLocaleString() : row.qty}
                     </td>
-                    <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
+                    <td className="px-5 py-3.5 text-sm font-medium text-foreground">
                       {row.uom}
                     </td>
-                    <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
+                    <td className="px-5 py-3.5 text-sm font-medium text-foreground">
                       {row.minStock}
                     </td>
-                    <td className="px-5 py-3.5 text-sm font-medium text-slate-800 dark:text-slate-100">
+                    <td className="px-5 py-3.5 text-sm font-medium text-foreground">
                       {row.reorderLevel}
                     </td>
                     <td className="px-5 py-3.5">
@@ -1359,8 +1437,8 @@ export function MaterialsRequiringAttentionTable({
                             e.stopPropagation();
                             onNavigateToPage?.("material-master", { tab: "OUT" });
                           }}
-                          className="inline-flex items-center rounded-md bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-600 border border-rose-100 cursor-pointer hover:bg-rose-100 transition-colors"
-                          title="Click to view Out of Stock materials in Material Master"
+                          className="inline-flex items-center rounded-md bg-status-danger/10 px-2.5 py-1 text-[11px] font-bold text-status-danger border border-status-danger/30 cursor-pointer hover:bg-status-danger/10 transition-colors"
+                          title="Click to View Out of Stock Material in Material Master"
                         >
                           Out of Stock
                         </span>
@@ -1370,8 +1448,8 @@ export function MaterialsRequiringAttentionTable({
                             e.stopPropagation();
                             onNavigateToPage?.("material-master", { tab: "LOW" });
                           }}
-                          className="inline-flex items-center rounded-md bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 border border-amber-100 cursor-pointer hover:bg-amber-100 transition-colors"
-                          title="Click to view Low Stock materials in Material Master"
+                          className="inline-flex items-center rounded-md bg-status-warning/10 px-2.5 py-1 text-[11px] font-bold text-status-warning border border-status-warning/30 cursor-pointer hover:bg-status-warning/10 transition-colors"
+                          title="Click to View Low Stock Material in Material Master"
                         >
                           Low Stock
                         </span>
@@ -1381,8 +1459,8 @@ export function MaterialsRequiringAttentionTable({
                             e.stopPropagation();
                             onNavigateToPage?.("material-master", { tab: "SUFFICIENT" });
                           }}
-                          className="inline-flex items-center rounded-md bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 border border-emerald-100 cursor-pointer hover:bg-emerald-100 transition-colors"
-                          title="Click to view Sufficient Stock materials in Material Master"
+                          className="inline-flex items-center rounded-md bg-status-success/10 px-2.5 py-1 text-[11px] font-bold text-status-success border border-status-success/30 cursor-pointer hover:bg-status-success/10 transition-colors"
+                          title="Click to View Sufficient Stock Material in Material Master"
                         >
                           Sufficient Stock
                         </span>
@@ -1396,8 +1474,8 @@ export function MaterialsRequiringAttentionTable({
         </table>
       </div>
 
-      {serverEnabled && remote.error ? <p role="alert" className="text-sm text-red-600">{remote.error}</p> : null}
-      {serverEnabled && remote.loading ? <p role="status" className="text-sm text-muted-foreground">Loading materials…</p> : null}
+      {serverEnabled && remote.error ? <p role="alert" className="text-sm text-status-danger">{remote.error}</p> : null}
+      {serverEnabled && remote.loading ? <p role="status" className="text-sm text-muted-foreground">Loading Materials…</p> : null}
       {/* Pagination Footer */}
       <AdminTablePagination
         page={currentPage}
@@ -1470,28 +1548,23 @@ function defaultToDate() {
   return isoDay(new Date());
 }
 
-const MOVEMENT_TRANSFER_STACK = [
-  { key: "bin", label: "Bin-to-Bin", color: "#10b981", pageKey: "bin-transfer" },
-  { key: "wh", label: "WH-to-WH", color: "#f97316", pageKey: "warehouse-transfer" },
-  { key: "plant", label: "Plant-to-Plant", color: "#8b5cf6", pageKey: "plant-transfer" },
-];
-
-const MOVEMENT_LEGEND_ITEMS = [
-  { key: "putaway", label: "Putaway Task", color: "#3b82f6" },
-  ...MOVEMENT_TRANSFER_STACK,
-  { key: "reservation", label: "Reservation", color: "#eab308" },
+const MOVEMENT_COUNT_SERIES = [
+  { key: "putaway", label: "Putaway Task", color: "#3b82f6", pageKey: "putaway" },
+  { key: "bin", label: "Bin-to-Bin Transfer", color: "#10b981", pageKey: "bin-transfer" },
+  { key: "sl", label: "SL-to-SL Transfer", color: "#06b6d4", pageKey: "storage-location-transfer" },
+  { key: "wh", label: "WH-to-WH Transfer", color: "#f97316", pageKey: "warehouse-transfer" },
+  { key: "plant", label: "Plant-to-Plant Transfer", color: "#8b5cf6", pageKey: "plant-transfer" },
 ];
 
 function buildAxisTicks(maxValue) {
-  const max = Math.max(0, Math.ceil(Number(maxValue) || 0));
-  if (max <= 5) return [5, 4, 3, 2, 1, 0];
-  const step = Math.max(1, Math.ceil(max / 5));
-  const count = Math.max(Math.ceil(max / step), 4);
-  return Array.from({ length: count + 1 }, (_, index) => (count - index) * step);
+  const max = Math.max(4, Math.ceil(Number(maxValue) || 0));
+  const step = Math.max(1, Math.ceil(max / 4));
+  const top = step * 4;
+  return Array.from({ length: 5 }, (_, index) => top - step * index);
 }
 
 /**
- * Date-filtered vertical bar graph for putaway, stacked transfers, and closed reservations.
+ * Date-filtered vertical bar graph for putaway and transfer documents.
  */
 export function MovementCountChart({
   dailyRows,
@@ -1598,7 +1671,7 @@ export function MovementCountChart({
               key: "reservation",
               label: "Reservation (Closed)",
               color: "#eab308",
-              pageKey: "warehouse-reservations",
+              pageKey: "issue-reservation",
               count: counts.reservation,
               pct: (counts.reservation / axisMax) * 100,
             },
@@ -1627,16 +1700,16 @@ export function MovementCountChart({
   return (
     <div
       className={cn(
-        "flex h-full flex-col rounded-[8px] border border-slate-200/90 bg-white p-2.5 shadow-xs transition-all hover:shadow-md xl:p-3.5",
+        "flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-card p-3 shadow-[var(--app-shadow-surface)] transition-shadow duration-200 hover:shadow-[var(--app-shadow-elevated)]",
         className,
       )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-100 pb-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-border/60 pb-1.5">
         <div className="flex items-center gap-2">
-          <div className="flex size-6 items-center justify-center rounded-[6px] border border-slate-200 bg-slate-100 text-slate-700 xl:size-7">
+          <div className="flex size-6 items-center justify-center rounded-[6px] border border-border bg-slate-100 text-foreground/80 xl:size-7">
             <BarChart3 className="size-3.5" />
           </div>
-          <h3 className="text-sm font-bold text-slate-900 xl:text-[15px]">Movement Count</h3>
+          <h3 className="text-sm font-bold text-foreground xl:text-[15px]">Movement Count</h3>
         </div>
         {!isControlled ? (
           <ChartDateRangeControls
@@ -1651,7 +1724,7 @@ export function MovementCountChart({
       {/* Plot Area */}
       <div className="mt-1.5 flex min-h-0 flex-1 gap-2">
         {/* Y-Axis */}
-        <div className="flex h-full w-4 flex-col justify-between pb-6 pt-5 text-right text-[10px] font-bold text-slate-900 tabular-nums dark:text-slate-100 xl:w-5">
+        <div className="flex h-full w-4 flex-col justify-between pb-6 pt-5 text-right text-[10px] font-bold text-foreground tabular-nums dark:text-slate-100 xl:w-5">
           {chart.ticks.map((tick) => (
             <span key={tick} className="leading-none">
               {tick}
@@ -1661,14 +1734,14 @@ export function MovementCountChart({
 
         {/* Bars + X-Axis Labels */}
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="relative min-h-0 flex-1 border-b border-l border-slate-200">
+          <div className="relative min-h-0 flex-1 border-b border-l border-border">
             <div className="pointer-events-none absolute inset-0 flex flex-col justify-between">
               {chart.ticks.map((tick, idx) => (
                 <div
                   key={`grid-${tick}`}
                   className={cn(
                     "border-t",
-                    idx === chart.ticks.length - 1 ? "border-transparent" : "border-dashed border-slate-100",
+                    idx === chart.ticks.length - 1 ? "border-transparent" : "border-dashed border-border/60",
                   )}
                 />
               ))}
@@ -1735,7 +1808,7 @@ export function MovementCountChart({
                       </div>
                     ) : null}
 
-                    <span className="mb-1 text-xs font-bold leading-none text-slate-900 tabular-nums">
+                    <span className="mb-1 text-xs font-bold leading-none text-foreground tabular-nums">
                       {col.total.toLocaleString()}
                     </span>
 
@@ -1758,7 +1831,7 @@ export function MovementCountChart({
                               onNavigateToPage?.(
                                 seg.pageKey,
                                 seg.key === "reservation"
-                                  ? { ...dateParams, status: "CLOSED" }
+                                  ? { ...dateParams, tab: "closed" }
                                   : dateParams,
                               )
                             }
@@ -1794,11 +1867,11 @@ export function MovementCountChart({
       </div>
 
       {/* Bottom Non-Clickable Legend Pill */}
-      <div className="mt-1.5 flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-lg border border-slate-100 bg-slate-50/80 px-2.5 py-1">
+      <div className="mt-1.5 flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-lg border border-border/60 bg-slate-50/80 px-2.5 py-1">
         {MOVEMENT_LEGEND_ITEMS.map((item) => (
           <div
             key={`legend-${item.key}`}
-            className="flex select-none items-center gap-1.5 text-[11px] font-semibold text-slate-700"
+            className="flex select-none items-center gap-1.5 text-[11px] font-semibold text-foreground/80"
           >
             <span
               className="size-2.5 shrink-0 rounded-[3px]"
@@ -1842,13 +1915,13 @@ export function OperationsTaskBacklogChart({
     // Prefer GR-document putaway stats (same as Putaway list tabs).
     const putawayStats =
       putawayProgress &&
-        typeof putawayProgress.open === "number" &&
-        typeof putawayProgress.done === "number"
+      typeof putawayProgress.open === "number" &&
+      typeof putawayProgress.done === "number"
         ? {
-          open: putawayProgress.open,
-          inProgress: putawayProgress.inProgress || 0,
-          done: putawayProgress.done,
-        }
+            open: putawayProgress.open,
+            inProgress: putawayProgress.inProgress || 0,
+            done: putawayProgress.done,
+          }
         : countByType("PUTAWAY");
     if (
       !(putawayProgress && typeof putawayProgress.open === "number") &&
@@ -1861,31 +1934,31 @@ export function OperationsTaskBacklogChart({
     // Prefer BIN_TRANSFER documents (bin-to-bin list), not warehouse task rows.
     const transferStats =
       transferProgress &&
-        typeof transferProgress.open === "number" &&
-        typeof transferProgress.done === "number"
+      typeof transferProgress.open === "number" &&
+      typeof transferProgress.done === "number"
         ? {
-          open: transferProgress.open,
-          inProgress: transferProgress.inProgress || 0,
-          done: transferProgress.done,
-        }
+            open: transferProgress.open,
+            inProgress: transferProgress.inProgress || 0,
+            done: transferProgress.done,
+          }
         : countByType("TRANSFER", "BIN_TRANSFER", "BIN_TO_BIN_TRANSFER");
 
     const slStats =
       slTransferProgress && typeof slTransferProgress.open === "number"
         ? {
-          open: slTransferProgress.open,
-          inProgress: slTransferProgress.inProgress || 0,
-          done: slTransferProgress.done || 0,
-        }
+            open: slTransferProgress.open,
+            inProgress: slTransferProgress.inProgress || 0,
+            done: slTransferProgress.done || 0,
+          }
         : { open: 0, inProgress: 0, done: 0 };
 
     const whStats =
       whTransferProgress && typeof whTransferProgress.open === "number"
         ? {
-          open: whTransferProgress.open,
-          inProgress: whTransferProgress.inProgress || 0,
-          done: whTransferProgress.done || 0,
-        }
+            open: whTransferProgress.open,
+            inProgress: whTransferProgress.inProgress || 0,
+            done: whTransferProgress.done || 0,
+          }
         : { open: 0, inProgress: 0, done: 0 };
 
     const labelStats = countByType("LABEL");
@@ -1913,30 +1986,28 @@ export function OperationsTaskBacklogChart({
   return (
     <div
       className={cn(
-        "flex h-full flex-col rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all hover:shadow-md",
+        "flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-card shadow-[var(--app-shadow-surface)] transition-shadow duration-200 hover:shadow-[var(--app-shadow-elevated)]",
         className,
       )}
     >
-      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-muted/15 px-5 py-3.5">
         <div className="flex items-center gap-2">
-          <div className="flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-700">
-            <BarChart3 className="size-4" />
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-primary">
+            <BarChart3 className="size-[1.125rem]" />
           </div>
-          <div>
-            <h3 className="text-base font-bold text-slate-900">
-              Task Progress
-            </h3>
-          </div>
+          <h3 className="truncate text-[15px] leading-snug font-semibold tracking-tight text-foreground">
+            Task Progress
+          </h3>
         </div>
-        <div className="flex items-center gap-2 text-[10px] font-bold">
-          <span className="flex items-center gap-1 text-blue-600">
-            <span className="size-2 rounded-full bg-blue-500" /> Open
+        <div className="flex items-center gap-2.5 text-xs font-medium">
+          <span className="flex items-center gap-1 text-status-info">
+            <span className="size-2 rounded-full bg-status-info" /> Open
           </span>
-          <span className="flex items-center gap-1 text-amber-600">
-            <span className="size-2 rounded-full bg-amber-500" /> In Progress
+          <span className="flex items-center gap-1 text-status-warning">
+            <span className="size-2 rounded-full bg-status-warning" /> In Progress
           </span>
-          <span className="flex items-center gap-1 text-emerald-600">
-            <span className="size-2 rounded-full bg-emerald-500" /> Completed
+          <span className="flex items-center gap-1 text-status-success">
+            <span className="size-2 rounded-full bg-status-success" /> Completed
           </span>
         </div>
       </div>
@@ -1953,8 +2024,8 @@ export function OperationsTaskBacklogChart({
           return (
             <div key={cat.label} className="space-y-1.5">
               <div className="flex items-center justify-between text-sm font-bold">
-                <span className="text-slate-900">{cat.label}</span>
-                <span className="text-slate-500 text-[11px] font-normal">
+                <span className="text-foreground">{cat.label}</span>
+                <span className="text-muted-foreground text-[11px] font-normal">
                   {isTransfer
                     ? `${cat.open} open · ${cat.done} completed`
                     : `${cat.open} open · ${cat.inProgress} in progress · ${cat.done} completed`}
@@ -1962,19 +2033,19 @@ export function OperationsTaskBacklogChart({
               </div>
 
               {/* Stacked Horizontal Bar */}
-              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
                 <div
-                  className="bg-blue-500 transition-all duration-500"
+                  className="bg-status-info transition-all duration-500"
                   style={{ width: `${openPct}%` }}
                   title={`Open: ${cat.open}`}
                 />
                 <div
-                  className="bg-amber-400 transition-all duration-500"
+                  className="bg-status-warning/60 transition-all duration-500"
                   style={{ width: `${inProgressPct}%` }}
                   title={`In Progress: ${cat.inProgress}`}
                 />
                 <div
-                  className="bg-emerald-500 transition-all duration-500"
+                  className="bg-status-success transition-all duration-500"
                   style={{ width: `${donePct}%` }}
                   title={`Completed: ${cat.done}`}
                 />

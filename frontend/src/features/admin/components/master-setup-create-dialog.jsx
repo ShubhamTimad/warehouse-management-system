@@ -61,7 +61,7 @@ const CREATE_DIALOG_META = {
 
 const EDIT_DIALOG_META = {
   plants: {
-    title: "Edit plant",
+    title: "Edit Plant",
     description: "",
     submitLabel: "Save",
     workingKey: "update-plant",
@@ -106,7 +106,7 @@ const EDIT_DIALOG_META = {
 
 function plantSelectOptions(plants) {
   return [
-    { value: "", label: "Select a plant" },
+    { value: "", label: "Select a Plant" },
     ...plants.map((plant) => ({
       value: String(plant.id),
       label: `${plant.code} · ${plant.name}`,
@@ -116,7 +116,7 @@ function plantSelectOptions(plants) {
 
 function warehouseSelectOptions(warehouses) {
   return [
-    { value: "", label: "Select a warehouse" },
+    { value: "", label: "Select a Warehouse" },
     ...warehouses.map((warehouse) => ({
       value: warehouse.id,
       label: `${warehouse.warehouse_code} · ${warehouse.warehouse_name}`,
@@ -126,7 +126,7 @@ function warehouseSelectOptions(warehouses) {
 
 function storageLocationSelectOptions(locations) {
   return [
-    { value: "", label: "Select a storage location" },
+    { value: "", label: "Select a Storage Location" },
     ...locations.map((location) => ({
       value: location.id,
       label: `${location.storage_location_code} · ${location.storage_location_name}`,
@@ -136,7 +136,7 @@ function storageLocationSelectOptions(locations) {
 
 function rackSelectOptions(racks) {
   return [
-    { value: "", label: "Select a rack" },
+    { value: "", label: "Select a Rack" },
     ...racks.map((rack) => ({
       value: rack.id,
       label: `${rack.rack_code} · ${rack.rack_name}`,
@@ -373,7 +373,7 @@ export function MasterSetupCreateDialog({
               />
             </MasterField>
           </MasterDialogSection>
-          <MasterDialogSection title="Warehouse Details">
+          <MasterDialogSection title="Warehouse Detail">
             <MasterFormGrid>
               <MasterField label="Warehouse Code" required>
                 <Input
@@ -408,7 +408,7 @@ export function MasterSetupCreateDialog({
                       description: event.target.value,
                     }))
                   }
-                  placeholder="Optional notes"
+                  placeholder="Optional Note"
                 />
               </MasterField>
               <div className="md:col-span-2 flex items-center justify-between rounded-lg border border-border/80 bg-muted/30 p-3">
@@ -430,17 +430,34 @@ export function MasterSetupCreateDialog({
               </div>
               <div className="md:col-span-2 flex items-center justify-between rounded-lg border border-border/80 bg-muted/30 p-3">
                 <div className="space-y-0.5">
-                  <span className="text-sm font-medium text-foreground">RFID Scanning Mode</span>
+                  <span className="text-sm font-medium text-foreground">Material RFID</span>
                   <p className="text-xs text-muted-foreground">
-                    When enabled, mobile devices scanning in this warehouse will activate RFID scanning mode alongside barcode readers.
+                    When off, material scans use QR / Barcode.
                   </p>
                 </div>
                 <Switch
-                  checked={Boolean(warehouseForm.is_rfid_enabled)}
+                  checked={String(warehouseForm.material_scan_mode || "").toUpperCase() === "RFID"}
                   onCheckedChange={(checked) =>
                     setWarehouseForm((current) => ({
                       ...current,
-                      is_rfid_enabled: checked,
+                      material_scan_mode: checked ? "RFID" : "SCANNER_CODE",
+                    }))
+                  }
+                />
+              </div>
+              <div className="md:col-span-2 flex items-center justify-between rounded-lg border border-border/80 bg-muted/30 p-3">
+                <div className="space-y-0.5">
+                  <span className="text-sm font-medium text-foreground">Bin RFID</span>
+                  <p className="text-xs text-muted-foreground">
+                    When off, bin scans use QR / Barcode.
+                  </p>
+                </div>
+                <Switch
+                  checked={String(warehouseForm.bin_scan_mode || "").toUpperCase() === "RFID"}
+                  onCheckedChange={(checked) =>
+                    setWarehouseForm((current) => ({
+                      ...current,
+                      bin_scan_mode: checked ? "RFID" : "SCANNER_CODE",
                     }))
                   }
                 />
@@ -510,7 +527,7 @@ export function MasterSetupCreateDialog({
                       storage_location_name: event.target.value,
                     }))
                   }
-                  placeholder="e.g. Bulk storage"
+                  placeholder="e.g. Bulk Storage"
                 />
               </MasterField>
               <MasterField label="Description" className="md:col-span-2">
@@ -522,7 +539,7 @@ export function MasterSetupCreateDialog({
                       description: event.target.value,
                     }))
                   }
-                  placeholder="Optional notes"
+                  placeholder="Optional Note"
                 />
               </MasterField>
             </MasterFormGrid>
@@ -618,7 +635,7 @@ export function MasterSetupCreateDialog({
                       description: event.target.value,
                     }))
                   }
-                  placeholder="Optional notes"
+                  placeholder="Optional Note"
                 />
               </MasterField>
             </MasterFormGrid>
@@ -719,7 +736,7 @@ export function MasterSetupCreateDialog({
                       bin_name: event.target.value,
                     }))
                   }
-                  placeholder="e.g. Pick face 01"
+                  placeholder="e.g. Pick Face 01"
                 />
               </MasterField>
               <MasterField label="Description" className="md:col-span-2">
@@ -731,7 +748,7 @@ export function MasterSetupCreateDialog({
                       description: event.target.value,
                     }))
                   }
-                  placeholder="Optional notes"
+                  placeholder="Optional Note"
                 />
               </MasterField>
             </MasterFormGrid>

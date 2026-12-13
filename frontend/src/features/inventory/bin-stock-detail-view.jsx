@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from"react";
 import { Barcode, ChevronDown, ChevronUp, History, MapPin, Package, Search } from"lucide-react";
 import { AuditLogTimeline } from"@/components/common/audit-log-timeline";
 import { useAuth } from"@/context/auth-context";
-import { AdminPanel, DetailBackButton } from"@/components/layout/admin-ui";
+import { AdminPanel, DetailPageHeader } from "@/components/layout/admin-ui";
 import { Input } from"@/components/ui/input";
 import { api } from"@/lib/api";
 import {
@@ -254,18 +254,10 @@ export function BinStockDetailView({ summary, lines, onBack }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="app-panel flex items-center gap-3 overflow-hidden px-5 py-4">
-        <DetailBackButton onClick={onBack} className="-ml-2" />
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15">
-          <MapPin className="size-5" aria-hidden />
-        </div>
-        <h2 className="text-xl font-semibold tracking-tight text-foreground font-mono">
-          {summary.binCode}
-        </h2>
-      </div>
+      <DetailPageHeader title={summary.binCode} onBack={onBack} />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <AdminPanel title="Bin Details" contentClassName="p-0">
+        <AdminPanel title="Bin Detail" contentClassName="p-0">
           <dl>
             <ProfileRow label="Bin Code" value={summary.binCode} />
             <ProfileRow label="Warehouse" value={summary.warehouseCode} />
@@ -296,7 +288,7 @@ export function BinStockDetailView({ summary, lines, onBack }) {
               type="search"
               value={materialSearch}
               onChange={(event) => setMaterialSearch(event.target.value)}
-              placeholder="Search material code or description"
+              placeholder="Search Material Code or Description"
               className="h-10 rounded-full border-border/70 bg-background pl-10 text-sm shadow-none"
             />
           </div>
@@ -335,8 +327,7 @@ export function BinStockDetailView({ summary, lines, onBack }) {
                             {group.materialName}
                           </div>
                           <div className="text-xs text-muted-foreground">
-                            {group.records.length}{" "}
-                            {group.records.length === 1 ? "Stock Record" : "Stock Records"}
+                            {group.records.length} Stock Record
                           </div>
                         </div>
                       </div>
@@ -432,7 +423,7 @@ export function BinStockDetailView({ summary, lines, onBack }) {
             </h2>
           </div>
           <span className="text-xs font-medium text-muted-foreground">
-            {auditEvents.length} {auditEvents.length === 1 ?"record" :"records"}
+            {auditEvents.length} Record
           </span>
         </div>
 

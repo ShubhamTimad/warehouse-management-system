@@ -44,7 +44,9 @@ response:
             "plant_id": 8003,
             "plant_code": "string",
             "is_quality_inspection_enabled": false,
-            "is_rfid_enabled": false
+            "is_rfid_enabled": false,
+            "material_scan_mode": "SCANNER_CODE",
+            "bin_scan_mode": "SCANNER_CODE"
           },
           {
             "id": "fdc75f52-d94f-4501-3184-14cde1404fe7",
@@ -53,7 +55,9 @@ response:
             "plant_id": 4789,
             "plant_code": "string",
             "is_quality_inspection_enabled": false,
-            "is_rfid_enabled": false
+            "is_rfid_enabled": false,
+            "material_scan_mode": "SCANNER_CODE",
+            "bin_scan_mode": "SCANNER_CODE"
           }
         ],
         "suppliers": [

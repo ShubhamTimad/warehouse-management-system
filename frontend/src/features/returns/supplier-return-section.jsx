@@ -29,21 +29,21 @@ import { toast } from"sonner";
 
 const compactCellClass ="py-2.5";
 
+import { fuzzyMatchFields } from "@/lib/fuzzy-search";
+
 function matchesDocumentSearch(document, query) {
-  const normalized = query.trim().toLowerCase();
-  if (!normalized) return true;
-  return [
-    document.document_no,
-    document.warehouse_code ??"",
-    document.supplier_code ??"",
-    document.supplier_name ??"",
-    document.external_reference_no ??"",
-    document.status,
-    ...document.material_codes,
-  ]
-    .join("")
-    .toLowerCase()
-    .includes(normalized);
+  return fuzzyMatchFields(
+    [
+      document.document_no,
+      document.warehouse_code,
+      document.supplier_code,
+      document.supplier_name,
+      document.external_reference_no,
+      document.status,
+      ...(document.material_codes ?? []),
+    ],
+    query,
+  );
 }
 
 export function SupplierReturnSection({
@@ -94,7 +94,7 @@ export function SupplierReturnSection({
       setPdfLoading(true);
       toast.info("Generating Return Order PDF...");
       await issueReturnService.downloadSupplierReturnPdf(documentId, documentNo);
-      toast.success("Return Order PDF downloaded successfully.");
+      toast.success("Return Order PDF Downloaded Successfully.");
     } catch (err) {
       toast.error(err?.message ||"Failed to download Return Order PDF.");
     } finally {
@@ -143,8 +143,8 @@ export function SupplierReturnSection({
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
           <AdminPanel
-            title="Supplier return"
-            description="Vendor return document Header."
+            title="Supplier Return"
+            description="Vendor Return Document Header."
             onBack={backToList}
           >
             {detailLoading ? (
@@ -235,8 +235,8 @@ export function SupplierReturnSection({
           </AdminPanel>
 
           <AdminDataTable
-            title="Return lines"
-            description="Materials returning to the supplier."
+            title="Return Lines"
+            description="Materials Returning to the Supplier."
             className="min-h-[18rem]"
           >
             <Table>
@@ -244,7 +244,7 @@ export function SupplierReturnSection({
                 <AdminTableHeaderRow>
                   <AdminTableHeadCell>Line</AdminTableHeadCell>
                   <AdminTableHeadCell>Material Code</AdminTableHeadCell>
-                  <AdminTableHeadCell>From bin</AdminTableHeadCell>
+                  <AdminTableHeadCell>From Bin</AdminTableHeadCell>
                   <AdminTableHeadCell className="!text-left">
                     Quantity
                   </AdminTableHeadCell>
@@ -332,7 +332,7 @@ export function SupplierReturnSection({
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
             <AdminTableHeadCell className="!text-left">
-              Lines
+              Line
             </AdminTableHeadCell>
             <AdminTableHeadCell>Action</AdminTableHeadCell>
           </AdminTableHeaderRow>

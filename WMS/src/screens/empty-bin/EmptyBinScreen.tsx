@@ -251,7 +251,7 @@ export default function EmptyBinScreen() {
         keyExtractor={(item, index) =>
           String(item.bin_id || item.bin_code || index)
         }
-        emptyText="No empty bins found"
+        emptyText="No Data Found"
         onEndReached={handleEndReached}
         onEndReachedThreshold={0.4}
         ListFooterComponent={

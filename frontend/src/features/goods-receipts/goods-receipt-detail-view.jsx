@@ -9,12 +9,16 @@ import { Button } from"@/components/ui/button";
 import { Input } from"@/components/ui/input";
 import { PageLoader } from"@/components/ui/page-loader";
 import {
+  AdminDetailField,
+  AdminDetailGrid,
+  AdminPanel,
+  AdminPrimaryButton,
   AdminTableCell,
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-  DetailBackButton,
-} from"@/components/layout/admin-ui";
+  DetailPageHeader,
+} from "@/components/layout/admin-ui";
 import { AdminTableBodyRow, AdminTablePagination } from"@/components/layout/list-page-ui";
 import { Table, TableBody, TableHeader } from"@/components/ui/table";
 import { cn } from"@/lib/utils";
@@ -74,111 +78,49 @@ export function GoodsReceiptDetailView({
   }, [filteredItems, currentPage, pageSize]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
-      {/* Card 1: GR Profile */}
-      <div className="rounded-[var(--app-radius-surface)] border border-border/70 bg-card p-6 shadow-2xs space-y-5">
-        {/* Card Header */}
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            {onBack ? (
-              <DetailBackButton
-                onClick={onBack}
-                className="-ml-2 shrink-0 text-foreground hover:text-foreground"
-              />
-            ) : null}
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
-              <FileText className="size-5" />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold tracking-tight text-foreground">GR Details</h2>
-              {/* <p className="text-xs text-muted-foreground">Basic information for this goods receipt</p> */}
-            </div>
-          </div>
-
-          {canEdit && onEdit ? (
-            <Button
-              type="button"
-              size="sm"
-              className="h-8 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg px-3 shadow-2xs gap-1.5"
-              onClick={onEdit}
-            >
+    <div className="flex min-h-0 flex-1 flex-col gap-4 pb-6">
+      <DetailPageHeader
+        title={`GR ${displayDocumentNo}`}
+        actions={
+          canEdit && onEdit ? (
+            <AdminPrimaryButton type="button" className="h-9 gap-1.5" onClick={onEdit}>
               <Pencil className="size-3.5" aria-hidden />
               Edit
-            </Button>
-          ) : null}
+            </AdminPrimaryButton>
+          ) : null
+        }
+        onBack={onBack}
+      />
+
+      <AdminPanel className="shrink-0 overflow-hidden p-0">
+        <div className="border-b border-border/60 bg-muted/15 px-[var(--app-card-padding)] py-3">
+          <p className="text-[11px] font-semibold tracking-wide text-muted-foreground">
+            Goods Receipt Detail
+          </p>
         </div>
-
-        {/* 2-Column Key-Value Grid with Colons and Middle Divider */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 md:gap-x-0 gap-y-4 text-sm pt-1 border-t border-border/40 pt-4">
-          {/* Left Column */}
-          <div className="space-y-4 md:pr-8">
-            <div className="grid grid-cols-[130px_20px_1fr] items-center">
-              <span className="font-bold text-foreground">GR No.</span>
-              <span className="font-bold text-foreground">:</span>
-              <span className="font-normal text-foreground">{displayDocumentNo}</span>
-            </div>
-
-            <div className="grid grid-cols-[130px_20px_1fr] items-center">
-              <span className="font-bold text-foreground">Posting Date</span>
-              <span className="font-bold text-foreground">:</span>
-              <span className="font-normal text-foreground">{formatDate(document.posting_date) ||"—"}</span>
-            </div>
-
-            <div className="grid grid-cols-[130px_20px_1fr] items-center">
-              <span className="font-bold text-foreground">Plant</span>
-              <span className="font-bold text-foreground">:</span>
-              <span className="font-normal text-foreground">{document.plant_code ??"—"}</span>
-            </div>
-
-            <div className="grid grid-cols-[130px_20px_1fr] items-center">
-              <span className="font-bold text-foreground">Warehouse</span>
-              <span className="font-bold text-foreground">:</span>
-              <span className="font-normal text-foreground">{document.warehouse_code ??"—"}</span>
-            </div>
-          </div>
-
-          {/* Right Column with vertical separator */}
-          <div className="space-y-4 md:border-l md:border-border/60 md:pl-8">
-            <div className="grid grid-cols-[130px_20px_1fr] items-center">
-              <span className="font-bold text-foreground">PO No.</span>
-              <span className="font-bold text-foreground">:</span>
-              <span className="font-normal text-foreground">
-                {document.po_no || document.meta_json?.po_no ||"—"}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-[130px_20px_1fr] items-center">
-              <span className="font-bold text-foreground">PO Date</span>
-              <span className="font-bold text-foreground">:</span>
-              <span className="font-normal text-foreground">{formatDate(document.document_date) ||"—"}</span>
-            </div>
-
-            <div className="grid grid-cols-[130px_20px_1fr] items-center">
-              <span className="font-bold text-foreground">Supplier</span>
-              <span className="font-bold text-foreground">:</span>
-              <span className="font-normal text-foreground">
-                {document.supplier_name || document.supplier_code ||"—"}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-[130px_20px_1fr] items-center">
-              <span className="font-bold text-foreground">Reference No.</span>
-              <span className="font-bold text-foreground">:</span>
-              <span className="font-normal text-foreground">
-                {document.reference_no || document.meta_json?.reference_no || document.external_reference_no ||"—"}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-[130px_20px_1fr] items-start">
-              <span className="font-bold text-foreground">Remark</span>
-              <span className="font-bold text-foreground">:</span>
-              <span className="font-normal text-foreground leading-relaxed">
-                {document.remarks?.trim() || (items.length ? `This GR has ${items.length} material${items.length === 1 ?"" :"s"}` :"—")}
-              </span>
-            </div>
-          </div>
+        <div className="px-[var(--app-card-padding)] py-4">
+          <AdminDetailGrid className="sm:grid-cols-2 lg:grid-cols-4">
+            <AdminDetailField label="GR No." value={displayDocumentNo} />
+            <AdminDetailField label="Posting Date" value={formatDate(document.posting_date) || "—"} />
+            <AdminDetailField label="Plant" value={document.plant_code ?? "—"} />
+            <AdminDetailField label="Warehouse" value={document.warehouse_code ?? "—"} />
+            <AdminDetailField label="PO No." value={document.po_no || document.meta_json?.po_no || "—"} />
+            <AdminDetailField label="PO Date" value={formatDate(document.document_date) || "—"} />
+            <AdminDetailField label="Supplier" value={document.supplier_name || document.supplier_code || "—"} />
+            <AdminDetailField
+              label="Reference No."
+              value={document.reference_no || document.meta_json?.reference_no || document.external_reference_no || "—"}
+            />
+            {document.remarks?.trim() ? (
+              <AdminDetailField
+                label="Remark"
+                value={document.remarks.trim()}
+                className="sm:col-span-2 lg:col-span-4"
+              />
+            ) : null}
+          </AdminDetailGrid>
         </div>
-      </div>
+      </AdminPanel>
 
       {/* Card 2: Line Items */}
       <div className="rounded-[var(--app-radius-surface)] border border-border/70 bg-card overflow-hidden shadow-2xs">

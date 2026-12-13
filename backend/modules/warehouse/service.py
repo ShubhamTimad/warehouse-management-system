@@ -2117,6 +2117,8 @@ class WarehouseOpsService:
             plant_code=warehouse.plant.code if warehouse.plant else None,
             is_quality_inspection_enabled=bool(warehouse.is_quality_inspection_enabled),
             is_rfid_enabled=bool(warehouse.is_rfid_enabled),
+            material_scan_mode=getattr(warehouse, "material_scan_mode", None) or "SCANNER_CODE",
+            bin_scan_mode=getattr(warehouse, "bin_scan_mode", None) or "SCANNER_CODE",
         )
 
     def _serialize_goods_receipt_form_supplier(

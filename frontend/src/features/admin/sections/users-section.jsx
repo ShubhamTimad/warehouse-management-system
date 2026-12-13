@@ -1,3 +1,4 @@
+import { AppSelect } from "@/components/ui/select";
 import { useEffect, useMemo, useState } from"react";
 import { ArrowLeft, Building2, Calendar, Clock, Eye, History, Mail, Pencil, Phone, Plus, Search, Send, Shield, User, UserCheck, UserPlus, Warehouse } from"lucide-react";
 import { AuditLogTimeline } from"@/components/common/audit-log-timeline";
@@ -24,18 +25,20 @@ import { Input } from"@/components/ui/input";
 import { Switch } from"@/components/ui/switch";
 import { Table, TableBody, TableHeader } from"@/components/ui/table";
 import { api } from"@/lib/api";
+import { fuzzyMatchFields } from "@/lib/fuzzy-search";
 
 function matchesUserSearch(user, query) {
-  const norm = query.trim().toLowerCase();
-  if (!norm) return true;
-  return (
-    user.full_name?.toLowerCase().includes(norm) ||
-    user.username?.toLowerCase().includes(norm) ||
-    user.email?.toLowerCase().includes(norm) ||
-    user.phone?.toLowerCase().includes(norm) ||
-    user.role?.name?.toLowerCase().includes(norm) ||
-    user.org_unit?.name?.toLowerCase().includes(norm) ||
-    user.warehouse_code?.toLowerCase().includes(norm)
+  return fuzzyMatchFields(
+    [
+      user.full_name,
+      user.username,
+      user.email,
+      user.phone,
+      user.role?.name,
+      user.org_unit?.name,
+      user.warehouse_code,
+    ],
+    query,
   );
 }
 
@@ -392,7 +395,7 @@ export function UsersSection({
               </h2>
             </div>
             <span className="text-xs font-medium text-muted-foreground">
-              {historyList.length} {historyList.length === 1 ?"record" :"records"}
+              {historyList.length} Record
             </span>
           </div>
 
@@ -459,7 +462,7 @@ export function UsersSection({
             <MasterField label="Username" required>
               <Input
                 value={userForm.username}
-                placeholder="jdoe"
+                placeholder="Jdoe"
                 onChange={(event) =>
                   setUserForm((current) => ({
                     ...current,
@@ -501,7 +504,7 @@ export function UsersSection({
             </MasterField>
 
             <MasterField label="Role" required>
-              <select
+              <AppSelect
                 className={adminSelectClass}
                 value={userForm.role_id}
                 onChange={(event) =>
@@ -511,13 +514,13 @@ export function UsersSection({
                   }))
                 }
               >
-                <option value="">Select a role</option>
+                <option value="">Select a Role</option>
                 {roles.map((role) => (
                   <option key={role.id} value={role.id}>
                     {role.name}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </MasterField>
 
             <label className={`${adminSwitchRowClass} md:col-span-2`}>
@@ -591,12 +594,12 @@ export function UsersSection({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <ListPageHeader
-        title="Users"
+        title="User"
         // description="Manage system users, role assignments, and plant access."
         actions={
           <div className="flex items-center gap-3">
             <span className="text-xs font-medium text-muted-foreground">
-              {users.length} {users.length === 1 ?"user" :"users"}
+              {users.length} User
             </span>
             <Button
               type="button"

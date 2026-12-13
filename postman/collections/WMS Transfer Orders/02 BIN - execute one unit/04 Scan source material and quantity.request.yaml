@@ -1,0 +1,30 @@
+$kind: http-request
+name: 04 Scan source material and quantity
+method: POST
+url: '{{base_url}}/warehouse/transfer-orders/{{bin_order_id}}/scan'
+order: 4000
+headers:
+- key: Accept
+  value: application/json
+- key: Content-Type
+  value: application/json
+auth:
+  type: bearer
+  credentials:
+  - key: token
+    value: '{{mobile_token}}'
+body:
+  type: json
+  content: "{\n  \"request_id\": \"{{bin_scan_request_id}}\",\n  \"order_item_id\": \"{{bin_item_id}}\",\n  \"material_code\"\
+    : \"{{material_code}}\",\n  \"quantity\": \"{{quantity}}\",\n  \"source_bin_code\": \"{{source_bin_code}}\",\n  \"quant_id\"\
+    : \"{{source_quant_id}}\",\n  \"serial_numbers\": []\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });\nif (pm.response.code === 200) pm.test(\"\
+    Status IN_PROGRESS\", function () { pm.expect(pm.response.json().status).to.eql(\"IN_PROGRESS\"); });\nif (pm.response.code\
+    \ === 200) pm.test(\"Response echoes this action request_id\", function () {\n  const expected = pm.variables.replaceIn(\"\
+    {{bin_scan_request_id}}\");\n  pm.expect(pm.response.json().request_id).to.eql(expected);\n});\nif (pm.response.code ===\
+    \ 200) {\n  const scans = pm.response.json().scans;\n  const row = scans.find(function (s) { return s.order_item_id ===\
+    \ pm.variables.get(\"bin_item_id\"); });\n  pm.test(\"Saved scan exists\", function () { pm.expect(row).to.exist; });\n\
+    \  if (row) pm.environment.set(\"bin_scan_id\", row.id);\n}"

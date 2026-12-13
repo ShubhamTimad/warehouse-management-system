@@ -42,6 +42,18 @@ class Warehouse(Base):
         server_default=false(),
         default=False,
     )
+    material_scan_mode: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        server_default="SCANNER_CODE",
+        default="SCANNER_CODE",
+    )
+    bin_scan_mode: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        server_default="SCANNER_CODE",
+        default="SCANNER_CODE",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

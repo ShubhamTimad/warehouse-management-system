@@ -1,0 +1,17 @@
+$kind: http-request
+name: 03 Load released order
+method: GET
+url: '{{base_url}}/warehouse/transfer-orders/{{plant_order_id}}'
+order: 3000
+headers:
+- key: Accept
+  value: application/json
+auth:
+  type: bearer
+  credentials:
+  - key: token
+    value: '{{mobile_token}}'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: pm.test("HTTP 200", function () { pm.response.to.have.status(200); });

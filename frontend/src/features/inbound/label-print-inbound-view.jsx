@@ -39,10 +39,10 @@ import {
   formatUomDisplay,
 } from "@/pages/workspace/workspace-shared";
 
+import { fuzzyMatch } from "@/lib/fuzzy-search";
+
 function matchesReceiptSummarySearch(summary, query) {
-  const normalized = query.trim().toLowerCase();
-  if (!normalized) return true;
-  return summary.searchText.includes(normalized);
+  return fuzzyMatch(summary.searchText, query);
 }
 
 export function LabelPrintInboundView({
@@ -171,6 +171,15 @@ export function LabelPrintInboundView({
     }
     return lineItems[0] ?? null;
   }, [lineItems, selectedGoodsReceiptItem]);
+
+  const packType = String(activeLineItem?.pack_type || activeLineItem?.meta_json?.pack_type || "").trim();
+  const unitsPerPack = activeLineItem?.unit_per_pack
+    ?? activeLineItem?.meta_json?.unit_per_pack
+    ?? scopedPendingPrintItems.find((item) => item.item_id === activeLineItem?.id)?.unit_per_pack;
+  const packUom = String(activeLineItem?.uom || "").trim();
+  const packTypeDisplay = packType && unitsPerPack != null && unitsPerPack !== ""
+    ? `${formatQuantityWithUom(unitsPerPack)}${packUom ? ` ${packUom}` : ""} / ${packType}`
+    : packType || "—";
 
   const activePrintTarget = useMemo(() => {
     if (!activeLineItem) return null;
@@ -301,7 +310,7 @@ export function LabelPrintInboundView({
                   type="search"
                   value={lineSearch}
                   onChange={(event) => setLineSearch(event.target.value)}
-                  placeholder="Search material, batch, type..."
+                  placeholder="Search Material, Batch, Type..."
                   className="h-8 border-border/60 bg-background pl-8 text-xs shadow-none"
                 />
               </div>
@@ -429,10 +438,10 @@ export function LabelPrintInboundView({
                     </p>
                   </div>
                   <div>
-                    {/* <p className="text-xs font-bold text-black dark:text-white">
-                      Printed Labels
-                    </p> */}
-                    {/* <p className="text-xs font-normal text-black dark:text-white">{printedCount}</p> */}
+                    <p className="text-xs font-bold text-black dark:text-white">Package Type</p>
+                    <p className="text-xs font-normal text-black dark:text-white">
+                      {packTypeDisplay}
+                    </p>
                   </div>
                 </div>
 
@@ -461,7 +470,7 @@ export function LabelPrintInboundView({
                       onChange={(event) =>
                         onSelectPrinterName(event.target.value)
                       }
-                      placeholder="Optional printer mapping"
+                      placeholder="Optional Printer Mapping"
                     />
                   </label>
                 </div>
@@ -565,7 +574,7 @@ export function LabelPrintInboundView({
           onSearchChange={setSearch}
           filteredCount={filteredReceipts.length}
           totalCount={receiptSummaries.length}
-          placeholder="Search by GR No., Supplier, Pending Items..."
+          placeholder="Search by GR No., Supplier, Pending Item..."
           onExport={exportList}
         />
 
@@ -589,7 +598,7 @@ export function LabelPrintInboundView({
               </AdminTableHeadCell>
 
               <AdminTableHeadCell className="!text-[13px] !text-left">
-                Pending Items
+                Pending Item
               </AdminTableHeadCell>
 
               {/* <AdminTableHeadCell className="!text-[13px] !text-left">

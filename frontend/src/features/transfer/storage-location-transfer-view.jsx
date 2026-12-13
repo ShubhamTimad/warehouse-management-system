@@ -141,7 +141,7 @@ export function StorageLocationTransferView({
         loading={documentsLoading}
         columns="sl"
         searchPlaceholder="Search by Transfer No., Origin SLoc, Destination SLoc..."
-        emptyMessage="No storage-location transfer documents yet. Create a new transfer to get started."
+        emptyMessage="No Storage-Location Transfer Document Yet. Create a New Transfer to Get Started."
         exportFileName="sl-to-sl-transfers.xlsx"
         canCreate={canConfirmTasks}
         createLabel="SL-to-SL Transfer"
@@ -156,7 +156,7 @@ export function StorageLocationTransferView({
   if (stage === "detail") {
     return (
       <TransferDocumentDetailPanel
-        title="Storage-location transfer"
+        title="Storage-Location Transfer"
         document={selectedDocument}
         items={selectedItems}
         itemsLoading={itemsLoading}
@@ -803,12 +803,12 @@ function StorageLocationTransferCreateForm({
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <AdminPanel
         title="Storage Location Transfer"
-        description="Transfer stock between different storage locations within the same warehouse / plant"
+        description="Transfer Stock Between Different Storage Location Within the Same Warehouse / Plant"
         onBack={onBack}
       >
         <div className="space-y-4 p-4">
           {!canViewInventory ? (
-            <p className="text-sm text-muted-foreground">Inventory view permission is required.</p>
+            <p className="text-sm text-muted-foreground">Inventory View Permission Is Required.</p>
           ) : null}
 
           {/* Feedback & Alert Banners */}
@@ -963,7 +963,7 @@ function StorageLocationTransferCreateForm({
                   <SearchableSelect
                     value={normalizedSourceSLoc}
                     disabled={!canViewInventory || isListLocked}
-                    placeholder="-- Choose origin storage location --"
+                    placeholder="-- Choose Origin Storage Location --"
                     searchPlaceholder="Search storage location…"
                     onChange={(next) => onSourceStorageLocationCodeChange?.(next || "")}
                     options={sourceStorageLocations.map((loc) => ({
@@ -976,7 +976,7 @@ function StorageLocationTransferCreateForm({
                   <Input
                     value={normalizedSourceSLoc}
                     onChange={(e) => onSourceStorageLocationCodeChange?.(e.target.value.toUpperCase())}
-                    placeholder="Choose origin storage location"
+                    placeholder="Choose Origin Storage Location"
                     disabled={!canViewInventory || isListLocked}
                     className="font-mono text-xs font-bold bg-white dark:bg-slate-900 h-8"
                   />
@@ -1031,7 +1031,7 @@ function StorageLocationTransferCreateForm({
                   }}
                   options={filteredSourceBinOptions.map((bin) => ({
                     value: bin.bin_code,
-                    label: `${bin.bin_code}${bin.storage_location_code ? ` [${bin.storage_location_code}]` : ""}${bin.stock_positions ? ` (${bin.stock_positions} items)` : ""}`,
+                    label: `${bin.bin_code}${bin.storage_location_code ? ` [${bin.storage_location_code}]` : ""}${bin.stock_positions ? ` (${bin.stock_positions} Item)` : ""}`,
                     searchText: `${bin.bin_code} ${bin.storage_location_code || ""}`,
                   }))}
                 />
@@ -1159,7 +1159,7 @@ function StorageLocationTransferCreateForm({
                           handleOneByOneSerialScan(serialScanInput);
                         }
                       }}
-                      placeholder="Scan SR No. belonging to source bin..."
+                      placeholder="Scan SR No. Belonging to Source Bin..."
                       disabled={!sourceBinCode.trim() || isListLocked}
                       className="font-mono text-xs bg-background h-9 border-primary/50 focus-visible:ring-primary"
                     />
@@ -1185,7 +1185,7 @@ function StorageLocationTransferCreateForm({
               {/* Available Stock positions in bin */}
               {!isListLocked && sourceBinCode.trim() ? (
                 <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
-                  <p className="text-[11px] font-semibold text-muted-foreground">Origin Bin Stock Items:</p>
+                  <p className="text-[11px] font-semibold text-muted-foreground">Origin Bin Stock Item:</p>
                   {sourceQuants.map((quant) => {
                     const draftQty = quantDraftQtyMap[quant.id] ?? String(quant.available_qty || 1);
                     return (
@@ -1215,7 +1215,7 @@ function StorageLocationTransferCreateForm({
 
                         {quant.is_serial_managed ? null : (
                           <div className="flex items-center gap-2 pt-1 border-t border-border/40">
-                            <span className="text-[11px] text-muted-foreground shrink-0 font-medium">Qty to transfer:</span>
+                            <span className="text-[11px] text-muted-foreground shrink-0 font-medium">Qty to Transfer:</span>
                             <Input
                               type="number"
                               min="0.001"
@@ -1352,7 +1352,7 @@ function StorageLocationTransferCreateForm({
                     );
                   })}
                   {lockedTransferItems.length === 0 ? (
-                    <p className="text-xs text-muted-foreground italic py-2">No serials / items added to transfer list yet.</p>
+                    <p className="text-xs text-muted-foreground italic py-2">No Serials / Item Added to Transfer List Yet.</p>
                   ) : null}
                 </div>
               </div>
@@ -1401,7 +1401,7 @@ function StorageLocationTransferCreateForm({
                   <SearchableSelect
                     value={destinationStorageLocationCode}
                     disabled={!isListLocked}
-                    placeholder="-- Choose destination storage location --"
+                    placeholder="-- Choose Destination Storage Location --"
                     searchPlaceholder="Search storage location…"
                     onChange={(next) => onDestinationStorageLocationCodeChange?.(next)}
                     options={derivedStorageLocations.map((loc) => ({
@@ -1414,7 +1414,7 @@ function StorageLocationTransferCreateForm({
                   <Input
                     value={destinationStorageLocationCode}
                     onChange={(e) => onDestinationStorageLocationCodeChange?.(e.target.value.toUpperCase())}
-                    placeholder="Choose destination storage location"
+                    placeholder="Choose Destination Storage Location"
                     disabled={!isListLocked}
                     className="font-mono text-xs font-bold bg-white dark:bg-slate-900 h-8"
                   />
@@ -1441,7 +1441,7 @@ function StorageLocationTransferCreateForm({
                         onCommitDestinationBin();
                       }
                     }}
-                    placeholder="Scan destination bin code..."
+                    placeholder="Scan Destination Bin Code..."
                     disabled={!isListLocked}
                     className="font-mono text-sm uppercase"
                   />
@@ -1455,7 +1455,7 @@ function StorageLocationTransferCreateForm({
                   <SearchableSelect
                     value={destinationBinCode}
                     disabled={!isListLocked}
-                    placeholder="-- Or select destination bin from list --"
+                    placeholder="-- or Select Destination Bin from List --"
                     searchPlaceholder="Search destination bin…"
                     mono
                     onChange={(chosen) => {
@@ -1468,7 +1468,7 @@ function StorageLocationTransferCreateForm({
                     }}
                     options={filteredDestinationBinOptions.map((bin) => ({
                       value: bin.bin_code,
-                      label: `${bin.bin_code}${bin.storage_location_code ? ` [${bin.storage_location_code}]` : ""}${bin.stock_positions ? ` (${bin.stock_positions} items)` : " (Empty)"}`,
+                      label: `${bin.bin_code}${bin.storage_location_code ? ` [${bin.storage_location_code}]` : ""}${bin.stock_positions ? ` (${bin.stock_positions} Item)` : " (Empty)"}`,
                       searchText: `${bin.bin_code} ${bin.storage_location_code || ""}`,
                     }))}
                   />
@@ -1530,7 +1530,7 @@ function StorageLocationTransferCreateForm({
                         handleDestinationRescan(destinationRescanInput);
                       }
                     }}
-                    placeholder="Scan SR No. / material barcode to verify..."
+                    placeholder="Scan SR No. / Material Barcode to Verify..."
                     disabled={!isListLocked || !destinationBinCode.trim()}
                     className="font-mono text-xs bg-background h-9 border-emerald-500/50"
                   />

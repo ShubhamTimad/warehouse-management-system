@@ -3,18 +3,20 @@ import { CalendarRange, ClipboardList, Package } from "lucide-react";
 export const DASHBOARD_THEMES = {
   orders: {
     icon: ClipboardList,
-    tag: "Operations",
+    tag: "Operation",
     surface:
-      "border-sky-200/80 bg-[linear-gradient(165deg,color-mix(in_srgb,#0ea5e9_9%,var(--card))_0%,var(--card)_100%)] dark:border-sky-900/40",
-    iconWrap: "bg-sky-500/12 text-sky-700 ring-sky-500/20 dark:text-sky-300",
-    accentBar: "from-sky-500/80 via-sky-500 to-sky-600/80",
+      "border-[color-mix(in_srgb,var(--status-info)_25%,transparent)] bg-[linear-gradient(165deg,color-mix(in_srgb,var(--status-info)_9%,var(--card))_0%,var(--card)_100%)]",
+    iconWrap:
+      "bg-[color-mix(in_srgb,var(--status-info)_12%,transparent)] text-status-info ring-[color-mix(in_srgb,var(--status-info)_20%,transparent)]",
+    accentBar: "from-status-info/80 via-status-info to-status-info",
     pattern:
-      "bg-[radial-gradient(circle_at_100%_0%,color-mix(in_srgb,#0ea5e9_12%,transparent)_0%,transparent_55%)]",
-    kpiTint: "border-sky-500/10 bg-sky-500/[0.04]",
+      "bg-[radial-gradient(circle_at_100%_0%,color-mix(in_srgb,var(--status-info)_12%,transparent)_0%,transparent_55%)]",
+    kpiTint:
+      "border-[color-mix(in_srgb,var(--status-info)_12%,transparent)] bg-[color-mix(in_srgb,var(--status-info)_4%,transparent)]",
   },
   assets: {
     icon: Package,
-    tag: "Asset register",
+    tag: "Asset Register",
     surface:
       "border-primary/20 bg-[linear-gradient(135deg,color-mix(in_srgb,var(--primary)_8%,var(--card))_0%,var(--card)_45%,color-mix(in_srgb,var(--primary)_4%,var(--card))_100%)]",
     iconWrap: "bg-primary/12 text-primary ring-primary/20",
@@ -25,25 +27,27 @@ export const DASHBOARD_THEMES = {
   },
   fy: {
     icon: CalendarRange,
-    tag: "FY verification",
+    tag: "FY Verification",
     surface:
-      "border-emerald-200/80 bg-[linear-gradient(160deg,color-mix(in_srgb,#059669_10%,var(--card))_0%,var(--card)_100%)] dark:border-emerald-900/40",
+      "border-[color-mix(in_srgb,var(--status-success)_25%,transparent)] bg-[linear-gradient(160deg,color-mix(in_srgb,var(--status-success)_10%,var(--card))_0%,var(--card)_100%)]",
     iconWrap:
-      "bg-emerald-500/12 text-emerald-700 ring-emerald-500/20 dark:text-emerald-300",
-    accentBar: "from-emerald-500/80 to-emerald-600",
+      "bg-[color-mix(in_srgb,var(--status-success)_12%,transparent)] text-status-success ring-[color-mix(in_srgb,var(--status-success)_20%,transparent)]",
+    accentBar: "from-status-success/80 to-status-success",
     pattern:
-      "bg-[radial-gradient(circle_at_0%_0%,color-mix(in_srgb,#059669_12%,transparent)_0%,transparent_50%)]",
-    kpiTint: "border-emerald-500/10 bg-emerald-500/[0.04]",
+      "bg-[radial-gradient(circle_at_0%_0%,color-mix(in_srgb,var(--status-success)_12%,transparent)_0%,transparent_50%)]",
+    kpiTint:
+      "border-[color-mix(in_srgb,var(--status-success)_12%,transparent)] bg-[color-mix(in_srgb,var(--status-success)_4%,transparent)]",
   },
   heroOrders: {
     icon: ClipboardList,
-    tag: "Orders",
+    tag: "Order",
     surface:
-      "border-sky-200/70 bg-[linear-gradient(145deg,color-mix(in_srgb,#0ea5e9_14%,var(--card))_0%,var(--card)_55%)] dark:border-sky-900/35",
-    iconWrap: "bg-sky-500/15 text-sky-700 ring-sky-500/25 dark:text-sky-300",
-    accentBar: "from-sky-400 to-sky-600",
+      "border-[color-mix(in_srgb,var(--status-info)_25%,transparent)] bg-[linear-gradient(145deg,color-mix(in_srgb,var(--status-info)_14%,var(--card))_0%,var(--card)_55%)]",
+    iconWrap:
+      "bg-[color-mix(in_srgb,var(--status-info)_15%,transparent)] text-status-info ring-[color-mix(in_srgb,var(--status-info)_25%,transparent)]",
+    accentBar: "from-status-info/80 to-status-info",
     pattern:
-      "bg-[radial-gradient(circle_at_100%_100%,color-mix(in_srgb,#0ea5e9_18%,transparent)_0%,transparent_50%)]",
+      "bg-[radial-gradient(circle_at_100%_100%,color-mix(in_srgb,var(--status-info)_18%,transparent)_0%,transparent_50%)]",
   },
   heroAssets: {
     icon: Package,
@@ -57,13 +61,13 @@ export const DASHBOARD_THEMES = {
   },
   heroFy: {
     icon: CalendarRange,
-    tag: "Financial year",
+    tag: "Financial Year",
     surface:
-      "border-emerald-200/70 bg-[linear-gradient(145deg,color-mix(in_srgb,#059669_14%,var(--card))_0%,var(--card)_55%)] dark:border-emerald-900/35",
+      "border-[color-mix(in_srgb,var(--status-success)_25%,transparent)] bg-[linear-gradient(145deg,color-mix(in_srgb,var(--status-success)_14%,var(--card))_0%,var(--card)_55%)]",
     iconWrap:
-      "bg-emerald-500/15 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300",
-    accentBar: "from-emerald-400 to-emerald-600",
+      "bg-[color-mix(in_srgb,var(--status-success)_15%,transparent)] text-status-success ring-[color-mix(in_srgb,var(--status-success)_25%,transparent)]",
+    accentBar: "from-status-success/80 to-status-success",
     pattern:
-      "bg-[radial-gradient(circle_at_0%_100%,color-mix(in_srgb,#059669_18%,transparent)_0%,transparent_50%)]",
+      "bg-[radial-gradient(circle_at_0%_100%,color-mix(in_srgb,var(--status-success)_18%,transparent)_0%,transparent_50%)]",
   },
 };

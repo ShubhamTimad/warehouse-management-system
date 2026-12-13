@@ -244,7 +244,7 @@ export function RolesSection({
                 className={adminTextareaClass}
                 rows={3}
                 value={roleForm.description ||""}
-                placeholder="Describe what this role can do (e.g. Manage inbound putaways, issue materials against reservations)."
+                placeholder="Describe What This Role Can Do (e.g. Manage Inbound Putaways, Issue Materials Against Reservations)."
                 onChange={(event) =>
                   setRoleForm((current) => ({
                     ...current,
@@ -450,11 +450,11 @@ export function RolesSection({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <ListPageHeader
-        title="Role library"
+        title="Role Library"
         actions={
           <div className="flex items-center gap-3">
             <span className="text-xs font-medium text-muted-foreground">
-              {roles.length} {roles.length === 1 ?"role" :"roles"}
+              {roles.length} Role
             </span>
             <Button
               type="button"
@@ -485,7 +485,7 @@ export function RolesSection({
               <AdminTableHeadCell className="!text-left">
                 WH Scope
               </AdminTableHeadCell>
-              <AdminTableHeadCell className="w-24 text-right">Actions</AdminTableHeadCell>
+              <AdminTableHeadCell className="w-24 text-right">Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
@@ -509,17 +509,17 @@ export function RolesSection({
                     {role.org_unit_ids?.length ? (
                       <AdminPillBadge tone="neutral">
                         {role.org_unit_ids.length}{""}
-                        {role.org_unit_ids.length === 1 ?"plant" :"plants"}
+                        Plant
                       </AdminPillBadge>
                     ) : (
-                      <AdminPillBadge tone="success">All plants</AdminPillBadge>
+                      <AdminPillBadge tone="success">All Plant</AdminPillBadge>
                     )}
                   </AdminTableCell>
                   <AdminTableCell className="text-left">
                     {(role.warehouse_ids || []).length ? (
                       <AdminPillBadge tone="neutral">
                         {role.warehouse_ids.length}{""}
-                        {role.warehouse_ids.length === 1 ?"WH" :"WHs"}
+                        WH
                       </AdminPillBadge>
                     ) : (
                       <AdminPillBadge tone="success">All WHs</AdminPillBadge>

@@ -190,10 +190,16 @@ export function formatQuantityWithUom(quantity, uom) {
   return `${formatted} ${formatUomDisplay(uom)}`;
 }
 
+import { toTitleCase } from "@/lib/title-case";
+
 export function StatusBadge({ status }) {
+  const normalized = normalizeStatus(status);
+  const label = normalized
+    ? toTitleCase(normalized.replace(/_/g, " ").toLowerCase())
+    : "—";
   return (
     <AdminPillBadge tone={statusTone(status)}>
-      {normalizeStatus(status)}
+      {label}
     </AdminPillBadge>
   );
 }

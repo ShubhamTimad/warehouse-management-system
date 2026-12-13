@@ -1,3 +1,4 @@
+import { AppSelect } from "@/components/ui/select";
 import { useState, useMemo, useEffect } from "react";
 import { Download, Eye, FileSpreadsheet, Search, X } from "lucide-react";
 import {
@@ -215,7 +216,7 @@ export function SelectFieldsModal({
                   No PI documents found for this warehouse.
                 </div>
               ) : (
-                <select
+                <AppSelect
                   value={piNo}
                   onChange={(e) => setPiNo(e.target.value)}
                   className="h-10 w-full rounded-xl border border-border bg-card px-3 text-xs font-medium text-foreground shadow-2xs focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 cursor-pointer"
@@ -226,11 +227,11 @@ export function SelectFieldsModal({
                     return (
                       <option key={doc.id || doc.pi_no} value={doc.pi_no}>
                         {doc.pi_no} {countDateStr ? `(${countDateStr})` : ""} — {doc.status || "DRAFT"} (
-                        {doc.item_count || 0} items)
+                        {doc.item_count || 0} Item)
                       </option>
                     );
                   })}
-                </select>
+                </AppSelect>
               )}
             </div>
           ) : (
@@ -330,7 +331,7 @@ export function SelectFieldsModal({
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
               <Input
                 type="text"
-                placeholder="Search columns..."
+                placeholder="Search Column..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-8.5 h-8.5 text-xs rounded-xl bg-card border-border/70 focus-visible:ring-blue-600"

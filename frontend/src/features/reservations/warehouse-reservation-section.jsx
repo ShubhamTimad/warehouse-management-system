@@ -9,6 +9,7 @@ import {
   Search,
 } from"lucide-react";
 import { PageLoader } from"@/components/ui/page-loader";
+import { useDetailUrlParam } from "@/hooks/use-detail-url-param";
 import {
   AdminDataTable,
   AdminTableBodyRow,
@@ -21,7 +22,7 @@ import {
   AdminTableEmptyRow,
   AdminTableHeadCell,
   AdminTableHeaderRow,
-  DetailBackButton,
+  DetailPageHeader,
 } from"@/components/layout/admin-ui";
 import { Button } from"@/components/ui/button";
 import {
@@ -79,25 +80,25 @@ function returnableQuantity(item) {
   );
 }
 
+import { fuzzyMatchFields } from "@/lib/fuzzy-search";
+
 function matchesReservationSearch(reservation, query) {
-  const normalized = query.trim().toLowerCase();
-  if (!normalized) return true;
   const itemCodes = Array.isArray(reservation?.items)
-    ? reservation.items.map((item) => item.material_code ??"")
+    ? reservation.items.map((item) => item.material_code ?? "")
     : [];
-  return [
-    reservation.reservation_number,
-    reservation.external_reference_no ??"",
-    reservation.process_type,
-    reservation.plant_code ??"",
-    reservation.warehouse_code ??"",
-    reservation.status,
-    reservation.remarks ??"",
-    ...itemCodes,
-  ]
-    .join("")
-    .toLowerCase()
-    .includes(normalized);
+  return fuzzyMatchFields(
+    [
+      reservation.reservation_number,
+      reservation.external_reference_no,
+      reservation.process_type,
+      reservation.plant_code,
+      reservation.warehouse_code,
+      reservation.status,
+      reservation.remarks,
+      ...itemCodes,
+    ],
+    query,
+  );
 }
 
 function ListToolbar({
@@ -378,20 +379,51 @@ export function WarehouseReservationSection({
     );
   }, [onViewChange, selectedReservation?.reservation_number, view]);
 
+  const { detailId, setDetailId, clearDetailId } = useDetailUrlParam("detail");
+
   function backToList() {
+    clearDetailId();
     setView("list");
     onCloseReservation();
   }
 
   function startCreate() {
+    clearDetailId();
     onStartCreate();
     setView("create");
   }
 
   async function openReservation(reservation) {
+    setDetailId(reservation.id || reservation.reservation_number);
     await onOpenReservation(reservation);
     setView("detail");
   }
+
+  useEffect(() => {
+    if (!detailId) {
+      if (view === "detail") {
+        setView("list");
+        onCloseReservation();
+      }
+      return;
+    }
+    if (
+      view === "detail" &&
+      (String(selectedReservation?.id) === detailId ||
+        selectedReservation?.reservation_number === detailId)
+    ) {
+      return;
+    }
+    const match = reservations.find(
+      (r) => String(r.id) === detailId || r.reservation_number === detailId,
+    );
+    if (match) {
+      void (async () => {
+        await onOpenReservation(match);
+        setView("detail");
+      })();
+    }
+  }, [detailId, reservations]);
 
   function exportReservations() {
     downloadXlsx(
@@ -520,7 +552,7 @@ export function WarehouseReservationSection({
                 <SearchableSelect
                   value={form.plant_code}
                   disabled={scopedPlants.length === 1}
-                  placeholder="Select plant"
+                  placeholder="Select Plant"
                   searchPlaceholder="Search plant…"
                   allowClear={scopedPlants.length !== 1}
                   onChange={(next) =>
@@ -576,7 +608,7 @@ export function WarehouseReservationSection({
                       external_reference_no: e.target.value.toUpperCase(),
                     }))
                   }
-                  placeholder="Optional ERP / reservation reference"
+                  placeholder="Optional ERP / Reservation Reference"
                 />
               </label>
               <label className="space-y-1.5 text-sm md:col-span-2">
@@ -651,7 +683,7 @@ export function WarehouseReservationSection({
                         <Input
                           value={line.material_name}
                           readOnly
-                          placeholder="From material master"
+                          placeholder="From Material Master"
                         />
                       </label>
                       <label className="space-y-1.5 text-sm">
@@ -680,7 +712,7 @@ export function WarehouseReservationSection({
                         <Input
                           value={formatMasterLineUom(line.uom, line.material_code)}
                           readOnly
-                          placeholder="Select material"
+                          placeholder="Select Material"
                           className="bg-muted/20"
                         />
                       </label>
@@ -729,7 +761,7 @@ export function WarehouseReservationSection({
             showCloseButton={false}
           >
             <DialogHeader className="border-b border-border/60 px-6 pt-6 pb-4">
-              <DialogTitle>Create reservation?</DialogTitle>
+              <DialogTitle>Create Reservation?</DialogTitle>
               <DialogDescription asChild>
                 <div className="space-y-2 pt-2 text-sm leading-relaxed text-muted-foreground">
                   {stockShortfallLines.map((row) => (
@@ -781,18 +813,19 @@ export function WarehouseReservationSection({
 
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
+        <DetailPageHeader
+          title={selectedReservation.reservation_number}
+          status={<StatusBadge status={selectedReservation.status} />}
+          onBack={backToList}
+        />
         <div className="rounded-xl border border-border/70 bg-card p-5 shadow-2xs space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <DetailBackButton onClick={backToList} className="-ml-1" />
-              <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
-                <ClipboardList className="size-4" />
-              </div>
-              <h2 className="text-sm font-bold text-foreground">
-                Reservation summary
-              </h2>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
+              <ClipboardList className="size-4" />
             </div>
-            <StatusBadge status={selectedReservation.status} />
+            <h2 className="text-sm font-bold text-foreground">
+              Reservation Summary
+            </h2>
           </div>
 
           {detailLoading ? (
@@ -802,11 +835,11 @@ export function WarehouseReservationSection({
               <div className="grid gap-x-12 gap-y-2.5 sm:grid-cols-2">
                 <div className="space-y-2">
                   <DetailRow
-                    label="Reservation number"
+                    label="Reservation Number"
                     value={selectedReservation.reservation_number}
                   />
                   <DetailRow
-                    label="Reservation date"
+                    label="Reservation Date"
                     value={formatDate(selectedReservation.reservation_date)}
                   />
                   <DetailRow
@@ -952,8 +985,8 @@ export function WarehouseReservationSection({
         </div>
 
         <AdminDataTable
-          title="Reservation lines"
-          description="Materials reserved on this document."
+          title="Reservation Lines"
+          description="Materials Reserved on This Document."
         >
           <Table containerClassName="max-h-[265px] overflow-y-auto border-0 rounded-none">
             <TableHeader className="sticky top-0 z-10 bg-slate-50 shadow-xs dark:bg-slate-800">

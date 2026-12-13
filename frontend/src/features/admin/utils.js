@@ -1,5 +1,19 @@
 import { ApiError } from "../../lib/api";
 
+export const SCAN_MODE_RFID = "RFID";
+export const SCAN_MODE_SCANNER_CODE = "SCANNER_CODE";
+
+export function isScanModeRfid(mode, fallbackEnabled = false) {
+  if (mode != null && String(mode).trim() !== "") {
+    return String(mode).trim().toUpperCase() === SCAN_MODE_RFID;
+  }
+  return Boolean(fallbackEnabled);
+}
+
+export function scanModeFromRfid(enabled) {
+  return enabled ? SCAN_MODE_RFID : SCAN_MODE_SCANNER_CODE;
+}
+
 export function renderAdminError(caught, fallback) {
   let message = "";
   if (caught instanceof ApiError) {

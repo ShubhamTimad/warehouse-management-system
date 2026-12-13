@@ -1,3 +1,4 @@
+import { AppSelect } from "@/components/ui/select";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
@@ -14,7 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageLoader } from "@/components/ui/page-loader";
-import { AdminTablePagination } from "@/components/layout/list-page-ui";
+import { AdminTablePagination, StatusFilterTabs } from "@/components/layout/list-page-ui";
 import { useAuth } from "@/context/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -149,7 +150,7 @@ export function PhysicalInventoryList({
   async function handleCreateDocument(e) {
     e.preventDefault();
     if (!selectedPlantId || !selectedWarehouseId) {
-      toast.error("Please select a Plant and Warehouse.");
+      toast.error("Please Select a Plant and Warehouse.");
       return;
     }
     setCreating(true);
@@ -165,7 +166,7 @@ export function PhysicalInventoryList({
         },
         { auth: true }
       );
-      toast.success(`Created Physical Inventory document ${newDoc.pi_no}`);
+      toast.success(`Created Physical Inventory Document ${newDoc.pi_no}`);
       setIsCreateModalOpen(false);
       await loadDocuments();
       onSelectDocument?.(newDoc);
@@ -212,48 +213,34 @@ export function PhysicalInventoryList({
             className="bg-blue-600 hover:bg-blue-700 font-semibold gap-1.5 text-xs shadow-xs"
           >
             <Plus className="size-4" />
-            Create 
+            Create
           </Button>
         ) : null}
       </div>
 
-      {/* Filter Tabs & Search */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-muted/20 px-4 py-2 rounded-xl">
-        <div className="flex items-center gap-1 overflow-x-auto">
-          {STATUS_FILTERS.map((tab) => {
-            const isActive = statusFilter === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setStatusFilter(tab.key)}
-                className={cn(
-                  "inline-flex items-center rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
-                  isActive
-                    ? "bg-background text-foreground shadow-sm border border-border/80"
-                    : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
-                )}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+      {/* Status Filter Tabs */}
+      <StatusFilterTabs
+        value={statusFilter}
+        onValueChange={setStatusFilter}
+        items={STATUS_FILTERS.map((tab) => ({ id: tab.key, label: tab.label }))}
+      />
 
-        <div className="relative w-full sm:w-64">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+      {/* Search Toolbar */}
+      <div className="app-list-toolbar">
+        <div className="relative min-w-[14rem] flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search by Inventory No, Warehouse, Date, Status..."
-            className="pl-9 h-9 text-xs bg-background"
+            className="pl-9 h-9 text-sm bg-background shadow-none"
           />
         </div>
       </div>
 
       {/* Documents Table */}
-      <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="app-data-table-card flex min-h-0 flex-col overflow-hidden">
+        <div className="app-data-table-wrap">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase text-black tracking-wider">
               <tr>
@@ -374,7 +361,7 @@ export function PhysicalInventoryList({
             <form onSubmit={handleCreateDocument} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Plant</label>
-                <select
+                <AppSelect
                   value={selectedPlantId}
                   onChange={(e) => setSelectedPlantId(e.target.value)}
                   className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
@@ -386,12 +373,12 @@ export function PhysicalInventoryList({
                       {p.code} — {p.name}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Warehouse</label>
-                <select
+                <AppSelect
                   value={selectedWarehouseId}
                   onChange={(e) => setSelectedWarehouseId(e.target.value)}
                   className="w-full rounded-lg border border-slate-300 p-2 text-sm bg-white"
@@ -410,7 +397,7 @@ export function PhysicalInventoryList({
                       {w.warehouse_code} — {w.warehouse_name}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </div>
 
               <div>
@@ -428,7 +415,7 @@ export function PhysicalInventoryList({
                 <Input
                   value={createRemarks}
                   onChange={(e) => setCreateRemarks(e.target.value)}
-                  placeholder="e.g. Annual physical count for Q3"
+                  placeholder="e.g. Annual Physical Count for Q3"
                   className="h-10 text-sm"
                 />
               </div>

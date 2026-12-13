@@ -1,0 +1,21 @@
+$kind: http-request
+name: Final - verify completed quantities
+method: GET
+url: '{{base_url}}/warehouse/transfer-orders/{{sl_order_id}}'
+order: 9000
+headers:
+- key: Accept
+  value: application/json
+auth:
+  type: bearer
+  credentials:
+  - key: token
+    value: '{{mobile_token}}'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });\nif (pm.response.code === 200) pm.test(\"\
+    Status COMPLETED\", function () { pm.expect(pm.response.json().status).to.eql(\"COMPLETED\"); });\nif (pm.response.code\
+    \ === 200) pm.test(\"All planned quantity completed\", function () {\n  const line = pm.response.json().items[0];\n  pm.expect(Number(line.executed_quantity)).to.eql(Number(line.quantity));\n\
+    \  pm.expect(Number(line.received_quantity)).to.eql(Number(line.quantity));\n  pm.expect(Number(line.remaining_quantity)).to.eql(0);\n\
+    });"

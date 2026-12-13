@@ -310,6 +310,8 @@ class AuthService:
                         plant_code=plant.code if plant is not None else None,
                         is_quality_inspection_enabled=bool(warehouse.is_quality_inspection_enabled),
                         is_rfid_enabled=bool(warehouse.is_rfid_enabled),
+                        material_scan_mode=getattr(warehouse, "material_scan_mode", None) or "SCANNER_CODE",
+                        bin_scan_mode=getattr(warehouse, "bin_scan_mode", None) or "SCANNER_CODE",
                     )
 
         # If any role was unrestricted, ignore collected lists for that axis.

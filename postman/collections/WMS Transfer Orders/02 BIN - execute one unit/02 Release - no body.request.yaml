@@ -1,0 +1,20 @@
+$kind: http-request
+name: 02 Release - no body
+method: POST
+url: '{{base_url}}/warehouse/transfer-orders/{{bin_order_id}}/release'
+order: 2000
+headers:
+- key: Accept
+  value: application/json
+auth:
+  type: bearer
+  credentials:
+  - key: token
+    value: '{{web_token}}'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", function () { pm.response.to.have.status(200); });
+
+    if (pm.response.code === 200) pm.test("Status RELEASED", function () { pm.expect(pm.response.json().status).to.eql("RELEASED");
+    });'

@@ -93,12 +93,12 @@ export function HeroStatCard({ theme, label, value, hint }) {
             >
               <Icon className="size-5" aria-hidden />
             </div>
-            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-black dark:text-white">
+            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">
               {theme.tag}
             </span>
           </div>
           <div>
-            <p className="text-sm font-bold text-black dark:text-white">{label}</p>
+            <p className="text-sm font-bold text-foreground">{label}</p>
             <p className="mt-1 text-3xl font-semibold tracking-tight text-foreground tabular-nums sm:text-4xl">
               {value}
             </p>
@@ -134,7 +134,7 @@ export function KpiCard({
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="app-kpi-label font-bold text-black dark:text-white">{label}</p>
+        <p className="app-kpi-label">{label}</p>
         {Icon ? (
           <Icon
             className={cn(
@@ -197,7 +197,7 @@ export function CoverageBar({
   className,
 }) {
   const pct = Math.max(0, Math.min(100, value));
-  const barClass = tone === "emerald" ? "bg-emerald-500" : "bg-primary";
+  const barClass = tone === "emerald" ? "bg-status-success" : "bg-primary";
 
   return (
     <div

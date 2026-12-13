@@ -1,0 +1,25 @@
+$kind: http-request
+name: 07 Confirm
+method: POST
+url: '{{base_url}}/warehouse/transfer-orders/{{sl_order_id}}/confirm'
+order: 7000
+headers:
+- key: Accept
+  value: application/json
+- key: Content-Type
+  value: application/json
+auth:
+  type: bearer
+  credentials:
+  - key: token
+    value: '{{mobile_token}}'
+body:
+  type: json
+  content: "{\n  \"request_id\": \"{{sl_execute_request_id}}\"\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });\nif (pm.response.code === 200) pm.test(\"\
+    Status COMPLETED\", function () { pm.expect(pm.response.json().status).to.eql(\"COMPLETED\"); });\nif (pm.response.code\
+    \ === 200) pm.test(\"Response echoes this action request_id\", function () {\n  const expected = pm.variables.replaceIn(\"\
+    {{sl_execute_request_id}}\");\n  pm.expect(pm.response.json().request_id).to.eql(expected);\n});"

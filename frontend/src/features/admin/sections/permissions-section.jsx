@@ -17,13 +17,13 @@ export function PermissionsSection({
 }) {
   return (
     <AdminPanel
-      title="Permission catalog"
-      description="The complete RBAC catalog synced from the application modules."
+      title="Permission Catalog"
+      description="The Complete RBAC Catalog Synced from the Application Modules."
       headerActions={
         <div className="flex items-center gap-3">
           <span className="text-xs font-medium text-muted-foreground">
             {permissionRows.length}{" "}
-            {permissionRows.length === 1 ? "permission" : "permissions"}
+            Permission
           </span>
           <Button
             type="button"

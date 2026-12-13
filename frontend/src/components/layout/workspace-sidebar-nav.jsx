@@ -77,17 +77,20 @@ export function workspaceLucideIcon(pageKey) {
   return ICONS[pageKey] ?? LayoutDashboard;
 }
 
-function navButtonClass(isActive) {
+function navButtonClass(isActive, collapsed) {
   return cn(
-    "h-10 w-full justify-start gap-2.5 rounded-lg border border-transparent px-2.5 text-left text-[15px] font-medium text-slate-700 hover:bg-slate-100/90 hover:text-slate-900 transition-colors",
+    "relative h-9 w-full rounded-[calc(var(--app-radius-surface)-2px)] font-medium text-foreground hover:bg-muted/70 focus-visible:border-transparent focus-visible:ring-0",
+    collapsed ? "justify-center px-0" : "justify-start gap-2.5 pl-3 text-left",
     isActive &&
-    "border-blue-100 bg-blue-50/85 text-blue-600 font-semibold shadow-2xs hover:bg-blue-100/70",
+      (collapsed
+        ? "border-l-0 bg-primary/10 pl-0 text-primary hover:bg-primary/15 hover:text-primary"
+        : "border-l-2 border-primary bg-primary/8 pl-[calc(0.75rem-2px)] text-primary hover:bg-primary/10 hover:text-primary"),
   );
 }
 
-function renderNavItems(items, activePage, onNavigate) {
+function renderNavItems(items, activePage, onNavigate, collapsed) {
   return (
-    <ul className="flex flex-col gap-0.5">
+    <ul className="flex flex-col gap-1">
       {items.map((item) => {
         const Icon = workspaceLucideIcon(item.pageKey);
         const isActive = activePage === item.pageKey;
@@ -97,20 +100,19 @@ function renderNavItems(items, activePage, onNavigate) {
               type="button"
               variant="ghost"
               size="sm"
-              className={navButtonClass(isActive)}
+              title={collapsed ? item.label : undefined}
+              className={navButtonClass(isActive, collapsed)}
               onClick={() => onNavigate(item.pageKey)}
             >
               <Icon
                 className={cn(
-                  "size-[18px] shrink-0",
-                  "text-black",
+                  "size-4 shrink-0",
+                  isActive ? "text-primary opacity-100" : "opacity-70",
                 )}
                 aria-hidden
               />
 
-              <span className={cn("truncate", isActive ? "font-semibold" : "font-medium")}>
-                {item.label}
-              </span>
+              {!collapsed ? <span className="truncate">{item.label}</span> : null}
             </Button>
           </li>
         );
@@ -126,34 +128,36 @@ export function WorkspaceSidebarNav({
   groups = [],
   adminNavItems = [],
   onNavigate,
+  collapsed = false,
 }) {
   return (
-    <nav className="space-y-4 p-3">
+    <nav className={cn("flex flex-col", collapsed ? "gap-2 px-1.5 py-3" : "gap-3 px-2 py-3")}>
       {showOverview ? (
         <div className="space-y-1">
-          <p className="px-2.5 text-[13px] font-bold tracking-wider text-black uppercase">
-            Overview
-          </p>
-          <ul className="flex flex-col gap-0.5">
+          {!collapsed ? (
+            <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-foreground">
+              Overview
+            </p>
+          ) : null}
+          <ul className="flex flex-col gap-1">
             <li>
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                className={navButtonClass(activePage === "overview")}
+                title={collapsed ? "Dashboard" : undefined}
+                className={navButtonClass(activePage === "overview", collapsed)}
                 onClick={() => onNavigate("overview")}
               >
                 <LayoutDashboard
                   className={cn(
-                    "size-[18px] shrink-0",
-                    "text-black",
+                    "size-4 shrink-0",
+                    activePage === "overview" ? "text-primary opacity-100" : "opacity-70",
                   )}
                   aria-hidden
                 />
 
-                <span className={cn("truncate", activePage === "overview" ? "font-semibold" : "font-medium")}>
-                  Dashboard
-                </span>
+                {!collapsed ? <span className="truncate">Dashboard</span> : null}
               </Button>
             </li>
           </ul>
@@ -162,27 +166,33 @@ export function WorkspaceSidebarNav({
 
       {operationItems.length > 0 ? (
         <div className="space-y-1">
-          <p className="px-2.5 text-[13px] font-bold tracking-wider text-black uppercase">
-            Operations
-          </p>
-          {renderNavItems(operationItems, activePage, onNavigate)}
+          {!collapsed ? (
+            <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-foreground">
+              Operation
+            </p>
+          ) : null}
+          {renderNavItems(operationItems, activePage, onNavigate, collapsed)}
         </div>
       ) : null}
 
       {groups.map((group) => (
         <div key={group.key} className="space-y-1">
-          <p className="px-2.5 text-[13px] font-bold tracking-wider text-black uppercase">
-            {group.label}
-          </p>
-          {renderNavItems(group.items, activePage, onNavigate)}
+          {!collapsed ? (
+            <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-foreground">
+              {group.label}
+            </p>
+          ) : null}
+          {renderNavItems(group.items, activePage, onNavigate, collapsed)}
         </div>
       ))}
 
       {adminNavItems.length > 0 ? (
         <div className="space-y-1">
-          <p className="px-2.5 text-[13px] font-bold tracking-wider text-black uppercase">
-            Administration
-          </p>
+          {!collapsed ? (
+            <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-foreground">
+              Administration
+            </p>
+          ) : null}
           {renderNavItems(
             adminNavItems.map((item) => ({
               key: item.key,
@@ -191,6 +201,7 @@ export function WorkspaceSidebarNav({
             })),
             activePage,
             onNavigate,
+            collapsed,
           )}
         </div>
       ) : null}

@@ -120,6 +120,8 @@ class ScopedWarehouse(BaseModel):
     plant_code: str | None = None
     is_quality_inspection_enabled: bool = False
     is_rfid_enabled: bool = False
+    material_scan_mode: str = "SCANNER_CODE"
+    bin_scan_mode: str = "SCANNER_CODE"
 
 
 class UserMe(BaseModel):
