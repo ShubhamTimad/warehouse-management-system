@@ -12,7 +12,13 @@ from db.session import get_db
 from modules.errors import ConflictError, NotFoundError
 from modules.platform.org_units.model import OrgUnit
 from modules.platform.warehouse.model import Warehouse
-from modules.platform.warehouse.schema import WarehouseCreate, WarehouseUpdate
+from modules.platform.warehouse.schema import (
+    DEFAULT_SCAN_MODE,
+    WarehouseCreate,
+    WarehouseUpdate,
+    rfid_enabled_from_scan_modes,
+    scan_modes_from_rfid,
+)
 from pathlib import Path
 
 from modules.platform.imports.excel_reader import read_excel
@@ -83,6 +89,8 @@ class WarehouseService:
             plant_id=data.plant_id,
             is_active=True,
             is_quality_inspection_enabled=bool(data.is_quality_inspection_enabled),
+            material_scan_mode=data.material_scan_mode or DEFAULT_SCAN_MODE,
+            bin_scan_mode=data.bin_scan_mode or DEFAULT_SCAN_MODE,
             is_rfid_enabled=bool(data.is_rfid_enabled),
         )
         self._db.add(warehouse)
@@ -127,8 +135,23 @@ class WarehouseService:
             warehouse.is_active = bool(updates["is_active"])
         if "is_quality_inspection_enabled" in updates and updates["is_quality_inspection_enabled"] is not None:
             warehouse.is_quality_inspection_enabled = bool(updates["is_quality_inspection_enabled"])
-        if "is_rfid_enabled" in updates and updates["is_rfid_enabled"] is not None:
+        scan_mode_updated = False
+        if "material_scan_mode" in updates and updates["material_scan_mode"] is not None:
+            warehouse.material_scan_mode = updates["material_scan_mode"]
+            scan_mode_updated = True
+        if "bin_scan_mode" in updates and updates["bin_scan_mode"] is not None:
+            warehouse.bin_scan_mode = updates["bin_scan_mode"]
+            scan_mode_updated = True
+        if scan_mode_updated:
+            warehouse.is_rfid_enabled = rfid_enabled_from_scan_modes(
+                warehouse.material_scan_mode,
+                warehouse.bin_scan_mode,
+            )
+        elif "is_rfid_enabled" in updates and updates["is_rfid_enabled"] is not None:
             warehouse.is_rfid_enabled = bool(updates["is_rfid_enabled"])
+            material_scan_mode, bin_scan_mode = scan_modes_from_rfid(warehouse.is_rfid_enabled)
+            warehouse.material_scan_mode = material_scan_mode
+            warehouse.bin_scan_mode = bin_scan_mode
 
         try:
             self._db.commit()

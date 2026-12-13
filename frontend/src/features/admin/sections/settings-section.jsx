@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
+import { isScanModeRfid } from "@/features/admin/utils";
 
 function ToggleRow({ label, description, checked, onCheckedChange }) {
   return (
@@ -52,7 +53,7 @@ export function SettingsSection({
   onSavePasswordPolicy,
   onSaveSessionIdle,
   onToggleWarehouseQI,
-  onToggleWarehouseRfid,
+  onToggleWarehouseScanMode,
 }) {
   const [tab, setTab] = useState("security");
   const { src: brandLogoSrc, isCustom: hasCustomLogo } = useBrandLogoSrc();
@@ -415,7 +416,7 @@ export function SettingsSection({
 
           <AdminPanel
             title="Warehouse RFID Scanning Configuration"
-            description="Enable or Disable RFID Scanning Mode per Warehouse."
+            description="Turn RFID on or off separately for material scans and bin scans. When RFID is off, that scan uses QR / Barcode."
             contentClassName="p-5"
           >
             <div className="divide-y divide-border/60 rounded-lg border border-border bg-card">
@@ -424,11 +425,18 @@ export function SettingsSection({
                   const plant = (plants || []).find(
                     (p) => String(p.id) === String(wh.plant_id),
                   );
-                  const isRfidEnabled = Boolean(wh.is_rfid_enabled);
+                  const materialRfidOn = isScanModeRfid(
+                    wh.material_scan_mode,
+                    wh.is_rfid_enabled,
+                  );
+                  const binRfidOn = isScanModeRfid(
+                    wh.bin_scan_mode,
+                    wh.is_rfid_enabled,
+                  );
                   return (
                     <div
                       key={wh.id}
-                      className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-4 p-4 lg:flex-row lg:items-center lg:justify-between"
                     >
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -446,22 +454,40 @@ export function SettingsSection({
                           ) : null}
                         </div>
                         <p className="text-xs text-muted-foreground">
-                          {isRfidEnabled
-                            ? "RFID scanning is active for mobile operation in this warehouse."
-                            : "RFID scanning is off; standard Barcode / QR camera mode is active."}
+                          RFID off uses QR / Barcode camera scanning for that field.
                         </p>
                       </div>
-                      <div className="flex items-center gap-3">
-                        <AdminPillBadge tone={isRfidEnabled ? "info" : "neutral"}>
-                          {isRfidEnabled ? "RFID ON" : "RFID OFF"}
-                        </AdminPillBadge>
-                        <Switch
-                          checked={isRfidEnabled}
-                          disabled={working === `toggle-rfid-${wh.id}`}
-                          onCheckedChange={(checked) =>
-                            onToggleWarehouseRfid?.(wh.id, checked)
-                          }
-                        />
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+                        <div className="flex items-center justify-between gap-3 sm:justify-start">
+                          <span className="text-sm font-medium text-foreground">
+                            Material RFID
+                          </span>
+                          <AdminPillBadge tone={materialRfidOn ? "info" : "neutral"}>
+                            {materialRfidOn ? "ON" : "OFF"}
+                          </AdminPillBadge>
+                          <Switch
+                            checked={materialRfidOn}
+                            disabled={working === `toggle-rfid-material-${wh.id}`}
+                            onCheckedChange={(checked) =>
+                              onToggleWarehouseScanMode?.(wh.id, "material", checked)
+                            }
+                          />
+                        </div>
+                        <div className="flex items-center justify-between gap-3 sm:justify-start">
+                          <span className="text-sm font-medium text-foreground">
+                            Bin RFID
+                          </span>
+                          <AdminPillBadge tone={binRfidOn ? "info" : "neutral"}>
+                            {binRfidOn ? "ON" : "OFF"}
+                          </AdminPillBadge>
+                          <Switch
+                            checked={binRfidOn}
+                            disabled={working === `toggle-rfid-bin-${wh.id}`}
+                            onCheckedChange={(checked) =>
+                              onToggleWarehouseScanMode?.(wh.id, "bin", checked)
+                            }
+                          />
+                        </div>
                       </div>
                     </div>
                   );

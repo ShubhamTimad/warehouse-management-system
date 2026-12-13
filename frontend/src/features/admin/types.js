@@ -97,7 +97,8 @@ export const EMPTY_WAREHOUSE_FORM = {
   description: "",
   plant_id: "",
   is_quality_inspection_enabled: false,
-  is_rfid_enabled: false,
+  material_scan_mode: "SCANNER_CODE",
+  bin_scan_mode: "SCANNER_CODE",
 };
 
 export const EMPTY_STORAGE_LOCATION_FORM = {

@@ -462,5 +462,7 @@ def get_dashboard_catalog(current: Annotated[CurrentUser, Depends(get_current_us
     rows = db.scalars(stmt).all()
     return dict(warehouses=[dict(id=str(w.id), warehouse_code=w.warehouse_code, warehouse_name=w.warehouse_name,
         plant_id=w.plant_id, plant_code=w.plant.code if w.plant else None, is_active=w.is_active, is_quality_inspection_enabled=w.is_quality_inspection_enabled,
-        is_rfid_enabled=w.is_rfid_enabled) for w in rows],
+        is_rfid_enabled=w.is_rfid_enabled,
+        material_scan_mode=getattr(w, "material_scan_mode", None) or "SCANNER_CODE",
+        bin_scan_mode=getattr(w, "bin_scan_mode", None) or "SCANNER_CODE") for w in rows],
         plants=[dict(id=p.id, code=p.code, name=p.name) for p in {w.plant_id:w.plant for w in rows if w.plant}.values()])

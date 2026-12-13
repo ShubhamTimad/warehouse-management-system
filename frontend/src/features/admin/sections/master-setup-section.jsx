@@ -36,6 +36,7 @@ import { MasterEntityToolbar } from"../components/master-entity-ui";
 import { MasterEntityQrAction } from"../components/master-entity-qr-action";
 import { MasterEntityQrDialog } from"../components/master-entity-qr-dialog";
 import { MasterSetupCreateDialog } from"../components/master-setup-create-dialog";
+import { isScanModeRfid } from "../utils";
 
 const compactCellClass ="py-2.5";
 
@@ -340,7 +341,15 @@ export function MasterSetupSection({
         warehouse_name: value.warehouse_name,
         description: value.description ??"",
         is_quality_inspection_enabled: Boolean(value.is_quality_inspection_enabled),
-        is_rfid_enabled: Boolean(value.is_rfid_enabled),
+        material_scan_mode: isScanModeRfid(
+          value.material_scan_mode,
+          value.is_rfid_enabled,
+        )
+          ? "RFID"
+          : "SCANNER_CODE",
+        bin_scan_mode: isScanModeRfid(value.bin_scan_mode, value.is_rfid_enabled)
+          ? "RFID"
+          : "SCANNER_CODE",
       });
     } else if (entity ==="storage-locations") {
       const warehouse = warehousesById.get(value.warehouse_id);
@@ -696,7 +705,8 @@ export function MasterSetupSection({
                   <AdminTableHeadCell>Plant</AdminTableHeadCell>
                   <AdminTableHeadCell>Description</AdminTableHeadCell>
                   <AdminTableHeadCell>Quality Inspection</AdminTableHeadCell>
-                  <AdminTableHeadCell>RFID Mode</AdminTableHeadCell>
+                  <AdminTableHeadCell>Material RFID</AdminTableHeadCell>
+                  <AdminTableHeadCell>Bin RFID</AdminTableHeadCell>
                   <AdminTableHeadCell>Status</AdminTableHeadCell>
                   <AdminTableHeadCell className="!text-left w-24">Action</AdminTableHeadCell>
                 </AdminTableHeaderRow>
@@ -737,12 +747,39 @@ export function MasterSetupSection({
                       <AdminTableCell className={compactCellClass}>
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                            warehouse.is_rfid_enabled
+                            isScanModeRfid(
+                              warehouse.material_scan_mode,
+                              warehouse.is_rfid_enabled,
+                            )
                               ?"bg-blue-500/10 text-blue-600 border border-blue-500/20 dark:text-blue-400"
                               :"bg-muted text-muted-foreground border border-border"
                           }`}
                         >
-                          {warehouse.is_rfid_enabled ?"RFID: ON" :"RFID: OFF"}
+                          {isScanModeRfid(
+                            warehouse.material_scan_mode,
+                            warehouse.is_rfid_enabled,
+                          )
+                            ?"ON"
+                            :"OFF"}
+                        </span>
+                      </AdminTableCell>
+                      <AdminTableCell className={compactCellClass}>
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+                            isScanModeRfid(
+                              warehouse.bin_scan_mode,
+                              warehouse.is_rfid_enabled,
+                            )
+                              ?"bg-blue-500/10 text-blue-600 border border-blue-500/20 dark:text-blue-400"
+                              :"bg-muted text-muted-foreground border border-border"
+                          }`}
+                        >
+                          {isScanModeRfid(
+                            warehouse.bin_scan_mode,
+                            warehouse.is_rfid_enabled,
+                          )
+                            ?"ON"
+                            :"OFF"}
                         </span>
                       </AdminTableCell>
                       <AdminTableCell className={compactCellClass}>
@@ -785,7 +822,7 @@ export function MasterSetupSection({
                     </AdminTableBodyRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={9}>
+                  <AdminTableEmptyRow colSpan={10}>
                     {sortedWarehouses.length
                       ?"No warehouses match your search."
                       :"No warehouses created yet."}

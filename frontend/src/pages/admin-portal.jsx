@@ -50,7 +50,7 @@ import {
   saveSessionIdle,
   saveWarehouseCodeSettings,
   setWarehouseQualityInspection,
-  setWarehouseRfid,
+  setWarehouseScanMode,
   saveUser,
   saveSupplier,
   deleteSupplier,
@@ -1407,17 +1407,19 @@ export function AdminPortalPage({
     }
   }
 
-  async function handleToggleWarehouseRfid(warehouseId, enabled) {
-    setWorking(`toggle-rfid-${warehouseId}`);
+  async function handleToggleWarehouseScanMode(warehouseId, field, enabled) {
+    const workingKey = `toggle-rfid-${field}-${warehouseId}`;
+    setWorking(workingKey);
+    const label = field === "bin" ? "Bin RFID" : "Material RFID";
     try {
-      await setWarehouseRfid(warehouseId, enabled);
+      await setWarehouseScanMode(warehouseId, field, enabled);
       await refreshMasterData();
       toast.success(
-        `RFID scanning mode ${enabled ? "enabled" : "disabled"} for warehouse.`,
+        `${label} ${enabled ? "enabled" : "disabled"} for warehouse.`,
       );
     } catch (caught) {
       toast.error(
-        renderAdminError(caught, "Unable to update RFID setting."),
+        renderAdminError(caught, `Unable to update ${label} setting.`),
       );
     } finally {
       setWorking(null);
@@ -1624,7 +1626,7 @@ export function AdminPortalPage({
                 onSaveSessionIdle={() => void handleSaveSessionIdle()}
                 onSaveFinancialYear={() => void handleSaveFinancialYear()}
                 onToggleWarehouseQI={handleToggleWarehouseQI}
-                onToggleWarehouseRfid={handleToggleWarehouseRfid}
+                onToggleWarehouseScanMode={handleToggleWarehouseScanMode}
               />
             </WorkspaceTabsContent>
           </WorkspaceTabs>

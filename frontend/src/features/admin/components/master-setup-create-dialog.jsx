@@ -430,17 +430,34 @@ export function MasterSetupCreateDialog({
               </div>
               <div className="md:col-span-2 flex items-center justify-between rounded-lg border border-border/80 bg-muted/30 p-3">
                 <div className="space-y-0.5">
-                  <span className="text-sm font-medium text-foreground">RFID Scanning Mode</span>
+                  <span className="text-sm font-medium text-foreground">Material RFID</span>
                   <p className="text-xs text-muted-foreground">
-                    When enabled, mobile devices scanning in this warehouse will activate RFID scanning mode alongside barcode readers.
+                    When off, material scans use QR / Barcode.
                   </p>
                 </div>
                 <Switch
-                  checked={Boolean(warehouseForm.is_rfid_enabled)}
+                  checked={String(warehouseForm.material_scan_mode || "").toUpperCase() === "RFID"}
                   onCheckedChange={(checked) =>
                     setWarehouseForm((current) => ({
                       ...current,
-                      is_rfid_enabled: checked,
+                      material_scan_mode: checked ? "RFID" : "SCANNER_CODE",
+                    }))
+                  }
+                />
+              </div>
+              <div className="md:col-span-2 flex items-center justify-between rounded-lg border border-border/80 bg-muted/30 p-3">
+                <div className="space-y-0.5">
+                  <span className="text-sm font-medium text-foreground">Bin RFID</span>
+                  <p className="text-xs text-muted-foreground">
+                    When off, bin scans use QR / Barcode.
+                  </p>
+                </div>
+                <Switch
+                  checked={String(warehouseForm.bin_scan_mode || "").toUpperCase() === "RFID"}
+                  onCheckedChange={(checked) =>
+                    setWarehouseForm((current) => ({
+                      ...current,
+                      bin_scan_mode: checked ? "RFID" : "SCANNER_CODE",
                     }))
                   }
                 />
