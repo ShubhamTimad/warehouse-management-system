@@ -46,28 +46,6 @@ def _dest_plant_warehouse_ids(svc, destination_warehouse_id):
     return list(svc._db.scalars(select(Warehouse.id).where(Warehouse.plant_id == dest_wh.plant_id)).all())
 
 
-def _first_active_destination_bin_code(svc, order, preferred_bin_code=None):
-    """Resolve a receive bin in the order destination warehouse (planned bin first)."""
-    preferred = code(preferred_bin_code)
-    dest_sl = code((order.data or {}).get("destination_storage_location_code"))
-    stmt = (
-        select(Bin.bin_code)
-        .join(StorageLocation, StorageLocation.id == Bin.storage_location_id)
-        .where(
-            StorageLocation.warehouse_id == order.destination_warehouse_id,
-            Bin.is_active.is_(True),
-            StorageLocation.is_active.is_(True),
-        )
-        .order_by(Bin.bin_code)
-    )
-    if dest_sl:
-        stmt = stmt.where(StorageLocation.storage_location_code == dest_sl)
-    codes = list(svc._db.scalars(stmt).all())
-    if preferred and preferred in {code(c) for c in codes}:
-        return preferred
-    return code(codes[0]) if codes else None
-
-
 def load(svc, order_id, actor, side=None):
     order = svc._db.scalar(select(TransferOrder).where(TransferOrder.id == order_id).with_for_update())
     if order is None:
@@ -465,28 +443,8 @@ def post(svc, order, payload, actor, action):
                 destination_warehouse_code=data.get("destination_warehouse_code"), destination_plant_code=data.get("destination_plant_code"),
                 external_reference_no=order.order_no, items=[row]), actor_user_id=actor)
             scan["document_id"] = str(doc.id)
-        # WH mobile flow: select destination warehouse only — auto-receive into an active dest bin.
-        if order.transfer_type == "WAREHOUSE":
-            dest_bin_code = _first_active_destination_bin_code(
-                svc, order, scan.get("destination_bin_code")
-            )
-            if not dest_bin_code:
-                fail("No active destination bin found in the destination warehouse")
-            validate_bin(svc, order, dest_bin_code, "destination", actor)
-            inner.confirm_plant_transfer_document(
-                uuid.UUID(scan["document_id"]),
-                PlantTransferConfirmRequest(to_bin_code=dest_bin_code),
-                actor_user_id=actor,
-            )
-            scan.update(
-                state="COMPLETED",
-                destination_bin_code=dest_bin_code,
-                received_by_user_id=actor,
-            )
-        elif inter:
-            scan["state"] = "IN_TRANSIT"
-        else:
-            scan["state"] = "COMPLETED"
+        # WAREHOUSE/PLANT: dispatch only → IN_TRANSIT. Web/receiver completes via /receive.
+        scan["state"] = "IN_TRANSIT" if inter else "COMPLETED"
         scan["posted_by_user_id"] = actor
     data["actions"][request_id] = fingerprint
     order.data = data

@@ -214,7 +214,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
   const isWarehouse = orderType === 'WAREHOUSE';
   const isScanFlow = isBin || isWarehouse;
   const screenTitle = isWarehouse ? 'WH to WH' : 'Bin to Bin';
-  const postActionLabel = 'Confirm Transfer';
+  const postActionLabel = isWarehouse ? 'Submit Transfer' : 'Confirm Transfer';
 
   const activeLine = useMemo(() => {
     if (!order?.items?.length) return null;
@@ -1063,7 +1063,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
           return;
         }
 
-        // Backend WH dispatch auto-receives into an active dest bin → COMPLETED.
+        // Source-side submit: dispatch only → IN_TRANSIT. Web receives later.
         const updated = await TransferOrderService.dispatch(
           working.id,
           createTransferRequestId(),
@@ -1077,10 +1077,10 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
         });
       } catch (err: any) {
         Alert.alert(
-          'Confirmation Failed',
+          'Submit Failed',
           toAlertString(
             err?.response?.data?.detail,
-            'Failed to confirm transfer.',
+            'Failed to submit warehouse transfer.',
           ),
         );
         await load();
@@ -1161,7 +1161,12 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     const stillOpen = (order?.items || []).some(
       item => lineOpenScanQuantity(item) > 0,
     );
-    if (!stillOpen || order?.status === 'COMPLETED') {
+    // WH/Plant stay IN_TRANSIT until web receive; leave when nothing left to scan.
+    if (
+      !stillOpen ||
+      order?.status === 'COMPLETED' ||
+      (isWarehouse && order?.status === 'IN_TRANSIT' && !stillOpen)
+    ) {
       navigation.goBack();
       return;
     }
@@ -2009,13 +2014,15 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
 
       <SuccessSummaryModal
         visible={success != null}
-        title="Transfer Completed"
+        title={
+          isWarehouse ? 'Transfer Submitted' : 'Transfer Completed'
+        }
         rows={
           success
             ? [
                 { label: 'Order No', value: String(success.orderNo ?? '') },
                 {
-                  label: 'Scans posted',
+                  label: isWarehouse ? 'Scans dispatched' : 'Scans posted',
                   value: String(success.scanCount ?? ''),
                 },
                 { label: 'Status', value: String(success.status ?? '') },
