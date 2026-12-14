@@ -1,3 +1,4 @@
+import { groupTransferOrderLines, validateUniqueTransferMaterials, validateSingleTransferSourceBin } from "./transfer-selection";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, RefreshCw, Search } from "lucide-react";
 import { api } from "@/lib/api";
@@ -6,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageLoader } from "@/components/ui/page-loader";
+import { SearchableMultiSelect } from "@/components/ui/searchable-multi-select";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import {
@@ -37,6 +39,7 @@ import {
   TransferOrderDetailView,
   TransferOrderErrorBanner,
   TransferOrderLineRow,
+  TransferOrderBinGroups,
   blankTransferOrderLine,
   createNextTransferOrderLine,
   formatPlantLabel,
@@ -278,7 +281,7 @@ export function TransferOrdersView({
         existing?.destination_warehouse_code ||
         (["BIN", "STORAGE_LOCATION"].includes(transferType) ? source : ""),
       source_storage_location_code:
-        existing?.source_storage_location_code || "",
+        existing?.source_storage_location_codes?.join(",") || existing?.source_storage_location_code || "",
       destination_storage_location_code:
         existing?.destination_storage_location_code || "",
       remarks: existing?.remarks || "",
@@ -306,14 +309,16 @@ export function TransferOrdersView({
   }
 
   async function save() {
+    validateUniqueTransferMaterials(form.items);
     const activeType = form.transfer_type;
+    if (activeType === "BIN") validateSingleTransferSourceBin(form.items);
     let destPlantCode = null;
     let destWhCode = form.destination_warehouse_code || null;
     let destSlocCode = form.destination_storage_location_code || null;
 
     if (activeType === "BIN") {
       destWhCode = form.source_warehouse_code;
-      destSlocCode = form.source_storage_location_code || null;
+      destSlocCode = form.source_storage_location_code.includes(",") ? null : form.source_storage_location_code || null;
     } else if (activeType === "STORAGE_LOCATION") {
       destWhCode = form.source_warehouse_code;
     } else if (activeType === "WAREHOUSE") {
@@ -355,7 +360,8 @@ export function TransferOrdersView({
       source_warehouse_code: form.source_warehouse_code,
       destination_plant_code: destPlantCode,
       destination_warehouse_code: destWhCode,
-      source_storage_location_code: form.source_storage_location_code || null,
+      source_storage_location_codes: ["WAREHOUSE", "PLANT"].includes(activeType) ? form.source_storage_location_code.split(",").filter(Boolean) : [],
+      source_storage_location_code: form.source_storage_location_code.includes(",") ? null : form.source_storage_location_code || null,
       destination_storage_location_code: destSlocCode,
       remarks: form.remarks,
       items: form.items.map((item) => ({
@@ -460,7 +466,7 @@ export function TransferOrdersView({
         : form?.destination_storage_location_code;
     if (!wh || !targetSloc) return [];
     return (options.bins || []).filter(
-      (b) => b.warehouse_id === wh.id && b.storage_location_code === targetSloc,
+      (b) => b.warehouse_id === wh.id && targetSloc.split(",").includes(b.storage_location_code),
     );
   }, [
     formType,
@@ -570,6 +576,7 @@ export function TransferOrdersView({
   }
 
   function renderSourceSlocField(label = "Source Storage Location", required = false) {
+    if (!["WAREHOUSE", "PLANT"].includes(formType)) {
     return (
       <MasterField label={label} required={required}>
         <SearchableSelect
@@ -597,6 +604,40 @@ export function TransferOrdersView({
               ...(f.transfer_type === "BIN"
                 ? { destination_storage_location_code: value }
                 : f.destination_storage_location_code === value
+                  ? { destination_storage_location_code: "" }
+                  : {}),
+            }))
+          }
+        />
+      </MasterField>
+    );
+    }
+    return (
+      <MasterField label={label} required={required}>
+        <SearchableMultiSelect
+          values={form.source_storage_location_code.split(",").filter(Boolean)}
+          disabled={!form.source_warehouse_code}
+          placeholder={
+            form.source_warehouse_code
+              ? `Select ${label.toLowerCase()}`
+              : "Select warehouse first"
+          }
+          options={slChoices(form.source_warehouse_code)}
+          onChange={(values) =>
+            setForm((f) => ({
+              ...f,
+              source_storage_location_code: values.join(","),
+              items: f.items.map((i) => ({
+                ...i,
+                source_bin_code: "",
+                ...(f.transfer_type === "BIN" ? { destination_bin_code: "" } : {}),
+                material_code: "",
+                quantity: "",
+                uom: "",
+              })),
+              ...(f.transfer_type === "BIN"
+                ? { destination_storage_location_code: values.length === 1 ? values[0] : "" }
+                : values.includes(f.destination_storage_location_code)
                   ? { destination_storage_location_code: "" }
                   : {}),
             }))
@@ -642,7 +683,7 @@ export function TransferOrdersView({
                   : "Select warehouse first"
               }
               options={slChoices(form.source_warehouse_code).filter(
-                (s) => s.value !== form.source_storage_location_code,
+                (s) => !form.source_storage_location_code.split(",").includes(s.value),
               )}
               onChange={(value) =>
                 setForm((f) => ({
@@ -862,7 +903,7 @@ export function TransferOrdersView({
               options={slChoices(form.destination_warehouse_code).filter(
                 (s) =>
                   form.transfer_type !== "STORAGE_LOCATION" ||
-                  s.value !== form.source_storage_location_code,
+                  !form.source_storage_location_code.split(",").includes(s.value),
               )}
               onChange={(value) =>
                 setForm((f) => ({
@@ -939,7 +980,7 @@ export function TransferOrdersView({
                     Materials & Transfer Quantities
                   </h4>
                   <AdminPillBadge tone="neutral">
-                    {form.items.length}{" "}
+                    {formType === "BIN" ? 1 : ["WAREHOUSE", "PLANT"].includes(formType) ? groupTransferOrderLines(form.items).length : form.items.length}{" "}
                     Line
                   </AdminPillBadge>
                 </div>
@@ -954,6 +995,9 @@ export function TransferOrdersView({
                 ) : null}
               </div>
 
+              {["BIN", "WAREHOUSE", "PLANT"].includes(formType) ? (
+              <TransferOrderBinGroups singleBin={formType === "BIN"} showDestinationBin={showDestinationBinOnLine} destLocationSelected={destBinLocationSelected} destBinOptions={destBinOptions} items={form.items} stockState={activeStock} routeReady={isRouteReady} busy={busy} onChange={items => change("items", items)} />
+              ) : (
               <div className={`space-y-3${!isRouteReady ? " opacity-60" : ""}`}>
                 {form.items.map((line, index) => (
                   <TransferOrderLineRow
@@ -964,6 +1008,7 @@ export function TransferOrdersView({
                     stockState={activeStock}
                     warehouseSelected={Boolean(form.source_warehouse_code)}
                     routeReady={isRouteReady}
+                    multiSource={["WAREHOUSE", "PLANT"].includes(formType)}
                     showDestinationBin={showDestinationBinOnLine}
                     destLocationSelected={destBinLocationSelected}
                     destBinOptions={destBinOptions}
@@ -986,9 +1031,11 @@ export function TransferOrdersView({
                   />
                 ))}
               </div>
+              )}
             </section>
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
+              {formType !== "BIN" ? (
               <Button
                 type="button"
                 variant="outline"
@@ -996,14 +1043,15 @@ export function TransferOrdersView({
                 onClick={() =>
                   change("items", [
                     ...form.items,
-                    createNextTransferOrderLine(form.items, activeStock.rows),
+                    ["WAREHOUSE", "PLANT"].includes(formType) ? blankTransferOrderLine() : createNextTransferOrderLine(form.items, activeStock.rows),
                   ])
                 }
                 className="gap-1.5"
               >
                 <Plus className="size-4" />
-                Add Material
+                {["WAREHOUSE", "PLANT"].includes(formType) ? "Add Bin" : "Add Material"}
               </Button>
+              ) : <span />}
 
               <div className="flex items-center gap-2">
                 <Button
@@ -1199,7 +1247,7 @@ export function TransferOrdersView({
                             {o.source_warehouse_code}
                           </AdminTableCell>
                           <AdminTableCell className="text-black dark:text-white whitespace-nowrap">
-                            {o.source_storage_location_code || "—"}
+                            {o.source_storage_location_codes?.join(", ") || o.source_storage_location_code || "—"}
                           </AdminTableCell>
                         </>
                       ) : null}
@@ -1209,7 +1257,7 @@ export function TransferOrdersView({
                             {o.source_warehouse_code}
                           </AdminTableCell>
                           <AdminTableCell className="text-black dark:text-white whitespace-nowrap">
-                            {o.source_storage_location_code || "—"}
+                            {o.source_storage_location_codes?.join(", ") || o.source_storage_location_code || "—"}
                           </AdminTableCell>
                           <AdminTableCell className="text-black dark:text-white whitespace-nowrap">
                             {o.destination_storage_location_code || "—"}

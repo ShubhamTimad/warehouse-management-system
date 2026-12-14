@@ -196,6 +196,16 @@ def validate_plan(svc, payload, actor):
     if payload.transfer_type == "WAREHOUSE" and (src.id == dst.id or src.plant_id != dst.plant_id):
         fail("Warehouse transfer requires different warehouses in the same plant")
     source_sl = code(payload.source_storage_location_code)
+    source_sls = set(payload.source_storage_location_codes)
+    if source_sls and payload.transfer_type not in ("WAREHOUSE", "PLANT"):
+        fail("Multiple source locations are supported only for Warehouse and Plant transfers")
+    if source_sl and source_sls and source_sl not in source_sls:
+        fail("Source location must be included in selected source locations")
+    for sl in source_sls:
+        if svc._db.scalar(select(StorageLocation.id).where(
+            StorageLocation.warehouse_id == src.id, StorageLocation.storage_location_code == sl,
+            StorageLocation.is_active.is_(True))) is None:
+            fail("Storage location does not belong to its warehouse or is inactive")
     dest_sl = code(payload.destination_storage_location_code) if dest_wh_code else ""
     if payload.transfer_type in ("BIN", "STORAGE_LOCATION") and (not source_sl or not dest_sl):
         fail("Source and destination storage locations are required")
@@ -217,6 +227,10 @@ def validate_plan(svc, payload, actor):
             fail("Serial-managed quantity must be a whole number")
         if item.source_bin_code:
             bin_code = code(item.source_bin_code)
+            if source_sls:
+                ctx = svc._get_bin_context(svc._get_bin_by_code(bin_code).id)
+                if code(ctx.storage_location.storage_location_code) not in source_sls:
+                    fail("Source bin is outside the selected source storage locations")
             candidates = source_bins(svc, actor, payload.source_warehouse_code, item.material_code, source_sl)
             available = sum((Decimal(r["available_quantity"]) for r in candidates
                              if code(r["bin_code"]) == bin_code and code(r["uom"]) == code(item.uom)), Decimal(0))
@@ -313,6 +327,9 @@ def validate_bin(svc, order, bin_code, side, actor):
     if ctx.warehouse.id != wh_id:
         fail(f"Scanned {side} bin belongs to a different warehouse")
     sl = order.data.get(f"{side}_storage_location_code")
+    source_sls = order.data.get("source_storage_location_codes") or []
+    if side == "source" and source_sls and code(ctx.storage_location.storage_location_code) not in source_sls:
+        fail("Scanned source bin belongs to an unselected storage location")
     if sl and code(ctx.storage_location.storage_location_code) != code(sl):
         fail(f"Scanned {side} bin belongs to a different storage location")
     if not ctx.warehouse.is_active or not ctx.storage_location.is_active or not bin_row.is_active:

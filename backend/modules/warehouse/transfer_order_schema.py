@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
@@ -96,8 +96,20 @@ class OrderCreate(Input):
     source_warehouse_code: str = Field(min_length=1, max_length=64)
     destination_warehouse_code: str | None = Field(default=None, min_length=1, max_length=64)
     destination_plant_code: str | None = Field(default=None, min_length=1, max_length=64)
+    source_storage_location_codes: list[Annotated[str, Field(min_length=1, max_length=64)]] = Field(
+        default_factory=list, max_length=200,
+        description="Selected source storage locations for WAREHOUSE and PLANT transfers only. BIN and STORAGE_LOCATION transfers use the singular source location field.",
+    )
     source_storage_location_code: str | None = None
     destination_storage_location_code: str | None = None
+
+    @field_validator("source_storage_location_codes")
+    @classmethod
+    def normalize_source_locations(cls, values):
+        codes = list(dict.fromkeys(value.strip().upper() for value in values))
+        if any(not value or len(value) > 64 for value in codes):
+            raise ValueError("Source storage location codes must contain 1 to 64 characters")
+        return codes
     external_reference_no: str | None = Field(default=None, max_length=64)
     remarks: str | None = Field(default=None, max_length=2000)
     items: list[OrderLine] = Field(min_length=1, max_length=200)

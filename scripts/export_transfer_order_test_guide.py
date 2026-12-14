@@ -66,6 +66,8 @@ def plan(kind, destination_wh, destination_sl, *, edited=False):
             "quantity": var("quantity"), "uom": var("uom"),
         }],
     }
+    if kind in ("WAREHOUSE", "PLANT"):
+        result["source_storage_location_codes"] = [var("source_storage_location_code")]
     if kind == "PLANT":
         result["destination_plant_code"] = var("plant_destination_plant_code")
     return result

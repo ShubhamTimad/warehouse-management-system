@@ -19,8 +19,9 @@ body:
     : \"{{plant_destination_warehouse_code}}\",\n  \"source_storage_location_code\": \"{{source_storage_location_code}}\"\
     ,\n  \"destination_storage_location_code\": \"{{plant_destination_storage_location_code}}\",\n  \"remarks\": \"API test\
     \ - PLANT\",\n  \"items\": [\n    {\n      \"source_bin_code\": \"{{source_bin_code}}\",\n      \"material_code\": \"\
-    {{material_code}}\",\n      \"quantity\": \"{{quantity}}\",\n      \"uom\": \"{{uom}}\"\n    }\n  ],\n  \"destination_plant_code\"\
-    : \"{{plant_destination_plant_code}}\"\n}"
+    {{material_code}}\",\n      \"quantity\": \"{{quantity}}\",\n      \"uom\": \"{{uom}}\"\n    }\n  ],\n  \"source_storage_location_codes\"\
+    : [\n    \"{{source_storage_location_code}}\"\n  ],\n  \"destination_plant_code\": \"{{plant_destination_plant_code}}\"\
+    \n}"
 scripts:
 - type: beforeRequest
   language: text/javascript
