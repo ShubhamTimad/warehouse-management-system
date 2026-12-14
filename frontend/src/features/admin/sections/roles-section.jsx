@@ -1,3 +1,4 @@
+import { DetailBackButton } from "@/components/layout/admin-ui";
 import { ArrowLeft, CheckCircle2, CheckSquare, Pencil, Plus, RotateCcw, Save, ShieldCheck, Square, XCircle } from"lucide-react";
 import { useMemo, useState } from"react";
 import {
@@ -191,19 +192,10 @@ export function RolesSection({
   if (viewMode ==="form") {
     return (
       <div className="space-y-6">
+        <div className="flex justify-end"><DetailBackButton onClick={handleBackToList} /></div>
         {/* Navigation & Action Bar */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleBackToList}
-              className="gap-1.5"
-            >
-              <ArrowLeft className="size-4" aria-hidden />
-              
-            </Button>
             <div>
               <h2 className="text-lg font-semibold tracking-tight text-foreground">
                 {isEditing ?"Edit role" :"Create role"}

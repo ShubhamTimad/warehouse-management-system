@@ -1,6 +1,6 @@
+import { DetailBackButton } from "@/components/layout/admin-ui";
 import { AppSelect } from "@/components/ui/select";
 import {
-  ArrowLeft,
   ChevronDown,
   CloudUpload,
   Download,
@@ -388,16 +388,9 @@ export function MaterialMasterCreateView({
 
   return (
     <div className="flex w-full min-h-0 flex-1 flex-col gap-4 pb-8">
+      <DetailBackButton onClick={onBack} className="self-end" />
       {/* Top Header: Back Arrow + Page Title */}
       <div className="flex items-center gap-2.5 pt-1">
-        <button
-          type="button"
-          onClick={onBack}
-          className="flex size-8 items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
-          title="Back"
-        >
-          <ArrowLeft className="size-5" />
-        </button>
         <h1 className="text-xl font-bold tracking-tight text-slate-900">
           {title}
         </h1>

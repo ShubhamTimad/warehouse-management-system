@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   ArrowDownToLine,
   ArrowLeftRight,
@@ -8,6 +9,7 @@ import {
   Calculator,
   CalendarClock,
   ClipboardCheck,
+  ChevronDown,
   CornerDownLeft,
   FileStack,
   ScrollText,
@@ -130,6 +132,8 @@ export function WorkspaceSidebarNav({
   onNavigate,
   collapsed = false,
 }) {
+  const [transfersOpen, setTransfersOpen] = useState(true);
+
   return (
     <nav className={cn("flex flex-col", collapsed ? "gap-2 px-1.5 py-3" : "gap-3 px-2 py-3")}>
       {showOverview ? (
@@ -178,11 +182,28 @@ export function WorkspaceSidebarNav({
       {groups.map((group) => (
         <div key={group.key} className="space-y-1">
           {!collapsed ? (
-            <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-foreground">
-              {group.label}
-            </p>
+            group.key === "transfers" ? (
+              <button
+                type="button"
+                className="flex w-full items-center justify-between rounded-md px-3 pb-1 text-left text-xs font-semibold tracking-wide text-foreground hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-expanded={transfersOpen}
+                onClick={() => setTransfersOpen((open) => !open)}
+              >
+                {group.label}
+                <ChevronDown
+                  className={cn("size-4 transition-transform", !transfersOpen && "-rotate-90")}
+                  aria-hidden
+                />
+              </button>
+            ) : (
+              <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-foreground">
+                {group.label}
+              </p>
+            )
           ) : null}
-          {renderNavItems(group.items, activePage, onNavigate, collapsed)}
+          {collapsed || group.key !== "transfers" || transfersOpen
+            ? renderNavItems(group.items, activePage, onNavigate, collapsed)
+            : null}
         </div>
       ))}
 

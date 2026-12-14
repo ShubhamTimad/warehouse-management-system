@@ -753,7 +753,7 @@ export function WorkspaceInboundSection({
 
     const restoredBinId = isMaterialAlreadyVerified
       ? saved?.destinationBinId ||
-        backendBin?.bin_id ||
+        backendBin?.bin_id || backendBin?.id ||
         ""
       : "";
 
@@ -780,6 +780,15 @@ export function WorkspaceInboundSection({
     setPutawayMaterialScanInput(restoredMaterialInput);
     setPutawayFeedback(saved?.feedback || null);
   }, [activePage, activePutawayTask, backendDrafts, draftId, emptyBins, putawayTaskFormState]);
+
+  useEffect(() => {
+    if (activePage !== "putaway" || !activePutawayTask || putawayDestinationBinId || !putawayDestinationBinCode) return;
+    const matchedBin = scopedEmptyBins.find(
+      (bin) => bin.bin_code === putawayDestinationBinCode,
+    );
+    const binId = matchedBin?.bin_id || matchedBin?.id;
+    if (binId) setPutawayDestinationBinId(binId);
+  }, [activePage, activePutawayTask, putawayDestinationBinId, putawayDestinationBinCode, scopedEmptyBins]);
 
   const putawayRemainingQty = useMemo(() => {
     return getTaskRemainingQuantity(activePutawayTask);
@@ -1064,7 +1073,13 @@ export function WorkspaceInboundSection({
       type: "success",
       text: feedbackText,
     };
-    setPutawayDestinationBinId(bin.bin_id);
+    const binId = bin.bin_id || bin.id;
+    if (!binId) {
+      setPutawayDestinationBinId(null);
+      setPutawayFeedback({ type: "error", text: "The selected bin has no ID. Scan the bin again to validate it." });
+      return;
+    }
+    setPutawayDestinationBinId(binId);
     setPutawayDestinationBinCode(bin.bin_code);
     setPutawayDestinationBinInput(bin.bin_code);
     if (activePutawayTask?.is_serial_managed) {
@@ -1076,7 +1091,7 @@ export function WorkspaceInboundSection({
         ...prev,
         [activePutawayTask.id]: {
           ...(prev[activePutawayTask.id] || {}),
-          destinationBinId: bin.bin_id,
+          destinationBinId: binId,
           destinationBinCode: bin.bin_code,
           destinationBinInput: bin.bin_code,
           confirmQty: activePutawayTask?.is_serial_managed ? suggestedQty : (prev[activePutawayTask.id]?.confirmQty ?? putawayConfirmQty),
@@ -1185,7 +1200,7 @@ export function WorkspaceInboundSection({
 
       applyTaskUpdate(response.task);
       const matchedBin =
-        safeEmpty.find((bin) => bin.bin_id === response.matched_entity?.id) ??
+        safeEmpty.find((bin) => (bin.bin_id || bin.id) === response.matched_entity?.id) ??
         safeEmpty.find((bin) => bin.bin_code === (response.matched_entity?.code ?? normalizedCode)) ??
         knownBin ??
         null;
@@ -1197,12 +1212,12 @@ export function WorkspaceInboundSection({
           );
         }
         selectPutawayBin(
-          matchedBin,
+          { ...matchedBin, bin_id: response.matched_entity.id },
           `${response.matched_entity.code ?? normalizedCode} validated for PutAway.`,
         );
         void savePutawayDraft(response.task, {
           currentStep: "Bin scanned",
-          putawayDestinationBinId: matchedBin.bin_id,
+          putawayDestinationBinId: response.matched_entity.id,
           putawayDestinationBinCode: matchedBin.bin_code,
           putawayDestinationBinInput: matchedBin.bin_code,
           putawayConfirmQty: getSuggestedPutawayConfirmQty(response.task),
