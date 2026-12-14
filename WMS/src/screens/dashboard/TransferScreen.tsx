@@ -18,32 +18,33 @@ import ClipboardIcon from '../../assets/icons/clipboard-outline.svg';
 import { useUserProfile } from '../../hooks/useUserProfile';
 import { Colors, Spacing } from '../../constants';
 
-/** Four transfer entry points for the mobile hub. */
+/** Transfer hub cards. SL-to-SL is hidden; screen/route kept for later re-enable. */
 const TRANSFER_OPTIONS = [
   {
     id: 'bin-transfer',
-    title: 'Bin-to-Bin Transfer',
+    title: 'Bin to Bin',
     screen: 'Bin Transfer',
     icon: EmptyBinIcon,
     accentColor: '#00838F',
   },
-  {
-    id: 'storage-transfer',
-    title: 'SL-to-SL Transfer',
-    screen: 'Storage Transfer',
-    icon: TransferIcon,
-    accentColor: '#6A1B9A',
-  },
+  // Hidden: storage-to-storage (SL-to-SL) — do not delete StorageTransferScreen
+  // {
+  //   id: 'storage-transfer',
+  //   title: 'Storage to Storage',
+  //   screen: 'Storage Transfer',
+  //   icon: TransferIcon,
+  //   accentColor: '#6A1B9A',
+  // },
   {
     id: 'warehouse-transfer',
-    title: 'WH-to-WH Transfer',
+    title: 'WH to WH',
     screen: 'Warehouse Transfer',
     icon: TransferIcon,
     accentColor: '#2563EB',
   },
   {
     id: 'plant-transfer',
-    title: 'PL-to-PL Transfer',
+    title: 'Plant to Plant',
     screen: 'Plant Transfer',
     icon: ClipboardIcon,
     accentColor: '#C62828',

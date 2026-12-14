@@ -12,10 +12,9 @@ import PrintScreen from '../screens/print/PrintScreen';
 import ReprintScreen from '../screens/reprint/ReprintScreen';
 import ReprintDetailScreen from '../screens/reprint/ReprintDetailScreen';
 import PutawayScreen from '../screens/putaway/PutawayScreen';
-import BinTransferScreen from '../screens/transfer/BinTransferScreen';
+import TransferOrderListScreen from '../screens/transfer/TransferOrderListScreen';
+import TransferOrderDetailScreen from '../screens/transfer/TransferOrderDetailScreen';
 import StorageTransferScreen from '../screens/transfer/StorageTransferScreen';
-import WarehouseTransferScreen from '../screens/transfer/WarehouseTransferScreen';
-import PlantTransferScreen from '../screens/transfer/PlantTransferScreen';
 import EmptyBinScreen from '../screens/empty-bin/EmptyBinScreen';
 import PhysicalInventoryScreen from '../screens/inventory/PhysicalInventoryScreen';
 import PhysicalScanCountScreen from '../screens/inventory/PhysicalScanCountScreen';
@@ -90,23 +89,31 @@ export default function AppNavigator() {
       />
       <Stack.Screen
         name="Bin Transfer"
-        component={BinTransferScreen}
-        options={{ title: 'Bin to Bin Transfer' }}
+        component={TransferOrderListScreen}
+        initialParams={{ transferType: 'BIN' }}
+        options={{ title: 'Bin to Bin' }}
+      />
+      <Stack.Screen
+        name="Warehouse Transfer"
+        component={TransferOrderListScreen}
+        initialParams={{ transferType: 'WAREHOUSE' }}
+        options={{ title: 'WH to WH' }}
+      />
+      <Stack.Screen
+        name="Plant Transfer"
+        component={TransferOrderListScreen}
+        initialParams={{ transferType: 'PLANT' }}
+        options={{ title: 'Plant to Plant' }}
+      />
+      <Stack.Screen
+        name="Transfer Order Detail"
+        component={TransferOrderDetailScreen}
+        options={{ title: 'Order Detail' }}
       />
       <Stack.Screen
         name="Storage Transfer"
         component={StorageTransferScreen}
         options={{ title: 'Storage to Storage' }}
-      />
-      <Stack.Screen
-        name="Warehouse Transfer"
-        component={WarehouseTransferScreen}
-        options={{ title: 'WH to WH Transfer' }}
-      />
-      <Stack.Screen
-        name="Plant Transfer"
-        component={PlantTransferScreen}
-        options={{ title: 'Plant to Plant Transfer' }}
       />
       <Stack.Screen name="Empty Bin" component={EmptyBinScreen} />
       <Stack.Screen
