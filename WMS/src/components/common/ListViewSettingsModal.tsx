@@ -14,6 +14,7 @@ import Svg, { Path, Rect } from 'react-native-svg';
 
 import FilterService, { type FilterKind } from '../../api/filterService';
 import { Colors } from '../../constants';
+import { ListSearchField } from './ListSearchField';
 
 export type ListViewSettings<TSortBy extends string = string> = {
   sortOrder: 'asc' | 'desc';
@@ -630,14 +631,11 @@ function ValueList({
 
   return (
     <View style={styles.valueList}>
-      <TextInput
+      <ListSearchField
         value={query}
         onChangeText={setQuery}
         placeholder={placeholder}
-        placeholderTextColor="#9AA3B2"
-        autoCapitalize="none"
-        autoCorrect={false}
-        style={styles.valueSearch}
+        containerStyle={styles.valueSearch}
       />
       {loading ? (
         <View style={styles.valueLoader}>
@@ -863,12 +861,6 @@ const styles = StyleSheet.create({
   },
   valueSearch: {
     height: 36,
-    borderWidth: 1,
-    borderColor: '#D5DCE3',
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    fontSize: 13,
-    color: '#1A1A1A',
     marginBottom: 6,
   },
   valueLoader: {

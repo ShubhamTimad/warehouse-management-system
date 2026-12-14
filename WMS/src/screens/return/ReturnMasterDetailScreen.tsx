@@ -20,6 +20,7 @@ import ReturnService from '../../api/returnService';
 import { ConfirmActionButton } from '../../components/common/ConfirmActionButton';
 import { DetailFieldRow, DetailValue } from '../../components/common/DetailFieldRow';
 import { DetailSheet } from '../../components/common/DetailSheet';
+import { ListSearchField } from '../../components/common/ListSearchField';
 import {
   SuccessSummaryModal,
   type SuccessSummaryRow,
@@ -1033,14 +1034,11 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
                 <Text style={styles.pickerClose}>×</Text>
               </TouchableOpacity>
             </View>
-            <TextInput
+            <ListSearchField
               value={lineSearch}
               onChangeText={setLineSearch}
               placeholder="Search material code or name..."
-              placeholderTextColor="#9AA3B2"
-              autoCapitalize="none"
-              autoCorrect={false}
-              style={styles.pickerSearch}
+              containerStyle={styles.pickerSearch}
             />
             <ScrollView
               style={styles.pickerList}
@@ -1270,13 +1268,7 @@ const styles = StyleSheet.create({
     lineHeight: 24,
   },
   pickerSearch: {
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radius.sm,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    fontSize: 14,
-    color: Colors.text,
+    height: 40,
     marginBottom: 10,
   },
   pickerList: {
