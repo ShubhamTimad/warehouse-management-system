@@ -205,7 +205,6 @@ function SemiCircleGaugeCard({
     onClick: seg.onClick,
     title: seg.title,
   }));
-  const total = slices.reduce((sum, sl) => sum + sl.value, 0);
   const arcs = gaugeArcs(slices);
   const activeSlice = hoveredKey ? slices.find((sl) => sl.name === hoveredKey) : null;
   const readoutValue = activeSlice
@@ -241,7 +240,7 @@ function SemiCircleGaugeCard({
             <svg
               viewBox={`0 0 ${GAUGE_WIDTH} ${GAUGE_HEIGHT}`}
               className="block h-auto w-full overflow-visible"
-              role="img"
+              role="group"
               aria-label={title}
             >
               <path
@@ -274,6 +273,18 @@ function SemiCircleGaugeCard({
                     strokeLinecap="round"
                     opacity={dimmed ? 0.35 : 1}
                     className="cursor-pointer transition-all duration-200"
+                    role="link"
+                    tabIndex={0}
+                    aria-label={`${arc.label || seg?.label}: ${seg?.value ?? 0}. ${seg?.title || "Open details"}`}
+                    onFocus={() => onHoverKey?.(arc.name)}
+                    onBlur={() => onHoverKey?.(null)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        seg?.onClick?.();
+                      }
+                    }}
                     onMouseEnter={() => onHoverKey?.(arc.name)}
                     onMouseLeave={() => onHoverKey?.(null)}
                     onClick={(e) => {
@@ -298,24 +309,20 @@ function SemiCircleGaugeCard({
 
           <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
             {slices.map((sl) => {
-              const pct = total > 0 ? Math.round((sl.value / total) * 100) : 0;
               const isActive = hoveredKey === sl.name;
               return (
-                <button
+                <div
                   key={sl.name}
-                  type="button"
-                  onClick={() => sl.onClick?.()}
                   onMouseEnter={() => onHoverKey?.(sl.name)}
                   onMouseLeave={() => onHoverKey?.(null)}
                   className={cn(
-                    "inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-foreground/75 transition-opacity",
+                    "inline-flex items-center gap-1.5 text-xs font-medium text-foreground/75 transition-opacity",
                     hoveredKey != null && !isActive && "opacity-45",
                   )}
                 >
                   <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: sl.color }} aria-hidden />
                   <span>{sl.label}</span>
-                  <span className="tabular-nums text-foreground/55">{pct}%</span>
-                </button>
+                </div>
               );
             })}
           </div>
@@ -326,15 +333,12 @@ function SemiCircleGaugeCard({
             const seg = slices.find((sl) => sl.name === kpi.key);
             const isHighlighted = hoveredKey === kpi.key || kpi.active;
             return (
-              <button
+              <div
                 key={kpi.key}
-                type="button"
-                onClick={kpi.onClick}
                 onMouseEnter={() => onHoverKey?.(kpi.key)}
                 onMouseLeave={() => onHoverKey?.(null)}
-                title={kpi.title}
                 className={cn(
-                  "flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-left transition-colors duration-150",
+                  "flex w-full items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-left transition-colors duration-150",
                   isHighlighted
                     ? "border-border bg-muted/55"
                     : "border-border/60 bg-muted/20 hover:bg-muted/35",
@@ -353,15 +357,13 @@ function SemiCircleGaugeCard({
                 <span className="shrink-0 text-lg leading-none font-bold tabular-nums tracking-tight text-foreground">
                   {Number(kpi.value || 0).toLocaleString()}
                 </span>
-              </button>
+              </div>
             );
           })}
 
           {centerLabel ? (
-            <button
-              type="button"
-              onClick={() => onCenterClick?.()}
-              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/20 px-3.5 py-2.5 text-left transition-colors duration-150 hover:border-border hover:bg-muted/45"
+            <div
+              className="flex w-full items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/20 px-3.5 py-2.5 text-left transition-colors duration-150 hover:border-border hover:bg-muted/45"
             >
               <div className="flex min-w-0 items-center gap-2.5">
                 <span className="size-2.5 shrink-0 rounded-full bg-foreground/20" aria-hidden />
@@ -372,7 +374,7 @@ function SemiCircleGaugeCard({
               <span className="shrink-0 text-lg leading-none font-bold tabular-nums tracking-tight text-foreground">
                 {Number(centerValue || 0).toLocaleString()}
               </span>
-            </button>
+            </div>
           ) : null}
         </div>
       </div>

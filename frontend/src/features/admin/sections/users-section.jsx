@@ -1,3 +1,4 @@
+import { DetailBackButton } from "@/components/layout/admin-ui";
 import { AppSelect } from "@/components/ui/select";
 import { useEffect, useMemo, useState } from"react";
 import { ArrowLeft, Building2, Calendar, Clock, Eye, History, Mail, Pencil, Phone, Plus, Search, Send, Shield, User, UserCheck, UserPlus, Warehouse } from"lucide-react";
@@ -184,19 +185,10 @@ export function UsersSection({
 
     return (
       <div className="space-y-6">
+        <div className="flex justify-end"><DetailBackButton onClick={handleBackToList} /></div>
         {/* Navigation & Action Header */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleBackToList}
-              className="h-9 gap-2 font-medium"
-            >
-              <ArrowLeft className="size-4" aria-hidden />
-              
-            </Button>
             <div>
               <h1 className="text-xl font-bold tracking-tight text-foreground">
                 User Profile
@@ -415,19 +407,10 @@ export function UsersSection({
   if (viewMode ==="create" || (viewMode ==="edit" && userForm.id !== null)) {
     return (
       <div className="space-y-6">
+        <div className="flex justify-end"><DetailBackButton onClick={handleBackToList} /></div>
         {/* Header with Back button */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleBackToList}
-              className="h-9 gap-2 font-medium"
-            >
-              <ArrowLeft className="size-4" aria-hidden />
-              
-            </Button>
             <div>
               <h1 className="text-xl font-bold tracking-tight text-foreground">
                 {viewMode ==="edit"

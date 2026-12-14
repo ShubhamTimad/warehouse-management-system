@@ -416,7 +416,7 @@ export function SettingsSection({
 
           <AdminPanel
             title="Warehouse RFID Scanning Configuration"
-            description="Turn RFID on or off separately for material scans and bin scans. When RFID is off, that scan uses QR / Barcode."
+            description=""
             contentClassName="p-5"
           >
             <div className="divide-y divide-border/60 rounded-lg border border-border bg-card">

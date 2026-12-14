@@ -257,3 +257,24 @@
     clip-path: inset(0 0 0 0);
   }
 }
+
+/* Keep placeholder hints consistently lighter than entered and selected values. */
+:root {
+    --placeholder-foreground: #9ca3af;
+}
+
+.dark {
+    --placeholder-foreground: #94a3b8;
+}
+
+input::placeholder,
+textarea::placeholder {
+    color: var(--placeholder-foreground);
+    opacity: 1;
+}
+
+[data-slot="select-trigger"][data-placeholder],
+[data-placeholder-hint="true"],
+select:has(option[value=""]:checked) {
+    color: var(--placeholder-foreground);
+}

@@ -68,6 +68,7 @@ export function AdminPanel({
   title,
   description,
   headerActions,
+  onBack,
   children,
   footer,
   className,
@@ -75,6 +76,7 @@ export function AdminPanel({
 }: {
   title?: string
   description?: string
+  onBack?: () => void
   headerActions?: React.ReactNode
   children: React.ReactNode
   footer?: React.ReactNode
@@ -83,7 +85,7 @@ export function AdminPanel({
 }) {
   return (
     <div className={cn(adminPanelClass, className)}>
-      {title || description || headerActions ? (
+      {title || description || headerActions || onBack ? (
         <div className="app-panel-header">
           <div className="min-w-0">
             {title ? <h3 className="app-panel-title">{toTitleCase(title)}</h3> : null}
@@ -91,8 +93,8 @@ export function AdminPanel({
               <p className={cn("app-panel-description", title && "mt-1")}>{description}</p>
             ) : null}
           </div>
-          {headerActions ? (
-            <div className="flex shrink-0 items-center gap-2 self-start pt-0.5">{headerActions}</div>
+          {headerActions || onBack ? (
+            <div className="flex shrink-0 items-center gap-2 self-start pt-0.5">{headerActions}{onBack ? <DetailBackButton onClick={onBack} /> : null}</div>
           ) : null}
         </div>
       ) : null}
