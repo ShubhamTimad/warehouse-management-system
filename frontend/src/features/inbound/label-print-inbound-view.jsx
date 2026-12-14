@@ -15,7 +15,7 @@ import {
   resolveLabelPrintDocument,
   resolveLabelPrintLineItems,
 } from "@/features/inbound/inbound-shared";
-import { AdminPanel, AdminPillBadge } from "@/components/layout/admin-ui";
+import { AdminPanel, AdminPillBadge, DetailBackButton } from "@/components/layout/admin-ui";
 import {
   AdminDataTable,
   AdminTableBodyRow,
@@ -295,11 +295,11 @@ export function LabelPrintInboundView({
   if (stage ==="detail" && activeDocument) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
+        <DetailBackButton onClick={backToList} className="self-end" />
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
           <AdminDataTable
             title="Line Item"
             className="min-h-[18rem]"
-            onBack={backToList}
             headerActions={
               <div className="relative w-52 sm:w-64">
                 <Search

@@ -1,3 +1,4 @@
+import { DetailBackButton } from "@/components/layout/admin-ui";
 import { useState } from "react";
 import {
   AuditLogTimeline,
@@ -6,7 +7,6 @@ import {
 import { PageLoader } from "@/components/ui/page-loader";
 import {
   AlertCircle,
-  ArrowLeft,
   Barcode,
   Calendar,
   CheckCircle2,
@@ -375,17 +375,11 @@ export function PhysicalInventoryDetail({
 
   return (
     <div className="space-y-6">
+      <div className="flex justify-end"><DetailBackButton onClick={onBack} /></div>
       {/* Top Header Card */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="flex items-start gap-4">
-            <button
-              type="button"
-              onClick={onBack}
-              className="mt-1 rounded-lg p-2 text-slate-500 hover:bg-slate-100 transition-colors"
-            >
-              <ArrowLeft className="size-5" />
-            </button>
             <div>
               <div className="flex flex-wrap items-center gap-3">
                 <h1 className="text-2xl font-bold font-mono text-slate-900">{document.pi_no}</h1>

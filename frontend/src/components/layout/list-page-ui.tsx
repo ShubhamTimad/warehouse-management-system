@@ -158,6 +158,7 @@ export function AdminDataTable({
   title,
   description,
   headerActions,
+  onBack,
   footer,
   children,
   className,
@@ -166,6 +167,7 @@ export function AdminDataTable({
 }: {
   title?: string
   description?: string
+  onBack?: () => void
   headerActions?: React.ReactNode
   footer?: React.ReactNode
   children: React.ReactNode
@@ -486,6 +488,7 @@ export function AdminDataTable({
 
   const tablePanel = (
     <AdminPanel
+      onBack={onBack}
       title={title}
       headerActions={resolvedHeaderActions}
       className={cn(

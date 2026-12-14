@@ -194,7 +194,7 @@ export function SearchableSelect({
           {selected ? (
             <span className="truncate">{selected.label}</span>
           ) : (
-            <span className="truncate text-xs text-muted-foreground">{placeholder}</span>
+            <span data-placeholder-hint="true" className="truncate text-xs">{placeholder}</span>
           )}
         </span>
         <div className="flex shrink-0 items-center gap-1">

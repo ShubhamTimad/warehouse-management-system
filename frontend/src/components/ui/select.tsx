@@ -164,7 +164,7 @@ function AppSelect({
       disabled={disabled}
       required={required}
     >
-      <SelectTrigger id={id} className={className}>
+      <SelectTrigger id={id} className={className} data-placeholder-hint={strValue === "" ? "true" : undefined}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
