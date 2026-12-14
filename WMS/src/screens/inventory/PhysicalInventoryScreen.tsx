@@ -185,12 +185,8 @@ export default function PhysicalInventoryScreen({ navigation }: any) {
   const renderSession = useCallback(
     ({ item }: { item: PhysicalScanSession }) => {
       const dateLabel = formatListDate(item.started_at);
-      const scanned = Number(item.line_count) || 0;
+      const scannedMaterial = Number(item.line_count) || 0;
       const binCount = (item.assigned_bins || []).filter(Boolean).length;
-      const progressLabel =
-        binCount > 0
-          ? `${scanned} scanned · ${binCount} bins`
-          : `${scanned} scanned`;
 
       return (
         <TouchableOpacity
@@ -207,9 +203,15 @@ export default function PhysicalInventoryScreen({ navigation }: any) {
             {dateLabel ? <Text style={styles.date}>{dateLabel}</Text> : null}
           </View>
           <Text style={styles.line}>
-            <Text style={styles.fieldTitle}>Progress: </Text>
-            {progressLabel}
+            <Text style={styles.fieldTitle}>Scanned Material: </Text>
+            {scannedMaterial}
           </Text>
+          {binCount > 0 ? (
+            <Text style={styles.line}>
+              <Text style={styles.fieldTitle}>Bins: </Text>
+              {binCount}
+            </Text>
+          ) : null}
         </TouchableOpacity>
       );
     },
