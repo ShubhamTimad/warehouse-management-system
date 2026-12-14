@@ -64,6 +64,22 @@ export const ENDPOINTS = {
     EXECUTE: "/api/warehouse/transfers/bin-to-bin/execute",
     BATCH_EXECUTE: "/api/warehouse/transfers/bin-to-bin/batch-execute",
   },
+
+  TRANSFER_ORDERS: {
+    LIST: "/api/warehouse/transfer-orders",
+    DETAIL: (orderId: string) => `/api/warehouse/transfer-orders/${orderId}`,
+    SCAN: (orderId: string) => `/api/warehouse/transfer-orders/${orderId}/scan`,
+    SCAN_DESTINATION: (orderId: string, scanId: string) =>
+      `/api/warehouse/transfer-orders/${orderId}/scans/${scanId}/destination`,
+    DELETE_SCAN: (orderId: string, scanId: string) =>
+      `/api/warehouse/transfer-orders/${orderId}/scans/${scanId}`,
+    CONFIRM: (orderId: string) =>
+      `/api/warehouse/transfer-orders/${orderId}/confirm`,
+    DISPATCH: (orderId: string) =>
+      `/api/warehouse/transfer-orders/${orderId}/dispatch`,
+    RECEIVE: (orderId: string) =>
+      `/api/warehouse/transfer-orders/${orderId}/receive`,
+  },
   SERIALS: {
     LIST: "/api/warehouse/serials",
   },
