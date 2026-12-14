@@ -169,4 +169,6 @@ Only Warehouse-to-Warehouse and Plant-to-Plant transfers support multi-selection
 
 Bin-to-Bin and Storage Location transfers retain single location/bin/material selectors and their existing route validation. They reject the new source location array.
 
-For WH and Plant transfers, select source locations, then multiple source bins and materials. **Add Selected Materials** adds separate quantity lines, skips existing combinations, and leaves quantities empty for explicit entry. Existing allocations stay intact and orders support at most 200 lines. The destination warehouse or plant remains a single selection.
+For WH and Plant transfers, material entries are grouped into one line card per source bin. Use **Add Material in This Bin** for more materials inside the same card and **Add Bin** for a separate bin card. Each material retains its own quantity, UOM, stock limit, and delete action. The API continues receiving separate items; grouping changes only presentation. Orders support at most 200 material items and retain a single destination warehouse or plant.
+
+The Bin-to-Bin create/edit UI uses one source-bin card with multiple material rows. Each row selects its destination bin within the chosen storage location and has an editable quantity and UOM. **Add Material in This Bin** adds a material; no Add Bin action is shown for this transfer type.

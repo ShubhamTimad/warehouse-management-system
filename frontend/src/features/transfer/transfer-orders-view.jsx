@@ -1,3 +1,4 @@
+import { groupTransferOrderLines, validateUniqueTransferMaterials, validateSingleTransferSourceBin } from "./transfer-selection";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, RefreshCw, Search } from "lucide-react";
 import { api } from "@/lib/api";
@@ -38,7 +39,7 @@ import {
   TransferOrderDetailView,
   TransferOrderErrorBanner,
   TransferOrderLineRow,
-  TransferOrderBulkSelection,
+  TransferOrderBinGroups,
   blankTransferOrderLine,
   createNextTransferOrderLine,
   formatPlantLabel,
@@ -308,7 +309,9 @@ export function TransferOrdersView({
   }
 
   async function save() {
+    validateUniqueTransferMaterials(form.items);
     const activeType = form.transfer_type;
+    if (activeType === "BIN") validateSingleTransferSourceBin(form.items);
     let destPlantCode = null;
     let destWhCode = form.destination_warehouse_code || null;
     let destSlocCode = form.destination_storage_location_code || null;
@@ -977,7 +980,7 @@ export function TransferOrdersView({
                     Materials & Transfer Quantities
                   </h4>
                   <AdminPillBadge tone="neutral">
-                    {form.items.length}{" "}
+                    {formType === "BIN" ? 1 : ["WAREHOUSE", "PLANT"].includes(formType) ? groupTransferOrderLines(form.items).length : form.items.length}{" "}
                     Line
                   </AdminPillBadge>
                 </div>
@@ -992,13 +995,9 @@ export function TransferOrdersView({
                 ) : null}
               </div>
 
-              {["WAREHOUSE", "PLANT"].includes(formType) ? <TransferOrderBulkSelection
-                stockState={activeStock}
-                items={form.items}
-                onChange={items => change("items", items)}
-                disabled={busy || !isRouteReady || Boolean(activeStock.error)}
-              /> : null}
-
+              {["BIN", "WAREHOUSE", "PLANT"].includes(formType) ? (
+              <TransferOrderBinGroups singleBin={formType === "BIN"} showDestinationBin={showDestinationBinOnLine} destLocationSelected={destBinLocationSelected} destBinOptions={destBinOptions} items={form.items} stockState={activeStock} routeReady={isRouteReady} busy={busy} onChange={items => change("items", items)} />
+              ) : (
               <div className={`space-y-3${!isRouteReady ? " opacity-60" : ""}`}>
                 {form.items.map((line, index) => (
                   <TransferOrderLineRow
@@ -1032,9 +1031,11 @@ export function TransferOrdersView({
                   />
                 ))}
               </div>
+              )}
             </section>
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
+              {formType !== "BIN" ? (
               <Button
                 type="button"
                 variant="outline"
@@ -1042,14 +1043,15 @@ export function TransferOrdersView({
                 onClick={() =>
                   change("items", [
                     ...form.items,
-                    createNextTransferOrderLine(form.items, activeStock.rows),
+                    ["WAREHOUSE", "PLANT"].includes(formType) ? blankTransferOrderLine() : createNextTransferOrderLine(form.items, activeStock.rows),
                   ])
                 }
                 className="gap-1.5"
               >
                 <Plus className="size-4" />
-                Add Material
+                {["WAREHOUSE", "PLANT"].includes(formType) ? "Add Bin" : "Add Material"}
               </Button>
+              ) : <span />}
 
               <div className="flex items-center gap-2">
                 <Button

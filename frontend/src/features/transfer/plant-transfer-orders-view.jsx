@@ -1,3 +1,4 @@
+import { groupTransferOrderLines, validateUniqueTransferMaterials } from "./transfer-selection";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, RefreshCw, Search } from "lucide-react";
 import { api } from "@/lib/api";
@@ -36,7 +37,7 @@ import {
   TransferOrderDetailView,
   TransferOrderErrorBanner,
   TransferOrderLineRow,
-  TransferOrderBulkSelection,
+  TransferOrderBinGroups,
   blankTransferOrderLine,
   createNextTransferOrderLine,
   formatPlantLabel,
@@ -222,6 +223,7 @@ export function PlantTransferOrdersView({
   }
 
   async function save() {
+    validateUniqueTransferMaterials(form.items);
     if (!form.source_plant_id || !form.destination_plant_id) {
       throw new Error("Select Both a Source Plant and a Destination Plant.");
     }
@@ -522,7 +524,7 @@ export function PlantTransferOrdersView({
                     Materials & Transfer Quantities
                   </h4>
                   <AdminPillBadge tone="neutral">
-                    {form.items.length}{" "}
+                    {groupTransferOrderLines(form.items).length}{" "}
                     Line
                   </AdminPillBadge>
                 </div>
@@ -537,43 +539,7 @@ export function PlantTransferOrdersView({
                 ) : null}
               </div>
 
-              <TransferOrderBulkSelection
-                stockState={activeStock}
-                items={form.items}
-                onChange={items => change("items", items)}
-                disabled={busy || !isRouteReady || Boolean(activeStock.error)}
-              />
-
-              <div className={`space-y-3${!isRouteReady ? " opacity-60" : ""}`}>
-                {form.items.map((line, index) => (
-                  <TransferOrderLineRow
-                    key={index}
-                    index={index}
-                    line={line}
-                    allLines={form.items}
-                    multiSource
-                    stockState={activeStock}
-                    warehouseSelected={Boolean(form.source_warehouse_code)}
-                    routeReady={isRouteReady}
-                    canRemove={form.items.length > 1}
-                    busy={busy}
-                    onChange={(patch) =>
-                      change(
-                        "items",
-                        form.items.map((item, n) =>
-                          n === index ? { ...item, ...patch } : item,
-                        ),
-                      )
-                    }
-                    onRemove={() =>
-                      change(
-                        "items",
-                        form.items.filter((_, n) => n !== index),
-                      )
-                    }
-                  />
-                ))}
-              </div>
+              <TransferOrderBinGroups items={form.items} stockState={activeStock} routeReady={isRouteReady} busy={busy} onChange={items => change("items", items)} />
             </section>
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
@@ -584,13 +550,13 @@ export function PlantTransferOrdersView({
                 onClick={() =>
                   change("items", [
                     ...form.items,
-                    createNextTransferOrderLine(form.items, activeStock.rows),
+                    blankTransferOrderLine(),
                   ])
                 }
                 className="gap-1.5"
               >
                 <Plus className="size-4" />
-                Add Material
+                Add Bin
               </Button>
 
               <div className="flex items-center gap-2">
