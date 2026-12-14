@@ -261,6 +261,7 @@ export function PutawayInboundView({
   );
   const isBinValidated = Boolean(
     isMaterialReadyForBin &&
+    putawayDestinationBinId &&
     putawayDestinationBinCode &&
     putawayDestinationBinCode.trim(),
   );
@@ -270,6 +271,21 @@ export function PutawayInboundView({
       Number(putawayConfirmQty || 0) <= (putawayMaterialScanProgress?.current || 0)
       : isMaterialValidated,
   );
+  const confirmDisabledReason =
+    working === "confirm-putaway" ? "Putaway confirmation is in progress."
+      : working === "scan-putaway-material" ? "Wait for material validation to finish."
+      : working === "scan-putaway-bin" ? "Wait for bin validation to finish."
+      : !canConfirmTasks ? "Your role needs putaway confirm permission."
+      : !putawayDestinationBinId ? "Select or scan the destination bin again to resolve its bin ID."
+      : !Number.isFinite(Number(putawayConfirmQty)) || Number(putawayConfirmQty) <= 0
+        ? "Enter a quantity greater than zero."
+      : Number(putawayConfirmQty) > putawayRemainingQty
+        ? `Quantity exceeds the remaining balance of ${putawayRemainingQty} ${activePutawayTask?.uom || ""}.`
+      : !isMaterialReadyForConfirm
+        ? activePutawayTask?.is_serial_managed
+          ? "Scan enough serial numbers for the quantity being confirmed."
+          : "Scan and verify the selected material first."
+      : "";
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -1182,6 +1198,12 @@ export function PutawayInboundView({
                       </p>
                     ) : null}
 
+                    {confirmDisabledReason ? (
+                      <p id="putaway-confirm-reason" role="status" className="text-sm text-amber-700 dark:text-amber-400">
+                        {confirmDisabledReason}
+                      </p>
+                    ) : null}
+
                     {/* Bottom Action Buttons */}
                     <div className="flex items-center justify-end gap-3 pt-2">
                       {/* <Button
@@ -1198,17 +1220,8 @@ export function PutawayInboundView({
                         type="button"
                         className="gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-xs"
                         onClick={handleConfirmPutaway}
-                        disabled={
-                          working === "confirm-putaway" ||
-                          working === "scan-putaway-material" ||
-                          working === "scan-putaway-bin" ||
-                          !canConfirmTasks ||
-                          !putawayDestinationBinId ||
-                          !putawayConfirmQty ||
-                          Number(putawayConfirmQty) <= 0 ||
-                          Number(putawayConfirmQty) > putawayRemainingQty ||
-                          !isMaterialReadyForConfirm
-                        }
+                        disabled={Boolean(confirmDisabledReason)}
+                        aria-describedby={confirmDisabledReason ? "putaway-confirm-reason" : undefined}
                       >
                         <Check className="size-4" />
                         {working === "confirm-putaway"
