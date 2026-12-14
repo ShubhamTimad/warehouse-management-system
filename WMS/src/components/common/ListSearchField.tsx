@@ -1,12 +1,14 @@
 import React from 'react';
 import {
   StyleSheet,
+  Text,
   TextInput,
+  TouchableOpacity,
   View,
   type StyleProp,
+  type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Colors } from '../../constants';
 
@@ -17,28 +19,20 @@ type ListSearchFieldProps = {
   onChangeText: (text: string) => void;
   placeholder?: string;
   containerStyle?: StyleProp<ViewStyle>;
+  inputStyle?: StyleProp<TextStyle>;
+  autoFocus?: boolean;
 };
-
-function SearchIcon() {
-  return (
-    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-      <Circle cx="11" cy="11" r="6.5" stroke="#8A94A6" strokeWidth={1.8} />
-      <Path
-        d="M16 16.5L20 20.5"
-        stroke="#8A94A6"
-        strokeWidth={1.8}
-        strokeLinecap="round"
-      />
-    </Svg>
-  );
-}
 
 export function ListSearchField({
   value,
   onChangeText,
   placeholder = 'Search',
   containerStyle,
+  inputStyle,
+  autoFocus = false,
 }: ListSearchFieldProps) {
+  const hasText = Boolean(value && String(value).length > 0);
+
   return (
     <View style={[styles.searchField, containerStyle]}>
       <TextInput
@@ -48,13 +42,25 @@ export function ListSearchField({
         placeholderTextColor="#9AA3B2"
         autoCapitalize="none"
         autoCorrect={false}
+        autoFocus={autoFocus}
         underlineColorAndroid="transparent"
         textAlignVertical="center"
-        style={styles.searchInput}
+        style={[
+          styles.searchInput,
+          hasText && styles.searchInputWithClear,
+          inputStyle,
+        ]}
       />
-      <View style={styles.searchIcon} pointerEvents="none">
-        <SearchIcon />
-      </View>
+      {hasText ? (
+        <TouchableOpacity
+          style={styles.clearButton}
+          onPress={() => onChangeText('')}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          activeOpacity={0.6}
+          accessibilityLabel="Clear search">
+          <Text style={styles.clearIcon}>×</Text>
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 }
@@ -72,17 +78,28 @@ const styles = StyleSheet.create({
   searchInput: {
     height: 40,
     paddingLeft: 12,
-    paddingRight: 36,
+    paddingRight: 12,
     paddingVertical: 0,
     color: Colors.text,
     fontSize: 14,
     includeFontPadding: false,
   },
-  searchIcon: {
+  searchInputWithClear: {
+    paddingRight: 36,
+  },
+  clearButton: {
     position: 'absolute',
-    right: 10,
+    right: 6,
     top: 0,
     bottom: 0,
     justifyContent: 'center',
+    alignItems: 'center',
+    width: 28,
+  },
+  clearIcon: {
+    fontSize: 20,
+    lineHeight: 22,
+    color: '#8A94A6',
+    fontWeight: '600',
   },
 });

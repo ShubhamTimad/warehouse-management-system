@@ -53,14 +53,33 @@ class PhysicalScanService {
   async listSessions(params?: {
     warehouse_code?: string;
     status?: string;
+    search?: string;
+    date_from?: string;
+    date_to?: string;
     limit?: number;
+    offset?: number;
   }): Promise<PhysicalScanSession[]> {
+    const query: Record<string, string | number> = {
+      limit: params?.limit ?? 20,
+      offset: params?.offset ?? 0,
+    };
+    if (params?.warehouse_code) {
+      query.warehouse_code = params.warehouse_code;
+    }
+    if (params?.status) {
+      query.status = params.status;
+    }
+    if (params?.search && params.search.trim()) {
+      query.search = params.search.trim();
+    }
+    if (params?.date_from) {
+      query.from = params.date_from;
+    }
+    if (params?.date_to) {
+      query.to = params.date_to;
+    }
     const response = await api.get(ENDPOINTS.PHYSICAL_SCAN.SESSIONS, {
-      params: {
-        warehouse_code: params?.warehouse_code,
-        status: params?.status,
-        limit: params?.limit ?? 200,
-      },
+      params: query,
     });
     return asList<PhysicalScanSession>(response.data);
   }

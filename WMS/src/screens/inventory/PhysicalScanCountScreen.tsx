@@ -17,6 +17,7 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { ConfirmActionButton } from '../../components/common/ConfirmActionButton';
 import { DetailFieldRow } from '../../components/common/DetailFieldRow';
 import { DetailSheet } from '../../components/common/DetailSheet';
+import { ListSearchField } from '../../components/common/ListSearchField';
 import PhysicalScanService, {
   type BinMaterial,
   type PhysicalScanLine,
@@ -1133,14 +1134,11 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
         <Pressable style={styles.pickerOverlay} onPress={() => setBinPickerOpen(false)}>
           <Pressable style={styles.pickerSheet} onPress={() => {}}>
             <Text style={styles.pickerTitle}>Select bin</Text>
-            <TextInput
+            <ListSearchField
               value={binSearch}
               onChangeText={setBinSearch}
               placeholder="Search"
-              placeholderTextColor="#9AA3B2"
-              autoCapitalize="characters"
-              autoCorrect={false}
-              style={styles.pickerSearch}
+              containerStyle={styles.pickerSearch}
             />
             <ScrollView style={styles.pickerList} keyboardShouldPersistTaps="handled">
               {pickerBins.length ? (
@@ -1548,13 +1546,7 @@ const styles = StyleSheet.create({
   },
   pickerSearch: {
     height: 36,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radius.sm,
-    paddingHorizontal: 10,
     marginBottom: 8,
-    fontSize: 14,
-    color: Colors.text,
   },
   pickerList: {
     maxHeight: 280,

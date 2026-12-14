@@ -20,6 +20,7 @@ import IssueService from '../../api/issueService';
 import { ConfirmActionButton } from '../../components/common/ConfirmActionButton';
 import { DetailFieldRow, DetailValue } from '../../components/common/DetailFieldRow';
 import { DetailSheet } from '../../components/common/DetailSheet';
+import { ListSearchField } from '../../components/common/ListSearchField';
 import {
   SuccessSummaryModal,
   type SuccessSummaryRow,
@@ -1255,14 +1256,11 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
                 <Text style={styles.pickerCloseText}>Close</Text>
               </TouchableOpacity>
             </View>
-            <TextInput
+            <ListSearchField
               value={lineSearch}
               onChangeText={setLineSearch}
               placeholder="Search material code or description..."
-              placeholderTextColor={Colors.placeholder}
-              autoCapitalize="none"
-              autoCorrect={false}
-              style={styles.pickerSearch}
+              containerStyle={styles.pickerSearch}
             />
             <ScrollView
               style={styles.pickerList}
@@ -1325,14 +1323,11 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
                 <Text style={styles.pickerCloseText}>Close</Text>
               </TouchableOpacity>
             </View>
-            <TextInput
+            <ListSearchField
               value={suggestedBinSearch}
               onChangeText={setSuggestedBinSearch}
               placeholder="Search bin code..."
-              placeholderTextColor={Colors.placeholder}
-              autoCapitalize="characters"
-              autoCorrect={false}
-              style={styles.pickerSearch}
+              containerStyle={styles.pickerSearch}
             />
             <ScrollView
               style={styles.pickerList}
@@ -1713,12 +1708,7 @@ const styles = StyleSheet.create({
   },
   pickerSearch: {
     height: 40,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radius.sm,
-    paddingHorizontal: 12,
-    fontSize: 13,
-    color: Colors.text,
+    marginBottom: 0,
     backgroundColor: '#F8FAFC',
   },
   pickerList: {
