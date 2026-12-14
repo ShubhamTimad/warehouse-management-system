@@ -627,6 +627,16 @@ components:
             minLength: 1
           - type: 'null'
           title: Destination Plant Code
+        source_storage_location_codes:
+          items:
+            type: string
+            maxLength: 64
+            minLength: 1
+          type: array
+          maxItems: 200
+          title: Source Storage Location Codes
+          description: Selected source storage locations for WAREHOUSE and PLANT transfers only. BIN and STORAGE_LOCATION
+            transfers use the singular source location field.
         source_storage_location_code:
           anyOf:
           - type: string
@@ -743,6 +753,16 @@ components:
             minLength: 1
           - type: 'null'
           title: Destination Plant Code
+        source_storage_location_codes:
+          items:
+            type: string
+            maxLength: 64
+            minLength: 1
+          type: array
+          maxItems: 200
+          title: Source Storage Location Codes
+          description: Selected source storage locations for WAREHOUSE and PLANT transfers only. BIN and STORAGE_LOCATION
+            transfers use the singular source location field.
         source_storage_location_code:
           anyOf:
           - type: string
@@ -934,6 +954,16 @@ components:
             minLength: 1
           - type: 'null'
           title: Destination Plant Code
+        source_storage_location_codes:
+          items:
+            type: string
+            maxLength: 64
+            minLength: 1
+          type: array
+          maxItems: 200
+          title: Source Storage Location Codes
+          description: Selected source storage locations for WAREHOUSE and PLANT transfers only. BIN and STORAGE_LOCATION
+            transfers use the singular source location field.
         source_storage_location_code:
           anyOf:
           - type: string

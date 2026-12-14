@@ -19,7 +19,8 @@ body:
     : \"{{warehouse_destination_warehouse_code}}\",\n  \"source_storage_location_code\": \"{{source_storage_location_code}}\"\
     ,\n  \"destination_storage_location_code\": \"{{warehouse_destination_storage_location_code}}\",\n  \"remarks\": \"API\
     \ test - WAREHOUSE\",\n  \"items\": [\n    {\n      \"source_bin_code\": \"{{source_bin_code}}\",\n      \"material_code\"\
-    : \"{{material_code}}\",\n      \"quantity\": \"{{quantity}}\",\n      \"uom\": \"{{uom}}\"\n    }\n  ]\n}"
+    : \"{{material_code}}\",\n      \"quantity\": \"{{quantity}}\",\n      \"uom\": \"{{uom}}\"\n    }\n  ],\n  \"source_storage_location_codes\"\
+    : [\n    \"{{source_storage_location_code}}\"\n  ]\n}"
 scripts:
 - type: beforeRequest
   language: text/javascript

@@ -1421,7 +1421,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"transfer_type\": \"WAREHOUSE\",\n  \"source_warehouse_code\": \"{{source_warehouse_code}}\",\n  \"destination_warehouse_code\": \"{{warehouse_destination_warehouse_code}}\",\n  \"source_storage_location_code\": \"{{source_storage_location_code}}\",\n  \"destination_storage_location_code\": \"{{warehouse_destination_storage_location_code}}\",\n  \"remarks\": \"API test - WAREHOUSE\",\n  \"items\": [\n    {\n      \"source_bin_code\": \"{{source_bin_code}}\",\n      \"material_code\": \"{{material_code}}\",\n      \"quantity\": \"{{quantity}}\",\n      \"uom\": \"{{uom}}\"\n    }\n  ]\n}",
+              "raw": "{\n  \"transfer_type\": \"WAREHOUSE\",\n  \"source_warehouse_code\": \"{{source_warehouse_code}}\",\n  \"destination_warehouse_code\": \"{{warehouse_destination_warehouse_code}}\",\n  \"source_storage_location_code\": \"{{source_storage_location_code}}\",\n  \"destination_storage_location_code\": \"{{warehouse_destination_storage_location_code}}\",\n  \"remarks\": \"API test - WAREHOUSE\",\n  \"items\": [\n    {\n      \"source_bin_code\": \"{{source_bin_code}}\",\n      \"material_code\": \"{{material_code}}\",\n      \"quantity\": \"{{quantity}}\",\n      \"uom\": \"{{uom}}\"\n    }\n  ],\n  \"source_storage_location_codes\": [\n    \"{{source_storage_location_code}}\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1979,7 +1979,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"transfer_type\": \"PLANT\",\n  \"source_warehouse_code\": \"{{source_warehouse_code}}\",\n  \"destination_warehouse_code\": \"{{plant_destination_warehouse_code}}\",\n  \"source_storage_location_code\": \"{{source_storage_location_code}}\",\n  \"destination_storage_location_code\": \"{{plant_destination_storage_location_code}}\",\n  \"remarks\": \"API test - PLANT\",\n  \"items\": [\n    {\n      \"source_bin_code\": \"{{source_bin_code}}\",\n      \"material_code\": \"{{material_code}}\",\n      \"quantity\": \"{{quantity}}\",\n      \"uom\": \"{{uom}}\"\n    }\n  ],\n  \"destination_plant_code\": \"{{plant_destination_plant_code}}\"\n}",
+              "raw": "{\n  \"transfer_type\": \"PLANT\",\n  \"source_warehouse_code\": \"{{source_warehouse_code}}\",\n  \"destination_warehouse_code\": \"{{plant_destination_warehouse_code}}\",\n  \"source_storage_location_code\": \"{{source_storage_location_code}}\",\n  \"destination_storage_location_code\": \"{{plant_destination_storage_location_code}}\",\n  \"remarks\": \"API test - PLANT\",\n  \"items\": [\n    {\n      \"source_bin_code\": \"{{source_bin_code}}\",\n      \"material_code\": \"{{material_code}}\",\n      \"quantity\": \"{{quantity}}\",\n      \"uom\": \"{{uom}}\"\n    }\n  ],\n  \"source_storage_location_codes\": [\n    \"{{source_storage_location_code}}\"\n  ],\n  \"destination_plant_code\": \"{{plant_destination_plant_code}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

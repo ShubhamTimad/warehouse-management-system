@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageLoader } from "@/components/ui/page-loader";
+import { SearchableMultiSelect } from "@/components/ui/searchable-multi-select";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import {
@@ -35,6 +36,7 @@ import {
   TransferOrderDetailView,
   TransferOrderErrorBanner,
   TransferOrderLineRow,
+  TransferOrderBulkSelection,
   blankTransferOrderLine,
   createNextTransferOrderLine,
   formatPlantLabel,
@@ -195,7 +197,7 @@ export function PlantTransferOrdersView({
         (sourceWhObj?.can_source ? sourceWhObj.warehouse_code : ""),
       destination_plant_id: destPlantObj?.id ? String(destPlantObj.id) : "",
       source_storage_location_code:
-        existing?.source_storage_location_code || "",
+        existing?.source_storage_location_codes?.join(",") || existing?.source_storage_location_code || "",
       remarks: existing?.remarks || "",
       items:
         existing?.items?.map((i) => ({
@@ -240,7 +242,8 @@ export function PlantTransferOrdersView({
       source_warehouse_code: form.source_warehouse_code,
       destination_plant_code: destPlantObj.code,
       destination_warehouse_code: null,
-      source_storage_location_code: form.source_storage_location_code || null,
+      source_storage_location_codes: form.source_storage_location_code.split(",").filter(Boolean),
+      source_storage_location_code: form.source_storage_location_code.includes(",") ? null : form.source_storage_location_code || null,
       destination_storage_location_code: null,
       remarks: form.remarks,
       items: form.items.map((item) => ({
@@ -456,20 +459,19 @@ export function PlantTransferOrdersView({
                 </MasterField>
 
                 <MasterField label="Source Storage Location">
-                  <SearchableSelect
-                    value={form.source_storage_location_code}
+                  <SearchableMultiSelect
+                    values={form.source_storage_location_code.split(",").filter(Boolean)}
                     disabled={!form.source_warehouse_code}
-                    triggerClassName="text-black dark:text-white"
                     placeholder={
                       form.source_warehouse_code
                         ? "All storage locations"
                         : "Select source warehouse first"
                     }
                     options={slChoices(form.source_warehouse_code)}
-                    onChange={(value) =>
+                    onChange={(values) =>
                       setForm((f) => ({
                         ...f,
-                        source_storage_location_code: value,
+                        source_storage_location_code: values.join(","),
                         items: f.items.map((i) => ({
                           ...i,
                           source_bin_code: "",
@@ -535,6 +537,13 @@ export function PlantTransferOrdersView({
                 ) : null}
               </div>
 
+              <TransferOrderBulkSelection
+                stockState={activeStock}
+                items={form.items}
+                onChange={items => change("items", items)}
+                disabled={busy || !isRouteReady || Boolean(activeStock.error)}
+              />
+
               <div className={`space-y-3${!isRouteReady ? " opacity-60" : ""}`}>
                 {form.items.map((line, index) => (
                   <TransferOrderLineRow
@@ -542,6 +551,7 @@ export function PlantTransferOrdersView({
                     index={index}
                     line={line}
                     allLines={form.items}
+                    multiSource
                     stockState={activeStock}
                     warehouseSelected={Boolean(form.source_warehouse_code)}
                     routeReady={isRouteReady}

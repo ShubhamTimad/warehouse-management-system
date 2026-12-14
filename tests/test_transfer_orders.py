@@ -301,3 +301,45 @@ def test_planned_destination_bin_persisted_validated_and_enforced(env):
     assert confirmed["status"] == "COMPLETED"
     target = db.scalar(select(InventoryQuant).where(InventoryQuant.bin_id == bins[2].id))
     assert target.available_qty == 2
+
+
+@pytest.mark.parametrize("kind", ["WAREHOUSE", "PLANT"])
+def test_multiple_source_locations_plan_scan_and_post(env, kind):
+    db, svc, user, quant, mat, bins = env
+    second_location = db.get(StorageLocation, bins[2].storage_location_id)
+    third_location = StorageLocation(storage_location_code="S-DEST", storage_location_name="Destination", warehouse_id=quant.warehouse_id, is_active=True)
+    db.add(third_location); db.flush()
+    second_destination = Bin(bin_code="B-SECOND-DEST", bin_name="Second destination", storage_location_id=second_location.id, is_active=True)
+    sl_destination = Bin(bin_code="B-SL-DEST", bin_name="SL destination", storage_location_id=third_location.id, is_active=True)
+    db.add_all([second_destination, sl_destination]); db.flush()
+    second_quant = InventoryQuant(plant_id=quant.plant_id, warehouse_id=quant.warehouse_id, storage_location_id=second_location.id, bin_id=bins[2].id, material_id=mat.id, available_qty=Decimal(7), uom="EA")
+    db.add(second_quant); db.commit()
+    destinations = {"BIN": ["B1", second_destination.bin_code], "STORAGE_LOCATION": [sl_destination.bin_code] * 2, "WAREHOUSE": [None] * 2, "PLANT": [None] * 2}[kind]
+    payload = OrderCreate(transfer_type=kind, source_warehouse_code="W0", destination_warehouse_code={"BIN":"W0", "STORAGE_LOCATION":"W0", "WAREHOUSE":"W1", "PLANT":"W2"}[kind],
+        source_storage_location_codes=["S0", "S1"], destination_storage_location_code="S-DEST" if kind == "STORAGE_LOCATION" else None,
+        items=[dict(material_code="M1", quantity=str(qty), uom="EA", source_bin_code=source_bin, destination_bin_code=destination) for qty, source_bin, destination in zip([3, 4], ["B0", "B2"], destinations)])
+    public = orders.create(svc, payload, user.id)
+    order = orders.load(svc, uuid.UUID(public["id"]), user.id, "source")
+    assert order.data["source_storage_location_codes"] == ["S0", "S1"]
+    order.status = "RELEASED"; db.commit()
+    for item, source_quant, destination in zip(order.data["items"], [quant, second_quant], destinations):
+        orders.add_scan(svc, order, ScanCreate(request_id=uuid.uuid4(), order_item_id=item["id"], material_code="M1", quantity=item["quantity"], source_bin_code=item["source_bin_code"], destination_bin_code=destination, quant_id=source_quant.id), user.id)
+    result = orders.post(svc, order, Execute(request_id=uuid.uuid4()), user.id, "confirm" if kind in ("BIN", "STORAGE_LOCATION") else "dispatch")
+    assert result["status"] == ("COMPLETED" if kind in ("BIN", "STORAGE_LOCATION") else "IN_TRANSIT")
+    db.refresh(quant); db.refresh(second_quant)
+    assert quant.available_qty == 7
+    assert second_quant.available_qty == 3
+
+
+def test_multiple_source_locations_reject_invalid_scope_and_routes(env):
+    db, svc, user, quant, mat, bins = env
+    base = dict(transfer_type="WAREHOUSE", source_warehouse_code="W0", destination_warehouse_code="W1", source_storage_location_codes=["S0", "S2"], items=[dict(material_code="M1", quantity="1", uom="EA", source_bin_code="B0")])
+    with pytest.raises(ConflictError, match="does not belong"):
+        orders.create(svc, OrderCreate(**base), user.id)
+    base["source_storage_location_codes"] = ["S1"]
+    with pytest.raises(ConflictError, match="outside the selected"):
+        orders.create(svc, OrderCreate(**base), user.id)
+    for kind in ("BIN", "STORAGE_LOCATION"):
+        base.update(transfer_type=kind, destination_warehouse_code="W0", source_storage_location_codes=["S0", "S1"])
+        with pytest.raises(ConflictError, match="only for Warehouse and Plant"):
+            orders.create(svc, OrderCreate(**base), user.id)

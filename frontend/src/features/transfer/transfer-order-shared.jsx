@@ -1,9 +1,11 @@
+import { addSelectedTransferMaterials } from "./transfer-selection";
 import { useEffect, useMemo, useState } from "react";
 import { Send, Trash2, XCircle } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchableMultiSelect } from "@/components/ui/searchable-multi-select";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import {
@@ -172,14 +174,15 @@ export function useTransferOrderSourceStock(active, sourceWhCode, sourceSlCode) 
     let alive = true;
     setStockState({ key: stockKey, rows: [], loading: true, error: "" });
     const query = new URLSearchParams({ warehouse_code: sourceWhCode });
-    if (sourceSlCode) query.set("storage_location_code", sourceSlCode);
+    const locations = sourceSlCode.split(",").filter(Boolean);
+    if (locations.length === 1) query.set("storage_location_code", locations[0]);
     api
       .get(`${TRANSFER_ORDERS_BASE_PATH}/source-stock?${query}`, { auth: true })
       .then((rows) => {
         if (alive) {
           setStockState({
             key: stockKey,
-            rows: Array.isArray(rows) ? rows : [],
+            rows: (Array.isArray(rows) ? rows : []).filter(row => !locations.length || locations.includes(row.storage_location_code)),
             loading: false,
             error: "",
           });
@@ -207,6 +210,34 @@ export function useTransferOrderSourceStock(active, sourceWhCode, sourceSlCode) 
       loading: Boolean(active && sourceWhCode),
       error: "",
     };
+}
+
+export function TransferOrderBulkSelection({ stockState, items, onChange, disabled }) {
+  const [bins, setBins] = useState([]);
+  const [materials, setMaterials] = useState([]);
+  const [message, setMessage] = useState("");
+  useEffect(() => { setBins([]); setMaterials([]); setMessage(""); }, [stockState.key]);
+  const rows = stockState.rows || [];
+  const binOptions = [...new Set(rows.map(row => row.bin_code))].map(value => ({ value, label: value }));
+  const materialOptions = [...new Map(rows.filter(row => bins.includes(row.bin_code)).map(row => [row.material_code, { value: row.material_code, label: `${row.material_code} — ${row.material_name}` }])).values()];
+  function addSelected() {
+    try {
+      const result = addSelectedTransferMaterials(items, rows, bins, materials);
+      if (!result.addedCount) { setMessage("These bin/material combinations are already in the order."); return; }
+      onChange(result.items);
+      setMessage(`${result.addedCount} material lines added. Enter a quantity for each line.`);
+    } catch (error) {
+      setMessage(error.message);
+    }
+  }
+  return <div className="space-y-2 rounded-xl border border-border bg-muted/15 p-4">
+    <div className="grid gap-3 md:grid-cols-[1fr_1fr_auto] md:items-end">
+      <MasterField label="Source Bins"><SearchableMultiSelect values={bins} options={binOptions} onChange={values => { setBins(values); setMaterials([]); setMessage(""); }} disabled={disabled || stockState.loading} placeholder="Select source bins" /></MasterField>
+      <MasterField label="Materials"><SearchableMultiSelect values={materials} options={materialOptions} onChange={setMaterials} disabled={disabled || !bins.length || stockState.loading} placeholder="Select materials" /></MasterField>
+      <Button type="button" variant="outline" disabled={disabled || !bins.length || !materials.length} onClick={addSelected}>Add Selected Materials</Button>
+    </div>
+    {message ? <p role="status" className="text-xs text-muted-foreground">{message}</p> : null}
+  </div>;
 }
 
 export function TransferOrderDetailRow({ label, value }) {
@@ -249,6 +280,7 @@ export function TransferOrderLineRow({
   showDestinationBin = false,
   destLocationSelected = false,
   destBinOptions = [],
+  multiSource = false,
   canRemove,
   busy,
   onChange,
@@ -359,9 +391,9 @@ export function TransferOrderLineRow({
             disabled={
               !routeReady ||
               stockState.loading ||
-              (index > 0 && Boolean(line.lock_source_bin))
+              (!multiSource && index > 0 && Boolean(line.lock_source_bin))
             }
-            allowClear={!(index > 0 && Boolean(line.lock_source_bin))}
+            allowClear={multiSource || !(index > 0 && Boolean(line.lock_source_bin))}
             triggerClassName="text-black dark:text-white"
             placeholder={
               !routeReady
@@ -661,7 +693,7 @@ export function TransferOrderDetailView({
       {
         key: "sloc",
         label: "Storage Location",
-        content: detail.source_storage_location_code || "—",
+        content: detail.source_storage_location_codes?.join(", ") || detail.source_storage_location_code || "—",
       },
       { key: "items", label: "Line Item", content: lineCount },
       { key: "remarks", label: "Remark", content: detail.remarks || "—" },
@@ -681,7 +713,7 @@ export function TransferOrderDetailView({
       {
         key: "src_sloc",
         label: "Source Storage Location",
-        content: detail.source_storage_location_code || "—",
+        content: detail.source_storage_location_codes?.join(", ") || detail.source_storage_location_code || "—",
       },
       {
         key: "dst_sloc",
@@ -705,7 +737,7 @@ export function TransferOrderDetailView({
       {
         key: "src_sloc",
         label: "Source Storage Location",
-        content: detail.source_storage_location_code || "—",
+        content: detail.source_storage_location_codes?.join(", ") || detail.source_storage_location_code || "—",
       },
       {
         key: "dst_plant",
@@ -729,7 +761,7 @@ export function TransferOrderDetailView({
       {
         key: "src_sloc",
         label: "Source Storage Location",
-        content: detail.source_storage_location_code || "—",
+        content: detail.source_storage_location_codes?.join(", ") || detail.source_storage_location_code || "—",
       },
       {
         key: "dst_wh",
@@ -765,9 +797,6 @@ export function TransferOrderDetailView({
                     Transfer Qty.
                   </AdminTableHeadCell>
                   <AdminTableHeadCell className="text-right">
-                    Scanned Qty.
-                  </AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
                     Executed Qty.
                   </AdminTableHeadCell>
                   <AdminTableHeadCell className="text-right">
@@ -801,9 +830,6 @@ export function TransferOrderDetailView({
                         {i.quantity} {i.uom}
                       </AdminTableCell>
                       <AdminTableCell className="text-right text-black dark:text-white tabular-nums">
-                        {i.scanned_quantity}
-                      </AdminTableCell>
-                      <AdminTableCell className="text-right text-black dark:text-white tabular-nums">
                         {i.executed_quantity}
                       </AdminTableCell>
                       <AdminTableCell className="text-right text-black dark:text-white tabular-nums">
@@ -818,7 +844,7 @@ export function TransferOrderDetailView({
                     </AdminTableBodyRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={showDestBinCol ? 9 : 8}>
+                  <AdminTableEmptyRow colSpan={showDestBinCol ? 8 : 7}>
                     No order line items.
                   </AdminTableEmptyRow>
                 )}
