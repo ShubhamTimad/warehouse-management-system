@@ -1,13 +1,15 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  ToastAndroid,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -15,7 +17,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { ConfirmActionButton } from '../../components/common/ConfirmActionButton';
-import { DetailFieldRow } from '../../components/common/DetailFieldRow';
+import {
+  DetailFieldRow,
+  DetailValue,
+} from '../../components/common/DetailFieldRow';
 import { DetailSheet } from '../../components/common/DetailSheet';
 import { ListSearchField } from '../../components/common/ListSearchField';
 import PhysicalScanService, {
@@ -31,7 +36,17 @@ import { parseScannedQrText } from '../../utils/qr-scan-parser';
 import { Colors, Radius } from '../../constants';
 
 type SystemSnap = { qty: number; uom: string };
-type ScannerTarget = 'bin' | 'material' | 'serial' | null;
+type ScannerTarget = 'bin' | 'material' | null;
+type MaterialsTab = 'remaining' | 'counted';
+type DocMaterial = BinMaterial & { bin_code: string };
+
+function rowKey(bin: string, material: string) {
+  return `${String(bin || '')
+    .trim()
+    .toUpperCase()}|${String(material || '')
+    .trim()
+    .toUpperCase()}`;
+}
 
 function isDraftStatus(status?: string | null) {
   const raw = String(status || '').toUpperCase();
@@ -46,6 +61,14 @@ function formatQty(value: string | number | null | undefined) {
   return Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/\.?0+$/, '');
 }
 
+function formatDiff(diff: number | null) {
+  if (diff == null || !Number.isFinite(diff) || Math.abs(diff) < 0.0001) {
+    return '0';
+  }
+  const abs = formatQty(Math.abs(diff));
+  return diff > 0 ? `+${abs}` : `-${abs}`;
+}
+
 function sessionBins(session: PhysicalScanSession | null): string[] {
   const assigned = (session?.assigned_bins || [])
     .map(code => String(code || '').trim().toUpperCase())
@@ -57,14 +80,6 @@ function sessionBins(session: PhysicalScanSession | null): string[] {
     .map(line => String(line.bin_code || '').trim().toUpperCase())
     .filter(Boolean);
   return Array.from(new Set(fromLines));
-}
-
-function formatDiff(diff: number | null) {
-  if (diff == null || !Number.isFinite(diff) || Math.abs(diff) < 0.0001) {
-    return '0';
-  }
-  const abs = formatQty(Math.abs(diff));
-  return diff > 0 ? `+${abs}` : `-${abs}`;
 }
 
 export default function PhysicalScanCountScreen({ navigation, route }: any) {
@@ -81,80 +96,111 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
   } | null>(null);
 
   const [binCode, setBinCode] = useState('');
-  const [pickedBin, setPickedBin] = useState('');
   const [activeBinCode, setActiveBinCode] = useState('');
-  const [binMaterials, setBinMaterials] = useState<BinMaterial[]>([]);
+  const [documentMaterials, setDocumentMaterials] = useState<DocMaterial[]>([]);
   const [systemQtyMap, setSystemQtyMap] = useState<Record<string, SystemSnap>>(
     {},
   );
 
   const [materialInput, setMaterialInput] = useState('');
-  const [selectedMaterial, setSelectedMaterial] = useState<BinMaterial | null>(
-    null,
-  );
-  const [qty, setQty] = useState('1');
-  const [serialInput, setSerialInput] = useState('');
-  const [pendingSerials, setPendingSerials] = useState<string[]>([]);
-  const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
-  const [binPickerOpen, setBinPickerOpen] = useState(false);
-  const [binSearch, setBinSearch] = useState('');
+  /** Last material touched by scan (for serial context), not the Line Item. */
+  const [activeMaterial, setActiveMaterial] = useState<DocMaterial | null>(null);
+  const [selectedBin, setSelectedBin] = useState('');
   const [rowQty, setRowQty] = useState<Record<string, string>>({});
-  const [rowScan, setRowScan] = useState<Record<string, string>>({});
   const [zeroed, setZeroed] = useState<Record<string, boolean>>({});
-  const [openMaterialCode, setOpenMaterialCode] = useState<string | null>(null);
-  const didSelectInitialBin = useRef(false);
-  const [linesExpanded, setLinesExpanded] = useState(false);
+  const [lastScannedMaterial, setLastScannedMaterial] = useState('');
+  const [serialsExpanded, setSerialsExpanded] = useState(false);
 
-  const hydrateSystemQty = useCallback(
+  const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
+  const [linePickerOpen, setLinePickerOpen] = useState(false);
+  const [lineSearch, setLineSearch] = useState('');
+  const [materialsDetailOpen, setMaterialsDetailOpen] = useState(false);
+  const [materialsDetailTab, setMaterialsDetailTab] =
+    useState<MaterialsTab>('remaining');
+
+  const didToastAllComplete = useRef(false);
+
+  const loadDocumentMaterials = useCallback(
     async (detail: PhysicalScanSession) => {
-      const bins = [
-        ...new Set(
-          (detail.lines || [])
-            .map(line => String(line.bin_code || '').trim())
-            .filter(Boolean),
-        ),
-      ];
-      if (!bins.length) {
-        return;
-      }
+      const bins = sessionBins(detail);
       const warehouse =
         warehouseCode ||
-        String(detail.warehouse_code || '').trim().toUpperCase() ||
+        String(detail.warehouse_code || '')
+          .trim()
+          .toUpperCase() ||
         undefined;
-      const next: Record<string, SystemSnap> = {};
+      const nextSnap: Record<string, SystemSnap> = {};
+      const nextMats: DocMaterial[] = [];
+
+      const binsToLoad = bins.length
+        ? bins
+        : [
+            ...new Set(
+              (detail.lines || [])
+                .map(line => String(line.bin_code || '').trim().toUpperCase())
+                .filter(Boolean),
+            ),
+          ];
+
       await Promise.all(
-        bins.map(async bin => {
+        binsToLoad.map(async bin => {
           try {
             const quants = await PhysicalScanService.listQuants({
               bin_code: bin,
-              only_positive: false,
+              only_positive: true,
               limit: 500,
               warehouse_code: warehouse,
             });
             PhysicalScanService.aggregateBinMaterials(quants).forEach(mat => {
-              next[`${bin.toUpperCase()}|${mat.material_code}`] = {
+              const key = rowKey(bin, mat.material_code);
+              nextSnap[key] = {
                 qty: Number(mat.available_qty || 0),
                 uom: mat.uom || 'EA',
               };
+              nextMats.push({ ...mat, bin_code: bin });
             });
           } catch {
-            // Keep counted lines visible even if system stock cannot be loaded.
+            // Still show counted lines even if quants fail for a bin.
           }
         }),
       );
+
       (detail.lines || []).forEach(line => {
-        const key = `${String(line.bin_code || '').trim().toUpperCase()}|${String(
-          line.material_code || '',
-        )
+        const bin = String(line.bin_code || '')
           .trim()
-          .toUpperCase()}`;
-        if (!key.endsWith('|') && !next[key]) {
-          next[key] = { qty: 0, uom: line.uom || 'EA' };
+          .toUpperCase();
+        const code = String(line.material_code || '')
+          .trim()
+          .toUpperCase();
+        if (!bin || !code) {
+          return;
+        }
+        const key = rowKey(bin, code);
+        if (!nextSnap[key]) {
+          nextSnap[key] = { qty: 0, uom: line.uom || 'EA' };
+        }
+        if (!nextMats.some(m => rowKey(m.bin_code, m.material_code) === key)) {
+          nextMats.push({
+            bin_code: bin,
+            material_code: code,
+            material_name: line.material_name || code,
+            uom: line.uom || 'EA',
+            is_serial_managed: Boolean(String(line.serial_number || '').trim()),
+            available_qty: 0,
+          });
         }
       });
-      if (Object.keys(next).length) {
-        setSystemQtyMap(prev => ({ ...next, ...prev }));
-      }
+
+      nextMats.sort((a, b) => {
+        const binCmp = a.bin_code.localeCompare(b.bin_code);
+        if (binCmp !== 0) {
+          return binCmp;
+        }
+        return a.material_code.localeCompare(b.material_code);
+      });
+
+      setDocumentMaterials(nextMats);
+      setSystemQtyMap(prev => ({ ...prev, ...nextSnap }));
     },
     [warehouseCode],
   );
@@ -162,9 +208,9 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
   const loadSession = useCallback(async () => {
     const detail = await PhysicalScanService.getSession(sessionId);
     setOperation(detail);
-    hydrateSystemQty(detail);
+    await loadDocumentMaterials(detail);
     return detail;
-  }, [hydrateSystemQty, sessionId]);
+  }, [loadDocumentMaterials, sessionId]);
 
   useEffect(() => {
     navigation.setOptions({ headerShown: false, title: 'Physical Count' });
@@ -193,6 +239,22 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
     })();
   }, [loadSession]);
 
+  const showToast = useCallback((message: string) => {
+    if (Platform.OS === 'android') {
+      ToastAndroid.show(message, ToastAndroid.LONG);
+    } else {
+      Alert.alert('Physical Inventory', message);
+    }
+  }, []);
+
+  const notifySuccess = useCallback(
+    (message: string) => {
+      setFeedback(null);
+      showToast(message);
+    },
+    [showToast],
+  );
+
   const ensureSystemQty = (
     bin: string,
     material: string,
@@ -208,147 +270,565 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
     });
   };
 
-  const resetScanInputs = () => {
+  const clearBin = useCallback(() => {
     setActiveBinCode('');
-    setPickedBin('');
     setBinCode('');
-    setBinMaterials([]);
-    setSelectedMaterial(null);
+    setActiveMaterial(null);
     setMaterialInput('');
-    setPendingSerials([]);
-    setQty('1');
-    setSerialInput('');
+    setLastScannedMaterial('');
+    setSerialsExpanded(false);
+  }, []);
+
+  const resolveBin = useCallback(
+    async (raw: string) => {
+      const clean = parseScannedQrText(raw || binCode, 'BIN');
+      if (!clean) {
+        setFeedback({ type: 'error', text: 'Scan or enter a bin code.' });
+        return;
+      }
+
+      const assigned = sessionBins(operation);
+      if (assigned.length && !assigned.includes(clean.toUpperCase())) {
+        setFeedback({
+          type: 'error',
+          text: `Bin ${clean} is not assigned to this document.`,
+        });
+        return;
+      }
+
+      if (selectedBin && selectedBin.toUpperCase() !== clean.toUpperCase()) {
+        setFeedback({
+          type: 'error',
+          text: `Scan bin ${selectedBin} for this line item.`,
+        });
+        return;
+      }
+
+      if (!selectedBin) {
+        setSelectedBin(clean);
+      }
+      setActiveBinCode(clean);
+      setBinCode(clean);
+      setActiveMaterial(null);
+      setMaterialInput('');
+      setLastScannedMaterial('');
+      setSerialsExpanded(false);
+      const count = documentMaterials.filter(
+        m => m.bin_code.toUpperCase() === clean.toUpperCase(),
+      ).length;
+      notifySuccess(
+        `Bin ${clean} verified · ${count} material(s). Scan materials.`,
+      );
+    },
+    [binCode, documentMaterials, notifySuccess, operation, selectedBin],
+  );
+
+  const sessionLines = operation?.lines || [];
+
+  const systemSnapFor = (bin: string, materialCode: string) => {
+    return systemQtyMap[rowKey(bin, materialCode)] || null;
   };
 
-  const clearBin = () => {
-    resetScanInputs();
+  const serialScannedFor = useCallback(
+    (bin: string, materialCode: string) => {
+      return sessionLines.filter(
+        row =>
+          String(row.bin_code || '')
+            .trim()
+            .toUpperCase() === bin.toUpperCase() &&
+          String(row.material_code || '')
+            .trim()
+            .toUpperCase() === materialCode.toUpperCase() &&
+          String(row.serial_number || '').trim(),
+      ).length;
+    },
+    [sessionLines],
+  );
+
+  const serialExpectedFor = useCallback(
+    (bin: string, materialCode: string, fallbackQty = 0) => {
+      const snap = systemQtyMap[rowKey(bin, materialCode)];
+      const expected = Number(snap?.qty ?? fallbackQty) || 0;
+      return Math.max(0, Math.round(expected));
+    },
+    [systemQtyMap],
+  );
+
+  const batchCountedQtyFor = (bin: string, materialCode: string) => {
+    const line = sessionLines.find(
+      row =>
+        String(row.bin_code || '')
+          .trim()
+          .toUpperCase() === bin.toUpperCase() &&
+        String(row.material_code || '')
+          .trim()
+          .toUpperCase() === materialCode.toUpperCase() &&
+        !String(row.serial_number || '').trim(),
+    );
+    return line ? Number(line.quantity) || 0 : 0;
   };
 
-  const resolveBin = async (raw: string) => {
-    const clean = parseScannedQrText(raw || binCode, 'BIN');
-    if (!clean) {
-      setFeedback({ type: 'error', text: 'Scan or enter a bin code.' });
+  const isMaterialComplete = useCallback(
+    (mat: DocMaterial) => {
+      const key = rowKey(mat.bin_code, mat.material_code);
+      if (zeroed[key]) {
+        return true;
+      }
+      if (mat.is_serial_managed) {
+        const scanned = serialScannedFor(mat.bin_code, mat.material_code);
+        const expected = serialExpectedFor(
+          mat.bin_code,
+          mat.material_code,
+          mat.available_qty,
+        );
+        // Partial serial counts stay open until expected system serials are met.
+        if (expected > 0) {
+          return scanned >= expected;
+        }
+        return scanned > 0;
+      }
+      return batchCountedQtyFor(mat.bin_code, mat.material_code) > 0;
+    },
+    [serialExpectedFor, serialScannedFor, zeroed],
+  );
+
+  const groupMaterials = useMemo(() => {
+    if (!selectedBin) {
+      return [] as DocMaterial[];
+    }
+    return documentMaterials.filter(
+      mat => mat.bin_code.toUpperCase() === selectedBin.toUpperCase(),
+    );
+  }, [documentMaterials, selectedBin]);
+
+  const remainingMaterials = useMemo(() => {
+    return groupMaterials.filter(mat => !isMaterialComplete(mat));
+  }, [groupMaterials, isMaterialComplete]);
+
+  const countedMaterialSummaries = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        key: string;
+        bin_code: string;
+        material_code: string;
+        material_name?: string | null;
+        qty: number;
+        uom: string;
+        serialCount: number;
+        is_serial_managed: boolean;
+        zeroed: boolean;
+        complete: boolean;
+      }
+    >();
+
+    documentMaterials.forEach(mat => {
+      const key = rowKey(mat.bin_code, mat.material_code);
+      if (zeroed[key]) {
+        map.set(key, {
+          key,
+          bin_code: mat.bin_code,
+          material_code: mat.material_code,
+          material_name: mat.material_name,
+          qty: 0,
+          uom: mat.uom || 'EA',
+          serialCount: 0,
+          is_serial_managed: mat.is_serial_managed,
+          zeroed: true,
+          complete: true,
+        });
+      }
+    });
+
+    sessionLines.forEach(line => {
+      const bin = String(line.bin_code || '')
+        .trim()
+        .toUpperCase();
+      const code = String(line.material_code || '')
+        .trim()
+        .toUpperCase();
+      if (!bin || !code) {
+        return;
+      }
+      const key = rowKey(bin, code);
+      const serial = String(line.serial_number || '').trim();
+      const docMat = documentMaterials.find(
+        m => rowKey(m.bin_code, m.material_code) === key,
+      );
+      const isSerial = Boolean(serial) || Boolean(docMat?.is_serial_managed);
+      const existing = map.get(key);
+      if (!existing) {
+        map.set(key, {
+          key,
+          bin_code: bin,
+          material_code: code,
+          material_name: line.material_name,
+          qty: Number(line.quantity) || 0,
+          uom: line.uom || 'EA',
+          serialCount: serial ? 1 : 0,
+          is_serial_managed: isSerial,
+          zeroed: false,
+          complete: false,
+        });
+        return;
+      }
+      if (serial) {
+        existing.serialCount += 1;
+        existing.qty += Number(line.quantity) || 0;
+        existing.is_serial_managed = true;
+      } else {
+        existing.qty = Number(line.quantity) || 0;
+      }
+      existing.zeroed = false;
+    });
+
+    map.forEach(row => {
+      if (row.zeroed) {
+        row.complete = true;
+        return;
+      }
+      if (row.is_serial_managed) {
+        const expected = serialExpectedFor(row.bin_code, row.material_code);
+        row.complete =
+          expected > 0 ? row.serialCount >= expected : row.serialCount > 0;
+        return;
+      }
+      row.complete = row.qty > 0;
+    });
+
+    return Array.from(map.values()).sort((a, b) => {
+      const binCmp = a.bin_code.localeCompare(b.bin_code);
+      if (binCmp !== 0) {
+        return binCmp;
+      }
+      return a.material_code.localeCompare(b.material_code);
+    });
+  }, [documentMaterials, serialExpectedFor, sessionLines, zeroed]);
+
+  const expectedCount = groupMaterials.length;
+  const doneExpectedCount = groupMaterials.filter(mat =>
+    isMaterialComplete(mat),
+  ).length;
+  const groupCountedSummaries = useMemo(
+    () =>
+      countedMaterialSummaries.filter(
+        row =>
+          selectedBin &&
+          row.bin_code.toUpperCase() === selectedBin.toUpperCase() &&
+          row.complete,
+      ),
+    [countedMaterialSummaries, selectedBin],
+  );
+  const scannedCount =
+    expectedCount > 0 ? doneExpectedCount : groupCountedSummaries.length;
+  const totalLineCount =
+    expectedCount > 0
+      ? expectedCount
+      : Math.max(groupCountedSummaries.length, 0);
+  const groupFullyCounted =
+    Boolean(activeBinCode) &&
+    expectedCount > 0 &&
+    doneExpectedCount >= expectedCount;
+
+  useEffect(() => {
+    if (!groupFullyCounted || didToastAllComplete.current) {
       return;
     }
+    didToastAllComplete.current = true;
+    showToast(
+      'All materials in this bin are counted. Complete Count or select another line.',
+    );
+  }, [groupFullyCounted, showToast]);
 
-    try {
-      setWorking('bin');
-      const quants = await PhysicalScanService.listQuants({
-        bin_code: clean,
-        only_positive: true,
-        limit: 200,
-        warehouse_code: warehouseCode || undefined,
-      });
+  useEffect(() => {
+    didToastAllComplete.current = false;
+  }, [selectedBin]);
 
-      const materials = PhysicalScanService.aggregateBinMaterials(quants);
-      setActiveBinCode(clean);
-      setPickedBin(clean);
-      setBinCode(clean);
-      setBinMaterials(materials);
-      setSystemQtyMap(prev => {
-        const next = { ...prev };
-        materials.forEach(m => {
-          next[`${clean}|${m.material_code}`] = {
-            qty: Number(m.available_qty || 0),
-            uom: m.uom || 'EA',
-          };
-        });
-        return next;
-      });
-      setSelectedMaterial(null);
+  const activeSerialLines = useMemo(() => {
+    if (!activeMaterial?.is_serial_managed) {
+      return [] as PhysicalScanLine[];
+    }
+    const code = activeMaterial.material_code.toUpperCase();
+    const bin = activeMaterial.bin_code.toUpperCase();
+    return sessionLines.filter(
+      line =>
+        String(line.bin_code || '')
+          .trim()
+          .toUpperCase() === bin &&
+        String(line.material_code || '')
+          .trim()
+          .toUpperCase() === code &&
+        String(line.serial_number || '').trim(),
+    );
+  }, [sessionLines, activeMaterial]);
+
+  const lineBins = useMemo(() => {
+    const map = new Map<string, number>();
+    documentMaterials.forEach(mat => {
+      const bin = mat.bin_code.toUpperCase();
+      map.set(bin, (map.get(bin) || 0) + 1);
+    });
+    sessionBins(operation).forEach(bin => {
+      if (!map.has(bin)) {
+        map.set(bin, 0);
+      }
+    });
+    return Array.from(map.entries())
+      .map(([bin_code, material_count]) => ({ bin_code, material_count }))
+      .sort((a, b) => a.bin_code.localeCompare(b.bin_code));
+  }, [documentMaterials, operation]);
+
+  const pickerBins = useMemo(() => {
+    const q = lineSearch.trim().toLowerCase();
+    if (!q) {
+      return lineBins;
+    }
+    return lineBins.filter(row => row.bin_code.toLowerCase().includes(q));
+  }, [lineBins, lineSearch]);
+
+  useEffect(() => {
+    if (loading || selectedBin || lineBins.length !== 1) {
+      return;
+    }
+    setSelectedBin(lineBins[0].bin_code);
+  }, [loading, selectedBin, lineBins]);
+
+  const selectLineBin = useCallback(
+    (bin: string) => {
+      const clean = bin.trim().toUpperCase();
+      setSelectedBin(clean);
+      setActiveBinCode('');
+      setBinCode('');
+      setActiveMaterial(null);
       setMaterialInput('');
-      setPendingSerials([]);
-      setQty('1');
-      setRowQty({});
-      setRowScan({});
-      setZeroed({});
-      setOpenMaterialCode(null);
-      setFeedback({
-        type: 'success',
-        text: materials.length
-          ? `Bin ${clean} ready · ${materials.length} material(s)`
-          : `Bin ${clean} ready · no system stock (you can still scan materials)`,
-      });
+      setLastScannedMaterial('');
+      setSerialsExpanded(false);
+      notifySuccess(`Line ${clean} selected. Scan bin ${clean}.`);
+    },
+    [notifySuccess],
+  );
+
+  const removeLine = async (line: PhysicalScanLine) => {
+    if (!operation?.id) {
+      return;
+    }
+    try {
+      setWorking(`remove-${line.id}`);
+      await PhysicalScanService.deleteLine(operation.id, line.id);
+      await loadSession();
     } catch (error: any) {
       setFeedback({
         type: 'error',
-        text: error?.response?.data?.detail || 'Unable to resolve bin.',
+        text: error?.response?.data?.detail || 'Failed to remove line.',
       });
     } finally {
       setWorking(null);
     }
   };
 
-  useEffect(() => {
-    if (loading || didSelectInitialBin.current || !operation) {
+  const commitBatchQty = async (material: DocMaterial, rawQty: string) => {
+    const plannedBin = String(material.bin_code || '')
+      .trim()
+      .toUpperCase();
+    const bin = String(activeBinCode || '')
+      .trim()
+      .toUpperCase();
+    if (!operation?.id) {
       return;
     }
-    if (!isDraftStatus(operation.status)) {
+    if (!bin) {
+      setFeedback({
+        type: 'error',
+        text: `Scan bin ${plannedBin || ''} first.`.trim(),
+      });
       return;
     }
-    const bins = sessionBins(operation);
-    if (!bins.length) {
+    if (plannedBin && bin !== plannedBin) {
+      setFeedback({
+        type: 'error',
+        text: `Scan bin ${plannedBin} for this line item.`,
+      });
       return;
     }
-    didSelectInitialBin.current = true;
-    setPickedBin(bins[0]);
-  }, [loading, operation]);
+    if (material.is_serial_managed) {
+      setFeedback({
+        type: 'error',
+        text: 'Scan serial numbers for this material.',
+      });
+      return;
+    }
+    const amount = Number(rawQty);
+    if (!Number.isFinite(amount) || amount < 0) {
+      setFeedback({ type: 'error', text: 'Enter a valid quantity.' });
+      return;
+    }
+    const key = rowKey(bin, material.material_code);
+    ensureSystemQty(bin, material.material_code, material.available_qty, material.uom);
+    try {
+      setWorking('add');
+      const existing = (operation.lines || []).find(
+        row =>
+          String(row.bin_code || '')
+            .trim()
+            .toUpperCase() === bin &&
+          String(row.material_code || '')
+            .trim()
+            .toUpperCase() === material.material_code &&
+          !String(row.serial_number || '').trim(),
+      );
+      if (amount === 0) {
+        if (existing) {
+          await PhysicalScanService.deleteLine(operation.id, existing.id);
+        }
+        setZeroed(prev => ({ ...prev, [key]: true }));
+        setRowQty(prev => ({ ...prev, [key]: '0' }));
+      } else if (existing) {
+        await PhysicalScanService.updateLine(operation.id, existing.id, amount);
+        setZeroed(prev => ({ ...prev, [key]: false }));
+        setRowQty(prev => ({ ...prev, [key]: formatQty(amount) }));
+      } else {
+        await PhysicalScanService.addLine(operation.id, {
+          bin_code: bin,
+          material_code: material.material_code,
+          material_name: material.material_name,
+          uom: material.uom || 'EA',
+          quantity: amount,
+        });
+        setZeroed(prev => ({ ...prev, [key]: false }));
+        setRowQty(prev => ({ ...prev, [key]: formatQty(amount) }));
+      }
+      await loadSession();
+      setActiveMaterial({ ...material, bin_code: bin });
+      setLastScannedMaterial('');
+      setMaterialInput('');
+      notifySuccess(
+        `${material.material_code} counted → ${formatQty(amount)} ${
+          material.uom || ''
+        }. Scan next material.`.trim(),
+      );
+    } catch (error: any) {
+      setFeedback({
+        type: 'error',
+        text: error?.response?.data?.detail || 'Failed to set quantity.',
+      });
+    } finally {
+      setWorking(null);
+    }
+  };
 
-  useEffect(() => {
-    if (selectedMaterial?.material_code) {
-      setOpenMaterialCode(selectedMaterial.material_code);
-    }
-  }, [selectedMaterial]);
+  const bumpBatchCountByScan = async (material: DocMaterial, delta = 1) => {
+    const key = rowKey(material.bin_code, material.material_code);
+    const current = zeroed[key]
+      ? 0
+      : batchCountedQtyFor(material.bin_code, material.material_code);
+    const next = Math.max(0, current + Math.max(1, Math.floor(Number(delta) || 1)));
+    await commitBatchQty(material, String(next));
+  };
 
-  const bumpBatchCountByScan = async (material: BinMaterial, delta = 1) => {
-    if (!operation?.id || !activeBinCode || !material?.material_code) {
+  const addSerialLine = async (material: DocMaterial, serial: string) => {
+    const plannedBin = String(material.bin_code || '')
+      .trim()
+      .toUpperCase();
+    const bin = String(activeBinCode || '')
+      .trim()
+      .toUpperCase();
+    if (!operation?.id) {
       return;
     }
-    const amount = Math.max(1, Math.floor(Number(delta) || 1));
-    ensureSystemQty(
-      activeBinCode,
-      material.material_code,
-      Number(material.available_qty || 0),
-      material.uom || 'EA',
+    if (!bin) {
+      setFeedback({
+        type: 'error',
+        text: `Scan bin ${plannedBin || ''} first.`.trim(),
+      });
+      return;
+    }
+    if (plannedBin && bin !== plannedBin) {
+      setFeedback({
+        type: 'error',
+        text: `Scan bin ${plannedBin} for this line item.`,
+      });
+      return;
+    }
+    const already = sessionLines.some(
+      row =>
+        String(row.bin_code || '')
+          .trim()
+          .toUpperCase() === bin &&
+        String(row.material_code || '')
+          .trim()
+          .toUpperCase() === material.material_code.toUpperCase() &&
+        String(row.serial_number || '')
+          .trim()
+          .toUpperCase() === serial,
     );
+    if (already) {
+      setFeedback({ type: 'error', text: `Serial ${serial} already counted.` });
+      return;
+    }
+    const key = rowKey(bin, material.material_code);
+    ensureSystemQty(bin, material.material_code, material.available_qty, material.uom);
     try {
       setWorking('add');
       await PhysicalScanService.addLine(operation.id, {
-        bin_code: activeBinCode,
+        bin_code: bin,
         material_code: material.material_code,
         material_name: material.material_name,
         uom: material.uom || 'EA',
-        quantity: amount,
+        quantity: 1,
+        serial_number: serial,
       });
-      const detail = await loadSession();
-      const line = (detail.lines || []).find(
-        row =>
-          String(row.bin_code || '').toUpperCase() === activeBinCode &&
-          String(row.material_code || '').toUpperCase() ===
-          material.material_code &&
-          !String(row.serial_number || '').trim(),
-      );
-      const nextQty = Number(line?.quantity || amount);
-      setSelectedMaterial(material);
-      setQty(String(nextQty));
+      await loadSession();
+      setActiveMaterial({
+        ...material,
+        bin_code: plannedBin || bin,
+        is_serial_managed: true,
+      });
+      setZeroed(prev => ({ ...prev, [key]: false }));
+      setLastScannedMaterial('');
       setMaterialInput('');
-      setFeedback({
-        type: 'success',
-        text: `${material.material_code} counted → ${nextQty} ${material.uom || ''}`,
-      });
+      setSerialsExpanded(false);
+      notifySuccess(`Serial ${serial} counted for ${material.material_code}`);
     } catch (error: any) {
       setFeedback({
         type: 'error',
-        text: error?.response?.data?.detail || 'Failed to update count.',
+        text: error?.response?.data?.detail || 'Failed to add serial.',
       });
     } finally {
       setWorking(null);
     }
   };
 
+  const pickDocMaterial = (materialCode: string): DocMaterial | null => {
+    const code = materialCode.toUpperCase();
+    const bin = (activeBinCode || selectedBin).toUpperCase();
+    const inGroup = groupMaterials.filter(
+      m => m.material_code.toUpperCase() === code,
+    );
+    if (inGroup.length) {
+      return inGroup[0];
+    }
+    if (!bin) {
+      return null;
+    }
+    return (
+      documentMaterials.find(
+        m =>
+          m.bin_code.toUpperCase() === bin &&
+          m.material_code.toUpperCase() === code,
+      ) || null
+    );
+  };
+
   const resolveMaterial = async (raw: string) => {
-    if (!activeBinCode) {
-      setFeedback({ type: 'error', text: 'Scan a bin first.' });
+    if (!selectedBin) {
+      setFeedback({ type: 'error', text: 'Select a line item first.' });
+      return;
+    }
+    if (!activeBinCode || activeBinCode.toUpperCase() !== selectedBin.toUpperCase()) {
+      setFeedback({
+        type: 'error',
+        text: `Scan bin ${selectedBin} first.`,
+      });
       return;
     }
     const clean = parseScannedQrText(raw || materialInput, 'MATERIAL').toUpperCase();
@@ -360,14 +840,40 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
       return;
     }
 
-    const selectedCode = String(selectedMaterial?.material_code || '').toUpperCase();
+    const activeCode = String(activeMaterial?.material_code || '').toUpperCase();
     if (
-      selectedMaterial &&
-      !selectedMaterial.is_serial_managed &&
-      selectedCode &&
-      selectedCode === clean
+      activeMaterial &&
+      !activeMaterial.is_serial_managed &&
+      activeCode &&
+      activeCode === clean
     ) {
-      await bumpBatchCountByScan(selectedMaterial, 1);
+      const key = rowKey(activeMaterial.bin_code, activeMaterial.material_code);
+      const current =
+        Number(
+          rowQty[key] ||
+            batchCountedQtyFor(
+              activeMaterial.bin_code,
+              activeMaterial.material_code,
+            ) ||
+            0,
+        ) || 0;
+      const next = current + 1;
+      setZeroed(prev => ({ ...prev, [key]: false }));
+      setRowQty(prev => ({ ...prev, [key]: String(next) }));
+      setLastScannedMaterial('');
+      setMaterialInput('');
+      notifySuccess(
+        `${activeMaterial.material_code} qty → ${next}. Enter count or » to save.`,
+      );
+      return;
+    }
+
+    if (
+      activeMaterial?.is_serial_managed &&
+      clean !== activeCode &&
+      clean !== activeMaterial.material_code
+    ) {
+      await addSerialLine(activeMaterial, clean);
       return;
     }
 
@@ -394,49 +900,26 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
         )
           .trim()
           .toUpperCase();
-        const fromBin = binMaterials.find(m => m.material_code === matCode);
-        const material: BinMaterial = fromBin
-          ? { ...fromBin, is_serial_managed: true }
+        const fromDoc = pickDocMaterial(matCode);
+        const material: DocMaterial = fromDoc
+          ? { ...fromDoc, is_serial_managed: true }
           : {
-            material_code: matCode || clean,
-            material_name:
-              serialHit.material_name ||
-              serialHit.material?.material_name ||
-              matCode ||
-              clean,
-            uom: serialHit.uom || 'EA',
-            is_serial_managed: true,
-            available_qty: 0,
-          };
-        ensureSystemQty(
-          activeBinCode,
-          material.material_code,
-          material.available_qty,
-          material.uom,
-        );
-        setSelectedMaterial(material);
-        setPendingSerials([clean]);
-        setMaterialInput('');
-        setSerialInput('');
-        await PhysicalScanService.addLine(operation!.id, {
-          bin_code: activeBinCode,
-          material_code: material.material_code,
-          material_name: material.material_name,
-          uom: material.uom,
-          quantity: 1,
-          serial_number: clean,
-        });
-        await loadSession();
-        setPendingSerials([]);
-        setFeedback({
-          type: 'success',
-          text: `Serial ${clean} counted for ${material.material_code}`,
-        });
+              bin_code: activeBinCode,
+              material_code: matCode || clean,
+              material_name:
+                serialHit.material_name ||
+                serialHit.material?.material_name ||
+                matCode ||
+                clean,
+              uom: serialHit.uom || 'EA',
+              is_serial_managed: true,
+              available_qty: 0,
+            };
+        await addSerialLine(material, clean);
         return;
       }
 
-      const fromBin = binMaterials.find(m => m.material_code === clean);
-      let material = fromBin;
+      let material = pickDocMaterial(clean);
       if (!material) {
         const mats = await PhysicalScanService.searchMaterials(clean, 20);
         const hit =
@@ -447,9 +930,8 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
                 .toUpperCase() === clean,
           ) || mats[0];
         material = {
-          material_code: String(
-            hit?.material_code || clean,
-          )
+          bin_code: activeBinCode,
+          material_code: String(hit?.material_code || clean)
             .trim()
             .toUpperCase(),
           material_name: hit?.material_name || clean,
@@ -460,25 +942,34 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
       }
 
       ensureSystemQty(
-        activeBinCode,
+        material.bin_code,
         material.material_code,
         material.available_qty,
         material.uom,
       );
-      setSelectedMaterial(material);
+      setActiveMaterial(material);
+      setLastScannedMaterial('');
       setMaterialInput('');
-      setPendingSerials([]);
-      setQty('1');
 
       if (material.is_serial_managed) {
-        setFeedback({
-          type: 'success',
-          text: `${material.material_code} is serial-managed. Scan SR Nos next.`,
-        });
+        setSerialsExpanded(false);
+        notifySuccess(
+          `${material.material_code} is serial-managed. Scan serials in Material.`,
+        );
         return;
       }
 
-      await bumpBatchCountByScan(material, 1);
+      const key = rowKey(material.bin_code, material.material_code);
+      const existing = batchCountedQtyFor(
+        material.bin_code,
+        material.material_code,
+      );
+      setZeroed(prev => ({ ...prev, [key]: false }));
+      setRowQty(prev => ({
+        ...prev,
+        [key]: prev[key] ?? (existing ? formatQty(existing) : ''),
+      }));
+      notifySuccess(`${material.material_code} selected. Enter counted qty.`);
     } catch (error: any) {
       setFeedback({
         type: 'error',
@@ -489,193 +980,8 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
     }
   };
 
-  const addPendingSerial = (raw: string, material?: BinMaterial) => {
-    const target = material || selectedMaterial;
-    if (material) {
-      setSelectedMaterial(material);
-    }
-    if (!target?.is_serial_managed) {
-      setFeedback({
-        type: 'error',
-        text: 'Select a serial-managed material first.',
-      });
-      return;
-    }
-    const clean = parseScannedQrText(raw || serialInput, 'SERIAL').toUpperCase();
-    if (!clean) {
-      setFeedback({ type: 'error', text: 'Scan or enter a serial number.' });
-      return;
-    }
-    if (clean === target.material_code) {
-      setFeedback({
-        type: 'error',
-        text: 'SR No cannot be the material code.',
-      });
-      return;
-    }
-    if (material) {
-      setRowScan(prev => ({ ...prev, [material.material_code]: clean }));
-    }
-    if (pendingSerials.includes(clean)) {
-      setFeedback({ type: 'error', text: `Serial ${clean} already pending.` });
-      return;
-    }
-    setPendingSerials(prev => [...prev, clean]);
-    setSerialInput('');
-    setFeedback({ type: 'success', text: `Serial ${clean} added.` });
-  };
-
-  const flushPendingSerials = async () => {
-    if (!operation?.id || !activeBinCode || !selectedMaterial) {
-      return;
-    }
-    if (!pendingSerials.length) {
-      setFeedback({ type: 'error', text: 'Add serials first.' });
-      return;
-    }
-    try {
-      setWorking('add');
-      for (const serial of pendingSerials) {
-        await PhysicalScanService.addLine(operation.id, {
-          bin_code: activeBinCode,
-          material_code: selectedMaterial.material_code,
-          material_name: selectedMaterial.material_name,
-          uom: selectedMaterial.uom || 'EA',
-          quantity: 1,
-          serial_number: serial,
-        });
-      }
-      await loadSession();
-      setPendingSerials([]);
-      setFeedback({
-        type: 'success',
-        text: `Added ${pendingSerials.length} serial line(s).`,
-      });
-    } catch (error: any) {
-      setFeedback({
-        type: 'error',
-        text: error?.response?.data?.detail || 'Failed to add serials.',
-      });
-    } finally {
-      setWorking(null);
-    }
-  };
-
-  const commitMaterialQty = async (material: BinMaterial, rawQty: string) => {
-    if (!operation?.id || !activeBinCode) {
-      setFeedback({ type: 'error', text: 'Scan a bin first.' });
-      return;
-    }
-    if (material.is_serial_managed) {
-      setSelectedMaterial(material);
-      await flushPendingSerials();
-      return;
-    }
-    const amount = Number(rawQty);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      setFeedback({ type: 'error', text: 'Enter a valid quantity.' });
-      return;
-    }
-    ensureSystemQty(
-      activeBinCode,
-      material.material_code,
-      material.available_qty,
-      material.uom,
-    );
-    try {
-      setWorking('add');
-      const existing = (operation.lines || []).find(
-        row =>
-          String(row.bin_code || '').toUpperCase() === activeBinCode &&
-          String(row.material_code || '').toUpperCase() === material.material_code &&
-          !String(row.serial_number || '').trim(),
-      );
-      if (existing) {
-        await PhysicalScanService.updateLine(operation.id, existing.id, amount);
-      } else {
-        await PhysicalScanService.addLine(operation.id, {
-          bin_code: activeBinCode,
-          material_code: material.material_code,
-          material_name: material.material_name,
-          uom: material.uom || 'EA',
-          quantity: amount,
-        });
-      }
-      await loadSession();
-      setRowQty(prev => {
-        const next = { ...prev };
-        delete next[material.material_code];
-        return next;
-      });
-      setZeroed(prev => ({ ...prev, [material.material_code]: false }));
-      setFeedback({
-        type: 'success',
-        text: `${material.material_code} set to ${amount}`,
-      });
-    } catch (error: any) {
-      setFeedback({
-        type: 'error',
-        text: error?.response?.data?.detail || 'Failed to set quantity.',
-      });
-    } finally {
-      setWorking(null);
-    }
-  };
-
-  const toggleZero = async (material: BinMaterial) => {
-    const code = material.material_code;
-    const next = !zeroed[code];
-    setZeroed(prev => ({ ...prev, [code]: next }));
-    if (!next) {
-      setRowQty(prev => {
-        const copy = { ...prev };
-        delete copy[code];
-        return copy;
-      });
-      return;
-    }
-    setRowQty(prev => ({ ...prev, [code]: '0' }));
-    const existing = (operation?.lines || []).find(
-      row =>
-        String(row.bin_code || '').toUpperCase() === activeBinCode &&
-        String(row.material_code || '').toUpperCase() === code &&
-        !String(row.serial_number || '').trim(),
-    );
-    if (existing) {
-      await removeLine(existing);
-    }
-  };
-
-  const removeLine = async (line: PhysicalScanLine) => {
+  const executeCompleteCount = async () => {
     if (!operation?.id) {
-      return;
-    }
-    try {
-      setWorking(`remove-${line.id}`);
-      await PhysicalScanService.deleteLine(operation.id, line.id);
-      await loadSession();
-    } catch (error: any) {
-      setFeedback({
-        type: 'error',
-        text: error?.response?.data?.detail || 'Failed to remove line.',
-      });
-    } finally {
-      setWorking(null);
-    }
-  };
-
-  const completeCount = async () => {
-    if (!operation?.id) {
-      return;
-    }
-    if (pendingSerials.length) {
-      await flushPendingSerials();
-    }
-    if (!(operation.lines || []).length && !pendingSerials.length) {
-      setFeedback({
-        type: 'error',
-        text: 'Add to counted list first, then Complete.',
-      });
       return;
     }
     try {
@@ -694,6 +1000,37 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
     }
   };
 
+  const completeCount = async () => {
+    if (!operation?.id) {
+      return;
+    }
+    if (!(operation.lines || []).length) {
+      setFeedback({
+        type: 'error',
+        text: 'Count at least one material, then Complete.',
+      });
+      return;
+    }
+    const incomplete = documentMaterials.filter(mat => !isMaterialComplete(mat));
+    if (incomplete.length > 0) {
+      Alert.alert(
+        'Incomplete materials',
+        'All materials are not counted yet. Do you want to still complete?',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Complete',
+            onPress: () => {
+              executeCompleteCount();
+            },
+          },
+        ],
+      );
+      return;
+    }
+    await executeCompleteCount();
+  };
+
   const handleScannerResult = (value: string) => {
     const target = scannerTarget;
     setScannerTarget(null);
@@ -701,34 +1038,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
       resolveBin(value);
     } else if (target === 'material') {
       resolveMaterial(value);
-    } else if (target === 'serial') {
-      addPendingSerial(value);
     }
-  };
-
-  const lineVariance = (line: PhysicalScanLine) => {
-    const key = `${String(line.bin_code || '').toUpperCase()}|${String(
-      line.material_code || '',
-    ).toUpperCase()}`;
-    const snap = systemQtyMap[key];
-    const hasSystem = Boolean(snap);
-    const systemQty = hasSystem ? Number(snap.qty) || 0 : 0;
-    const serial = String(line.serial_number || '').trim();
-    let comparedQty = Number(line.quantity) || 0;
-    if (serial) {
-      comparedQty = (operation?.lines || [])
-        .filter(
-          row =>
-            String(row.bin_code || '').toUpperCase() ===
-            String(line.bin_code || '').toUpperCase() &&
-            String(row.material_code || '').toUpperCase() ===
-            String(line.material_code || '').toUpperCase() &&
-            String(row.serial_number || '').trim(),
-        )
-        .reduce((sum, row) => sum + (Number(row.quantity) || 0), 0);
-    }
-    const diff = hasSystem ? comparedQty - systemQty : null;
-    return { hasSystem, systemQty, comparedQty, diff, snap };
   };
 
   const onBinChange = (text: string) => {
@@ -758,17 +1068,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
     setMaterialInput(text);
   };
 
-  const onSerialInputChange = (text: string) => {
-    if (text.includes('\n') || text.includes('\r')) {
-      const clean = text.replace(/[\r\n]/g, '').trim();
-      setSerialInput(clean);
-      if (clean) {
-        addPendingSerial(clean);
-      }
-      return;
-    }
-    setSerialInput(text);
-  };
+  const materialFieldValue = materialInput;
 
   if (loading) {
     return (
@@ -780,37 +1080,18 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
 
   const draft = isDraftStatus(operation?.status);
   const sessionNo = operation?.session_no || '—';
-  const countedLines = operation?.lines || [];
-  const documentBins = sessionBins(operation);
-  const materialRows = [...binMaterials];
-  if (
-    selectedMaterial &&
-    !materialRows.some(row => row.material_code === selectedMaterial.material_code)
-  ) {
-    materialRows.push(selectedMaterial);
-  }
-  const savedQtyFor = (code: string) => {
-    const line = countedLines.find(
-      row =>
-        String(row.bin_code || '').toUpperCase() === activeBinCode &&
-        String(row.material_code || '').toUpperCase() === code &&
-        !String(row.serial_number || '').trim(),
-    );
-    return line ? formatQty(line.quantity) : '';
-  };
-  const openCode = openMaterialCode;
-  const serialCountFor = (code: string) =>
-    countedLines.filter(
-      row =>
-        String(row.bin_code || '').toUpperCase() === activeBinCode &&
-        String(row.material_code || '').toUpperCase() === code &&
-        String(row.serial_number || '').trim(),
-    ).length;
-  const binQuery = binSearch.trim().toLowerCase();
-  const pickerBins = documentBins.filter(bin => bin.toLowerCase().includes(binQuery));
+  const binValidated =
+    Boolean(selectedBin) &&
+    Boolean(activeBinCode) &&
+    activeBinCode.toUpperCase() === selectedBin.toUpperCase();
+  const materialsComplete = groupFullyCounted;
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <ScreenHeader title="Physical Inventory" onBack={() => navigation.goBack()} />
+      <ScreenHeader
+        title="Physical Inventory"
+        onBack={() => navigation.goBack()}
+      />
 
       <ScrollView
         style={styles.container}
@@ -818,299 +1099,332 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
         <DetailSheet>
-          <Text style={styles.grTitle}>Phy. Inv. Doc.# {sessionNo}</Text>
+          <DetailFieldRow label="Phy. Inv. Doc.#">
+            <DetailValue>{sessionNo}</DetailValue>
+          </DetailFieldRow>
 
           {feedback?.type === 'error' ? (
             <View style={[styles.feedbackBox, styles.feedbackError]}>
-              <Text style={[styles.feedbackIcon, styles.feedbackTextError]}>!</Text>
+              <Text style={[styles.feedbackIcon, styles.feedbackTextError]}>
+                !
+              </Text>
               <Text style={[styles.feedbackText, styles.feedbackTextError]}>
                 {feedback.text}
               </Text>
             </View>
           ) : null}
 
-          {documentBins.length > 1 ? (
+          <DetailFieldRow label="Line Item">
             <TouchableOpacity
-              style={styles.lineSelect}
-              activeOpacity={0.85}
-              disabled={!draft || working === 'bin'}
+              style={styles.dropdownTrigger}
+              activeOpacity={0.75}
+              disabled={!draft || !lineBins.length}
               onPress={() => {
-                setBinSearch('');
-                setBinPickerOpen(true);
+                setLineSearch('');
+                setLinePickerOpen(true);
               }}>
-              <Text style={styles.lineSelectText} numberOfLines={1}>
-                {pickedBin || 'Select bin'}
+              <Text
+                style={[
+                  styles.dropdownTriggerText,
+                  !selectedBin && styles.dropdownPlaceholder,
+                ]}
+                numberOfLines={1}>
+                {selectedBin
+                  ? `${selectedBin} · ${groupMaterials.length} material(s)`
+                  : lineBins.length
+                    ? 'Select line item'
+                    : 'No bins'}
               </Text>
-              <Text style={styles.lineSelectChevron}>▾</Text>
+              <Text style={styles.dropdownChevron}>▾</Text>
             </TouchableOpacity>
-          ) : null}
-
-          <DetailFieldRow label="From Bin">
-            <RfidTextField
-              style={styles.noMarginField}
-              showLabel={false}
-              neutral
-              compact
-              value={binCode}
-              onChangeText={onBinChange}
-              onScan={draft ? value => resolveBin(value) : undefined}
-              placeholder="Search"
-              editable={draft && working !== 'bin'}
-              validated={Boolean(activeBinCode)}
-              right={
-                working === 'bin' ? (
-                  <View style={styles.inputSpinnerContainer}>
-                    <ActivityIndicator size="small" color={Colors.primary} />
-                  </View>
-                ) : null
-              }
-            />
-            <CameraScanButton
-              onPress={() => setScannerTarget('bin')}
-              disabled={!draft || working === 'bin'}
-              label=""
-              compact
-            />
           </DetailFieldRow>
 
-          {activeBinCode && materialRows.length === 0 ? (
-            <DetailFieldRow label="Scan Material">
-              <TextInput
-                style={[styles.textInput, draft ? styles.textInputActive : styles.textInputDisabled]}
-                value={materialInput}
-                onChangeText={onMaterialInputChange}
-                onSubmitEditing={() => {
-                  if (materialInput.trim()) {
-                    resolveMaterial(materialInput);
-                  }
-                }}
-                placeholder="Search"
-                placeholderTextColor={Colors.placeholder}
-                editable={draft && working !== 'material'}
-                autoCapitalize="characters"
-                autoCorrect={false}
-                returnKeyType="done"
+          <DetailFieldRow label="Source Bin">
+            <View style={styles.scanFieldGroup}>
+              <RfidTextField
+                style={styles.noMarginField}
+                showLabel={false}
+                showClear={false}
+                neutral
+                compact
+                value={binCode}
+                onChangeText={onBinChange}
+                onScan={draft ? value => resolveBin(value) : undefined}
+                placeholder={
+                  selectedBin ? `Scan ${selectedBin}` : 'Scan source bin'
+                }
+                editable={draft && Boolean(selectedBin) && working !== 'bin'}
+                validated={binValidated}
+                right={
+                  working === 'bin' ? (
+                    <View style={styles.inputSpinnerContainer}>
+                      <ActivityIndicator size="small" color={Colors.primary} />
+                    </View>
+                  ) : null
+                }
               />
               <CameraScanButton
-                onPress={() => setScannerTarget('material')}
-                disabled={!draft}
+                onPress={() => setScannerTarget('bin')}
+                disabled={!draft || !selectedBin || working === 'bin'}
                 label=""
                 compact
               />
-            </DetailFieldRow>
-          ) : null}
+            </View>
+          </DetailFieldRow>
 
-          {activeBinCode
-            ? materialRows.map(mat => {
-                const serialCount = serialCountFor(mat.material_code);
-                const qtyValue = mat.is_serial_managed
-                  ? String(serialCount)
-                  : zeroed[mat.material_code]
-                    ? '0'
-                    : rowQty[mat.material_code] ?? savedQtyFor(mat.material_code);
-                if (mat.material_code !== openCode) {
-                  return (
-                    <TouchableOpacity
-                      key={mat.material_code}
-                      style={styles.matLine}
-                      activeOpacity={0.7}
-                      onPress={() =>
-                        setOpenMaterialCode(current =>
-                          current === mat.material_code ? null : mat.material_code,
-                        )
-                      }>
-                      <Text style={styles.matLineCode} numberOfLines={1}>
-                        {mat.material_code}
-                        {mat.material_name ? ` - ${mat.material_name}` : ''}
-                      </Text>
-                      <Text style={styles.matLineQty}>{qtyValue || '—'}</Text>
-                    </TouchableOpacity>
-                  );
+          <DetailFieldRow label="Material">
+            <View style={styles.scanFieldGroup}>
+              <RfidTextField
+                style={styles.noMarginField}
+                showLabel={false}
+                showClear={false}
+                neutral
+                compact
+                value={materialFieldValue}
+                onChangeText={onMaterialInputChange}
+                onScan={draft ? value => resolveMaterial(value) : undefined}
+                placeholder={
+                  !selectedBin
+                    ? 'Select line item first'
+                    : !binValidated
+                      ? `Scan ${selectedBin} first`
+                      : activeMaterial?.is_serial_managed &&
+                          !isMaterialComplete(activeMaterial)
+                        ? (() => {
+                            const expected = serialExpectedFor(
+                              activeMaterial.bin_code,
+                              activeMaterial.material_code,
+                              activeMaterial.available_qty,
+                            );
+                            return expected > 0
+                              ? `Scan serial (${activeSerialLines.length}/${expected})`
+                              : `Scan serial (${activeSerialLines.length})`;
+                          })()
+                        : materialsComplete
+                          ? 'All scanned'
+                          : 'Scan material'
                 }
-                return (
-                  <View key={mat.material_code} style={styles.matCard}>
-                    <TouchableOpacity
-                      activeOpacity={0.7}
-                      onPress={() => setOpenMaterialCode(null)}>
-                      <Text style={styles.matTitle}>
-                        Mat.# {mat.material_code}
-                        {mat.material_name ? ` - ${mat.material_name}` : ''}
-                      </Text>
-                    </TouchableOpacity>
-                    <DetailFieldRow
-                      label={mat.is_serial_managed ? 'Scan Serial' : 'Scan Material'}>
-                      <TextInput
-                        style={[
-                          styles.textInput,
-                          !draft ? styles.textInputDisabled : styles.textInputActive,
-                        ]}
-                        value={rowScan[mat.material_code] || ''}
-                        onChangeText={text =>
-                          setRowScan(prev => ({ ...prev, [mat.material_code]: text }))
-                        }
-                        onSubmitEditing={() => {
-                          const text = (rowScan[mat.material_code] || '').trim();
-                          if (!text) {
-                            return;
-                          }
-                          if (mat.is_serial_managed) {
-                            addPendingSerial(text, mat);
-                          } else {
-                            setSelectedMaterial(mat);
-                            resolveMaterial(text);
-                          }
-                        }}
-                        placeholder="Search"
-                        placeholderTextColor={Colors.placeholder}
-                        editable={draft && working !== 'material'}
-                        autoCapitalize="characters"
-                        autoCorrect={false}
-                        returnKeyType="done"
-                      />
-                      <CameraScanButton
-                        onPress={() => {
-                          setSelectedMaterial(mat);
-                          setScannerTarget(mat.is_serial_managed ? 'serial' : 'material');
-                        }}
-                        disabled={!draft}
-                        label=""
-                        compact
-                      />
-                    </DetailFieldRow>
-                    <DetailFieldRow label="Counted Quantity">
-                      <TextInput
-                        style={[
-                          styles.textInput,
-                          mat.is_serial_managed || zeroed[mat.material_code]
-                            ? styles.textInputDisabled
-                            : styles.textInputActive,
-                        ]}
-                        value={qtyValue}
-                        onChangeText={text => {
-                          setZeroed(prev => ({ ...prev, [mat.material_code]: false }));
-                          setRowQty(prev => ({ ...prev, [mat.material_code]: text }));
-                        }}
-                        onSubmitEditing={() => commitMaterialQty(mat, qtyValue)}
-                        editable={
-                          draft &&
-                          !mat.is_serial_managed &&
-                          !zeroed[mat.material_code] &&
-                          working !== 'add'
-                        }
-                        keyboardType="decimal-pad"
-                        placeholder="0"
-                        placeholderTextColor={Colors.placeholder}
-                      />
-                      <TouchableOpacity
-                        style={[
-                          styles.goButton,
-                          (!draft || working === 'add' || mat.is_serial_managed) &&
-                            styles.btnDisabled,
-                        ]}
-                        disabled={!draft || working === 'add' || mat.is_serial_managed}
-                        onPress={() => commitMaterialQty(mat, qtyValue)}>
-                        <Text style={styles.goButtonText}>»</Text>
-                      </TouchableOpacity>
-                    </DetailFieldRow>
-                    {!mat.is_serial_managed ? (
-                      <TouchableOpacity
-                        style={styles.zeroRow}
-                        disabled={!draft}
-                        onPress={() => toggleZero(mat)}>
-                        <View
-                          style={[
-                            styles.zeroBox,
-                            zeroed[mat.material_code] && styles.zeroBoxOn,
-                          ]}>
-                          {zeroed[mat.material_code] ? (
-                            <Text style={styles.zeroMark}>✓</Text>
-                          ) : null}
-                        </View>
-                        <Text style={styles.zeroLabel}>Zero</Text>
-                      </TouchableOpacity>
-                    ) : null}
-                  </View>
-                );
-              })
-            : null}
+                editable={
+                  draft &&
+                  binValidated &&
+                  (!materialsComplete ||
+                    Boolean(
+                      activeMaterial?.is_serial_managed &&
+                        !isMaterialComplete(activeMaterial),
+                    )) &&
+                  working !== 'material' &&
+                  working !== 'add'
+                }
+                validated={false}
+                right={
+                  working === 'material' || working === 'add' ? (
+                    <View style={styles.inputSpinnerContainer}>
+                      <ActivityIndicator size="small" color={Colors.primary} />
+                    </View>
+                  ) : null
+                }
+              />
+              <CameraScanButton
+                onPress={() => setScannerTarget('material')}
+                disabled={
+                  !draft ||
+                  !binValidated ||
+                  (materialsComplete &&
+                    !(
+                      activeMaterial?.is_serial_managed &&
+                      !isMaterialComplete(activeMaterial)
+                    )) ||
+                  working === 'material' ||
+                  working === 'add'
+                }
+                label=""
+                compact
+              />
+            </View>
+          </DetailFieldRow>
 
-          {pendingSerials.length > 0 ? (
-            <View style={styles.serialListContainer}>
-              <View style={styles.serialListHeader}>
-                <Text style={styles.serialListTitle}>
-                  Pending serials ({pendingSerials.length})
+          {binValidated && totalLineCount > 0 ? (
+            <View style={styles.progressBlock}>
+              <View style={styles.progressHeader}>
+                <Text style={styles.progressTitle}>
+                  Materials {scannedCount}/{Math.max(totalLineCount, 1)}
                 </Text>
                 <TouchableOpacity
-                  onPress={() => flushPendingSerials()}
-                  disabled={!draft || working === 'add'}
+                  onPress={() => {
+                    setMaterialsDetailTab(
+                      remainingMaterials.length > 0 ? 'remaining' : 'counted',
+                    );
+                    setMaterialsDetailOpen(true);
+                  }}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                  {working === 'add' ? (
-                    <ActivityIndicator size="small" color={Colors.primary} />
-                  ) : (
-                    <Text style={styles.addLink}>Add</Text>
-                  )}
+                  <Text style={styles.progressLink}>View details</Text>
                 </TouchableOpacity>
               </View>
-              <View style={styles.serialItemsList}>
-                {pendingSerials.map((sn, idx) => (
-                  <View key={sn} style={styles.serialRow}>
-                    <Text style={styles.serialIndexText}>{idx + 1}.</Text>
-                    <Text style={styles.serialRowText} numberOfLines={1}>
-                      {sn}
-                    </Text>
-                  </View>
-                ))}
-              </View>
+              {activeMaterial?.is_serial_managed &&
+              !isMaterialComplete(activeMaterial) ? (
+                <Text style={styles.progressHint} numberOfLines={1}>
+                  {activeMaterial.material_code}: serial{' '}
+                  {activeSerialLines.length}
+                  {(() => {
+                    const expected = serialExpectedFor(
+                      activeMaterial.bin_code,
+                      activeMaterial.material_code,
+                      activeMaterial.available_qty,
+                    );
+                    return expected > 0 ? `/${expected}` : '';
+                  })()}
+                </Text>
+              ) : materialsComplete ? (
+                <Text style={styles.progressHintDone}>
+                  All materials in this bin counted
+                </Text>
+              ) : null}
             </View>
           ) : null}
 
-          {countedLines.length > 0 ? (
+          {binValidated &&
+          activeMaterial &&
+          !activeMaterial.is_serial_managed ? (
+            <>
+              <DetailFieldRow label="System Qty">
+                <DetailValue>
+                  {(() => {
+                    const snap = systemSnapFor(
+                      activeMaterial.bin_code,
+                      activeMaterial.material_code,
+                    );
+                    return snap
+                      ? `${formatQty(snap.qty)} ${
+                          snap.uom || activeMaterial.uom || ''
+                        }`.trim()
+                      : '—';
+                  })()}
+                </DetailValue>
+              </DetailFieldRow>
+              <DetailFieldRow label="Counted Qty">
+                <View style={styles.scanFieldGroup}>
+                  <TextInput
+                    style={[
+                      styles.textInput,
+                      !draft
+                        ? styles.textInputDisabled
+                        : styles.textInputActive,
+                    ]}
+                    value={
+                      rowQty[
+                        rowKey(
+                          activeMaterial.bin_code,
+                          activeMaterial.material_code,
+                        )
+                      ] ??
+                      (batchCountedQtyFor(
+                        activeMaterial.bin_code,
+                        activeMaterial.material_code,
+                      )
+                        ? formatQty(
+                            batchCountedQtyFor(
+                              activeMaterial.bin_code,
+                              activeMaterial.material_code,
+                            ),
+                          )
+                        : '')
+                    }
+                    onChangeText={text => {
+                      const key = rowKey(
+                        activeMaterial.bin_code,
+                        activeMaterial.material_code,
+                      );
+                      setZeroed(prev => ({ ...prev, [key]: false }));
+                      setRowQty(prev => ({ ...prev, [key]: text }));
+                    }}
+                    onSubmitEditing={() => {
+                      const key = rowKey(
+                        activeMaterial.bin_code,
+                        activeMaterial.material_code,
+                      );
+                      commitBatchQty(
+                        activeMaterial,
+                        rowQty[key] ??
+                          String(
+                            batchCountedQtyFor(
+                              activeMaterial.bin_code,
+                              activeMaterial.material_code,
+                            ) || '0',
+                          ),
+                      );
+                    }}
+                    editable={draft && working !== 'add'}
+                    keyboardType="decimal-pad"
+                    placeholder="0"
+                    placeholderTextColor={Colors.placeholder}
+                  />
+                  <TouchableOpacity
+                    style={[
+                      styles.goButton,
+                      (!draft || working === 'add') && styles.btnDisabled,
+                    ]}
+                    disabled={!draft || working === 'add'}
+                    onPress={() => {
+                      const key = rowKey(
+                        activeMaterial.bin_code,
+                        activeMaterial.material_code,
+                      );
+                      commitBatchQty(
+                        activeMaterial,
+                        rowQty[key] ??
+                          String(
+                            batchCountedQtyFor(
+                              activeMaterial.bin_code,
+                              activeMaterial.material_code,
+                            ) || '0',
+                          ),
+                      );
+                    }}>
+                    <Text style={styles.goButtonText}>»</Text>
+                  </TouchableOpacity>
+                </View>
+              </DetailFieldRow>
+            </>
+          ) : null}
+
+          {activeMaterial?.is_serial_managed && activeSerialLines.length > 0 ? (
             <View style={styles.serialListContainer}>
               <TouchableOpacity
                 style={styles.serialListHeader}
                 activeOpacity={0.7}
-                onPress={() => setLinesExpanded(prev => !prev)}>
+                onPress={() => setSerialsExpanded(prev => !prev)}>
                 <Text style={styles.serialListTitle}>
-                  Counted items ({countedLines.length})
+                  Scanned serials ({activeSerialLines.length})
                 </Text>
                 <Text style={styles.serialListArrow}>
-                  {linesExpanded ? '▲' : '▼'}
+                  {serialsExpanded ? '▲' : '▼'}
                 </Text>
               </TouchableOpacity>
-              {linesExpanded ? (
+              {serialsExpanded ? (
                 <View style={styles.serialItemsList}>
-                  {countedLines.map(line => {
-                    const { hasSystem, comparedQty, diff } = lineVariance(line);
-                    const hasVariance =
-                      hasSystem && diff != null && Math.abs(diff) > 0.0001;
-                    const serial = String(line.serial_number || '').trim();
-                    return (
-                      <View key={line.id} style={styles.serialRow}>
-                        <View style={styles.countedCopy}>
-                          <Text style={styles.serialRowText} numberOfLines={1}>
-                            {line.material_code}
-                            {serial ? ` · ${serial}` : ''}
-                          </Text>
-                          <Text style={styles.countedMeta} numberOfLines={1}>
-                            {line.bin_code} · {formatQty(comparedQty)} {line.uom || ''}
-                            {hasVariance ? ` · ${formatDiff(diff)}` : ''}
-                          </Text>
-                        </View>
-                        {draft ? (
-                          <TouchableOpacity
-                            onPress={() => removeLine(line)}
-                            disabled={working === `remove-${line.id}`}
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                            {working === `remove-${line.id}` ? (
-                              <ActivityIndicator size="small" color={Colors.danger} />
-                            ) : (
-                              <Text style={styles.chipRemoveText}>×</Text>
-                            )}
-                          </TouchableOpacity>
-                        ) : null}
-                      </View>
-                    );
-                  })}
+                  {activeSerialLines.map((line, idx) => (
+                    <View key={line.id} style={styles.serialRow}>
+                      <Text style={styles.serialIndexText}>{idx + 1}.</Text>
+                      <Text style={styles.serialRowText} numberOfLines={1}>
+                        {String(line.serial_number || '').trim()}
+                      </Text>
+                      {draft ? (
+                        <TouchableOpacity
+                          onPress={() => removeLine(line)}
+                          disabled={working === `remove-${line.id}`}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                          {working === `remove-${line.id}` ? (
+                            <ActivityIndicator
+                              size="small"
+                              color={Colors.danger}
+                            />
+                          ) : (
+                            <Text style={styles.chipRemoveText}>×</Text>
+                          )}
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  ))}
                 </View>
               ) : null}
             </View>
@@ -1118,7 +1432,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
 
           <ConfirmActionButton
             title="Complete Count"
-            onPress={() => completeCount()}
+            onPress={completeCount}
             loading={working === 'complete'}
             disabled={!draft}
             style={styles.completeButton}
@@ -1127,58 +1441,194 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
       </ScrollView>
 
       <Modal
-        visible={binPickerOpen}
+        visible={linePickerOpen}
         transparent
         animationType="fade"
-        onRequestClose={() => setBinPickerOpen(false)}>
-        <Pressable style={styles.pickerOverlay} onPress={() => setBinPickerOpen(false)}>
-          <Pressable style={styles.pickerSheet} onPress={() => {}}>
-            <Text style={styles.pickerTitle}>Select bin</Text>
+        onRequestClose={() => setLinePickerOpen(false)}>
+        <Pressable
+          style={styles.pickerOverlay}
+          onPress={() => setLinePickerOpen(false)}>
+          <Pressable
+            style={styles.pickerSheet}
+            onPress={e => e.stopPropagation()}>
+            <View style={styles.pickerHeader}>
+              <Text style={styles.pickerTitle}>Select Line Item</Text>
+              <TouchableOpacity onPress={() => setLinePickerOpen(false)}>
+                <Text style={styles.pickerCloseText}>Close</Text>
+              </TouchableOpacity>
+            </View>
             <ListSearchField
-              value={binSearch}
-              onChangeText={setBinSearch}
-              placeholder="Search"
+              value={lineSearch}
+              onChangeText={setLineSearch}
+              placeholder="Search bin..."
               containerStyle={styles.pickerSearch}
             />
-            <ScrollView style={styles.pickerList} keyboardShouldPersistTaps="handled">
+            <ScrollView
+              style={styles.pickerList}
+              keyboardShouldPersistTaps="handled">
               {pickerBins.length ? (
-                pickerBins.map(bin => {
-                  const selected = bin === pickedBin;
+                pickerBins.map(row => {
+                  const active =
+                    selectedBin.toUpperCase() === row.bin_code.toUpperCase();
                   return (
                     <TouchableOpacity
-                      key={bin}
-                      style={[styles.pickerOption, selected && styles.pickerOptionSelected]}
+                      key={row.bin_code}
+                      style={[
+                        styles.pickerOption,
+                        active && styles.pickerOptionSelected,
+                      ]}
+                      activeOpacity={0.75}
                       onPress={() => {
-                        setBinPickerOpen(false);
-                        setPickedBin(bin);
-                        if (bin === activeBinCode) {
-                          return;
-                        }
-                        setBinCode('');
-                        setActiveBinCode('');
-                        setBinMaterials([]);
-                        setSelectedMaterial(null);
-                        setMaterialInput('');
-                        setPendingSerials([]);
-                        setQty('1');
-                        setRowQty({});
-                        setRowScan({});
-                        setZeroed({});
-                        setOpenMaterialCode(null);
-                        setFeedback(null);
+                        selectLineBin(row.bin_code);
+                        setLinePickerOpen(false);
                       }}>
                       <Text
                         style={[
                           styles.pickerOptionText,
-                          selected && styles.pickerOptionTextSelected,
-                        ]}>
-                        {bin}
+                          active && styles.pickerOptionTextSelected,
+                        ]}
+                        numberOfLines={1}>
+                        {row.bin_code}
+                        {row.material_count
+                          ? ` · ${row.material_count} material(s)`
+                          : ''}
                       </Text>
                     </TouchableOpacity>
                   );
                 })
               ) : (
-                <Text style={styles.pickerEmpty}>No matching bins</Text>
+                <Text style={styles.pickerEmpty}>No matching lines</Text>
+              )}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal
+        visible={materialsDetailOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMaterialsDetailOpen(false)}>
+        <Pressable
+          style={styles.pickerOverlay}
+          onPress={() => setMaterialsDetailOpen(false)}>
+          <Pressable
+            style={styles.materialsSheet}
+            onPress={e => e.stopPropagation()}>
+            <View style={styles.pickerHeader}>
+              <Text style={styles.pickerTitle}>
+                Materials ({scannedCount}/{Math.max(totalLineCount, 1)})
+                {selectedBin ? ` · ${selectedBin}` : ''}
+              </Text>
+              <TouchableOpacity onPress={() => setMaterialsDetailOpen(false)}>
+                <Text style={styles.pickerCloseText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.materialsTabs}>
+              <TouchableOpacity
+                style={[
+                  styles.materialsTab,
+                  materialsDetailTab === 'remaining' && styles.materialsTabActive,
+                ]}
+                onPress={() => setMaterialsDetailTab('remaining')}>
+                <Text
+                  style={[
+                    styles.materialsTabText,
+                    materialsDetailTab === 'remaining' &&
+                      styles.materialsTabTextActive,
+                  ]}>
+                  Remaining ({remainingMaterials.length})
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.materialsTab,
+                  materialsDetailTab === 'counted' && styles.materialsTabActive,
+                ]}
+                onPress={() => setMaterialsDetailTab('counted')}>
+                <Text
+                  style={[
+                    styles.materialsTabText,
+                    materialsDetailTab === 'counted' &&
+                      styles.materialsTabTextActive,
+                  ]}>
+                  Counted ({groupCountedSummaries.length})
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView
+              style={styles.materialsList}
+              keyboardShouldPersistTaps="handled">
+              {materialsDetailTab === 'remaining' ? (
+                remainingMaterials.length === 0 ? (
+                  <Text style={styles.pickerEmptyText}>
+                    {binValidated
+                      ? 'All materials counted'
+                      : 'Scan bin to count materials'}
+                  </Text>
+                ) : (
+                  remainingMaterials.map(mat => {
+                    const snap = systemSnapFor(mat.bin_code, mat.material_code);
+                    const expected = serialExpectedFor(
+                      mat.bin_code,
+                      mat.material_code,
+                      mat.available_qty,
+                    );
+                    const scanned = mat.is_serial_managed
+                      ? serialScannedFor(mat.bin_code, mat.material_code)
+                      : 0;
+                    return (
+                      <View key={rowKey(mat.bin_code, mat.material_code)} style={styles.materialsRow}>
+                        <Text style={styles.materialsRowTitle} numberOfLines={1}>
+                          {mat.material_code}
+                          {mat.material_name ? ` · ${mat.material_name}` : ''}
+                        </Text>
+                        <Text style={styles.materialsRowMeta}>
+                          {mat.is_serial_managed
+                            ? expected > 0
+                              ? `Serial ${scanned}/${expected}`
+                              : scanned > 0
+                                ? `Serial ${scanned}`
+                                : `System ${formatQty(snap?.qty ?? mat.available_qty)} ${mat.uom || ''} · serial`
+                            : `System ${formatQty(snap?.qty ?? mat.available_qty)} ${mat.uom || ''}`}
+                        </Text>
+                      </View>
+                    );
+                  })
+                )
+              ) : groupCountedSummaries.length === 0 ? (
+                <Text style={styles.pickerEmptyText}>No materials counted yet</Text>
+              ) : (
+                groupCountedSummaries.map(row => {
+                  const snap = systemSnapFor(row.bin_code, row.material_code);
+                  const expected = serialExpectedFor(
+                    row.bin_code,
+                    row.material_code,
+                  );
+                  const diff =
+                    !row.is_serial_managed && snap != null
+                      ? row.qty - Number(snap.qty || 0)
+                      : null;
+                  return (
+                    <View key={row.key} style={styles.materialsRow}>
+                      <Text style={styles.materialsRowTitle} numberOfLines={1}>
+                        {row.material_code}
+                      </Text>
+                      <Text style={styles.materialsRowMeta}>
+                        {row.zeroed
+                          ? 'Zero'
+                          : row.is_serial_managed
+                            ? expected > 0
+                              ? `Serial ${row.serialCount}/${expected}`
+                              : `Serial ${row.serialCount}`
+                            : `${formatQty(row.qty)} ${row.uom}`}
+                        {diff != null && Math.abs(diff) > 0.0001
+                          ? ` · ${formatDiff(diff)}`
+                          : ''}
+                      </Text>
+                    </View>
+                  );
+                })
               )}
             </ScrollView>
           </Pressable>
@@ -1188,13 +1638,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
       {scannerTarget ? (
         <BarcodeScannerModal
           visible
-          title={
-            scannerTarget === 'bin'
-              ? 'Scan Bin'
-              : scannerTarget === 'serial'
-                ? 'Scan Serial'
-                : 'Scan Material'
-          }
+          title={scannerTarget === 'bin' ? 'Scan Bin' : 'Scan Material'}
           onClose={() => setScannerTarget(null)}
           onScan={handleScannerResult}
         />
@@ -1214,38 +1658,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: Colors.background,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    backgroundColor: Colors.white,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.border,
-  },
-  backButton: {
-    width: 32,
-    height: 32,
-    marginRight: 8,
-    borderRadius: 16,
-    backgroundColor: '#F3F4F6',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  backArrow: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  headerCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  headerTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Colors.text,
-  },
   container: {
     flex: 1,
     backgroundColor: Colors.background,
@@ -1254,13 +1666,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingTop: 12,
     paddingBottom: 16,
-  },
-  grTitle: {
-    fontSize: 16,
-    lineHeight: 22,
-    fontWeight: '700',
-    color: '#1A1A1A',
-    marginBottom: 4,
   },
   feedbackBox: {
     flexDirection: 'row',
@@ -1276,6 +1681,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#FCA5A5',
   },
+  feedbackSuccess: {
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+  },
   feedbackIcon: {
     fontSize: 13,
     fontWeight: '800',
@@ -1289,127 +1699,161 @@ const styles = StyleSheet.create({
   feedbackTextError: {
     color: Colors.danger,
   },
-  lineSelect: {
-    height: 36,
-    marginTop: 8,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radius.sm,
-    paddingHorizontal: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: Colors.white,
+  feedbackTextSuccess: {
+    color: '#15803D',
   },
-  lineSelectText: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.text,
-  },
-  lineSelectChevron: {
-    marginLeft: 8,
-    fontSize: 14,
-    color: '#6B7280',
-  },
-  detailValue: {
+  scanFieldGroup: {
     flex: 1,
     minWidth: 0,
-    marginTop: 12,
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    color: '#1A1A1A',
-  },
-  uomText: {
-    marginTop: 12,
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    color: '#1A1A1A',
-  },
-  qtyInput: {
-    width: 72,
-    height: 42,
-    borderWidth: 1,
-    borderRadius: Radius.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 0,
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.text,
-  },
-  qtyInputReadOnly: {
-    backgroundColor: '#F8FAFC',
-    borderColor: '#E2E8F0',
-    color: Colors.text,
-  },
-  textInputActive: {
-    backgroundColor: Colors.white,
-    borderColor: Colors.border,
-    color: Colors.text,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   noMarginField: {
     flex: 1,
     marginBottom: 0,
   },
   inputSpinnerContainer: {
-    paddingHorizontal: 6,
-    justifyContent: 'center',
+    width: 20,
     alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dropdownTrigger: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 40,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.white,
+  },
+  dropdownTriggerValidated: {
+    borderColor: '#86EFAC',
+    backgroundColor: '#F0FDF4',
+  },
+  dropdownTriggerDisabled: {
+    opacity: 0.55,
+  },
+  dropdownTriggerText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  dropdownPlaceholder: {
+    color: Colors.placeholder,
+    fontWeight: '500',
+  },
+  dropdownChevron: {
+    marginLeft: 6,
+    fontSize: 12,
+    color: Colors.textSecondary,
+  },
+  progressBlock: {
+    marginTop: 4,
+    marginBottom: 10,
+    minWidth: 0,
+    gap: 2,
+  },
+  progressHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  progressTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  progressLink: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.primary,
+  },
+  progressHint: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+  },
+  progressHintDone: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#15803D',
+  },
+  materialsInlineList: {
+    marginTop: 4,
+    marginBottom: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
+  },
+  matRow: {
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.border,
+    gap: 8,
+  },
+  matRowSelected: {
+    backgroundColor: '#F8FBFF',
+  },
+  matRowTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  matRowMeta: {
+    marginTop: 2,
+    fontSize: 12,
+    color: Colors.textSecondary,
+  },
+  matRowActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 2,
+  },
+  matQtyInput: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 36,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    fontSize: 14,
+    color: Colors.text,
+    backgroundColor: Colors.white,
+  },
+  matSerialCount: {
+    marginTop: 4,
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
   },
   textInput: {
     flex: 1,
     minWidth: 0,
-    height: 42,
+    minHeight: 40,
     borderWidth: 1,
+    borderColor: Colors.border,
     borderRadius: Radius.sm,
     paddingHorizontal: 10,
-    paddingVertical: 0,
     fontSize: 14,
     color: Colors.text,
+    backgroundColor: Colors.white,
+  },
+  textInputActive: {
+    borderColor: Colors.primary,
   },
   textInputDisabled: {
     backgroundColor: '#F3F4F6',
-    borderColor: '#E5E7EB',
-    color: '#9CA3AF',
-  },
-  matLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Colors.border,
-  },
-  matLineCode: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#1A1A1A',
-  },
-  matLineQty: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#374151',
-  },
-  matCard: {
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Colors.border,
-  },
-  matTitle: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '700',
-    color: '#1A1A1A',
+    color: Colors.textSecondary,
   },
   goButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 6,
+    width: 40,
+    height: 40,
+    borderRadius: Radius.sm,
     backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1418,39 +1862,9 @@ const styles = StyleSheet.create({
     color: Colors.white,
     fontSize: 18,
     fontWeight: '700',
-    lineHeight: 20,
   },
-  zeroRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginLeft: 140,
-    marginTop: 2,
-    marginBottom: 6,
-  },
-  zeroBox: {
-    width: 18,
-    height: 18,
-    borderWidth: 1,
-    borderColor: '#9CA3AF',
-    borderRadius: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.white,
-  },
-  zeroBoxOn: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  zeroMark: {
-    color: Colors.white,
-    fontSize: 12,
-    fontWeight: '700',
-    lineHeight: 14,
-  },
-  zeroLabel: {
-    marginLeft: 8,
-    fontSize: 14,
-    color: '#1A1A1A',
+  btnDisabled: {
+    opacity: 0.45,
   },
   serialListContainer: {
     marginTop: 8,
@@ -1460,104 +1874,106 @@ const styles = StyleSheet.create({
   },
   serialListHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 4,
+    justifyContent: 'space-between',
   },
   serialListTitle: {
     fontSize: 12,
     fontWeight: '700',
-    color: Colors.textSecondary,
+    color: Colors.text,
   },
   serialListArrow: {
     fontSize: 11,
-    fontWeight: '700',
     color: Colors.textSecondary,
-  },
-  addLink: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.primary,
   },
   serialItemsList: {
     marginTop: 6,
-    gap: 6,
   },
   serialRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderColor: Colors.border,
-    borderWidth: 1,
-    borderRadius: Radius.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
     gap: 8,
+    paddingVertical: 6,
   },
   serialIndexText: {
+    width: 22,
     fontSize: 12,
-    fontWeight: '600',
     color: Colors.textSecondary,
   },
   serialRowText: {
     flex: 1,
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
     color: Colors.text,
   },
-  countedCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  countedMeta: {
-    marginTop: 2,
-    fontSize: 12,
-    color: '#6B7280',
-  },
   chipRemoveText: {
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: '700',
     color: Colors.danger,
-    lineHeight: 16,
+    paddingHorizontal: 4,
   },
   completeButton: {
-    marginTop: 12,
-  },
-  btnDisabled: {
-    backgroundColor: '#E5E7EB',
+    marginTop: 16,
   },
   pickerOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
-    justifyContent: 'center',
-    padding: 24,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
   },
   pickerSheet: {
+    backgroundColor: Colors.surface || Colors.white,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 20,
     maxHeight: '70%',
-    backgroundColor: Colors.white,
-    borderRadius: Radius.md,
-    padding: 12,
+  },
+  pickerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   pickerTitle: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
     color: Colors.text,
-    marginBottom: 8,
+  },
+  pickerCloseText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.primary,
   },
   pickerSearch: {
-    height: 36,
-    marginBottom: 8,
+    marginTop: 10,
   },
   pickerList: {
-    maxHeight: 280,
+    marginTop: 8,
+    maxHeight: 320,
   },
   pickerOption: {
-    paddingVertical: 10,
+    paddingVertical: 12,
     paddingHorizontal: 8,
-    borderRadius: Radius.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.border,
+  },
+  pickerGroup: {
+    marginBottom: 6,
+  },
+  pickerGroupTitle: {
+    paddingHorizontal: 8,
+    paddingTop: 10,
+    paddingBottom: 4,
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+  },
+  pickerOptionNested: {
+    paddingLeft: 18,
   },
   pickerOptionSelected: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#E3F2FD',
   },
   pickerOptionText: {
     fontSize: 14,
@@ -1567,15 +1983,69 @@ const styles = StyleSheet.create({
   pickerOptionTextSelected: {
     color: Colors.primary,
   },
-  pickerOptionMeta: {
-    marginTop: 2,
-    fontSize: 12,
-    color: '#6B7280',
-  },
   pickerEmpty: {
-    padding: 12,
+    paddingVertical: 16,
     textAlign: 'center',
     color: Colors.textSecondary,
+  },
+  pickerEmptyText: {
+    paddingVertical: 16,
+    textAlign: 'center',
+    color: Colors.textSecondary,
+  },
+  materialsSheet: {
+    backgroundColor: Colors.surface || Colors.white,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 20,
+    gap: 10,
+    maxHeight: '70%',
+  },
+  materialsTabs: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  materialsTab: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+  },
+  materialsTabActive: {
+    backgroundColor: '#E3F2FD',
+  },
+  materialsTabText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  materialsTabTextActive: {
+    color: Colors.primary,
+  },
+  materialsList: {
+    maxHeight: 320,
+  },
+  materialsRow: {
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.border,
+  },
+  materialsRowTitle: {
     fontSize: 13,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  materialsRowTitleDone: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#15803D',
+  },
+  materialsRowMeta: {
+    marginTop: 2,
+    fontSize: 12,
+    color: Colors.textSecondary,
   },
 });
