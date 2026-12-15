@@ -161,3 +161,14 @@ GET http://127.0.0.1:9006/warehouse/transfer-orders/source-bins?warehouse_code=P
 Requires `warehouse_ops.tasks.view` and source warehouse access. The result is an array of `{ "bin_code": "BIN_05", "storage_location_code": "ENP-SL02", "available_quantity": "40.000", "uom": "UNIT" }` objects; quantities are live values, not this example. Bins without available stock are excluded.
 
 Create/edit items now accept and return `source_bin_code`. Saving and releasing validate available stock for the planned material/bin, including the sum of duplicate material/bin lines. Mobile source scans must match a planned bin. Existing API orders and payloads without `source_bin_code` remain compatible and may select their source bin at execution. The web form requires the selection for new/edited orders. Availability is checked again on execution because planning does not reserve stock. No database migration is required: the field is stored in existing order JSON.
+
+
+## Multiple source locations, bins, and materials
+
+Only Warehouse-to-Warehouse and Plant-to-Plant transfers support multi-selection. These create and edit requests accept `source_storage_location_codes`, an optional array of source location codes in the source warehouse. Existing clients may keep using the singular `source_storage_location_code`. When both are supplied, the singular code must be included in the array. For multiple source locations, omit the singular field or send null.
+
+Bin-to-Bin and Storage Location transfers retain single location/bin/material selectors and their existing route validation. They reject the new source location array.
+
+For WH and Plant transfers, material entries are grouped into one line card per source bin. Use **Add Material in This Bin** for more materials inside the same card and **Add Bin** for a separate bin card. Each material retains its own quantity, UOM, stock limit, and delete action. The API continues receiving separate items; grouping changes only presentation. Orders support at most 200 material items and retain a single destination warehouse or plant.
+
+The Bin-to-Bin create/edit UI uses one source-bin card with multiple material rows. Each row selects its destination bin within the chosen storage location and has an editable quantity and UOM. **Add Material in This Bin** adds a material; no Add Bin action is shown for this transfer type.

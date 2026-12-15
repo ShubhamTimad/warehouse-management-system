@@ -1,3 +1,4 @@
+import { groupTransferOrderLines, validateUniqueTransferMaterials } from "./transfer-selection";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, RefreshCw, Search } from "lucide-react";
 import { api } from "@/lib/api";
@@ -6,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageLoader } from "@/components/ui/page-loader";
+import { SearchableMultiSelect } from "@/components/ui/searchable-multi-select";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import {
@@ -35,6 +37,7 @@ import {
   TransferOrderDetailView,
   TransferOrderErrorBanner,
   TransferOrderLineRow,
+  TransferOrderBinGroups,
   blankTransferOrderLine,
   createNextTransferOrderLine,
   formatPlantLabel,
@@ -195,7 +198,7 @@ export function PlantTransferOrdersView({
         (sourceWhObj?.can_source ? sourceWhObj.warehouse_code : ""),
       destination_plant_id: destPlantObj?.id ? String(destPlantObj.id) : "",
       source_storage_location_code:
-        existing?.source_storage_location_code || "",
+        existing?.source_storage_location_codes?.join(",") || existing?.source_storage_location_code || "",
       remarks: existing?.remarks || "",
       items:
         existing?.items?.map((i) => ({
@@ -220,6 +223,7 @@ export function PlantTransferOrdersView({
   }
 
   async function save() {
+    validateUniqueTransferMaterials(form.items);
     if (!form.source_plant_id || !form.destination_plant_id) {
       throw new Error("Select Both a Source Plant and a Destination Plant.");
     }
@@ -240,7 +244,8 @@ export function PlantTransferOrdersView({
       source_warehouse_code: form.source_warehouse_code,
       destination_plant_code: destPlantObj.code,
       destination_warehouse_code: null,
-      source_storage_location_code: form.source_storage_location_code || null,
+      source_storage_location_codes: form.source_storage_location_code.split(",").filter(Boolean),
+      source_storage_location_code: form.source_storage_location_code.includes(",") ? null : form.source_storage_location_code || null,
       destination_storage_location_code: null,
       remarks: form.remarks,
       items: form.items.map((item) => ({
@@ -456,20 +461,19 @@ export function PlantTransferOrdersView({
                 </MasterField>
 
                 <MasterField label="Source Storage Location">
-                  <SearchableSelect
-                    value={form.source_storage_location_code}
+                  <SearchableMultiSelect
+                    values={form.source_storage_location_code.split(",").filter(Boolean)}
                     disabled={!form.source_warehouse_code}
-                    triggerClassName="text-black dark:text-white"
                     placeholder={
                       form.source_warehouse_code
                         ? "All storage locations"
                         : "Select source warehouse first"
                     }
                     options={slChoices(form.source_warehouse_code)}
-                    onChange={(value) =>
+                    onChange={(values) =>
                       setForm((f) => ({
                         ...f,
-                        source_storage_location_code: value,
+                        source_storage_location_code: values.join(","),
                         items: f.items.map((i) => ({
                           ...i,
                           source_bin_code: "",
@@ -520,7 +524,7 @@ export function PlantTransferOrdersView({
                     Materials & Transfer Quantities
                   </h4>
                   <AdminPillBadge tone="neutral">
-                    {form.items.length}{" "}
+                    {groupTransferOrderLines(form.items).length}{" "}
                     Line
                   </AdminPillBadge>
                 </div>
@@ -535,35 +539,7 @@ export function PlantTransferOrdersView({
                 ) : null}
               </div>
 
-              <div className={`space-y-3${!isRouteReady ? " opacity-60" : ""}`}>
-                {form.items.map((line, index) => (
-                  <TransferOrderLineRow
-                    key={index}
-                    index={index}
-                    line={line}
-                    allLines={form.items}
-                    stockState={activeStock}
-                    warehouseSelected={Boolean(form.source_warehouse_code)}
-                    routeReady={isRouteReady}
-                    canRemove={form.items.length > 1}
-                    busy={busy}
-                    onChange={(patch) =>
-                      change(
-                        "items",
-                        form.items.map((item, n) =>
-                          n === index ? { ...item, ...patch } : item,
-                        ),
-                      )
-                    }
-                    onRemove={() =>
-                      change(
-                        "items",
-                        form.items.filter((_, n) => n !== index),
-                      )
-                    }
-                  />
-                ))}
-              </div>
+              <TransferOrderBinGroups items={form.items} stockState={activeStock} routeReady={isRouteReady} busy={busy} onChange={items => change("items", items)} />
             </section>
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
@@ -574,13 +550,13 @@ export function PlantTransferOrdersView({
                 onClick={() =>
                   change("items", [
                     ...form.items,
-                    createNextTransferOrderLine(form.items, activeStock.rows),
+                    blankTransferOrderLine(),
                   ])
                 }
                 className="gap-1.5"
               >
                 <Plus className="size-4" />
-                Add Material
+                Add Bin
               </Button>
 
               <div className="flex items-center gap-2">

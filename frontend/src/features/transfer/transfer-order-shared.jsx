@@ -1,5 +1,6 @@
+import { groupTransferOrderLines, selectableTransferMaterials } from "./transfer-selection";
 import { useEffect, useMemo, useState } from "react";
-import { Send, Trash2, XCircle } from "lucide-react";
+import { Plus, Send, Trash2, XCircle } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -172,14 +173,15 @@ export function useTransferOrderSourceStock(active, sourceWhCode, sourceSlCode) 
     let alive = true;
     setStockState({ key: stockKey, rows: [], loading: true, error: "" });
     const query = new URLSearchParams({ warehouse_code: sourceWhCode });
-    if (sourceSlCode) query.set("storage_location_code", sourceSlCode);
+    const locations = sourceSlCode.split(",").filter(Boolean);
+    if (locations.length === 1) query.set("storage_location_code", locations[0]);
     api
       .get(`${TRANSFER_ORDERS_BASE_PATH}/source-stock?${query}`, { auth: true })
       .then((rows) => {
         if (alive) {
           setStockState({
             key: stockKey,
-            rows: Array.isArray(rows) ? rows : [],
+            rows: (Array.isArray(rows) ? rows : []).filter(row => !locations.length || locations.includes(row.storage_location_code)),
             loading: false,
             error: "",
           });
@@ -239,6 +241,27 @@ export function TransferOrderErrorBanner({ error, onDismiss }) {
   );
 }
 
+export function TransferOrderBinGroups({ items, stockState, routeReady, busy, onChange, singleBin = false, showDestinationBin = false, destLocationSelected = false, destBinOptions = [] }) {
+  const groups = groupTransferOrderLines(items, singleBin);
+  const binOptions = [...new Set(stockState.rows.map(row => row.bin_code))].map(value => ({ value, label: value }));
+  return <div className="space-y-4">{groups.map((group, groupIndex) => {
+    const indexes = new Set(group.entries.map(entry => entry.index));
+    const used = new Set(group.entries.map(entry => entry.item.material_code).filter(Boolean));
+    const canAdd = group.binCode && stockState.rows.some(row => row.bin_code === group.binCode && !used.has(row.material_code));
+    return <div key={group.key} className="space-y-4 rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
+      <div className="flex items-center justify-between border-b border-border/60 pb-3">
+        <span className="rounded-md bg-muted px-2.5 py-1 text-xs font-semibold">Line #{groupIndex + 1}{group.binCode ? ` · ${group.binCode}` : ""}</span>
+        <Button type="button" variant="ghost" size="icon" disabled={busy || !routeReady} aria-label={`Delete bin line ${groupIndex + 1}`} onClick={() => { const next = items.filter((_, i) => !indexes.has(i)); onChange(next.length ? next : [blankTransferOrderLine()]); }}><Trash2 className="size-4" /></Button>
+      </div>
+      <div className="max-w-md"><MasterField label="Source Bin" required>
+        <SearchableSelect value={group.binCode} options={binOptions} disabled={busy || !routeReady || stockState.loading} placeholder={routeReady ? "Select source bin" : "Complete Step 1 details first"} onChange={value => onChange(items.map((item, index) => indexes.has(index) ? { ...blankTransferOrderLine(), source_bin_code: value } : item))} />
+      </MasterField></div>
+      <div className="space-y-3">{group.entries.map(({ item, index }) => <TransferOrderLineRow key={index} index={index} line={item} allLines={items} stockState={stockState} warehouseSelected={routeReady} routeReady={routeReady} showDestinationBin={showDestinationBin} destLocationSelected={destLocationSelected} destBinOptions={destBinOptions} multiSource embedded canRemove={group.entries.length > 1} busy={busy} onChange={patch => onChange(items.map((row, i) => i === index ? { ...row, ...patch } : row))} onRemove={() => onChange(items.filter((_, i) => i !== index))} />)}</div>
+      <Button type="button" variant="outline" size="sm" disabled={busy || !routeReady || stockState.loading || !canAdd || items.length >= 200 || group.entries.some(entry => !entry.item.material_code)} onClick={() => onChange([...items, { ...blankTransferOrderLine(), source_bin_code: group.binCode }])}><Plus className="size-4" />Add Material in This Bin</Button>
+    </div>;
+  })}</div>;
+}
+
 export function TransferOrderLineRow({
   index,
   line,
@@ -249,6 +272,8 @@ export function TransferOrderLineRow({
   showDestinationBin = false,
   destLocationSelected = false,
   destBinOptions = [],
+  multiSource = false,
+  embedded = false,
   canRemove,
   busy,
   onChange,
@@ -279,16 +304,10 @@ export function TransferOrderLineRow({
       ),
     [allLines, index, line.source_bin_code],
   );
-  const materials = useMemo(() => {
-    const rows = stockState.rows.filter(
-      (row) => row.bin_code === line.source_bin_code,
-    );
-    return [...rows].sort((a, b) => {
-      const aUsed = usedInSameBin.has(a.material_code) ? 1 : 0;
-      const bUsed = usedInSameBin.has(b.material_code) ? 1 : 0;
-      return aUsed - bUsed;
-    });
-  }, [stockState.rows, line.source_bin_code, usedInSameBin]);
+  const materials = useMemo(
+    () => selectableTransferMaterials(stockState.rows, allLines, index),
+    [stockState.rows, allLines, index],
+  );
   const selectedMaterial = useMemo(
     () => materials.find((row) => row.material_code === line.material_code),
     [materials, line.material_code],
@@ -324,19 +343,11 @@ export function TransferOrderLineRow({
     qtyNum > remainingAvail;
 
   return (
-    <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex h-6 items-center rounded-md bg-muted px-2.5 text-xs font-semibold text-black dark:text-white">
-            Line #{index + 1}
-          </span>
-          {selectedMaterial ? (
-            <AdminPillBadge tone={exceedsStock ? "danger" : "success"}>
-              Available: {selectedMaterial.available_quantity}{" "}
-              {selectedMaterial.uom}
-            </AdminPillBadge>
-          ) : null}
-        </div>
+    <div className={embedded ? "rounded-lg border border-border/60 p-3" : "rounded-xl border border-border/80 bg-card p-4 shadow-2xs"}>
+      {!embedded ? <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2.5">
+        {!embedded ? <span className="inline-flex h-6 items-center rounded-md bg-muted px-2.5 text-xs font-semibold text-black dark:text-white">
+          Line #{index + 1}
+        </span> : <span />}
 
         <Button
           type="button"
@@ -350,18 +361,18 @@ export function TransferOrderLineRow({
         >
           <Trash2 className="size-4" />
         </Button>
-      </div>
+      </div> : null}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
-        <MasterField label="Source Bin" required className="md:col-span-3">
+        {!embedded ? <MasterField label="Source Bin" required className="md:col-span-3">
           <SearchableSelect
             value={line.source_bin_code}
             disabled={
               !routeReady ||
               stockState.loading ||
-              (index > 0 && Boolean(line.lock_source_bin))
+              (!multiSource && index > 0 && Boolean(line.lock_source_bin))
             }
-            allowClear={!(index > 0 && Boolean(line.lock_source_bin))}
+            allowClear={multiSource || !(index > 0 && Boolean(line.lock_source_bin))}
             triggerClassName="text-black dark:text-white"
             placeholder={
               !routeReady
@@ -391,12 +402,17 @@ export function TransferOrderLineRow({
               No stocked bins in this source location.
             </p>
           ) : null}
-        </MasterField>
+        </MasterField> : null}
 
         <MasterField
           label="Material"
           required
-          className={showDestinationBin ? "md:col-span-3" : "md:col-span-5"}
+          labelSuffix={selectedMaterial ? (
+            <AdminPillBadge tone={exceedsStock ? "danger" : "success"}>
+              Available: {selectedMaterial.available_quantity} {selectedMaterial.uom}
+            </AdminPillBadge>
+          ) : null}
+          className={embedded ? (showDestinationBin ? "md:col-span-5" : "md:col-span-7") : showDestinationBin ? "md:col-span-3" : "md:col-span-5"}
         >
           <SearchableSelect
             value={line.material_code}
@@ -415,6 +431,7 @@ export function TransferOrderLineRow({
               searchText: `${row.material_code} ${row.material_name} ${row.available_quantity} ${row.uom}`,
             }))}
             onChange={(value) => {
+              if (value && usedInSameBin.has(value)) return;
               const mat = materials.find((row) => row.material_code === value);
               onChange({
                 material_code: value,
@@ -423,6 +440,9 @@ export function TransferOrderLineRow({
               });
             }}
           />
+          {line.material_code && usedInSameBin.has(line.material_code) ? (
+            <p role="alert" className="text-xs text-destructive">This material is already selected in this bin. Choose another material or remove this row.</p>
+          ) : null}
         </MasterField>
 
         {showDestinationBin ? (
@@ -495,6 +515,13 @@ export function TransferOrderLineRow({
             className="h-9 bg-muted/40 text-sm font-medium text-black dark:text-white"
           />
         </MasterField>
+        {embedded ? (
+          <div className="flex h-9 items-center justify-end self-end md:col-span-1">
+            <Button type="button" variant="ghost" size="icon" disabled={!canRemove || busy} onClick={onRemove} aria-label={`Remove material ${line.material_code || index + 1}`} title="Remove Material" className="size-9 text-foreground hover:bg-rose-50 hover:text-rose-600">
+              <Trash2 className="size-4" />
+            </Button>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -661,7 +688,7 @@ export function TransferOrderDetailView({
       {
         key: "sloc",
         label: "Storage Location",
-        content: detail.source_storage_location_code || "—",
+        content: detail.source_storage_location_codes?.join(", ") || detail.source_storage_location_code || "—",
       },
       { key: "items", label: "Line Item", content: lineCount },
       { key: "remarks", label: "Remark", content: detail.remarks || "—" },
@@ -681,7 +708,7 @@ export function TransferOrderDetailView({
       {
         key: "src_sloc",
         label: "Source Storage Location",
-        content: detail.source_storage_location_code || "—",
+        content: detail.source_storage_location_codes?.join(", ") || detail.source_storage_location_code || "—",
       },
       {
         key: "dst_sloc",
@@ -705,7 +732,7 @@ export function TransferOrderDetailView({
       {
         key: "src_sloc",
         label: "Source Storage Location",
-        content: detail.source_storage_location_code || "—",
+        content: detail.source_storage_location_codes?.join(", ") || detail.source_storage_location_code || "—",
       },
       {
         key: "dst_plant",
@@ -729,7 +756,7 @@ export function TransferOrderDetailView({
       {
         key: "src_sloc",
         label: "Source Storage Location",
-        content: detail.source_storage_location_code || "—",
+        content: detail.source_storage_location_codes?.join(", ") || detail.source_storage_location_code || "—",
       },
       {
         key: "dst_wh",
@@ -765,9 +792,6 @@ export function TransferOrderDetailView({
                     Transfer Qty.
                   </AdminTableHeadCell>
                   <AdminTableHeadCell className="text-right">
-                    Scanned Qty.
-                  </AdminTableHeadCell>
-                  <AdminTableHeadCell className="text-right">
                     Executed Qty.
                   </AdminTableHeadCell>
                   <AdminTableHeadCell className="text-right">
@@ -801,9 +825,6 @@ export function TransferOrderDetailView({
                         {i.quantity} {i.uom}
                       </AdminTableCell>
                       <AdminTableCell className="text-right text-black dark:text-white tabular-nums">
-                        {i.scanned_quantity}
-                      </AdminTableCell>
-                      <AdminTableCell className="text-right text-black dark:text-white tabular-nums">
                         {i.executed_quantity}
                       </AdminTableCell>
                       <AdminTableCell className="text-right text-black dark:text-white tabular-nums">
@@ -818,7 +839,7 @@ export function TransferOrderDetailView({
                     </AdminTableBodyRow>
                   ))
                 ) : (
-                  <AdminTableEmptyRow colSpan={showDestBinCol ? 9 : 8}>
+                  <AdminTableEmptyRow colSpan={showDestBinCol ? 8 : 7}>
                     No order line items.
                   </AdminTableEmptyRow>
                 )}
