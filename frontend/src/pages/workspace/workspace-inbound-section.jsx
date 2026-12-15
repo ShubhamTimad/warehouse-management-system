@@ -1,3 +1,4 @@
+import { loadLabelQueueData } from "@/features/inbound/label-queue-loading";
 import { mergePutawayQueuePage } from "@/features/inbound/putaway-queue-state";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { toast } from "sonner";
@@ -428,48 +429,25 @@ export function WorkspaceInboundSection({
 
 
   // Loaders — keep page-scoped so reprint does not wait on putaway/QI/inventory.
-  async function loadLabelData({ includePending = true, includeReceipts = true } = {}) {
+  async function loadLabelData({ includePending = true, includeReceipts = true, includeHistory = true, includeMaterials = true } = {}) {
     if (!canViewLabels) return;
     try {
-      const warehouseCode =
-        String(activeWarehouseCode || "").trim().toUpperCase() || undefined;
-      const jobs = [
-        labelService.getLabelHistory({
-          limit: 300,
-          warehouse_code: warehouseCode,
-        }),
-      ];
-      if (includePending) {
-        jobs.push(labelService.getPendingLabels(100));
-      }
-      if (includeReceipts) {
-        jobs.push(goodsReceiptService.getGoodsReceipts({ limit: 100 }));
-        jobs.push(goodsReceiptService.getMaterials().catch(() => []));
-      }
-
-      const results = await Promise.all(jobs);
-      let idx = 0;
-      const labelRows = results[idx++] || [];
-      setLabels(labelRows);
-
-      if (includePending) {
-        setPendingPrintItems(results[idx++] || []);
-      }
-      if (includeReceipts) {
-        setGoodsReceipts(results[idx++] || []);
-        const matRows = results[idx++] || [];
-        setMaterials(Array.isArray(matRows) ? matRows : []);
-      }
-
-      setSelectedLabel((current) => {
-        if (!current) return labelRows[0] ?? null;
-        return (
-          labelRows.find((l) => l.id === current.id) ??
-          labelRows.find((l) => l.label_no === current.label_no) ??
-          labelRows[0] ??
-          null
-        );
+      const warehouseCode = String(activeWarehouseCode || "").trim().toUpperCase() || undefined;
+      const result = await loadLabelQueueData({ labelService, goodsReceiptService }, {
+        includePending, includeReceipts, includeHistory, includeMaterials, warehouseCode,
       });
+      if (includeHistory) {
+        const labelRows = result.labels || [];
+        setLabels(labelRows);
+        setSelectedLabel(current => current
+          ? labelRows.find(label => label.id === current.id) ?? labelRows.find(label => label.label_no === current.label_no) ?? labelRows[0] ?? null
+          : labelRows[0] ?? null);
+      }
+      if (includePending) setPendingPrintItems(result.pendingItems || []);
+      if (includeReceipts) {
+        setGoodsReceipts(result.receipts || []);
+        if (includeMaterials) setMaterials(Array.isArray(result.materials) ? result.materials : []);
+      }
     } catch (err) {
       toast.error(renderError(err, "Failed to load label print queues"));
     }
@@ -550,7 +528,7 @@ export function WorkspaceInboundSection({
       if (page === "reprint") {
         await loadLabelData({ includePending: false, includeReceipts: false });
       } else if (page === "label-print") {
-        await loadLabelData({ includePending: true, includeReceipts: true });
+        await loadLabelData({ includePending: true, includeReceipts: true, includeHistory: false, includeMaterials: false });
       } else if (page === "putaway") {
         await loadPutawayData();
       } else if (page === "quality-inspection") {
@@ -827,16 +805,29 @@ export function WorkspaceInboundSection({
 
   async function openLabelPrintForDocument(document) {
     if (!document) return null;
-    const loadedItems = await handleOpenGoodsReceipt(document);
-    if (!loadedItems) return null;
-
-    const printableLines = resolveLabelPrintLineItems(
-      document.id,
-      pendingPrintItems,
-      loadedItems,
-    );
-    setSelectedGoodsReceiptItem(printableLines[0] ?? loadedItems[0] ?? null);
-    return loadedItems;
+    setWorking(`goods-receipt-${document.id}`);
+    setGoodsReceiptItems([]);
+    setSelectedGoodsReceiptItem(null);
+    try {
+      // Keep preview/serial metadata intact, but fetch it only when opening a receipt.
+      const [loadedItems, labelRows, materialRows] = await Promise.all([
+        goodsReceiptService.getGoodsReceiptItems(document.id),
+        labelService.getLabelHistory({ limit: 300, warehouse_code: String(activeWarehouseCode || "").trim().toUpperCase() || undefined }),
+        goodsReceiptService.getMaterials().catch(() => []),
+      ]);
+      setLabels(labelRows || []);
+      setMaterials(Array.isArray(materialRows) ? materialRows : []);
+      setSelectedGoodsReceipt(document);
+      setGoodsReceiptItems(loadedItems);
+      const printableLines = resolveLabelPrintLineItems(document.id, pendingPrintItems, loadedItems);
+      setSelectedGoodsReceiptItem(printableLines[0] ?? loadedItems[0] ?? null);
+      return loadedItems;
+    } catch (caught) {
+      toast.error(renderError(caught, "Unable to load goods receipt items."));
+      return null;
+    } finally {
+      setWorking(null);
+    }
   }
 
   function handleSelectGoodsReceiptItem(item) {

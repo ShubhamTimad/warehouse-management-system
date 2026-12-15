@@ -293,6 +293,9 @@ export function LabelPrintInboundView({
   }
 
   if (stage ==="detail" && activeDocument) {
+    if (working === `goods-receipt-${activeDocument.id}`) {
+      return <PageLoader />;
+    }
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <DetailPageHeader title="Label Print" onBack={backToList} />
