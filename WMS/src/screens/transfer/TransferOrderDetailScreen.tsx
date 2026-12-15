@@ -3,10 +3,12 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  ToastAndroid,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -56,6 +58,8 @@ type GroupPick = {
   quant: InventoryQuant;
   confirmed: boolean;
   serials: string[];
+  /** Bin: serials re-scanned on Confirm Material (must match Material serials 1:1). */
+  confirmedSerials: string[];
 };
 
 type RouteGroup = {
@@ -67,8 +71,8 @@ type RouteGroup = {
 
 function routeKey(line: TransferOrderLine, transferType: TransferOrderType) {
   const source = String(line.source_bin_code || '').trim().toUpperCase();
-  // WH groups by source bin only; BIN keeps source|dest routes.
-  if (transferType === 'WAREHOUSE') {
+  // WH/Plant group by source bin only; BIN keeps source|dest routes.
+  if (transferType === 'WAREHOUSE' || transferType === 'PLANT') {
     return source || '—';
   }
   const dest = String(line.destination_bin_code || '').trim().toUpperCase();
@@ -95,6 +99,49 @@ function availableForMaterial(
   return quants
     .filter(q => codesEqual(q.material_code, materialCode))
     .reduce((sum, q) => sum + (Number(q.available_qty) || 0), 0);
+}
+
+/**
+ * Pick a single inventory quant that can cover requiredQty.
+ * Avoids attaching a weak batch (e.g. 5 L) when another batch in the same
+ * bin has enough stock (e.g. 150 L) — which caused "Insufficient available
+ * stock for pending scans" on save for Bin / WH / Plant transfers.
+ */
+function pickQuantForQuantity(
+  quants: InventoryQuant[],
+  materialCode: string,
+  requiredQty: number,
+  preferred: InventoryQuant | null | undefined,
+  pendingByQuantId: Map<string, number>,
+): InventoryQuant | null {
+  const materialQuants = quants.filter(q =>
+    codesEqual(q.material_code, materialCode),
+  );
+  if (!materialQuants.length) {
+    return null;
+  }
+
+  const freeQty = (q: InventoryQuant) => {
+    const available = Number(q.available_qty) || 0;
+    const pending = pendingByQuantId.get(String(q.id)) || 0;
+    return available - pending;
+  };
+
+  if (preferred && codesEqual(preferred.material_code, materialCode)) {
+    if (freeQty(preferred) >= requiredQty) {
+      return preferred;
+    }
+  }
+
+  const enough = materialQuants
+    .filter(q => freeQty(q) >= requiredQty)
+    .sort((a, b) => freeQty(b) - freeQty(a));
+  if (enough.length > 0) {
+    return enough[0];
+  }
+
+  // No single quant covers the full qty — return the richest for clearer errors.
+  return [...materialQuants].sort((a, b) => freeQty(b) - freeQty(a))[0] || null;
 }
 
 function toAlertString(val: any, defaultMsg = ''): string {
@@ -136,6 +183,28 @@ function extractMaterialCode(raw: string): string {
   return raw.trim().toUpperCase();
 }
 
+function serialRecordMatches(row: any, serialUpper: string): boolean {
+  const candidates = [
+    row?.serial_no,
+    row?.serial_number,
+    row?.label_no,
+  ];
+  return candidates.some(
+    value =>
+      String(value || '')
+        .trim()
+        .toUpperCase() === serialUpper,
+  );
+}
+
+function serialRecordCode(row: any): string {
+  return String(
+    row?.serial_no || row?.serial_number || row?.label_no || '',
+  )
+    .trim()
+    .toUpperCase();
+}
+
 function formatRouteLine(order: TransferOrder) {
   const type = order.transfer_type;
   if (type === 'BIN') {
@@ -174,6 +243,8 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
   const [sourceBinInput, setSourceBinInput] = useState('');
   const [validatedSourceBin, setValidatedSourceBin] = useState('');
   const [sourceQuants, setSourceQuants] = useState<InventoryQuant[]>([]);
+  /** Serials currently in the validated source bin (Bin-to-bin material→serial resolve). */
+  const [sourceSerials, setSourceSerials] = useState<any[]>([]);
   const [sourceLoading, setSourceLoading] = useState(false);
 
   const [materialInput, setMaterialInput] = useState('');
@@ -207,14 +278,29 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
   const [confirmLoading, setConfirmLoading] = useState(false);
   const [success, setSuccess] = useState<any | null>(null);
   const savingScanRef = useRef(false);
+  /** Avoid repeating the "all lines scanned" toast for the same state. */
+  const allScannedToastShownRef = useRef(false);
 
   const orderType: TransferOrderType =
     order?.transfer_type || transferTypeParam || 'BIN';
   const isBin = orderType === 'BIN';
   const isWarehouse = orderType === 'WAREHOUSE';
-  const isScanFlow = isBin || isWarehouse;
-  const screenTitle = isWarehouse ? 'WH to WH' : 'Bin to Bin';
-  const postActionLabel = isWarehouse ? 'Submit Transfer' : 'Confirm Transfer';
+  const isPlant = orderType === 'PLANT';
+  // WH + Plant: scan → dest dropdown → dispatch (IN_TRANSIT); web receives.
+  const isInterFacility = isWarehouse || isPlant;
+  const isScanFlow = isBin || isInterFacility;
+  /** Bin / WH / Plant: serials scanned in Material (qty +1); no extra Serial box. */
+  const usesInlineSerialFlow = isScanFlow;
+  const screenTitle = isPlant
+    ? 'Plant to Plant'
+    : isWarehouse
+      ? 'WH to WH'
+      : 'Bin to Bin';
+  const postActionLabel = isInterFacility
+    ? 'Submit Transfer'
+    : 'Confirm Transfer';
+  const destTargetLabel = isPlant ? 'Dest. Plant' : 'Dest. WH';
+  const destTargetNoun = isPlant ? 'plant' : 'warehouse';
 
   const activeLine = useMemo(() => {
     if (!order?.items?.length) return null;
@@ -244,12 +330,17 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     }));
   }, [order?.items, orderType]);
 
-  const destWarehouseOptions = useMemo(() => {
-    const codes = [
-      String(order?.destination_warehouse_code || '').trim().toUpperCase(),
-    ].filter(Boolean);
-    return Array.from(new Set(codes));
-  }, [order?.destination_warehouse_code]);
+  const destTargetOptions = useMemo(() => {
+    const raw = isPlant
+      ? order?.destination_plant_code || order?.destination_warehouse_code
+      : order?.destination_warehouse_code;
+    const code = String(raw || '').trim().toUpperCase();
+    return code ? [code] : [];
+  }, [
+    isPlant,
+    order?.destination_plant_code,
+    order?.destination_warehouse_code,
+  ]);
 
   const activeRouteGroup = useMemo(() => {
     if (!activeLine) return null;
@@ -280,16 +371,198 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     [groupPicks, openLineIdSet],
   );
 
+  const pendingScans = useMemo(
+    () => (order?.scans || []).filter(scan => scan.state === 'PENDING'),
+    [order?.scans],
+  );
+
+  /** Bin / WH / Plant: every line open qty 0 and PENDING ready to confirm/submit. */
+  const allLineItemsScanned = useMemo(() => {
+    if (!isScanFlow || !order?.items?.length) return false;
+    const anyOpen = order.items.some(item => lineOpenScanQuantity(item) > 0);
+    return !anyOpen && pendingScans.length > 0;
+  }, [isScanFlow, order?.items, pendingScans.length]);
+
+  const showAllLinesScannedToast = useCallback(() => {
+    if (!isScanFlow) return;
+    const message = isInterFacility
+      ? 'All line items are scanned. Please submit the transfer.'
+      : 'All line items are scanned. Please confirm the transfer.';
+    if (Platform.OS === 'android') {
+      ToastAndroid.show(message, ToastAndroid.LONG);
+    } else {
+      Alert.alert('All scanned', message);
+    }
+  }, [isScanFlow, isInterFacility]);
+
+  useEffect(() => {
+    allScannedToastShownRef.current = false;
+  }, [orderId]);
+
+  useEffect(() => {
+    if (!allLineItemsScanned) {
+      allScannedToastShownRef.current = false;
+      return;
+    }
+    if (allScannedToastShownRef.current) return;
+    allScannedToastShownRef.current = true;
+    showAllLinesScannedToast();
+  }, [allLineItemsScanned, showAllLinesScannedToast]);
+
   const sourceValidated = Boolean(validatedSourceBin);
+  // Lines already saved as PENDING show 0 open qty — treat as complete so Dest / Submit stay usable after go-back.
+  const groupCoveredByPending =
+    isInterFacility &&
+    routeGroupLines.length > 0 &&
+    pendingScans.length > 0 &&
+    routeGroupLines.every(line => lineOpenScanQuantity(line) <= 0);
   const materialsComplete =
     routeGroupLines.length > 0 &&
-    activeGroupPicks.length === routeGroupLines.length;
-  // WH: warehouse dropdown only (no dest-bin / confirm-material steps).
-  const destValidated = isWarehouse
+    (activeGroupPicks.length === routeGroupLines.length ||
+      groupCoveredByPending);
+  // Keep Material field open so more serials can be scanned in the same box.
+  const canScanMoreSerials = useMemo(() => {
+    if (!usesInlineSerialFlow) return false;
+    return activeGroupPicks.some(pick => {
+      if (!pick.quant.is_serial_managed) return false;
+      const line = routeGroupLines.find(item => item.id === pick.lineId);
+      const openQty = line ? lineOpenScanQuantity(line) : 0;
+      const available = availableForMaterial(
+        sourceQuants,
+        pick.material_code,
+      );
+      const maxQty = Math.max(
+        0,
+        Math.min(openQty, available > 0 ? available : openQty),
+      );
+      return pick.serials.length < maxQty;
+    });
+  }, [usesInlineSerialFlow, activeGroupPicks, routeGroupLines, sourceQuants]);
+  const materialScanEnabled =
+    sourceValidated &&
+    !materialLoading &&
+    (!materialsComplete || canScanMoreSerials);
+  const serialProgress = useMemo(() => {
+    if (!usesInlineSerialFlow || activeGroupPicks.length === 0) return null;
+    const pick =
+      activeGroupPicks.find(
+        row =>
+          row.quant.is_serial_managed &&
+          (() => {
+            const line = routeGroupLines.find(item => item.id === row.lineId);
+            const openQty = line ? lineOpenScanQuantity(line) : 0;
+            const available = availableForMaterial(
+              sourceQuants,
+              row.material_code,
+            );
+            const maxQty = Math.max(
+              0,
+              Math.min(openQty, available > 0 ? available : openQty),
+            );
+            return row.serials.length < maxQty;
+          })(),
+      ) ||
+      [...activeGroupPicks]
+        .reverse()
+        .find(row => row.quant.is_serial_managed);
+    if (!pick?.quant.is_serial_managed) return null;
+    const line = routeGroupLines.find(item => item.id === pick.lineId);
+    const openQty = line ? lineOpenScanQuantity(line) : pick.quantity;
+    const available = availableForMaterial(sourceQuants, pick.material_code);
+    const maxQty = Math.max(
+      0,
+      Math.min(openQty, available > 0 ? available : openQty),
+    );
+    return {
+      material_code: pick.material_code,
+      scanned: pick.serials.length,
+      max: maxQty,
+      lastSerial: pick.serials[pick.serials.length - 1] || '',
+    };
+  }, [usesInlineSerialFlow, activeGroupPicks, routeGroupLines, sourceQuants]);
+
+  /**
+   * Material box value:
+   * - more serials needed → keep field clear for next SN (show progress in placeholder)
+   * - serials/materials done → keep last SN / material visible (not empty)
+   */
+  const materialFieldValue = useMemo(() => {
+    if (materialInput.trim()) {
+      return materialInput;
+    }
+    if (!usesInlineSerialFlow || canScanMoreSerials) {
+      return '';
+    }
+    if (!materialsComplete || activeGroupPicks.length === 0) {
+      return '';
+    }
+    const last = activeGroupPicks[activeGroupPicks.length - 1];
+    if (last.quant.is_serial_managed && last.serials.length > 0) {
+      return last.serials[last.serials.length - 1];
+    }
+    return last.material_code || '';
+  }, [
+    materialInput,
+    usesInlineSerialFlow,
+    canScanMoreSerials,
+    materialsComplete,
+    activeGroupPicks,
+  ]);
+  // WH/Plant: dest dropdown only (no dest-bin / confirm-material steps).
+  const destValidated = isInterFacility
     ? Boolean(selectedDestWarehouse)
     : Boolean(validatedDestBin);
   const allMaterialsConfirmed =
-    materialsComplete && activeGroupPicks.every(pick => pick.confirmed);
+    materialsComplete &&
+    (groupCoveredByPending ||
+      activeGroupPicks.every(pick => pick.confirmed));
+  /** Confirm Material: keep last scan visible when Confirmed X/X. */
+  const confirmFieldValue = useMemo(() => {
+    if (confirmMaterialInput.trim()) {
+      return confirmMaterialInput;
+    }
+    if (allMaterialsConfirmed && lastConfirmedMaterial) {
+      return lastConfirmedMaterial;
+    }
+    return '';
+  }, [confirmMaterialInput, allMaterialsConfirmed, lastConfirmedMaterial]);
+
+  /** Bin: Confirm serial progress (re-scan each Material SN). */
+  const binConfirmSerialProgress = useMemo(() => {
+    if (!isBin || !destValidated) return null;
+    const pick = activeGroupPicks.find(
+      row =>
+        !row.confirmed &&
+        row.quant.is_serial_managed &&
+        row.serials.length > 0,
+    );
+    if (!pick) return null;
+    return {
+      material_code: pick.material_code,
+      scanned: (pick.confirmedSerials || []).length,
+      max: pick.serials.length,
+    };
+  }, [isBin, destValidated, activeGroupPicks]);
+
+  // Unlock Dest WH/Plant / Destination as soon as at least one material is scanned.
+  const hasScannedMaterials =
+    activeGroupPicks.length > 0 || pendingScans.length > 0;
+  const canSelectDestTarget = hasScannedMaterials;
+
+  // WH/Plant: pre-select planned dest once any material is scanned or pending exists.
+  useEffect(() => {
+    if (!isInterFacility) return;
+    if (selectedDestWarehouse) return;
+    if (!canSelectDestTarget) return;
+    if (destTargetOptions.length >= 1) {
+      setSelectedDestWarehouse(destTargetOptions[0]);
+    }
+  }, [
+    isInterFacility,
+    canSelectDestTarget,
+    selectedDestWarehouse,
+    destTargetOptions,
+  ]);
 
   useLayoutEffect(() => {
     navigation.setOptions({ headerShown: false });
@@ -315,14 +588,15 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     setSourceBinInput('');
     setValidatedSourceBin('');
     setSourceQuants([]);
+    setSourceSerials([]);
     resetDownstreamFromSource();
   }, [resetDownstreamFromSource]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<TransferOrder | null> => {
     if (!orderId) {
       setError('Missing order id.');
       setLoading(false);
-      return;
+      return null;
     }
     try {
       setError('');
@@ -337,10 +611,12 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
           detail.items?.[0];
         return openLine?.id || '';
       });
+      return detail;
     } catch (err) {
       console.log('Transfer order detail error:', err);
       setError('Failed to load order.');
       setOrder(null);
+      return null;
     } finally {
       setLoading(false);
     }
@@ -348,9 +624,35 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
 
   useFocusEffect(
     useCallback(() => {
+      let alive = true;
+      allScannedToastShownRef.current = false;
       setLoading(true);
-      void load();
-    }, [load]),
+      void (async () => {
+        const detail = await load();
+        if (!alive || !detail) return;
+        const type = detail.transfer_type || transferTypeParam || 'BIN';
+        if (type !== 'BIN' && type !== 'WAREHOUSE' && type !== 'PLANT') {
+          return;
+        }
+        const anyOpen = (detail.items || []).some(
+          item => lineOpenScanQuantity(item) > 0,
+        );
+        const pending = (detail.scans || []).filter(
+          scan => scan.state === 'PENDING',
+        );
+        if (
+          !anyOpen &&
+          pending.length > 0 &&
+          (detail.items || []).length > 0
+        ) {
+          allScannedToastShownRef.current = true;
+          showAllLinesScannedToast();
+        }
+      })();
+      return () => {
+        alive = false;
+      };
+    }, [load, transferTypeParam, showAllLinesScannedToast]),
   );
 
   useEffect(() => {
@@ -367,24 +669,92 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     (group: RouteGroup) => {
       const count = group.lines.length;
       const materialLabel = count === 1 ? 'material' : 'materials';
-      if (isWarehouse) {
+      if (isInterFacility) {
         return `${group.source} · ${count} ${materialLabel}`;
       }
       return `${group.source} → ${group.dest} · ${count} ${materialLabel}`;
     },
-    [isWarehouse],
+    [isInterFacility],
   );
+
+  /**
+   * Remaining rows for View details:
+   * - lines not scanned yet as a Material pick
+   * - serial materials already picked but still short of open qty (e.g. 2/3 → show 1 left)
+   */
+  const remainingMaterialRows = useMemo(() => {
+    const rows: Array<{
+      lineId: string;
+      material_code: string;
+      uom?: string | null;
+      openQty: number;
+      available: number;
+      kind: 'line' | 'serial_left';
+      serialScanned?: number;
+      serialMax?: number;
+    }> = [];
+
+    for (const line of routeGroupLines) {
+      const pick = activeGroupPicks.find(row => row.lineId === line.id);
+      const available = availableForMaterial(sourceQuants, line.material_code);
+      const openQty = lineOpenScanQuantity(line);
+
+      if (!pick) {
+        rows.push({
+          lineId: line.id,
+          material_code: line.material_code,
+          uom: line.uom,
+          openQty,
+          available,
+          kind: 'line',
+        });
+        continue;
+      }
+
+      if (usesInlineSerialFlow && pick.quant.is_serial_managed) {
+        const serialMax = Math.max(
+          0,
+          Math.min(openQty, available > 0 ? available : openQty),
+        );
+        if (pick.serials.length < serialMax) {
+          rows.push({
+            lineId: line.id,
+            material_code: line.material_code,
+            uom: line.uom,
+            openQty: serialMax - pick.serials.length,
+            available,
+            kind: 'serial_left',
+            serialScanned: pick.serials.length,
+            serialMax,
+          });
+        }
+      }
+    }
+
+    return rows;
+  }, [
+    routeGroupLines,
+    activeGroupPicks,
+    sourceQuants,
+    usesInlineSerialFlow,
+  ]);
 
   const remainingGroupLines = useMemo(
     () =>
-      routeGroupLines.filter(
-        line => !activeGroupPicks.some(pick => pick.lineId === line.id),
+      routeGroupLines.filter(line =>
+        remainingMaterialRows.some(row => row.lineId === line.id),
       ),
-    [routeGroupLines, activeGroupPicks],
+    [routeGroupLines, remainingMaterialRows],
   );
 
-  const scannedCount = activeGroupPicks.length;
+  /**
+   * Materials X/Y = local material/batch/serial picks vs open lines in this group.
+   * Never mix in PENDING here — that was showing 1/1 with no new scan and
+   * colliding with line open qty / Ready counts.
+   * PENDING saved scans are only reflected in Ready to confirm / Submit.
+   */
   const totalLineCount = routeGroupLines.length;
+  const scannedCount = activeGroupPicks.length;
   const confirmedCount = activeGroupPicks.filter(pick => pick.confirmed).length;
   const remainingConfirmPicks = useMemo(
     () => activeGroupPicks.filter(pick => !pick.confirmed),
@@ -393,11 +763,6 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
   const confirmedPicks = useMemo(
     () => activeGroupPicks.filter(pick => pick.confirmed),
     [activeGroupPicks],
-  );
-
-  const pendingScans = useMemo(
-    () => (order?.scans || []).filter(scan => scan.state === 'PENDING'),
-    [order?.scans],
   );
 
   const selectNextOpenLine = useCallback(
@@ -464,6 +829,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       if (missingStockLines.length === routeGroupLines.length) {
         setValidatedSourceBin('');
         setSourceQuants([]);
+        setSourceSerials([]);
         const preview = missingStockLines
           .slice(0, 8)
           .map(line => {
@@ -493,7 +859,16 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       setConfirmMaterialInput('');
       setActiveSerialLineId(null);
       setValidatedSourceBin(clean);
-      setSourceQuants(materialQuants.length ? materialQuants : quants);
+      // Keep full bin stock so later materials still validate after partial scans.
+      setSourceQuants(quants);
+      // Cache serials so Material scan can accept SN labels (Bin / WH / Plant).
+      if (usesInlineSerialFlow) {
+        BinTransferService.loadSourceSerials(clean)
+          .then(serials => setSourceSerials(serials || []))
+          .catch(() => setSourceSerials([]));
+      } else {
+        setSourceSerials([]);
+      }
 
       if (missingStockLines.length > 0) {
         const preview = missingStockLines
@@ -526,13 +901,161 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     }
   };
 
+  const buildPendingByQuantId = useCallback(
+    (excludeLineId?: string) => {
+      const pendingByQuantId = new Map<string, number>();
+      for (const scan of pendingScans) {
+        const qid = String(scan.quant_id || '');
+        if (!qid) continue;
+        pendingByQuantId.set(
+          qid,
+          (pendingByQuantId.get(qid) || 0) + (Number(scan.quantity) || 0),
+        );
+      }
+      for (const pick of activeGroupPicks) {
+        if (excludeLineId && pick.lineId === excludeLineId) continue;
+        const qid = String(pick.quant?.id || '');
+        if (!qid) continue;
+        pendingByQuantId.set(
+          qid,
+          (pendingByQuantId.get(qid) || 0) + (Number(pick.quantity) || 0),
+        );
+      }
+      return pendingByQuantId;
+    },
+    [pendingScans, activeGroupPicks],
+  );
+
   const handleValidateMaterial = async (raw: string) => {
     if (!sourceValidated || !routeGroupLines.length) return;
     try {
       setMaterialLoading(true);
-      const match = matchMaterialScanToQuant(raw, sourceQuants);
+      let workingQuants = sourceQuants;
+      let match = matchMaterialScanToQuant(raw, workingQuants);
+      let seedSerial: string | null = null;
+      let serialResolvedMaterial = '';
+
+      // Material field also accepts serial / label SN for serial materials.
+      if (usesInlineSerialFlow) {
+        const snCandidate = parseScannedSerial(raw).trim().toUpperCase();
+        let serialRow: any =
+          snCandidate &&
+          sourceSerials.find(row => serialRecordMatches(row, snCandidate));
+
+        if (snCandidate && !serialRow) {
+          try {
+            const looked = await BinTransferService.lookupSerial(snCandidate);
+            if (
+              looked.found &&
+              codesEqual(looked.bin_code, validatedSourceBin)
+            ) {
+              serialRow = looked;
+            }
+          } catch {
+            // Keep local-list-only resolve if lookup fails.
+          }
+        }
+
+        if (snCandidate && serialRow) {
+          const serialMat = String(serialRow.material_code || '')
+            .trim()
+            .toUpperCase();
+          const serialCode = serialRecordCode(serialRow) || snCandidate;
+
+          // Material already scanned → add this serial to that pick.
+          const existingPick = activeGroupPicks.find(
+            pick =>
+              codesEqual(pick.material_code, serialMat) &&
+              pick.quant.is_serial_managed,
+          );
+          if (existingPick) {
+            if (existingPick.serials.includes(serialCode)) {
+              Alert.alert('Duplicate', `Serial ${serialCode} already added.`);
+              return;
+            }
+            const line = routeGroupLines.find(
+              item => item.id === existingPick.lineId,
+            );
+            const openQty = line
+              ? lineOpenScanQuantity(line)
+              : existingPick.quantity;
+            const maxQty = Math.max(
+              0,
+              Math.min(
+                openQty,
+                availableForMaterial(workingQuants, serialMat) || openQty,
+              ),
+            );
+            if (existingPick.serials.length >= maxQty) {
+              Alert.alert(
+                'Quantity complete',
+                `Open quantity for ${existingPick.material_code} is ${formatOpenQty(
+                  maxQty,
+                  existingPick.uom,
+                )}.`,
+              );
+              return;
+            }
+            const nextSerials = [...existingPick.serials, serialCode];
+            const moreLinesWaiting = routeGroupLines.some(
+              item =>
+                item.id !== existingPick.lineId &&
+                !activeGroupPicks.some(pick => pick.lineId === item.id) &&
+                !pendingScans.some(scan => scan.order_item_id === item.id),
+            );
+            setGroupPicks(prev =>
+              prev.map(row =>
+                row.lineId === existingPick.lineId
+                  ? {
+                      ...row,
+                      serials: nextSerials,
+                      quantity: nextSerials.length,
+                      confirmed: isInterFacility
+                        ? nextSerials.length > 0
+                        : false,
+                      confirmedSerials: [],
+                    }
+                  : row,
+              ),
+            );
+            setActiveSerialLineId(existingPick.lineId);
+            // More serials needed → clear for next SN. Last serial → keep value.
+            const needMoreSerials = nextSerials.length < maxQty;
+            setMaterialInput(
+              !moreLinesWaiting && !needMoreSerials ? serialCode : '',
+            );
+            return;
+          }
+
+          seedSerial = serialCode;
+          serialResolvedMaterial = serialMat;
+          if (serialMat) {
+            const pendingMap = buildPendingByQuantId();
+            const quantForSerial =
+              pickQuantForQuantity(
+                workingQuants,
+                serialMat,
+                1,
+                null,
+                pendingMap,
+              ) ||
+              workingQuants.find(row =>
+                codesEqual(row.material_code, serialMat),
+              ) ||
+              null;
+            if (quantForSerial) {
+              match = {quant: quantForSerial, quantity: 1};
+            } else {
+              match = null;
+            }
+          }
+        }
+      }
+
       const materialCode = (
-        match?.quant.material_code || extractMaterialCode(raw)
+        match?.quant.material_code ||
+        serialResolvedMaterial ||
+        extractMaterialCode(raw)
       ).toUpperCase();
 
       const line = routeGroupLines.find(
@@ -560,38 +1083,115 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
           );
         } else {
           Alert.alert(
-            'Wrong material',
-            `Scanned ${materialCode || '—'} is not in this source → dest group.`,
+            seedSerial ? 'Serial not on order' : 'Wrong material',
+            seedSerial
+              ? `Serial ${seedSerial} belongs to ${materialCode || '—'}, which is not in this source → dest group.`
+              : `Scanned ${materialCode || '—'} is not in this source → dest group.`,
           );
         }
         return;
       }
 
-      const qty = lineOpenScanQuantity(line);
-      const available = availableForMaterial(sourceQuants, materialCode);
-      const quant =
-        match?.quant ||
-        sourceQuants.find(q => codesEqual(q.material_code, materialCode)) ||
-        null;
+      const openQty = lineOpenScanQuantity(line);
+      const pendingByQuantId = buildPendingByQuantId();
+
+      // Probe with 1 first so we can detect serial vs batch from the quant.
+      let available = availableForMaterial(workingQuants, materialCode);
+      let quant = pickQuantForQuantity(
+        workingQuants,
+        materialCode,
+        1,
+        match?.quant,
+        pendingByQuantId,
+      );
+
+      // Refresh bin stock once if this material looks empty (stale after prior saves).
+      if ((!quant || available <= 0) && validatedSourceBin) {
+        try {
+          const fresh = await BinTransferService.loadSourceQuants(
+            validatedSourceBin,
+          );
+          workingQuants = fresh;
+          setSourceQuants(fresh);
+          match = matchMaterialScanToQuant(raw, fresh);
+          available = availableForMaterial(fresh, materialCode);
+          quant = pickQuantForQuantity(
+            fresh,
+            materialCode,
+            1,
+            match?.quant,
+            pendingByQuantId,
+          );
+        } catch {
+          // Keep original stock snapshot if refresh fails.
+        }
+      }
 
       if (!quant || available <= 0) {
         Alert.alert(
           'Stock not available',
           `Material ${materialCode} has no stock in source bin ${validatedSourceBin}.\n\nRequired: ${formatOpenQty(
-            qty,
+            openQty,
             line.uom,
           )}\nAvailable: ${formatOpenQty(0, line.uom)}`,
         );
         return;
       }
 
-      if (available < qty) {
+      const isSerial = Boolean(quant.is_serial_managed);
+      // Batch: API open qty. Serial (Bin/WH/Plant): start at 0 or 1 if SN scanned; each later SN +1.
+      const initialSerials =
+        usesInlineSerialFlow && isSerial && seedSerial ? [seedSerial] : [];
+      const initialQty =
+        usesInlineSerialFlow && isSerial ? initialSerials.length : openQty;
+      const requiredQty = initialQty > 0 ? initialQty : 1;
+
+      quant =
+        pickQuantForQuantity(
+          workingQuants,
+          materialCode,
+          requiredQty,
+          match?.quant || quant,
+          pendingByQuantId,
+        ) || quant;
+
+      const quantFree =
+        (Number(quant.available_qty) || 0) -
+        (pendingByQuantId.get(String(quant.id)) || 0);
+
+      // Batch: require full open qty. Inline serial: only need some stock.
+      if (!(usesInlineSerialFlow && isSerial)) {
+        if (available < openQty) {
+          Alert.alert(
+            'Insufficient stock',
+            `Material ${materialCode} does not have enough stock in ${validatedSourceBin}.\n\nRequired: ${formatOpenQty(
+              openQty,
+              line.uom,
+            )}\nAvailable: ${formatOpenQty(available, line.uom)}`,
+          );
+          return;
+        }
+
+        if (quantFree < openQty) {
+          Alert.alert(
+            'Insufficient stock',
+            `Material ${materialCode} stock is split across batches/SUs in ${validatedSourceBin}.\n\nRequired: ${formatOpenQty(
+              openQty,
+              line.uom,
+            )}\nLargest single stock row: ${formatOpenQty(
+              quantFree,
+              line.uom,
+            )}\nBin total: ${formatOpenQty(available, line.uom)}\n\nNo single batch/SU has enough for this line.`,
+          );
+          return;
+        }
+      }
+
+      // Guard: serial scanned on Material must land on a serial-managed quant.
+      if (seedSerial && !isSerial) {
         Alert.alert(
-          'Insufficient stock',
-          `Material ${materialCode} does not have enough stock in ${validatedSourceBin}.\n\nRequired: ${formatOpenQty(
-            qty,
-            line.uom,
-          )}\nAvailable: ${formatOpenQty(available, line.uom)}`,
+          'Not serial-managed',
+          `Serial ${seedSerial} resolved to ${materialCode}, which is not serial-managed in this bin.`,
         );
         return;
       }
@@ -601,22 +1201,48 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
         {
           lineId: line.id,
           material_code: line.material_code,
-          quantity: qty,
+          quantity: initialQty,
           uom: line.uom,
           quant,
-          // WH skips confirm-material re-scan; serials still required when managed.
-          confirmed: isWarehouse ? !quant.is_serial_managed : false,
-          serials: [],
+          // WH/Plant: non-serial auto-confirmed; serial confirmed once ≥1 SN (Submit later).
+          // Bin: confirm step re-scans serials / material label.
+          confirmed: isInterFacility
+            ? isSerial
+              ? initialSerials.length > 0
+              : true
+            : false,
+          serials: initialSerials,
+          confirmedSerials: [],
         },
       ]);
-      setMaterialInput('');
-      if (!isWarehouse) {
-        setValidatedDestBin('');
-        setDestBinInput('');
-        setSelectedDestWarehouse('');
-      }
+
+      const moreLinesWaiting = routeGroupLines.some(
+        item =>
+          item.id !== line.id &&
+          !activeGroupPicks.some(pick => pick.lineId === item.id) &&
+          !pendingScans.some(scan => scan.order_item_id === item.id),
+      );
+      const serialMax =
+        usesInlineSerialFlow && isSerial
+          ? Math.max(
+              0,
+              Math.min(openQty, available > 0 ? available : openQty),
+            )
+          : 0;
+      const needMoreSerials =
+        usesInlineSerialFlow &&
+        isSerial &&
+        initialSerials.length < serialMax;
+      // Keep value only when no more materials/serials are expected.
+      setMaterialInput(
+        usesInlineSerialFlow && !moreLinesWaiting && !needMoreSerials
+          ? seedSerial || materialCode
+          : '',
+      );
+      // Keep dest when adding more materials so partial / in-progress stays intact.
       setConfirmMaterialInput('');
-      if (isWarehouse && quant.is_serial_managed) {
+      // Further SNs go through Material for Bin / WH / Plant.
+      if (isSerial && usesInlineSerialFlow) {
         setActiveSerialLineId(line.id);
       } else {
         setActiveSerialLineId(null);
@@ -626,17 +1252,17 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     }
   };
 
-  const handleSelectDestWarehouse = (warehouseCode: string) => {
-    if (!materialsComplete) return;
-    const clean = String(warehouseCode || '').trim().toUpperCase();
+  const handleSelectDestTarget = (targetCode: string) => {
+    if (!canSelectDestTarget) return;
+    const clean = String(targetCode || '').trim().toUpperCase();
     if (!clean) return;
     if (
-      destWarehouseOptions.length > 0 &&
-      !destWarehouseOptions.some(code => codesEqual(code, clean))
+      destTargetOptions.length > 0 &&
+      !destTargetOptions.some(code => codesEqual(code, clean))
     ) {
       Alert.alert(
-        'Wrong warehouse',
-        `Destination warehouse must be ${destWarehouseOptions.join(' / ')}.`,
+        `Wrong ${destTargetNoun}`,
+        `Destination ${destTargetNoun} must be ${destTargetOptions.join(' / ')}.`,
       );
       return;
     }
@@ -645,9 +1271,12 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
   };
 
   const handleValidateDestBin = async (raw: string) => {
-    if (!activeLine || !order || !materialsComplete) return;
-    if (isWarehouse && !selectedDestWarehouse) {
-      Alert.alert('Validation', 'Select destination warehouse first.');
+    if (!activeLine || !order || !hasScannedMaterials) return;
+    if (isInterFacility && !selectedDestWarehouse) {
+      Alert.alert(
+        'Validation',
+        `Select destination ${destTargetNoun} first.`,
+      );
       return;
     }
     if (isBin && !activeRouteGroup) return;
@@ -709,10 +1338,28 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       setValidatedDestBin(clean);
       setConfirmMaterialInput('');
       setLastConfirmedMaterial('');
+      // Bin: keep qty/serials collected under Material; only re-confirm.
+      // WH/Plant: clear serials so they re-scan after dest.
       setGroupPicks(prev =>
-        prev.map(pick => ({ ...pick, confirmed: false, serials: [] })),
+        prev.map(pick =>
+          isBin
+            ? { ...pick, confirmed: false, confirmedSerials: [] }
+            : { ...pick, confirmed: false, serials: [], confirmedSerials: [] },
+        ),
       );
-      setActiveSerialLineId(null);
+      if (isBin) {
+        const serialFocus =
+          activeGroupPicks.find(
+            pick =>
+              pick.quant.is_serial_managed && pick.serials.length === 0,
+          ) ||
+          [...activeGroupPicks]
+            .reverse()
+            .find(pick => pick.quant.is_serial_managed);
+        setActiveSerialLineId(serialFocus?.lineId || null);
+      } else {
+        setActiveSerialLineId(null);
+      }
     } catch (err: any) {
       setValidatedDestBin('');
       Alert.alert(
@@ -725,7 +1372,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
   };
 
   const persistGroupScans = useCallback(
-    async (picks: GroupPick[]) => {
+    async (picks: GroupPick[], destOverride?: string) => {
       if (
         savingScanRef.current ||
         !order ||
@@ -735,11 +1382,23 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
         return false;
       }
       if (isBin && !validatedDestBin) return false;
-      if (isWarehouse && !selectedDestWarehouse) return false;
+      const destCode = String(
+        destOverride || selectedDestWarehouse || destTargetOptions[0] || '',
+      )
+        .trim()
+        .toUpperCase();
+      if (isInterFacility && !destCode) return false;
+      if (isInterFacility && destCode && destCode !== selectedDestWarehouse) {
+        setSelectedDestWarehouse(destCode);
+      }
 
       for (const pick of picks) {
         if (!pick.confirmed) return false;
-        if (pick.quant.is_serial_managed && pick.serials.length !== pick.quantity) {
+        if (pick.quantity <= 0) return false;
+        if (
+          pick.quant.is_serial_managed &&
+          pick.serials.length !== pick.quantity
+        ) {
           return false;
         }
       }
@@ -792,15 +1451,18 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
               .filter(pick => !savedLineIds.includes(pick.lineId))
               .map(pick =>
                 pick.lineId === failed.lineId
-                  ? { ...pick, confirmed: false, serials: [] }
+                  ? {
+                      ...pick,
+                      confirmed: false,
+                      serials: [],
+                      confirmedSerials: [],
+                    }
                   : pick,
               ),
           );
           setValidatedDestBin('');
           setDestBinInput('');
-          if (isWarehouse) {
-            setSelectedDestWarehouse('');
-          }
+          // Keep Dest WH/Plant selected so Submit stays enabled for already-saved scans.
           setConfirmMaterialInput('');
           setActiveSerialLineId(null);
 
@@ -810,8 +1472,8 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             lower.includes('insufficient') ||
             lower.includes('available') ||
             lower.includes('quantity');
-          const retryHint = isWarehouse
-            ? 'Re-select destination warehouse and confirm the remaining materials.'
+          const retryHint = isInterFacility
+            ? 'Continue with remaining materials, then submit.'
             : 'Re-scan destination and confirm the remaining materials.';
           Alert.alert(
             stockRelated ? 'Stock not available' : 'Scan failed',
@@ -827,8 +1489,16 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
 
         if (updated) {
           setOrder(updated);
-          resetScanState();
-          selectNextOpenLine(updated, lineIds);
+          // WH/Plant submit continues to dispatch in the caller — don't wipe UI yet.
+          if (!isInterFacility) {
+            resetScanState();
+            selectNextOpenLine(updated, lineIds);
+          } else {
+            // Drop local picks that are now server PENDING so Ready count stays correct.
+            setGroupPicks(prev =>
+              prev.filter(pick => !savedLineIds.includes(pick.lineId)),
+            );
+          }
         }
         return true;
       } catch (err: any) {
@@ -842,9 +1512,6 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
         );
         setValidatedDestBin('');
         setDestBinInput('');
-        if (isWarehouse) {
-          setSelectedDestWarehouse('');
-        }
         setConfirmMaterialInput('');
         setActiveSerialLineId(null);
         return false;
@@ -859,7 +1526,9 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       validatedDestBin,
       selectedDestWarehouse,
       isBin,
-      isWarehouse,
+      isInterFacility,
+      destTargetNoun,
+      destTargetOptions,
       postActionLabel,
       resetScanState,
       selectNextOpenLine,
@@ -871,7 +1540,129 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     if (!destValidated || activeGroupPicks.length === 0) return;
     try {
       setConfirmMaterialLoading(true);
-      const materialCode = extractMaterialCode(raw).toUpperCase();
+      const snCandidate = parseScannedSerial(raw).trim().toUpperCase();
+      const materialFromLabel = extractMaterialCode(raw).toUpperCase();
+
+      // --- Bin serial: re-scan each Material serial one-by-one (not whole qty). ---
+      if (isBin && snCandidate) {
+        const serialPick = activeGroupPicks.find(
+          pick =>
+            !pick.confirmed &&
+            pick.quant.is_serial_managed &&
+            pick.serials.some(sn => codesEqual(sn, snCandidate)),
+        );
+
+        if (!serialPick) {
+          const looksLikeSerial =
+            /^SN[-_]/i.test(snCandidate) ||
+            sourceSerials.some(row =>
+              serialRecordMatches(row, snCandidate),
+            );
+          if (looksLikeSerial) {
+            const alreadyOnConfirmed = activeGroupPicks.some(
+              pick =>
+                pick.confirmed &&
+                pick.serials.some(sn => codesEqual(sn, snCandidate)),
+            );
+            const alreadyReconfirmed = activeGroupPicks.some(pick =>
+              (pick.confirmedSerials || []).some(sn =>
+                codesEqual(sn, snCandidate),
+              ),
+            );
+            if (alreadyReconfirmed || alreadyOnConfirmed) {
+              Alert.alert(
+                'Already confirmed',
+                `Serial ${snCandidate} is already confirmed.`,
+              );
+            } else {
+              Alert.alert(
+                'Serial mismatch',
+                `Scan a serial that was scanned under Material. Got ${snCandidate}.`,
+              );
+            }
+            return;
+          }
+          // Not a serial label — fall through to material/batch confirm.
+        } else {
+          if (
+            (serialPick.confirmedSerials || []).some(sn =>
+              codesEqual(sn, snCandidate),
+            )
+          ) {
+            Alert.alert(
+              'Already confirmed',
+              `Serial ${snCandidate} is already confirmed for ${serialPick.material_code}.`,
+            );
+            return;
+          }
+
+          if (serialPick.serials.length === 0 || serialPick.quantity <= 0) {
+            Alert.alert(
+              'Serial required',
+              `Scan serials under Material first for ${serialPick.material_code}.`,
+            );
+            return;
+          }
+
+          const nextConfirmedSerials = [
+            ...(serialPick.confirmedSerials || []),
+            snCandidate,
+          ];
+          const serialsFullyConfirmed =
+            nextConfirmedSerials.length === serialPick.serials.length;
+          const nextPicks = groupPicks.map(pick =>
+            pick.lineId === serialPick.lineId
+              ? {
+                  ...pick,
+                  confirmedSerials: nextConfirmedSerials,
+                  confirmed: serialsFullyConfirmed,
+                }
+              : pick,
+          );
+          const nextActive = nextPicks.filter(pick =>
+            openLineIdSet.has(pick.lineId),
+          );
+          setGroupPicks(nextPicks);
+          setLastConfirmedMaterial(snCandidate);
+
+          const stillNeedSerialsOnThis = !serialsFullyConfirmed;
+          const stillNeedOtherMaterials = nextActive.some(
+            pick => pick.lineId !== serialPick.lineId && !pick.confirmed,
+          );
+          // Clear for next SN; keep last SN only when everything is confirmed.
+          setConfirmMaterialInput(
+            stillNeedSerialsOnThis || stillNeedOtherMaterials
+              ? ''
+              : snCandidate,
+          );
+
+          if (!serialsFullyConfirmed) {
+            return;
+          }
+
+          const ready =
+            nextActive.length > 0 &&
+            nextActive.every(row => row.confirmed) &&
+            nextActive.every(
+              row =>
+                row.quantity > 0 &&
+                (row.quant.is_serial_managed
+                  ? row.serials.length === row.quantity &&
+                    (row.confirmedSerials || []).length ===
+                      row.serials.length
+                  : true),
+            );
+          if (ready) {
+            await persistGroupScans(nextActive);
+          }
+          return;
+        }
+      }
+
+      // --- Batch / standard (or WH): confirm by material / batch label. ---
+      const materialCode = materialFromLabel;
+      const displayCode = materialCode;
+
       const pickIndex = activeGroupPicks.findIndex(
         pick =>
           codesEqual(pick.material_code, materialCode) && !pick.confirmed,
@@ -885,34 +1676,70 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
           already ? 'Already confirmed' : 'Material mismatch',
           already
             ? `Material ${materialCode} is already confirmed. Scan a remaining material.`
-            : `Scan a remaining material from this group. Got ${materialCode || '—'}.`,
+            : `Scan a remaining material from this group. Got ${
+                displayCode || materialCode || '—'
+              }.`,
         );
         return;
       }
 
-      const targetId = activeGroupPicks[pickIndex].lineId;
+      const targetPick = activeGroupPicks[pickIndex];
+      const targetId = targetPick.lineId;
+
+      // Bin serial materials cannot be confirmed with a material label alone.
+      if (isBin && targetPick.quant.is_serial_managed) {
+        Alert.alert(
+          'Confirm serials',
+          `Re-scan each serial for ${targetPick.material_code} (${
+            (targetPick.confirmedSerials || []).length
+          }/${targetPick.serials.length}).`,
+        );
+        return;
+      }
+
+      if (
+        isBin &&
+        targetPick.quant.is_serial_managed &&
+        targetPick.quantity <= 0
+      ) {
+        Alert.alert(
+          'Serial required',
+          `Scan at least one serial for ${targetPick.material_code} under Material.`,
+        );
+        setActiveSerialLineId(targetPick.lineId);
+        return;
+      }
+
       const nextPicks = groupPicks.map(pick =>
         pick.lineId === targetId ? { ...pick, confirmed: true } : pick,
       );
       const nextActive = nextPicks.filter(pick => openLineIdSet.has(pick.lineId));
+      const stillNeedConfirm = nextActive.some(
+        pick => pick.lineId !== targetId && !pick.confirmed,
+      );
       setGroupPicks(nextPicks);
-      setConfirmMaterialInput('');
-      setLastConfirmedMaterial(materialCode);
+      setConfirmMaterialInput(stillNeedConfirm ? '' : displayCode || materialCode);
+      setLastConfirmedMaterial(displayCode || materialCode);
 
       const pick = nextActive.find(row => row.lineId === targetId);
       if (!pick) return;
+
       if (pick.quant.is_serial_managed) {
-        setActiveSerialLineId(pick.lineId);
-        return;
+        if (pick.serials.length !== pick.quantity || pick.quantity <= 0) {
+          setActiveSerialLineId(pick.lineId);
+          return;
+        }
       }
 
       const ready =
-        nextActive.length === routeGroupLines.length &&
+        nextActive.length > 0 &&
         nextActive.every(row => row.confirmed) &&
-        nextActive.every(row =>
-          row.quant.is_serial_managed
-            ? row.serials.length === row.quantity
-            : true,
+        nextActive.every(
+          row =>
+            row.quantity > 0 &&
+            (row.quant.is_serial_managed
+              ? row.serials.length === row.quantity
+              : true),
         );
       if (ready) {
         await persistGroupScans(nextActive);
@@ -941,50 +1768,88 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       }
       return;
     }
-    if (pick.serials.length >= pick.quantity) {
+
+    const line = routeGroupLines.find(item => item.id === pick.lineId);
+    const openQty = line ? lineOpenScanQuantity(line) : pick.quantity;
+    // Inline serial flow: each serial +1 qty up to open/available.
+    const maxQty = usesInlineSerialFlow
+      ? Math.max(
+          0,
+          Math.min(
+            openQty,
+            availableForMaterial(sourceQuants, pick.material_code) || openQty,
+          ),
+        )
+      : pick.quantity;
+    if (pick.serials.length >= maxQty) {
       if (!continuous) {
         Alert.alert(
           'Quantity complete',
-          `Scan exactly ${pick.quantity} serials for ${pick.material_code}.`,
+          `Open quantity for ${pick.material_code} is ${formatOpenQty(
+            maxQty,
+            pick.uom,
+          )}.`,
         );
       }
       return;
     }
 
     const nextSerials = [...pick.serials, upper];
-    const serialsComplete = nextSerials.length === pick.quantity;
+    const nextQty = usesInlineSerialFlow ? nextSerials.length : pick.quantity;
+    const atOpenMax = nextSerials.length >= maxQty && nextQty > 0;
+    const serialsComplete = usesInlineSerialFlow
+      ? atOpenMax
+      : nextSerials.length === nextQty && nextQty > 0;
     const nextPicks = groupPicks.map(row =>
       row.lineId === activeSerialLineId
         ? {
             ...row,
             serials: nextSerials,
-            confirmed: isWarehouse && serialsComplete ? true : row.confirmed,
+            quantity: nextQty,
+            // WH/Plant: ready to submit once ≥1 serial; Bin waits for Confirm Material.
+            confirmed: isInterFacility
+              ? nextSerials.length > 0
+              : false,
+            confirmedSerials: usesInlineSerialFlow
+              ? []
+              : row.confirmedSerials || [],
           }
         : row,
     );
     const nextActive = nextPicks.filter(row => openLineIdSet.has(row.lineId));
     setGroupPicks(nextPicks);
 
-    if (serialsComplete) {
-      const nextSerialLine = nextActive.find(
-        row =>
-          row.quant.is_serial_managed &&
-          row.serials.length < row.quantity,
-      );
-      setActiveSerialLineId(nextSerialLine?.lineId || null);
+    if (serialsComplete || (usesInlineSerialFlow && nextSerials.length > 0)) {
+      const nextSerialLine = nextActive.find(row => {
+        if (!row.quant.is_serial_managed) return false;
+        const otherLine = routeGroupLines.find(item => item.id === row.lineId);
+        const otherOpen = otherLine ? lineOpenScanQuantity(otherLine) : 0;
+        const otherAvail = availableForMaterial(
+          sourceQuants,
+          row.material_code,
+        );
+        const otherMax = Math.max(
+          0,
+          Math.min(otherOpen, otherAvail > 0 ? otherAvail : otherOpen),
+        );
+        return row.serials.length < otherMax;
+      });
+      setActiveSerialLineId(nextSerialLine?.lineId || activeSerialLineId);
 
-      // BIN auto-saves after confirm+serials; WH waits for Confirm Transfer.
-      if (isWarehouse) {
+      // BIN auto-saves after confirm+serials; WH/Plant wait for Submit Transfer.
+      if (isInterFacility) {
         return;
       }
 
       const ready =
-        nextActive.length === routeGroupLines.length &&
+        nextActive.length > 0 &&
         nextActive.every(row => row.confirmed) &&
-        nextActive.every(row =>
-          row.quant.is_serial_managed
-            ? row.serials.length === row.quantity
-            : true,
+        nextActive.every(
+          row =>
+            row.quantity > 0 &&
+            (row.quant.is_serial_managed
+              ? row.serials.length === row.quantity
+              : true),
         );
       if (ready) {
         await persistGroupScans(nextActive);
@@ -995,29 +1860,53 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
   const handleRemoveSerial = (serialCode: string) => {
     if (!activeSerialLineId) return;
     setGroupPicks(prev =>
-      prev.map(row =>
-        row.lineId === activeSerialLineId
-          ? { ...row, serials: row.serials.filter(s => s !== serialCode) }
-          : row,
-      ),
+      prev.map(row => {
+        if (row.lineId !== activeSerialLineId) return row;
+        const serials = row.serials.filter(s => s !== serialCode);
+        return {
+          ...row,
+          serials,
+          quantity: usesInlineSerialFlow ? serials.length : row.quantity,
+          confirmed: isInterFacility ? serials.length > 0 : false,
+          confirmedSerials: (row.confirmedSerials || []).filter(
+            sn => !codesEqual(sn, serialCode),
+          ),
+        };
+      }),
     );
   };
 
-  const whGroupReady =
-    isWarehouse &&
-    materialsComplete &&
-    activeGroupPicks.length > 0 &&
-    activeGroupPicks.every(pick =>
-      pick.quant.is_serial_managed
-        ? pick.serials.length === pick.quantity
-        : true,
-    );
+  // WH/Plant: local scans ready to persist (serials complete / non-serial auto-confirmed).
+  const localReadyPicks = useMemo(
+    () =>
+      isInterFacility
+        ? activeGroupPicks.filter(pick =>
+            pick.quant.is_serial_managed
+              ? pick.confirmed &&
+                pick.serials.length > 0 &&
+                pick.serials.length === pick.quantity
+              : pick.confirmed,
+          )
+        : [],
+    [isInterFacility, activeGroupPicks],
+  );
 
-  const canPostConfirm = isWarehouse
+  const interGroupReady =
+    isInterFacility &&
+    localReadyPicks.length > 0 &&
+    localReadyPicks.length === activeGroupPicks.length;
+
+  // Saved PENDING scans + newly scanned local picks waiting for Submit.
+  const readySubmitCount = pendingScans.length + localReadyPicks.length;
+
+  const canPostConfirm = isInterFacility
     ? !savingScan &&
       !confirmLoading &&
-      Boolean(selectedDestWarehouse) &&
-      (pendingScans.length > 0 || whGroupReady)
+      readySubmitCount > 0 &&
+      // Dest is only required when we still need to persist local picks.
+      (pendingScans.length > 0
+        ? true
+        : Boolean(selectedDestWarehouse) || destTargetOptions.length > 0)
     : pendingScans.length > 0 && !savingScan && !confirmLoading;
 
   const activeSerialPick = activeGroupPicks.find(
@@ -1027,13 +1916,16 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
   const handlePostConfirm = async () => {
     if (!order) return;
 
-    if (isWarehouse) {
+    if (isInterFacility) {
       if (!selectedDestWarehouse) {
-        Alert.alert('Validation', 'Select destination warehouse first.');
+        Alert.alert(
+          'Validation',
+          `Select destination ${destTargetNoun} first.`,
+        );
         return;
       }
-      if (!whGroupReady && pendingScans.length === 0) {
-        Alert.alert('Validation', 'Scan all materials before confirming.');
+      if (!interGroupReady && pendingScans.length === 0) {
+        Alert.alert('Validation', 'Scan at least one material before submitting.');
         return;
       }
 
@@ -1042,12 +1934,24 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
         setReadyConfirmOpen(false);
 
         let working = order;
-        if (whGroupReady) {
+        if (interGroupReady) {
+          const destCode = String(
+            selectedDestWarehouse || destTargetOptions[0] || '',
+          )
+            .trim()
+            .toUpperCase();
+          if (!destCode) {
+            Alert.alert(
+              'Validation',
+              `Select destination ${destTargetNoun} first.`,
+            );
+            return;
+          }
           const picks = activeGroupPicks.map(pick => ({
             ...pick,
             confirmed: true,
           }));
-          const saved = await persistGroupScans(picks);
+          const saved = await persistGroupScans(picks, destCode);
           if (!saved) {
             return;
           }
@@ -1080,7 +1984,9 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
           'Submit Failed',
           toAlertString(
             err?.response?.data?.detail,
-            'Failed to submit warehouse transfer.',
+            isPlant
+              ? 'Failed to submit plant transfer.'
+              : 'Failed to submit warehouse transfer.',
           ),
         );
         await load();
@@ -1165,7 +2071,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     if (
       !stillOpen ||
       order?.status === 'COMPLETED' ||
-      (isWarehouse && order?.status === 'IN_TRANSIT' && !stillOpen)
+      (isInterFacility && order?.status === 'IN_TRANSIT' && !stillOpen)
     ) {
       navigation.goBack();
       return;
@@ -1215,7 +2121,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     );
   }
 
-  // Plant / storage-location keep a simple read-only detail for now.
+  // Storage-location keeps a simple read-only detail for now.
   if (!isScanFlow) {
     return (
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -1274,10 +2180,16 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
           {activeRouteGroup ? (
             <DetailFieldRow label="Planned">
               <DetailValue>
-                {isWarehouse
-                  ? `${order.source_warehouse_code || '—'} → ${
-                      order.destination_warehouse_code || '—'
-                    }`
+                {isInterFacility
+                  ? isPlant
+                    ? `${order.source_warehouse_code || '—'} → ${
+                        order.destination_plant_code ||
+                        order.destination_warehouse_code ||
+                        '—'
+                      }`
+                    : `${order.source_warehouse_code || '—'} → ${
+                        order.destination_warehouse_code || '—'
+                      }`
                   : `${activeRouteGroup.source} → ${activeRouteGroup.dest}`}
               </DetailValue>
             </DetailFieldRow>
@@ -1303,6 +2215,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                   if (validatedSourceBin && text !== validatedSourceBin) {
                     setValidatedSourceBin('');
                     setSourceQuants([]);
+                    setSourceSerials([]);
                     resetDownstreamFromSource();
                   }
                 }}
@@ -1332,13 +2245,24 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                 showClear={false}
                 neutral
                 compact
-                value={materialInput}
+                value={materialFieldValue}
                 placeholder={
-                  materialsComplete ? 'All scanned' : 'Scan material'
+                  canScanMoreSerials && serialProgress
+                    ? `Scan serial (${serialProgress.scanned}/${serialProgress.max})`
+                    : materialsComplete && !canScanMoreSerials
+                      ? materialFieldValue || 'All scanned'
+                      : 'Scan material'
                 }
-                validated={materialsComplete}
-                editable={sourceValidated && !materialsComplete && !materialLoading}
-                active={sourceValidated && !materialsComplete}
+                validated={
+                  materialsComplete &&
+                  !canScanMoreSerials &&
+                  Boolean(materialFieldValue)
+                }
+                editable={materialScanEnabled}
+                active={
+                  materialScanEnabled &&
+                  (!materialsComplete || canScanMoreSerials)
+                }
                 onChangeText={setMaterialInput}
                 onScan={handleValidateMaterial}
                 right={
@@ -1351,7 +2275,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
               />
               <CameraScanButton
                 onPress={() => setScannerTarget('material')}
-                disabled={!sourceValidated || materialsComplete || materialLoading}
+                disabled={!materialScanEnabled}
                 label=""
                 compact
               />
@@ -1375,21 +2299,27 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                   <Text style={styles.progressLink}>View details</Text>
                 </TouchableOpacity>
               </View>
+              {serialProgress && canScanMoreSerials ? (
+                <Text style={styles.progressHint} numberOfLines={1}>
+                  {serialProgress.material_code}: serial{' '}
+                  {serialProgress.scanned}/{serialProgress.max}
+                </Text>
+              ) : null}
             </View>
           ) : null}
 
-          {isWarehouse ? (
-            <DetailFieldRow label="Dest. WH">
+          {isInterFacility ? (
+            <DetailFieldRow label={destTargetLabel}>
               <TouchableOpacity
                 style={[
                   styles.dropdownTrigger,
                   selectedDestWarehouse
                     ? styles.dropdownTriggerValidated
                     : null,
-                  !materialsComplete && styles.dropdownTriggerDisabled,
+                  !canSelectDestTarget && styles.dropdownTriggerDisabled,
                 ]}
                 activeOpacity={0.75}
-                disabled={!materialsComplete}
+                disabled={!canSelectDestTarget}
                 onPress={() => setDestWhPickerOpen(true)}>
                 <Text
                   style={[
@@ -1398,9 +2328,9 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                   ]}
                   numberOfLines={1}>
                   {selectedDestWarehouse ||
-                    (destWarehouseOptions[0]
-                      ? `Select ${destWarehouseOptions[0]}`
-                      : 'Select destination warehouse')}
+                    (destTargetOptions[0]
+                      ? `Select ${destTargetOptions[0]}`
+                      : `Select destination ${destTargetNoun}`)}
                 </Text>
                 <Text style={styles.dropdownChevron}>▾</Text>
               </TouchableOpacity>
@@ -1421,22 +2351,34 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                       : 'Scan destination'
                   }
                   validated={destValidated}
-                  editable={materialsComplete && !destLoading}
-                  active={materialsComplete}
+                  editable={hasScannedMaterials && !destLoading}
+                  active={hasScannedMaterials}
                   onChangeText={text => {
                     setDestBinInput(text);
                     if (validatedDestBin && text !== validatedDestBin) {
                       setValidatedDestBin('');
                       setConfirmMaterialInput('');
                       setLastConfirmedMaterial('');
+                      // Bin: keep Material serials/qty; only re-confirm after new dest.
                       setGroupPicks(prev =>
-                        prev.map(pick => ({
-                          ...pick,
-                          confirmed: false,
-                          serials: [],
-                        })),
+                        prev.map(pick =>
+                          isBin
+                            ? {
+                                ...pick,
+                                confirmed: false,
+                                confirmedSerials: [],
+                              }
+                            : {
+                                ...pick,
+                                confirmed: false,
+                                serials: [],
+                                confirmedSerials: [],
+                              },
+                        ),
                       );
-                      setActiveSerialLineId(null);
+                      if (!isBin) {
+                        setActiveSerialLineId(null);
+                      }
                     }
                   }}
                   onScan={handleValidateDestBin}
@@ -1450,7 +2392,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                 />
                 <CameraScanButton
                   onPress={() => setScannerTarget('dest_bin')}
-                  disabled={!materialsComplete || destLoading}
+                  disabled={!hasScannedMaterials || destLoading}
                   label=""
                   compact
                 />
@@ -1458,7 +2400,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             </DetailFieldRow>
           )}
 
-          {!isWarehouse ? (
+          {!isInterFacility ? (
             <>
               <DetailFieldRow label="Confirm Material">
                 <View style={styles.scanFieldGroup}>
@@ -1468,13 +2410,20 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                     showClear={false}
                     neutral
                     compact
-                    value={confirmMaterialInput}
+                    value={confirmFieldValue}
                     placeholder={
                       allMaterialsConfirmed
-                        ? 'All confirmed'
-                        : `Confirm (${confirmedCount}/${totalLineCount})`
+                        ? confirmFieldValue || 'All confirmed'
+                        : binConfirmSerialProgress
+                          ? `Confirm serial (${binConfirmSerialProgress.scanned}/${binConfirmSerialProgress.max})`
+                          : `Confirm (${confirmedCount}/${Math.max(
+                              activeGroupPicks.length,
+                              1,
+                            )})`
                     }
-                    validated={allMaterialsConfirmed}
+                    validated={
+                      allMaterialsConfirmed && Boolean(confirmFieldValue)
+                    }
                     editable={
                       destValidated &&
                       !allMaterialsConfirmed &&
@@ -1507,11 +2456,11 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                 </View>
               </DetailFieldRow>
 
-              {destValidated && materialsComplete ? (
+              {destValidated && hasScannedMaterials ? (
                 <View style={styles.progressBlock}>
                   <View style={styles.progressHeader}>
                     <Text style={styles.progressTitle}>
-                      Confirmed {confirmedCount}/{totalLineCount}
+                      Confirmed {confirmedCount}/{activeGroupPicks.length}
                     </Text>
                     <TouchableOpacity
                       onPress={() => {
@@ -1526,7 +2475,13 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                       <Text style={styles.progressLink}>View</Text>
                     </TouchableOpacity>
                   </View>
-                  {lastConfirmedMaterial && !allMaterialsConfirmed ? (
+                  {binConfirmSerialProgress ? (
+                    <Text style={styles.progressHint} numberOfLines={1}>
+                      {binConfirmSerialProgress.material_code}: confirm serial{' '}
+                      {binConfirmSerialProgress.scanned}/
+                      {binConfirmSerialProgress.max}
+                    </Text>
+                  ) : lastConfirmedMaterial && !allMaterialsConfirmed ? (
                     <Text style={styles.progressHint} numberOfLines={1}>
                       Last confirmed: {lastConfirmedMaterial}
                     </Text>
@@ -1541,7 +2496,8 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             </>
           ) : null}
 
-          {activeSerialPick ? (
+          {/* Serials are scanned in Material for Bin / WH / Plant — no extra Serial box. */}
+          {false && activeSerialPick ? (
             <>
               <DetailFieldRow label="Serial">
                 <View style={styles.scanFieldGroup}>
@@ -1604,11 +2560,11 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             </View>
           ) : null}
 
-          {pendingScans.length > 0 ? (
+          {readySubmitCount > 0 ? (
             <View style={styles.readyBlock}>
               <View style={styles.readyHeader}>
                 <Text style={styles.readyTitle}>
-                  Ready to {postActionLabel.toLowerCase()} ({pendingScans.length})
+                  Saved pending ({readySubmitCount}) · {postActionLabel}
                 </Text>
                 <TouchableOpacity
                   onPress={() => setReadyConfirmOpen(true)}
@@ -1621,8 +2577,8 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
 
           <ConfirmActionButton
             title={
-              pendingScans.length > 0
-                ? `${postActionLabel} (${pendingScans.length})`
+              readySubmitCount > 0
+                ? `${postActionLabel} (${readySubmitCount})`
                 : postActionLabel
             }
             onPress={() => void handlePostConfirm()}
@@ -1643,7 +2599,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
           <Pressable style={styles.pickerSheet} onPress={e => e.stopPropagation()}>
             <View style={styles.pickerHeader}>
               <Text style={styles.pickerTitle}>
-                {isWarehouse ? 'Select Source Bin' : 'Select Line Item'}
+                {isInterFacility ? 'Select Source Bin' : 'Select Line Item'}
               </Text>
               <TouchableOpacity onPress={() => setLinePickerOpen(false)}>
                 <Text style={styles.pickerCloseText}>Close</Text>
@@ -1727,7 +2683,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                     materialsDetailTab === 'remaining' &&
                       styles.materialsTabTextActive,
                   ]}>
-                  Remaining ({remainingGroupLines.length})
+                  Remaining ({remainingMaterialRows.length})
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -1750,27 +2706,29 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
               style={styles.materialsList}
               keyboardShouldPersistTaps="handled">
               {materialsDetailTab === 'remaining' ? (
-                remainingGroupLines.length === 0 ? (
+                remainingMaterialRows.length === 0 ? (
                   <Text style={styles.pickerEmptyText}>
                     All materials scanned
                   </Text>
                 ) : (
-                  remainingGroupLines.map(line => {
-                    const available = availableForMaterial(
-                      sourceQuants,
-                      line.material_code,
-                    );
-                    const needed = lineOpenScanQuantity(line);
-                    const short = available < needed;
+                  remainingMaterialRows.map(row => {
+                    const short = row.available < row.openQty;
                     return (
-                      <View key={line.id} style={styles.materialsRow}>
+                      <View key={row.lineId} style={styles.materialsRow}>
                         <Text style={styles.materialsRowTitle} numberOfLines={1}>
-                          {line.material_code}
+                          {row.material_code}
                         </Text>
                         <Text style={styles.materialsRowMeta}>
-                          Need {formatOpenQty(needed, line.uom)} · Avail{' '}
-                          {formatOpenQty(available, line.uom)}
-                          {short ? ' · low stock' : ''}
+                          {row.kind === 'serial_left'
+                            ? `Serial left ${formatOpenQty(
+                                row.openQty,
+                                row.uom,
+                              )} · scanned ${row.serialScanned}/${row.serialMax}`
+                            : `Open ${formatOpenQty(row.openQty, row.uom)} · Avail ${formatOpenQty(
+                                row.available,
+                                row.uom,
+                              )}`}
+                          {row.kind === 'line' && short ? ' · low stock' : ''}
                         </Text>
                       </View>
                     );
@@ -1779,17 +2737,45 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
               ) : activeGroupPicks.length === 0 ? (
                 <Text style={styles.pickerEmptyText}>No materials scanned yet</Text>
               ) : (
-                activeGroupPicks.map(pick => (
-                  <View key={pick.lineId} style={styles.materialsRow}>
-                    <Text style={styles.materialsRowTitleDone} numberOfLines={1}>
-                      ✓ {pick.material_code}
-                    </Text>
-                    <Text style={styles.materialsRowMeta}>
-                      {formatOpenQty(pick.quantity, pick.uom)}
-                      {pick.confirmed ? ' · confirmed' : ' · pending confirm'}
-                    </Text>
-                  </View>
-                ))
+                activeGroupPicks.map(pick => {
+                  const line = routeGroupLines.find(
+                    item => item.id === pick.lineId,
+                  );
+                  const openQty = line
+                    ? lineOpenScanQuantity(line)
+                    : pick.quantity;
+                  const serialMax = pick.quant.is_serial_managed
+                    ? Math.max(openQty, pick.serials.length)
+                    : 0;
+                  return (
+                    <View key={pick.lineId} style={styles.materialsRow}>
+                      <Text
+                        style={styles.materialsRowTitleDone}
+                        numberOfLines={1}>
+                        ✓ {pick.material_code}
+                      </Text>
+                      <Text style={styles.materialsRowMeta}>
+                        {pick.quant.is_serial_managed
+                          ? `${formatOpenQty(pick.quantity, pick.uom)} · serial ${
+                              pick.serials.length
+                            }/${serialMax}`
+                          : formatOpenQty(pick.quantity, pick.uom)}
+                        {pick.confirmed
+                          ? ' · confirmed'
+                          : ' · pending confirm'}
+                      </Text>
+                      {usesInlineSerialFlow &&
+                      pick.quant.is_serial_managed &&
+                      pick.serials.length > 0 ? (
+                        <Text
+                          style={styles.materialsRowSerials}
+                          numberOfLines={3}>
+                          {pick.serials.join(', ')}
+                        </Text>
+                      ) : null}
+                    </View>
+                  );
+                })
               )}
             </ScrollView>
           </Pressable>
@@ -1809,7 +2795,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             onPress={e => e.stopPropagation()}>
             <View style={styles.pickerHeader}>
               <Text style={styles.pickerTitle}>
-                Confirm ({confirmedCount}/{totalLineCount})
+                Confirm ({confirmedCount}/{Math.max(activeGroupPicks.length, 1)})
               </Text>
               <TouchableOpacity onPress={() => setConfirmDetailOpen(false)}>
                 <Text style={styles.pickerCloseText}>Close</Text>
@@ -1901,7 +2887,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             onPress={e => e.stopPropagation()}>
             <View style={styles.pickerHeader}>
               <Text style={styles.pickerTitle}>
-                Ready to {postActionLabel.toLowerCase()} ({pendingScans.length})
+                Saved pending ({readySubmitCount})
               </Text>
               <TouchableOpacity onPress={() => setReadyConfirmOpen(false)}>
                 <Text style={styles.pickerCloseText}>Close</Text>
@@ -1910,33 +2896,58 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             <ScrollView
               style={styles.materialsList}
               keyboardShouldPersistTaps="handled">
-              {pendingScans.length === 0 ? (
+              {readySubmitCount === 0 ? (
                 <Text style={styles.pickerEmptyText}>No saved scans</Text>
               ) : (
-                pendingScans.map(scan => (
-                  <View key={scan.id} style={styles.readyModalRow}>
-                    <View style={styles.readyTextWrap}>
-                      <Text style={styles.readyMaterial} numberOfLines={1}>
-                        {scan.material_code}
-                      </Text>
-                      <Text style={styles.readyMeta} numberOfLines={1}>
-                        {isWarehouse
-                          ? `${scan.source_bin_code} → ${
-                              order.destination_warehouse_code || '—'
-                            }`
-                          : `${scan.source_bin_code} → ${
-                              scan.destination_bin_code || '—'
-                            }`}
-                      </Text>
-                      <Text style={styles.readyMeta}>
-                        {formatOpenQty(Number(scan.quantity) || 0, scan.uom)}
-                      </Text>
+                <>
+                  {pendingScans.map(scan => (
+                    <View key={scan.id} style={styles.readyModalRow}>
+                      <View style={styles.readyTextWrap}>
+                        <Text style={styles.readyMaterial} numberOfLines={1}>
+                          {scan.material_code}
+                        </Text>
+                        <Text style={styles.readyMeta} numberOfLines={1}>
+                          {isInterFacility
+                            ? `${scan.source_bin_code} → ${
+                                isPlant
+                                  ? order.destination_plant_code ||
+                                    order.destination_warehouse_code ||
+                                    '—'
+                                  : order.destination_warehouse_code || '—'
+                              }`
+                            : `${scan.source_bin_code} → ${
+                                scan.destination_bin_code || '—'
+                              }`}
+                        </Text>
+                        <Text style={styles.readyMeta}>
+                          {formatOpenQty(Number(scan.quantity) || 0, scan.uom)}
+                        </Text>
+                      </View>
+                      <TouchableOpacity onPress={() => handleDeleteScan(scan.id)}>
+                        <Text style={styles.deleteText}>Remove</Text>
+                      </TouchableOpacity>
                     </View>
-                    <TouchableOpacity onPress={() => handleDeleteScan(scan.id)}>
-                      <Text style={styles.deleteText}>Remove</Text>
-                    </TouchableOpacity>
-                  </View>
-                ))
+                  ))}
+                  {localReadyPicks.map(pick => (
+                    <View key={`local-${pick.lineId}`} style={styles.readyModalRow}>
+                      <View style={styles.readyTextWrap}>
+                        <Text style={styles.readyMaterial} numberOfLines={1}>
+                          {pick.material_code}
+                        </Text>
+                        <Text style={styles.readyMeta} numberOfLines={1}>
+                          {`${validatedSourceBin || '—'} → ${
+                            selectedDestWarehouse ||
+                            destTargetOptions[0] ||
+                            '—'
+                          }`}
+                        </Text>
+                        <Text style={styles.readyMeta}>
+                          {formatOpenQty(pick.quantity, pick.uom)} · pending save
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                </>
               )}
             </ScrollView>
           </Pressable>
@@ -1953,7 +2964,11 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
           onPress={() => setDestWhPickerOpen(false)}>
           <Pressable style={styles.pickerSheet} onPress={e => e.stopPropagation()}>
             <View style={styles.pickerHeader}>
-              <Text style={styles.pickerTitle}>Select Destination Warehouse</Text>
+              <Text style={styles.pickerTitle}>
+                {isPlant
+                  ? 'Select Destination Plant'
+                  : 'Select Destination Warehouse'}
+              </Text>
               <TouchableOpacity onPress={() => setDestWhPickerOpen(false)}>
                 <Text style={styles.pickerCloseText}>Close</Text>
               </TouchableOpacity>
@@ -1961,12 +2976,14 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             <ScrollView
               style={styles.pickerList}
               keyboardShouldPersistTaps="handled">
-              {destWarehouseOptions.length === 0 ? (
+              {destTargetOptions.length === 0 ? (
                 <Text style={styles.pickerEmptyText}>
-                  No destination warehouse on this order
+                  {isPlant
+                    ? 'No destination plant on this order'
+                    : 'No destination warehouse on this order'}
                 </Text>
               ) : (
-                destWarehouseOptions.map(code => {
+                destTargetOptions.map(code => {
                   const selected = codesEqual(code, selectedDestWarehouse);
                   return (
                     <TouchableOpacity
@@ -1976,7 +2993,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                         selected && styles.pickerOptionSelected,
                       ]}
                       activeOpacity={0.75}
-                      onPress={() => handleSelectDestWarehouse(code)}>
+                      onPress={() => handleSelectDestTarget(code)}>
                       <Text
                         style={[
                           styles.pickerOptionText,
@@ -2015,14 +3032,14 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       <SuccessSummaryModal
         visible={success != null}
         title={
-          isWarehouse ? 'Transfer Submitted' : 'Transfer Completed'
+          isInterFacility ? 'Transfer Submitted' : 'Transfer Completed'
         }
         rows={
           success
             ? [
                 { label: 'Order No', value: String(success.orderNo ?? '') },
                 {
-                  label: isWarehouse ? 'Scans dispatched' : 'Scans posted',
+                  label: isInterFacility ? 'Scans dispatched' : 'Scans posted',
                   value: String(success.scanCount ?? ''),
                 },
                 { label: 'Status', value: String(success.status ?? '') },
@@ -2120,16 +3137,25 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.textSecondary,
   },
+  qtyRow: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   qtyInput: {
     width: 96,
     height: 42,
     borderWidth: 1,
+    borderColor: Colors.border,
     borderRadius: Radius.sm,
     paddingHorizontal: 10,
     paddingVertical: 0,
     fontSize: 14,
     fontWeight: '600',
     color: Colors.text,
+    backgroundColor: Colors.surface,
   },
   qtyInputReadOnly: {
     backgroundColor: '#F8FAFC',
@@ -2337,6 +3363,11 @@ const styles = StyleSheet.create({
   materialsRowMeta: {
     marginTop: 2,
     fontSize: 12,
+    color: Colors.textSecondary,
+  },
+  materialsRowSerials: {
+    marginTop: 4,
+    fontSize: 11,
     color: Colors.textSecondary,
   },
   inlineLoadingRow: {
