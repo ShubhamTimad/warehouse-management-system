@@ -28,6 +28,7 @@ import {
 import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
 import { CameraScanButton } from '../../components/scanner/CameraScanButton';
 import { RfidTextField } from '../../components/scanner/RfidTextField';
+import { useWarehouseScanModes } from '../../hooks/useWarehouseScanModes';
 import type { InventoryQuant } from '../../api/binTransferService';
 import type {
   IssueStockCandidate,
@@ -116,6 +117,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
   const [confirmQty, setConfirmQty] = useState('');
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
   const [rfidBinInput, setRfidBinInput] = useState('');
+  const { materialRfidEnabled, binRfidEnabled } = useWarehouseScanModes();
 
   const [scannedSerials, setScannedSerials] = useState<string[]>([]);
   const [serialsExpanded, setSerialsExpanded] = useState(false);
@@ -1085,38 +1087,46 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
           </DetailFieldRow>
 
           <DetailFieldRow label={scanStepLabel}>
-            <TextInput
-              style={[
-                styles.textInput,
-                !selectedLine ? styles.textInputDisabled : styles.textInputActive,
-                trackingType !== 'SERIAL' && materialScanned && styles.textInputVerified,
-              ]}
-              value={materialScanValue}
-              onChangeText={onMaterialInputChange}
-              onSubmitEditing={() => {
-                if (materialScanValue.trim()) {
-                  applyMaterialScan(materialScanValue.trim());
+            <View style={styles.scanFieldGroup}>
+              <RfidTextField
+                style={styles.noMarginField}
+                showLabel={false}
+                showClear={false}
+                neutral
+                compact
+                value={materialScanValue}
+                onChangeText={onMaterialInputChange}
+                onScan={selectedLine ? applyMaterialScan : undefined}
+                placeholder="Scan Material"
+                validated={trackingType !== 'SERIAL' && materialScanned}
+                editable={
+                  Boolean(selectedLine) &&
+                  (trackingType !== 'SERIAL' ||
+                    maxQty === 0 ||
+                    scannedSerials.length < maxQty)
                 }
-              }}
-              placeholder="Scan Material"
-              placeholderTextColor={selectedLine ? Colors.placeholder : '#9CA3AF'}
-              editable={
-                Boolean(selectedLine) &&
-                (trackingType !== 'SERIAL' || maxQty === 0 || scannedSerials.length < maxQty)
-              }
-              autoCapitalize="characters"
-              autoCorrect={false}
-              returnKeyType="done"
-            />
-            <CameraScanButton
-              onPress={() => setScannerTarget('material')}
-              disabled={
-                !selectedLine ||
-                (trackingType === 'SERIAL' && maxQty > 0 && scannedSerials.length >= maxQty)
-              }
-              label=""
-              compact
-            />
+                active={
+                  materialRfidEnabled &&
+                  Boolean(selectedLine) &&
+                  (trackingType !== 'SERIAL' ||
+                    maxQty === 0 ||
+                    scannedSerials.length < maxQty)
+                }
+              />
+              {!materialRfidEnabled ? (
+                <CameraScanButton
+                  onPress={() => setScannerTarget('material')}
+                  disabled={
+                    !selectedLine ||
+                    (trackingType === 'SERIAL' &&
+                      maxQty > 0 &&
+                      scannedSerials.length >= maxQty)
+                  }
+                  label=""
+                  compact
+                />
+              ) : null}
+            </View>
           </DetailFieldRow>
 
           <DetailFieldRow label="Quantity">
@@ -1161,31 +1171,37 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
           </DetailFieldRow>
 
           <DetailFieldRow label="Bin Scan">
-            <RfidTextField
-              style={styles.noMarginField}
-              showLabel={false}
-              neutral
-              compact
-              placeholder="Scan bin"
-              value={rfidBinInput}
-              onChangeText={onRfidInputChange}
-              editable={Boolean(selectedLine)}
-              validated={binScanned}
-              onScan={selectedLine ? applyBinScan : undefined}
-              right={
-                binLoading ? (
-                  <View style={styles.inputSpinnerContainer}>
-                    <ActivityIndicator size="small" color={Colors.primary} />
-                  </View>
-                ) : null
-              }
-            />
-            <CameraScanButton
-              onPress={() => setScannerTarget('bin')}
-              disabled={!selectedLine || binLoading}
-              label=""
-              compact
-            />
+            <View style={styles.scanFieldGroup}>
+              <RfidTextField
+                style={styles.noMarginField}
+                showLabel={false}
+                showClear={false}
+                neutral
+                compact
+                placeholder="Scan bin"
+                value={rfidBinInput}
+                onChangeText={onRfidInputChange}
+                editable={Boolean(selectedLine)}
+                validated={binScanned}
+                onScan={selectedLine ? applyBinScan : undefined}
+                active={binRfidEnabled && Boolean(selectedLine) && !binLoading}
+                right={
+                  binLoading ? (
+                    <View style={styles.inputSpinnerContainer}>
+                      <ActivityIndicator size="small" color={Colors.primary} />
+                    </View>
+                  ) : null
+                }
+              />
+              {!binRfidEnabled ? (
+                <CameraScanButton
+                  onPress={() => setScannerTarget('bin')}
+                  disabled={!selectedLine || binLoading}
+                  label=""
+                  compact
+                />
+              ) : null}
+            </View>
           </DetailFieldRow>
 
           {trackingType === 'SERIAL' && scannedSerials.length > 0 ? (
@@ -1785,7 +1801,15 @@ const styles = StyleSheet.create({
   },
   noMarginField: {
     flex: 1,
+    minWidth: 0,
     marginBottom: 0,
+  },
+  scanFieldGroup: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   inputSpinnerContainer: {
     paddingHorizontal: 6,

@@ -32,6 +32,7 @@ import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModa
 import { CameraScanButton } from '../../components/scanner/CameraScanButton';
 import { RfidTextField } from '../../components/scanner/RfidTextField';
 import { useUserProfile } from '../../hooks/useUserProfile';
+import { useWarehouseScanModes } from '../../hooks/useWarehouseScanModes';
 import { parseScannedQrText } from '../../utils/qr-scan-parser';
 import { Colors, Radius } from '../../constants';
 
@@ -112,6 +113,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
   const [serialsExpanded, setSerialsExpanded] = useState(false);
 
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
+  const { materialRfidEnabled, binRfidEnabled } = useWarehouseScanModes();
   const [linePickerOpen, setLinePickerOpen] = useState(false);
   const [lineSearch, setLineSearch] = useState('');
   const [materialsDetailOpen, setMaterialsDetailOpen] = useState(false);
@@ -1155,6 +1157,12 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
                 }
                 editable={draft && Boolean(selectedBin) && working !== 'bin'}
                 validated={binValidated}
+                active={
+                  binRfidEnabled &&
+                  draft &&
+                  Boolean(selectedBin) &&
+                  working !== 'bin'
+                }
                 right={
                   working === 'bin' ? (
                     <View style={styles.inputSpinnerContainer}>
@@ -1163,12 +1171,14 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
                   ) : null
                 }
               />
-              <CameraScanButton
-                onPress={() => setScannerTarget('bin')}
-                disabled={!draft || !selectedBin || working === 'bin'}
-                label=""
-                compact
-              />
+              {!binRfidEnabled ? (
+                <CameraScanButton
+                  onPress={() => setScannerTarget('bin')}
+                  disabled={!draft || !selectedBin || working === 'bin'}
+                  label=""
+                  compact
+                />
+              ) : null}
             </View>
           </DetailFieldRow>
 
@@ -1216,6 +1226,18 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
                   working !== 'add'
                 }
                 validated={false}
+                active={
+                  materialRfidEnabled &&
+                  draft &&
+                  binValidated &&
+                  (!materialsComplete ||
+                    Boolean(
+                      activeMaterial?.is_serial_managed &&
+                        !isMaterialComplete(activeMaterial),
+                    )) &&
+                  working !== 'material' &&
+                  working !== 'add'
+                }
                 right={
                   working === 'material' || working === 'add' ? (
                     <View style={styles.inputSpinnerContainer}>
@@ -1224,22 +1246,24 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
                   ) : null
                 }
               />
-              <CameraScanButton
-                onPress={() => setScannerTarget('material')}
-                disabled={
-                  !draft ||
-                  !binValidated ||
-                  (materialsComplete &&
-                    !(
-                      activeMaterial?.is_serial_managed &&
-                      !isMaterialComplete(activeMaterial)
-                    )) ||
-                  working === 'material' ||
-                  working === 'add'
-                }
-                label=""
-                compact
-              />
+              {!materialRfidEnabled ? (
+                <CameraScanButton
+                  onPress={() => setScannerTarget('material')}
+                  disabled={
+                    !draft ||
+                    !binValidated ||
+                    (materialsComplete &&
+                      !(
+                        activeMaterial?.is_serial_managed &&
+                        !isMaterialComplete(activeMaterial)
+                      )) ||
+                    working === 'material' ||
+                    working === 'add'
+                  }
+                  label=""
+                  compact
+                />
+              ) : null}
             </View>
           </DetailFieldRow>
 

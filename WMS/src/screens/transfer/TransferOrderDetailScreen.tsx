@@ -34,6 +34,7 @@ import { SuccessSummaryModal } from '../../components/common/SuccessSummaryModal
 import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
 import { CameraScanButton } from '../../components/scanner/CameraScanButton';
 import { RfidTextField } from '../../components/scanner/RfidTextField';
+import { useWarehouseScanModes } from '../../hooks/useWarehouseScanModes';
 import { Colors, Radius } from '../../constants';
 import { matchMaterialScanToQuant } from '../../utils/bin-transfer-shared';
 import {
@@ -274,6 +275,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
   const [lastConfirmedMaterial, setLastConfirmedMaterial] = useState('');
 
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
+  const { materialRfidEnabled, binRfidEnabled } = useWarehouseScanModes();
   const [savingScan, setSavingScan] = useState(false);
   const [confirmLoading, setConfirmLoading] = useState(false);
   const [success, setSuccess] = useState<any | null>(null);
@@ -2220,6 +2222,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                   }
                 }}
                 onScan={handleValidateSourceBin}
+                active={binRfidEnabled && Boolean(activeLine) && !sourceLoading}
                 right={
                   sourceLoading ? (
                     <View style={styles.inputSpinnerContainer}>
@@ -2228,12 +2231,14 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                   ) : null
                 }
               />
-              <CameraScanButton
-                onPress={() => setScannerTarget('source_bin')}
-                disabled={sourceLoading || !activeLine}
-                label=""
-                compact
-              />
+              {!binRfidEnabled ? (
+                <CameraScanButton
+                  onPress={() => setScannerTarget('source_bin')}
+                  disabled={sourceLoading || !activeLine}
+                  label=""
+                  compact
+                />
+              ) : null}
             </View>
           </DetailFieldRow>
 
@@ -2260,6 +2265,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                 }
                 editable={materialScanEnabled}
                 active={
+                  materialRfidEnabled &&
                   materialScanEnabled &&
                   (!materialsComplete || canScanMoreSerials)
                 }
@@ -2273,12 +2279,14 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                   ) : null
                 }
               />
-              <CameraScanButton
-                onPress={() => setScannerTarget('material')}
-                disabled={!materialScanEnabled}
-                label=""
-                compact
-              />
+              {!materialRfidEnabled ? (
+                <CameraScanButton
+                  onPress={() => setScannerTarget('material')}
+                  disabled={!materialScanEnabled}
+                  label=""
+                  compact
+                />
+              ) : null}
             </View>
           </DetailFieldRow>
 
@@ -2352,7 +2360,9 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                   }
                   validated={destValidated}
                   editable={hasScannedMaterials && !destLoading}
-                  active={hasScannedMaterials}
+                  active={
+                    binRfidEnabled && hasScannedMaterials && !destLoading
+                  }
                   onChangeText={text => {
                     setDestBinInput(text);
                     if (validatedDestBin && text !== validatedDestBin) {
@@ -2390,12 +2400,14 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                     ) : null
                   }
                 />
-                <CameraScanButton
-                  onPress={() => setScannerTarget('dest_bin')}
-                  disabled={!hasScannedMaterials || destLoading}
-                  label=""
-                  compact
-                />
+                {!binRfidEnabled ? (
+                  <CameraScanButton
+                    onPress={() => setScannerTarget('dest_bin')}
+                    disabled={!hasScannedMaterials || destLoading}
+                    label=""
+                    compact
+                  />
+                ) : null}
               </View>
             </DetailFieldRow>
           )}
@@ -2429,7 +2441,11 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                       !allMaterialsConfirmed &&
                       !confirmMaterialLoading
                     }
-                    active={destValidated && !allMaterialsConfirmed}
+                    active={
+                      materialRfidEnabled &&
+                      destValidated &&
+                      !allMaterialsConfirmed
+                    }
                     onChangeText={setConfirmMaterialInput}
                     onScan={handleConfirmMaterial}
                     right={
@@ -2443,16 +2459,18 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                       ) : null
                     }
                   />
-                  <CameraScanButton
-                    onPress={() => setScannerTarget('material_confirm')}
-                    disabled={
-                      !destValidated ||
-                      allMaterialsConfirmed ||
-                      confirmMaterialLoading
-                    }
-                    label=""
-                    compact
-                  />
+                  {!materialRfidEnabled ? (
+                    <CameraScanButton
+                      onPress={() => setScannerTarget('material_confirm')}
+                      disabled={
+                        !destValidated ||
+                        allMaterialsConfirmed ||
+                        confirmMaterialLoading
+                      }
+                      label=""
+                      compact
+                    />
+                  ) : null}
                 </View>
               </DetailFieldRow>
 
@@ -2509,15 +2527,17 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                     compact
                     value=""
                     placeholder={`${activeSerialPick.material_code} (${activeSerialPick.serials.length}/${activeSerialPick.quantity})`}
-                    active
+                    active={materialRfidEnabled}
                     onChangeText={() => undefined}
                     onScan={value => handleAddSerial(value)}
                   />
-                  <CameraScanButton
-                    onPress={() => setScannerTarget('serial_continuous')}
-                    label=""
-                    compact
-                  />
+                  {!materialRfidEnabled ? (
+                    <CameraScanButton
+                      onPress={() => setScannerTarget('serial_continuous')}
+                      label=""
+                      compact
+                    />
+                  ) : null}
                 </View>
               </DetailFieldRow>
               {activeSerialPick.serials.length > 0 ? (

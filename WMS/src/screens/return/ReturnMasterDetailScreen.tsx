@@ -28,6 +28,7 @@ import {
 import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
 import { CameraScanButton } from '../../components/scanner/CameraScanButton';
 import { RfidTextField } from '../../components/scanner/RfidTextField';
+import { useWarehouseScanModes } from '../../hooks/useWarehouseScanModes';
 import type {
   MasterLineItem,
   MasterSourceType,
@@ -106,6 +107,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
   const [returnQty, setReturnQty] = useState('');
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
   const [rfidBinInput, setRfidBinInput] = useState('');
+  const { materialRfidEnabled, binRfidEnabled } = useWarehouseScanModes();
   const [linePickerOpen, setLinePickerOpen] = useState(false);
   const [lineSearch, setLineSearch] = useState('');
   const [lineDrafts, setLineDrafts] = useState<Record<string, LineScanDraft>>(
@@ -896,38 +898,46 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
           </DetailFieldRow>
 
           <DetailFieldRow label={scanStepLabel}>
-            <TextInput
-              style={[
-                styles.textInput,
-                !selectedLine ? styles.textInputDisabled : styles.textInputActive,
-                !serialManaged && materialScanned && styles.textInputVerified,
-              ]}
-              value={materialScanValue}
-              onChangeText={onMaterialInputChange}
-              onSubmitEditing={() => {
-                if (materialScanValue.trim() && selectedLine) {
-                  applyMaterialScan(materialScanValue.trim());
+            <View style={styles.scanFieldGroup}>
+              <RfidTextField
+                style={styles.noMarginField}
+                showLabel={false}
+                showClear={false}
+                neutral
+                compact
+                value={materialScanValue}
+                onChangeText={onMaterialInputChange}
+                onScan={selectedLine ? applyMaterialScan : undefined}
+                placeholder="Scan Material"
+                validated={!serialManaged && materialScanned}
+                editable={
+                  Boolean(selectedLine) &&
+                  (!serialManaged ||
+                    maxQty === 0 ||
+                    scannedSerials.length < maxQty)
                 }
-              }}
-              placeholder="Scan Material"
-              placeholderTextColor={selectedLine ? Colors.placeholder : '#9CA3AF'}
-              editable={
-                Boolean(selectedLine) &&
-                (!serialManaged || maxQty === 0 || scannedSerials.length < maxQty)
-              }
-              autoCapitalize="characters"
-              autoCorrect={false}
-              returnKeyType="done"
-            />
-            <CameraScanButton
-              onPress={() => setScannerTarget('material')}
-              disabled={
-                !selectedLine ||
-                (serialManaged && maxQty > 0 && scannedSerials.length >= maxQty)
-              }
-              label=""
-              compact
-            />
+                active={
+                  materialRfidEnabled &&
+                  Boolean(selectedLine) &&
+                  (!serialManaged ||
+                    maxQty === 0 ||
+                    scannedSerials.length < maxQty)
+                }
+              />
+              {!materialRfidEnabled ? (
+                <CameraScanButton
+                  onPress={() => setScannerTarget('material')}
+                  disabled={
+                    !selectedLine ||
+                    (serialManaged &&
+                      maxQty > 0 &&
+                      scannedSerials.length >= maxQty)
+                  }
+                  label=""
+                  compact
+                />
+              ) : null}
+            </View>
           </DetailFieldRow>
 
           <DetailFieldRow label="Quantity">
@@ -949,24 +959,30 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
           </DetailFieldRow>
 
           <DetailFieldRow label="Bin Scan">
-            <RfidTextField
-              style={styles.noMarginField}
-              showLabel={false}
-              neutral
-              compact
-              placeholder="Scan bin"
-              value={rfidBinInput}
-              onChangeText={onRfidInputChange}
-              editable={Boolean(selectedLine)}
-              validated={binScanned}
-              onScan={selectedLine ? applyBinScan : undefined}
-            />
-            <CameraScanButton
-              onPress={() => setScannerTarget('bin')}
-              disabled={!selectedLine}
-              label=""
-              compact
-            />
+            <View style={styles.scanFieldGroup}>
+              <RfidTextField
+                style={styles.noMarginField}
+                showLabel={false}
+                showClear={false}
+                neutral
+                compact
+                placeholder="Scan bin"
+                value={rfidBinInput}
+                onChangeText={onRfidInputChange}
+                editable={Boolean(selectedLine)}
+                validated={binScanned}
+                onScan={selectedLine ? applyBinScan : undefined}
+                active={binRfidEnabled && Boolean(selectedLine)}
+              />
+              {!binRfidEnabled ? (
+                <CameraScanButton
+                  onPress={() => setScannerTarget('bin')}
+                  disabled={!selectedLine}
+                  label=""
+                  compact
+                />
+              ) : null}
+            </View>
           </DetailFieldRow>
 
           {serialManaged && scannedSerials.length > 0 ? (
@@ -1554,7 +1570,15 @@ const styles = StyleSheet.create({
   // RfidTextField overrides
   noMarginField: {
     flex: 1,
+    minWidth: 0,
     marginBottom: 0,
+  },
+  scanFieldGroup: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   inputWithScannerRow: {
     flexDirection: 'row',
