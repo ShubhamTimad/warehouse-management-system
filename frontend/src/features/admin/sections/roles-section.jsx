@@ -192,9 +192,9 @@ export function RolesSection({
   if (viewMode ==="form") {
     return (
       <div className="space-y-6">
-        <div className="flex justify-end"><DetailBackButton onClick={handleBackToList} /></div>
         {/* Navigation & Action Bar */}
         <div className="flex flex-wrap items-center justify-between gap-4">
+          <DetailBackButton onClick={handleBackToList} className="order-last ml-auto" />
           <div className="flex items-center gap-3">
             <div>
               <h2 className="text-lg font-semibold tracking-tight text-foreground">

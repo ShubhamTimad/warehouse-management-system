@@ -110,6 +110,10 @@ function openItems(order: TransferOrder) {
   );
 }
 
+function hasPendingScans(order: TransferOrder) {
+  return (order.scans || []).some(scan => scan.state === 'PENDING');
+}
+
 function formatBinSources(order: TransferOrder) {
   // Source only — destination can vary per line.
   const allItems = Array.isArray(order.items) ? order.items : [];
@@ -138,15 +142,14 @@ function formatLineItemProgress(order: TransferOrder) {
   if (total <= 0) {
     return '0';
   }
-  // WH/Plant can be fully scanned/dispatched but still awaiting receive.
-  if (order.status === 'IN_TRANSIT') {
-    return 'In transit';
-  }
+  // Same count style as BIN. WH/Plant IN_TRANSIT can still have open lines.
   if (remaining === total) {
     return String(total);
   }
   if (remaining === 0) {
-    return `${total}/${total} done`;
+    return order.status === 'IN_TRANSIT'
+      ? `${total}/${total} in transit`
+      : `${total}/${total} done`;
   }
   return `${remaining}/${total} remaining`;
 }
@@ -239,7 +242,14 @@ export default function TransferOrderListScreen({ navigation, route }: any) {
       }
       try {
         const rows = await TransferOrderService.listWorkableOrders(transferType);
-        setOrders(rows);
+        // Mobile work queue: open lines still to scan, or pending scans waiting to submit.
+        // Fully dispatched WH/Plant (IN_TRANSIT, no pending) stay off the list for web receive.
+        setOrders(
+          rows.filter(
+            order =>
+              openItems(order).length > 0 || hasPendingScans(order),
+          ),
+        );
       } catch (error) {
         console.log(`${transferType} transfer order list error:`, error);
         setOrders([]);
@@ -349,7 +359,8 @@ export default function TransferOrderListScreen({ navigation, route }: any) {
                 <Text style={styles.fieldTitle}>Source Bin: </Text>
                 {location || '—'}
               </>
-            ) : transferType === 'WAREHOUSE' ? (
+            ) : transferType === 'WAREHOUSE' ||
+              transferType === 'PLANT' ? (
               <>
                 <Text style={styles.fieldTitle}>Route: </Text>
                 {location || '—'}

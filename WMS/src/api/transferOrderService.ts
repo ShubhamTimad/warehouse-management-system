@@ -38,6 +38,9 @@ export type TransferOrderScan = {
   source_bin_code: string;
   destination_bin_code?: string | null;
   serial_numbers?: string[];
+  quant_id?: string | null;
+  batch_code?: string | null;
+  su_no?: string | null;
   state: 'PENDING' | 'IN_TRANSIT' | 'COMPLETED';
 };
 

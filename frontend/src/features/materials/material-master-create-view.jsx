@@ -388,12 +388,12 @@ export function MaterialMasterCreateView({
 
   return (
     <div className="flex w-full min-h-0 flex-1 flex-col gap-4 pb-8">
-      <DetailBackButton onClick={onBack} className="self-end" />
-      {/* Top Header: Back Arrow + Page Title */}
-      <div className="flex items-center gap-2.5 pt-1">
+      {/* Page title and Back navigation */}
+      <div className="flex items-center justify-between gap-4 pt-1">
         <h1 className="text-xl font-bold tracking-tight text-slate-900">
           {title}
         </h1>
+        <DetailBackButton onClick={onBack} />
       </div>
 
       {/* Main Form Container Card */}

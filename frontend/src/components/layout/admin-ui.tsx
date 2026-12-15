@@ -94,7 +94,7 @@ export function AdminPanel({
             ) : null}
           </div>
           {headerActions || onBack ? (
-            <div className="flex shrink-0 items-center gap-2 self-start pt-0.5">{headerActions}{onBack ? <DetailBackButton onClick={onBack} /> : null}</div>
+            <div className="ml-auto flex shrink-0 items-center gap-2 self-center">{headerActions}{onBack ? <DetailBackButton onClick={onBack} /> : null}</div>
           ) : null}
         </div>
       ) : null}
@@ -348,8 +348,11 @@ export function DetailPageHeader({
   className?: string
 }) {
   return (
-    <div className={cn("app-detail-page-header flex flex-col gap-3", className)}>
-      <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className={cn("app-detail-page-header flex flex-wrap items-center justify-between gap-4", className)}>
+      <h1 className="min-w-0 text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+        {typeof title === "string" ? toTitleCase(title) : title}
+      </h1>
+      <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
         {status ? (
           <span className="[&>*]:!h-9 [&>*]:!px-3.5 [&>*]:!py-0 [&>*]:!text-sm [&>*]:!font-semibold [&>*]:!normal-case [&>*]:!tracking-normal [&>*]:inline-flex [&>*]:items-center [&>*]:capitalize">
             {status}
@@ -358,9 +361,6 @@ export function DetailPageHeader({
         {actions}
         {onBack ? <DetailBackButton onClick={onBack} /> : null}
       </div>
-      <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-        {typeof title === "string" ? toTitleCase(title) : title}
-      </h1>
     </div>
   )
 }
@@ -388,9 +388,10 @@ export function AdminDangerButton({
   )
 }
 
-/** Centered empty row for data tables — always renders "No Data Found". */
+/** Shared table row for loading or custom empty content; defaults to "No Data Found". */
 export function AdminTableEmptyRow({
   colSpan,
+  children,
 }: {
   colSpan: number
   children?: React.ReactNode
@@ -398,7 +399,7 @@ export function AdminTableEmptyRow({
   return (
     <tr>
       <td colSpan={colSpan} className="app-empty-state">
-        No Data Found
+        {children ?? "No Data Found"}
       </td>
     </tr>
   )
