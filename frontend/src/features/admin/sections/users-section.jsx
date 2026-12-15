@@ -185,9 +185,9 @@ export function UsersSection({
 
     return (
       <div className="space-y-6">
-        <div className="flex justify-end"><DetailBackButton onClick={handleBackToList} /></div>
         {/* Navigation & Action Header */}
         <div className="flex flex-wrap items-center justify-between gap-4">
+          <DetailBackButton onClick={handleBackToList} className="order-last ml-auto" />
           <div className="flex items-center gap-3">
             <div>
               <h1 className="text-xl font-bold tracking-tight text-foreground">
@@ -407,9 +407,9 @@ export function UsersSection({
   if (viewMode ==="create" || (viewMode ==="edit" && userForm.id !== null)) {
     return (
       <div className="space-y-6">
-        <div className="flex justify-end"><DetailBackButton onClick={handleBackToList} /></div>
         {/* Header with Back button */}
         <div className="flex flex-wrap items-center justify-between gap-4">
+          <DetailBackButton onClick={handleBackToList} className="order-last ml-auto" />
           <div className="flex items-center gap-3">
             <div>
               <h1 className="text-xl font-bold tracking-tight text-foreground">

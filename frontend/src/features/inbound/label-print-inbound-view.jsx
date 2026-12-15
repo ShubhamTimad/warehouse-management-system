@@ -15,7 +15,7 @@ import {
   resolveLabelPrintDocument,
   resolveLabelPrintLineItems,
 } from "@/features/inbound/inbound-shared";
-import { AdminPanel, AdminPillBadge, DetailBackButton } from "@/components/layout/admin-ui";
+import { AdminPanel, AdminPillBadge, DetailPageHeader } from "@/components/layout/admin-ui";
 import {
   AdminDataTable,
   AdminTableBodyRow,
@@ -293,9 +293,12 @@ export function LabelPrintInboundView({
   }
 
   if (stage ==="detail" && activeDocument) {
+    if (working === `goods-receipt-${activeDocument.id}`) {
+      return <PageLoader />;
+    }
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <DetailBackButton onClick={backToList} className="self-end" />
+        <DetailPageHeader title="Label Print" onBack={backToList} />
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
           <AdminDataTable
             title="Line Item"

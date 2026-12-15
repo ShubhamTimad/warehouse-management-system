@@ -281,7 +281,7 @@ export function BinStockDetailView({ summary, lines, onBack }) {
         >
           <div className="relative">
             <Search
-              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground/70"
+              className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground/70"
               aria-hidden
             />
             <Input
@@ -289,82 +289,47 @@ export function BinStockDetailView({ summary, lines, onBack }) {
               value={materialSearch}
               onChange={(event) => setMaterialSearch(event.target.value)}
               placeholder="Search Material Code or Description"
-              className="h-10 rounded-full border-border/70 bg-background pl-10 text-sm shadow-none"
+              className="h-8 rounded-md border-border/70 bg-background pl-8 text-xs shadow-none"
             />
           </div>
 
           {filteredMaterialGroups.length ? (
-            <div className="space-y-3 max-h-[30rem] overflow-y-auto pr-0.5">
+            <div className="max-h-[30rem] overflow-y-auto divide-y divide-border/60 rounded-xl border border-border/70 bg-card">
               {filteredMaterialGroups.map((group, groupIdx) => {
-                const isExpanded = expandedMaterials[group.key] ?? groupIdx === 0;
+                const isExpanded = expandedMaterials[group.key] ?? false;
                 return (
                   <div
                     key={group.key}
-                    className="overflow-hidden rounded-xl border border-border/70 bg-card shadow-2xs"
+                    className="overflow-hidden"
                   >
-                    <div className="flex items-start justify-between gap-3 p-4">
-                      <div className="flex items-start gap-3 min-w-0">
-                        <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                          <Package className="size-4" aria-hidden />
-                        </div>
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-bold text-foreground">
-                              {group.materialCode}
-                            </span>
-                            {group.serialLine ? (
-                              <button
-                                type="button"
-                                onClick={() => setSelectedMaterialLine(group.serialLine)}
-                                className="inline-flex items-center gap-1 rounded-md border border-blue-500/20 bg-blue-500/10 px-2 py-0.5 text-[10px] font-bold text-blue-600 hover:bg-blue-500/20 dark:text-blue-400 transition-colors cursor-pointer"
-                              >
-                                <Barcode className="size-3" />
-                                Serial Number
-                              </button>
-                            ) : null}
-                          </div>
-                          <div className="truncate text-xs sm:text-sm text-foreground/85">
-                            {group.materialName}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {group.records.length} Stock Record
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="shrink-0 text-right">
-                        <div className="text-[11px] font-medium text-muted-foreground">
-                          Total Available Quantity
-                        </div>
-                        <div className="mt-0.5 text-sm sm:text-base font-bold text-foreground tabular-nums">
-                          {formatQuantityWithUom(group.totalAvailableQty, group.uom)}
-                        </div>
-                      </div>
-                    </div>
-
                     <button
                       type="button"
-                      onClick={() =>
-                        setExpandedMaterials((prev) => ({
-                          ...prev,
-                          [group.key]: !isExpanded,
-                        }))
-                      }
-                      className="flex w-full items-center justify-between border-t border-border/50 px-4 py-2.5 text-xs font-semibold text-blue-600 hover:bg-muted/30 dark:text-blue-400 transition-colors cursor-pointer"
+                      onClick={() => setExpandedMaterials(prev => ({ ...prev, [group.key]: !isExpanded }))}
+                      aria-expanded={isExpanded}
+                      aria-controls={`bin-stock-material-${groupIdx}`}
+                      className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     >
-                      <span>{isExpanded ? "Hide Stock Details" : "View Stock Details"}</span>
-                      {isExpanded ? (
-                        <ChevronUp className="size-4" aria-hidden />
-                      ) : (
-                        <ChevronDown className="size-4" aria-hidden />
-                      )}
+                      <Package className="size-5 shrink-0 text-primary" aria-hidden />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-xs font-semibold text-foreground">{group.materialCode}</span>
+                        <span className="block truncate text-xs text-foreground/85">{group.materialName}</span>
+                      </span>
+                      <span className="shrink-0 text-xs font-normal tabular-nums text-foreground">
+                        {formatQuantityWithUom(group.totalAvailableQty, group.uom)}
+                      </span>
+                      {isExpanded ? <ChevronUp className="size-4 shrink-0" aria-hidden /> : <ChevronDown className="size-4 shrink-0" aria-hidden />}
                     </button>
 
                     {isExpanded ? (
-                      <div className="border-t border-border/50 px-4 py-2 overflow-x-auto">
-                        <table className="w-full border-collapse text-left text-xs sm:text-sm">
+                      <div id={`bin-stock-material-${groupIdx}`} className="border-t border-border/50 px-4 py-2 overflow-x-auto">
+                        {group.serialLine ? (
+                          <button type="button" onClick={() => setSelectedMaterialLine(group.serialLine)} className="mb-2 inline-flex items-center gap-1 rounded-md border border-primary/20 px-2 py-1 text-xs font-medium text-primary hover:bg-primary/10">
+                            <Barcode className="size-3" aria-hidden /> Serial Number
+                          </button>
+                        ) : null}
+                        <table className="w-full border-collapse text-left text-[11px]">
                           <thead>
-                            <tr className="border-b border-border/50 text-xs font-medium text-muted-foreground">
+                            <tr className="border-b border-border/50 text-[11px] font-medium text-muted-foreground">
                               <th className="w-16 py-2 pr-3">Sr. No.</th>
                               <th className="py-2 pr-3">Putaway Date</th>
                               <th className="py-2 text-right">Quantity</th>

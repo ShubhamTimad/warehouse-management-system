@@ -6,7 +6,7 @@ import {
   inboundCompactCellClass,
 } from"@/features/inbound/inbound-list-toolbar";
 import { downloadXlsx, downloadCsv, parseTimestamp } from "@/features/inbound/inbound-shared";
-import { AdminPanel, AdminPillBadge, DetailBackButton } from"@/components/layout/admin-ui";
+import { AdminPanel, AdminPillBadge, DetailPageHeader } from"@/components/layout/admin-ui";
 import {
   AdminDataTable,
   AdminTableBodyRow,
@@ -171,7 +171,7 @@ export function LabelReprintInboundView({
 
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <DetailBackButton onClick={backToList} className="self-end" />
+        <DetailPageHeader title="Label Reprint" onBack={backToList} />
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <AdminPanel
             title="Label Detail"
