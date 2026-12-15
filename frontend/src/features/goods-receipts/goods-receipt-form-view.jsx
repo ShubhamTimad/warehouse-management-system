@@ -7,7 +7,7 @@ import {
   MasterStepCard,
   masterInputClass,
 } from "@/features/admin/components/master-setup-ui";
-import { AdminPanel, DetailBackButton, adminTextareaClass } from "@/components/layout/admin-ui";
+import { AdminPanel, adminTextareaClass } from "@/components/layout/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -245,8 +245,8 @@ export function GoodsReceiptFormView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <DetailBackButton onClick={onBack} className="self-end" />
       <AdminPanel
+        onBack={onBack}
         title={title}
         description={description}
         headerActions={

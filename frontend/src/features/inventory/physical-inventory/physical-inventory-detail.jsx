@@ -375,10 +375,10 @@ export function PhysicalInventoryDetail({
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-end"><DetailBackButton onClick={onBack} /></div>
       {/* Top Header Card */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <DetailBackButton onClick={onBack} className="order-last ml-auto" />
           <div className="flex items-start gap-4">
             <div>
               <div className="flex flex-wrap items-center gap-3">
