@@ -245,6 +245,8 @@ export function RfidTextField({
             editable={editable}
             autoCapitalize="characters"
             autoCorrect={false}
+            numberOfLines={1}
+            ellipsizeMode="tail"
             returnKeyType="done"
             onSubmitEditing={() => {
               const clean = (value || '').replace(/[\r\n]/g, '').trim();
@@ -301,6 +303,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     minWidth: 0,
+    overflow: 'hidden',
     minHeight: 46,
     maxHeight: 88,
     borderWidth: 1,

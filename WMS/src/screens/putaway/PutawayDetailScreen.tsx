@@ -19,6 +19,7 @@ import PutawayService from '../../api/putawayService';
 import { ConfirmActionButton } from '../../components/common/ConfirmActionButton';
 import { DetailFieldRow, DetailValue } from '../../components/common/DetailFieldRow';
 import { DetailSheet } from '../../components/common/DetailSheet';
+import { ListSearchField } from '../../components/common/ListSearchField';
 import { SuccessSummaryModal } from '../../components/common/SuccessSummaryModal';
 import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
 import { CameraScanButton } from '../../components/scanner/CameraScanButton';
@@ -827,13 +828,11 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
               </TouchableOpacity>
             </View>
 
-            <TextInput
-              style={styles.pickerSearchInput}
+            <ListSearchField
               value={lineSearch}
               onChangeText={setLineSearch}
               placeholder="Search material code or description..."
-              placeholderTextColor={Colors.placeholder}
-              autoCorrect={false}
+              containerStyle={styles.pickerSearchInput}
             />
 
             <ScrollView
@@ -1364,12 +1363,7 @@ const styles = StyleSheet.create({
   },
   pickerSearchInput: {
     height: 40,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radius.sm,
-    paddingHorizontal: 12,
-    fontSize: 13,
-    color: Colors.text,
+    marginBottom: 0,
     backgroundColor: '#F8FAFC',
   },
   pickerList: {

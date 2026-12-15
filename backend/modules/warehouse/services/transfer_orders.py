@@ -460,6 +460,7 @@ def post(svc, order, payload, actor, action):
                 destination_warehouse_code=data.get("destination_warehouse_code"), destination_plant_code=data.get("destination_plant_code"),
                 external_reference_no=order.order_no, items=[row]), actor_user_id=actor)
             scan["document_id"] = str(doc.id)
+        # WAREHOUSE/PLANT: dispatch only → IN_TRANSIT. Web/receiver completes via /receive.
         scan["state"] = "IN_TRANSIT" if inter else "COMPLETED"
         scan["posted_by_user_id"] = actor
     data["actions"][request_id] = fingerprint

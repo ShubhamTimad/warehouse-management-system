@@ -52,6 +52,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     color: '#6B7280',
+    flexShrink: 0,
   },
   requiredAsterisk: {
     color: '#DC2626',

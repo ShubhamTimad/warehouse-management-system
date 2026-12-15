@@ -183,6 +183,7 @@ def list_sessions(
     *,
     warehouse_code: str | None = None,
     status_filter: str | None = None,
+    search: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
     offset: int = 0,
@@ -203,6 +204,9 @@ def list_sessions(
             stmt = stmt.where(PhysicalScanSession.status.in_(("DRAFT", "OPEN")))
         else:
             stmt = stmt.where(PhysicalScanSession.status == wanted)
+    if search is not None and search.strip():
+        pattern = f"%{search.strip()}%"
+        stmt = stmt.where(PhysicalScanSession.session_no.ilike(pattern))
     if date_from is not None:
         stmt = stmt.where(func.date(PhysicalScanSession.started_at) >= date_from)
     if date_to is not None:
