@@ -218,7 +218,6 @@ export function QualityInspectionSection({
   const [coaVerified, setCoaVerified] = useState(true);
   const [returnPdfLoading, setReturnPdfLoading] = useState(false);
   const [pdfPreview, setPdfPreview] = useState({ open: false, title: "", docNo: "", blob: null });
-  const [materialsModalGroup, setMaterialsModalGroup] = useState(null);
 
   // Group all inspections by GR document
   const grGroups = useMemo(() => groupInspectionsByGr(inspections), [inspections]);
@@ -787,6 +786,7 @@ export function QualityInspectionSection({
                   <AdminTableBodyRow
                     key={group.id}
                     interactive={false}
+                    className="quality-material-list-row"
                   >
                     <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
                       {(page - 1) * pageSize + idx + 1}
@@ -803,22 +803,21 @@ export function QualityInspectionSection({
                     >
                       {group.uniqueMaterialCodes.length === 0 ? (
                         "—"
-                      ) : group.uniqueMaterialCodes.length <= 2 ? (
+                      ) : group.uniqueMaterialCodes.length === 1 ? (
                         group.uniqueMaterialCodes.join(", ")
                       ) : (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span>{group.uniqueMaterialCodes.slice(0, 2).join(", ")}</span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setMaterialsModalGroup(group);
-                            }}
-                            className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-100 cursor-pointer dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60"
-                          >
-                            ...more
-                          </button>
-                        </div>
+                        <details className="group/materials" onClick={(event) => event.stopPropagation()}>
+                          <summary className="flex cursor-pointer list-none items-center gap-2 text-xs [&::-webkit-details-marker]:hidden">
+                            <span>{group.uniqueMaterialCodes[0]}</span>
+                            <span className="text-primary hover:underline">
+                              <span className="group-open/materials:hidden">+{group.uniqueMaterialCodes.length - 1} View</span>
+                              <span className="hidden group-open/materials:inline">Hide</span>
+                            </span>
+                          </summary>
+                          <ol aria-label="Material codes" className="mt-2 max-h-[calc(4.5rem+1px)] list-inside list-decimal overflow-y-auto overscroll-contain border-t border-dashed border-border text-xs font-normal [&>li]:h-6 [&>li]:leading-6">
+                            {group.uniqueMaterialCodes.map((code) => <li key={code}>{code}</li>)}
+                          </ol>
+                        </details>
                       )}
                     </AdminTableCell>
                     <AdminTableCell className="text-center">
@@ -1166,49 +1165,6 @@ export function QualityInspectionSection({
                 {working === "submit-quality-inspection"
                   ? "Submitting..."
                   : "Submit"}
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {materialsModalGroup ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
-          onClick={() => setMaterialsModalGroup(null)}
-        >
-          <div
-            className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 text-center shadow-2xl space-y-4 animate-in fade-in zoom-in-95"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="space-y-1">
-              <h3 className="text-base font-semibold text-blue-600 dark:text-blue-400">
-                Material Code
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                {materialsModalGroup.document_no}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {materialsModalGroup.uniqueMaterialCodes.map((code) => (
-                <span
-                  key={code}
-                  className="inline-flex items-center rounded-full border border-border bg-background px-3 py-1 font-mono text-xs font-medium text-foreground shadow-2xs"
-                >
-                  {code}
-                </span>
-              ))}
-            </div>
-
-            <div className="pt-1">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setMaterialsModalGroup(null)}
-              >
-                Close
               </Button>
             </div>
           </div>

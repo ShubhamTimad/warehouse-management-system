@@ -66,7 +66,6 @@ export const adminTabsTriggerClass = "h-8 shrink-0 px-3.5"
 
 export function AdminPanel({
   title,
-  description,
   headerActions,
   onBack,
   children,
@@ -85,13 +84,10 @@ export function AdminPanel({
 }) {
   return (
     <div className={cn(adminPanelClass, className)}>
-      {title || description || headerActions || onBack ? (
+      {title || headerActions || onBack ? (
         <div className="app-panel-header">
           <div className="min-w-0">
             {title ? <h3 className="app-panel-title">{toTitleCase(title)}</h3> : null}
-            {description ? (
-              <p className={cn("app-panel-description", title && "mt-1")}>{description}</p>
-            ) : null}
           </div>
           {headerActions || onBack ? (
             <div className="ml-auto flex shrink-0 items-center gap-2 self-center">{headerActions}{onBack ? <DetailBackButton onClick={onBack} /> : null}</div>

@@ -1796,20 +1796,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
             items={TABS.map((item) => ({ id: item.key, label: item.label }))}
             className="flex-1"
           />
-          {tab === "operations" && view === "list" ? (
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                className="gap-1.5"
-                disabled={working === "start" || !warehouseCode}
-                onClick={handleOpenCreateModal}
-              >
-                <Plus className="size-3.5" />
-                {working === "start" ? "Starting…" : "Start New Count"}
-              </Button>
-            </div>
-          ) : null}
+
         </div>
       ) : null}
 
@@ -1845,6 +1832,16 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                 className="h-9 bg-background pl-9 text-sm shadow-none"
               />
             </div>
+              <Button
+                type="button"
+                size="sm"
+                className="gap-1.5"
+                disabled={working === "start" || !warehouseCode}
+                onClick={handleOpenCreateModal}
+              >
+                <Plus className="size-3.5" />
+                {working === "start" ? "Starting…" : "Create"}
+              </Button>
           </div>
           <Table>
             <TableHeader>
@@ -1947,7 +1944,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                 ))
               ) : (
                 <AdminTableEmptyRow colSpan={7}>
-                  No operations yet. Click Start New Count to create a Draft.
+                  No operations yet. Click Create to create a Draft.
                 </AdminTableEmptyRow>
               )}
             </TableBody>
@@ -2699,20 +2696,18 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
 
       {/* Create PI Count Session Dialog */}
       <Dialog open={isCreateModalOpen} onOpenChange={setIsCreateModalOpen}>
-        <DialogContent className="flex max-h-[90vh] w-full flex-col overflow-hidden p-0 sm:max-w-2xl md:max-w-3xl">
-          <DialogHeader>
+        <DialogContent className="flex max-h-[90dvh] w-[calc(100%-2rem)] flex-col overflow-hidden p-0 sm:max-w-2xl md:max-w-3xl">
+          <DialogHeader className="shrink-0">
             <DialogTitle className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
               <span className="flex size-7 items-center justify-center rounded-lg bg-blue-600 text-white font-semibold text-xs shadow-xs">
                 PI
               </span>
               Start Physical Inventory Count
             </DialogTitle>
-            <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">
-              Create a new Physical Inventory count session. Select specific storage locations and bins to restrict counting, or count the entire warehouse.
-            </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleStartSessionWithBins} className="space-y-4 flex-1 overflow-y-auto pr-1">
+          <form onSubmit={handleStartSessionWithBins} className="flex min-h-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -2743,7 +2738,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                       onClick={handleClearModalSlocs}
                       className="text-slate-500 hover:underline font-medium cursor-pointer"
                     >
-                      Clear
+                      Clear All
                     </button>
                   </div>
                 </div>
@@ -2821,7 +2816,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                Count Scope (Bin Selection)
+                Inventory Scope
               </label>
               <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 border border-slate-200">
                 <button
@@ -2947,8 +2942,8 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
 
                           <div className="shrink-0 text-right text-[11px] text-slate-500">
                             {b.stock_positions > 0 ? (
-                              <span className="font-semibold text-emerald-700">
-                                {b.stock_positions} mat · qty {b.available_qty}
+                              <span className="font-normal text-black dark:text-white">
+                                {b.stock_positions} Material
                               </span>
                             ) : (
                               <span className="text-slate-400">Empty Bin</span>
@@ -2966,7 +2961,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                     {modalAvailableBins.length} Bin Selected
                   </span>
                   {modalSelectedBins.length === 0 ? (
-                    <span className="text-amber-600 text-[11px] font-medium">
+                    <span className="text-black dark:text-white text-[11px] font-medium">
                       Select at least 1 bin to continue
                     </span>
                   ) : null}
@@ -2986,7 +2981,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Remarks / Count Note (Optional)
+                Remark
               </label>
               <Input
                 value={modalRemarks}
@@ -2996,7 +2991,8 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
               />
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-100 px-4 py-3 sm:px-5">
               <Button
                 type="button"
                 variant="outline"

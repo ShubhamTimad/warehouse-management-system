@@ -28,6 +28,8 @@ import {
 import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
 import { CameraScanButton } from '../../components/scanner/CameraScanButton';
 import { RfidTextField } from '../../components/scanner/RfidTextField';
+import { ScanTextField } from '../../components/scanner/ScanTextField';
+import { useWarehouseScanModes } from '../../hooks/useWarehouseScanModes';
 import type { InventoryQuant } from '../../api/binTransferService';
 import type {
   IssueStockCandidate,
@@ -116,6 +118,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
   const [confirmQty, setConfirmQty] = useState('');
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
   const [rfidBinInput, setRfidBinInput] = useState('');
+  const { materialRfidEnabled, binRfidEnabled } = useWarehouseScanModes();
 
   const [scannedSerials, setScannedSerials] = useState<string[]>([]);
   const [serialsExpanded, setSerialsExpanded] = useState(false);
@@ -536,9 +539,11 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         type: 'error',
         text: 'Select an open line before scanning the source bin.',
       });
+      setRfidBinInput('');
       return;
     }
 
+    let accepted = false;
     try {
       setBinLoading(true);
       setFeedback(null);
@@ -577,6 +582,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
       setStorageUnitId(resolution.storageUnitId);
       setBinScanned(true);
       setRfidBinInput(resolution.binCode);
+      accepted = true;
 
       if (trackingType === 'SERIAL') {
         setConfirmQty(String(scannedSerials.length));
@@ -611,6 +617,9 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
       });
     } finally {
       setBinLoading(false);
+      if (!accepted) {
+        setRfidBinInput('');
+      }
     }
   };
 
@@ -665,6 +674,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         type: 'error',
         text: 'Select a material line first.',
       });
+      setMaterialScanValue('');
       return;
     }
 
@@ -677,6 +687,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
           type: 'error',
           text: 'Please scan or enter a valid serial number.',
         });
+        setMaterialScanValue('');
         return;
       }
 
@@ -685,6 +696,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
           type: 'error',
           text: `Serial ${cleanSn} has already been scanned.`,
         });
+        setMaterialScanValue('');
         return;
       }
 
@@ -693,12 +705,18 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         requiredSerialCount > 0
       ) {
         showSuccessToast('All required serials have already been scanned.');
+        setMaterialScanValue('');
         return;
       }
 
       const nextSerials = [...scannedSerials, cleanSn];
       setScannedSerials(nextSerials);
-      setMaterialScanValue(cleanSn);
+      // Clear for next SN while more are needed; keep last when complete.
+      setMaterialScanValue(
+        nextSerials.length >= requiredSerialCount && requiredSerialCount > 0
+          ? cleanSn
+          : '',
+      );
       setMaterialScanned(true);
       setConfirmQty(String(nextSerials.length));
 
@@ -726,6 +744,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
           type: 'error',
           text: `Scanned code (${normalized || serialNormalized || scanValue}) does not match line material ${selectedLine.material_code}.`,
         });
+        setMaterialScanValue('');
         return;
       }
     }
@@ -1084,39 +1103,81 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
             </TouchableOpacity>
           </DetailFieldRow>
 
-          <DetailFieldRow label={scanStepLabel}>
-            <TextInput
-              style={[
-                styles.textInput,
-                !selectedLine ? styles.textInputDisabled : styles.textInputActive,
-                trackingType !== 'SERIAL' && materialScanned && styles.textInputVerified,
-              ]}
-              value={materialScanValue}
-              onChangeText={onMaterialInputChange}
-              onSubmitEditing={() => {
-                if (materialScanValue.trim()) {
-                  applyMaterialScan(materialScanValue.trim());
-                }
-              }}
-              placeholder="Scan Material"
-              placeholderTextColor={selectedLine ? Colors.placeholder : '#9CA3AF'}
-              editable={
-                Boolean(selectedLine) &&
-                (trackingType !== 'SERIAL' || maxQty === 0 || scannedSerials.length < maxQty)
-              }
-              autoCapitalize="characters"
-              autoCorrect={false}
-              returnKeyType="done"
-            />
-            <CameraScanButton
-              onPress={() => setScannerTarget('material')}
-              disabled={
-                !selectedLine ||
-                (trackingType === 'SERIAL' && maxQty > 0 && scannedSerials.length >= maxQty)
-              }
-              label=""
-              compact
-            />
+          <DetailFieldRow
+            label={scanStepLabel}
+            compact={Boolean(selectedLine)}>
+            <View style={styles.scanFieldGroup}>
+              {materialRfidEnabled ? (
+                <RfidTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  keepFocus={
+                    Boolean(selectedLine) &&
+                    (trackingType !== 'SERIAL' ||
+                      maxQty === 0 ||
+                      scannedSerials.length < maxQty)
+                  }
+                  value={materialScanValue}
+                  onChangeText={onMaterialInputChange}
+                  onScan={selectedLine ? applyMaterialScan : undefined}
+                  placeholder="Scan Material"
+                  validated={trackingType !== 'SERIAL' && materialScanned}
+                  editable={
+                    Boolean(selectedLine) &&
+                    (trackingType !== 'SERIAL' ||
+                      maxQty === 0 ||
+                      scannedSerials.length < maxQty)
+                  }
+                  active={
+                    Boolean(selectedLine) &&
+                    (trackingType !== 'SERIAL' ||
+                      maxQty === 0 ||
+                      scannedSerials.length < maxQty)
+                  }
+                />
+              ) : (
+                <ScanTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  keepFocus={
+                    Boolean(selectedLine) &&
+                    (trackingType !== 'SERIAL' ||
+                      maxQty === 0 ||
+                      scannedSerials.length < maxQty)
+                  }
+                  value={materialScanValue}
+                  onChangeText={onMaterialInputChange}
+                  onScan={selectedLine ? applyMaterialScan : undefined}
+                  placeholder="Scan Material"
+                  validated={trackingType !== 'SERIAL' && materialScanned}
+                  editable={
+                    Boolean(selectedLine) &&
+                    (trackingType !== 'SERIAL' ||
+                      maxQty === 0 ||
+                      scannedSerials.length < maxQty)
+                  }
+                />
+              )}
+              {!materialRfidEnabled ? (
+                <CameraScanButton
+                  onPress={() => setScannerTarget('material')}
+                  disabled={
+                    !selectedLine ||
+                    (trackingType === 'SERIAL' &&
+                      maxQty > 0 &&
+                      scannedSerials.length >= maxQty)
+                  }
+                  label=""
+                  compact
+                />
+              ) : null}
+            </View>
           </DetailFieldRow>
 
           <DetailFieldRow label="Quantity">
@@ -1160,32 +1221,69 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
             </TouchableOpacity>
           </DetailFieldRow>
 
-          <DetailFieldRow label="Bin Scan">
-            <RfidTextField
-              style={styles.noMarginField}
-              showLabel={false}
-              neutral
-              compact
-              placeholder="Scan bin"
-              value={rfidBinInput}
-              onChangeText={onRfidInputChange}
-              editable={Boolean(selectedLine)}
-              validated={binScanned}
-              onScan={selectedLine ? applyBinScan : undefined}
-              right={
-                binLoading ? (
-                  <View style={styles.inputSpinnerContainer}>
-                    <ActivityIndicator size="small" color={Colors.primary} />
-                  </View>
-                ) : null
-              }
-            />
-            <CameraScanButton
-              onPress={() => setScannerTarget('bin')}
-              disabled={!selectedLine || binLoading}
-              label=""
-              compact
-            />
+          <DetailFieldRow label="Bin Scan" compact={Boolean(selectedLine)}>
+            <View style={styles.scanFieldGroup}>
+              {binRfidEnabled ? (
+                <RfidTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  keepFocus={Boolean(selectedLine) && !binScanned}
+                  placeholder="Scan bin"
+                  value={rfidBinInput}
+                  onChangeText={onRfidInputChange}
+                  editable={Boolean(selectedLine)}
+                  validated={binScanned}
+                  onScan={selectedLine ? applyBinScan : undefined}
+                  active={Boolean(selectedLine)}
+                  right={
+                    binLoading ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              ) : (
+                <ScanTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  keepFocus={Boolean(selectedLine) && !binScanned}
+                  placeholder="Scan bin"
+                  value={rfidBinInput}
+                  onChangeText={onRfidInputChange}
+                  editable={Boolean(selectedLine)}
+                  validated={binScanned}
+                  onScan={selectedLine ? applyBinScan : undefined}
+                  right={
+                    binLoading ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              )}
+              {!binRfidEnabled ? (
+                <CameraScanButton
+                  onPress={() => setScannerTarget('bin')}
+                  disabled={!selectedLine || binLoading}
+                  label=""
+                  compact
+                />
+              ) : null}
+            </View>
           </DetailFieldRow>
 
           {trackingType === 'SERIAL' && scannedSerials.length > 0 ? (
@@ -1785,7 +1883,15 @@ const styles = StyleSheet.create({
   },
   noMarginField: {
     flex: 1,
+    minWidth: 0,
     marginBottom: 0,
+  },
+  scanFieldGroup: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   inputSpinnerContainer: {
     paddingHorizontal: 6,

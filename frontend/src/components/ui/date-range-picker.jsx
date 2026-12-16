@@ -58,6 +58,7 @@ export function DateRangePicker({
   className,
   showClearButton = false,
   align = "start",
+  disabled = false,
 }) {
   const [open, setOpen] = React.useState(false);
   const [draftStart, setDraftStart] = React.useState(null);
@@ -127,7 +128,7 @@ export function DateRangePicker({
   }, [fromDate, toDate]);
 
   const handleDayClick = (iso) => {
-    if (effectiveMaxDate && iso > effectiveMaxDate) return;
+    if (disabled || (effectiveMaxDate && iso > effectiveMaxDate)) return;
     if (!draftStart) {
       setDraftStart(iso);
       setHoverIso(iso);
@@ -142,6 +143,7 @@ export function DateRangePicker({
 
   const handleClear = (event) => {
     event?.stopPropagation?.();
+    if (disabled) return;
     setDraftStart(null);
     setHoverIso(null);
     onChange?.({ fromDate: "", toDate: "" });
@@ -157,12 +159,14 @@ export function DateRangePicker({
 
   return (
     <div className={cn("flex items-center gap-2", className)}>
-      <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
+      <PopoverPrimitive.Root open={open && !disabled} onOpenChange={value => setOpen(disabled ? false : value)}>
         <PopoverPrimitive.Trigger asChild>
           <button
             type="button"
+            disabled={disabled}
+            aria-label="Choose date range"
             className={cn(
-              "flex h-8 min-w-[216px] cursor-pointer items-center justify-between gap-2 rounded-[6px] border bg-white px-2.5 text-left text-xs font-medium shadow-2xs transition-colors",
+              "flex h-8 min-w-[216px] cursor-pointer items-center justify-between gap-2 rounded-[6px] border bg-white px-2.5 text-left text-xs font-medium shadow-2xs transition-colors disabled:cursor-not-allowed disabled:opacity-60",
               open
                 ? "border-blue-500 ring-2 ring-blue-500/20"
                 : "border-slate-200 hover:border-slate-300",
@@ -172,7 +176,7 @@ export function DateRangePicker({
               {displayLabel || placeholder}
             </span>
             <span className="flex items-center gap-1.5 text-slate-400">
-              {hasValue ? (
+              {hasValue && !disabled ? (
                 <span
                   role="button"
                   tabIndex={0}
@@ -199,7 +203,7 @@ export function DateRangePicker({
           <PopoverPrimitive.Content
             align={align}
             sideOffset={6}
-            className="z-50 w-[268px] rounded-[8px] border border-slate-200 bg-white p-3 shadow-lg outline-none"
+            className="z-[110] w-[268px] rounded-[8px] border border-slate-200 bg-white p-3 shadow-lg outline-none"
           >
             <div className="mb-2 flex items-center justify-between">
               <button

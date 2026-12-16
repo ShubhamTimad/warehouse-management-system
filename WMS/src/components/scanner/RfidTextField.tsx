@@ -35,6 +35,11 @@ type RfidTextFieldProps = {
   neutral?: boolean;
   compact?: boolean;
   showClear?: boolean;
+  /**
+   * Keep the cursor in this field after Enter / wedge / RFID submit
+   * so the next serial can be scanned without tapping again.
+   */
+  keepFocus?: boolean;
 };
 
 type UHFModuleType = {
@@ -76,11 +81,14 @@ export function RfidTextField({
   neutral = false,
   compact = false,
   showClear = true,
+  keepFocus = false,
 }: RfidTextFieldProps) {
   const [isFocused, setIsFocused] = useState(false);
+  const inputRef = useRef<TextInput>(null);
   const onChangeTextRef = useRef(onChangeText);
   const onScanRef = useRef(onScan);
   const valueRef = useRef(value);
+  const keepFocusRef = useRef(keepFocus);
   const lastScanRef = useRef<{ value: string; time: number }>({ value: '', time: 0 });
 
   useEffect(() => {
@@ -95,10 +103,43 @@ export function RfidTextField({
     valueRef.current = value;
   }, [value]);
 
+  useEffect(() => {
+    keepFocusRef.current = keepFocus;
+  }, [keepFocus]);
+
   const hasText = Boolean(value && value.length > 0);
+
+  const refocusIfNeeded = useCallback(() => {
+    if (!keepFocusRef.current) {
+      return;
+    }
+    // Wedge Enter / async validate often blur — reclaim focus for the next scan.
+    const focus = () => {
+      if (keepFocusRef.current) {
+        inputRef.current?.focus();
+      }
+    };
+    requestAnimationFrame(focus);
+    setTimeout(focus, 50);
+    setTimeout(focus, 200);
+  }, []);
+
+  // After value clears / field re-enables, pull focus back while keepFocus is on.
+  useEffect(() => {
+    if (!keepFocus || !editable) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (keepFocusRef.current) {
+        inputRef.current?.focus();
+      }
+    }, 30);
+    return () => clearTimeout(timer);
+  }, [keepFocus, editable, value]);
 
   const handleClear = () => {
     onChangeText('');
+    refocusIfNeeded();
   };
 
   const handleCompletedScan = useCallback((rawEpc: string) => {
@@ -117,7 +158,8 @@ export function RfidTextField({
     if (onScanRef.current) {
       onScanRef.current(clean);
     }
-  }, []);
+    refocusIfNeeded();
+  }, [refocusIfNeeded]);
 
   // Determine if this field should listen to hardware RFID events:
   // 1. If 'active' prop is explicitly provided, respect it.
@@ -232,6 +274,7 @@ export function RfidTextField({
             !editable && styles.inputDisabled,
           ]}>
           <TextInput
+            ref={inputRef}
             style={[
               styles.input,
               compact && styles.inputCompact,
@@ -248,10 +291,13 @@ export function RfidTextField({
             numberOfLines={1}
             ellipsizeMode="tail"
             returnKeyType="done"
+            blurOnSubmit={!keepFocus}
             onSubmitEditing={() => {
               const clean = (value || '').replace(/[\r\n]/g, '').trim();
               if (clean && onScan) {
                 handleCompletedScan(clean);
+              } else {
+                refocusIfNeeded();
               }
             }}
             onFocus={e => {

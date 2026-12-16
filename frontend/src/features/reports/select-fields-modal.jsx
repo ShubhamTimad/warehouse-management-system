@@ -1,6 +1,7 @@
+import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { AppSelect } from "@/components/ui/select";
 import { useState, useMemo, useEffect } from "react";
-import { Download, Eye, FileSpreadsheet, Search, X } from "lucide-react";
+import { Download, Eye, Search, X } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -235,60 +236,24 @@ export function SelectFieldsModal({
               )}
             </div>
           ) : (
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-foreground">
-                    From Date
-                  </label>
-                  <Input
-                    type="date"
-                    disabled={isTodayOnly}
-                    max={getTodayDateString()}
-                    value={dateFrom}
-                    onChange={(e) => setDateFrom(e.target.value)}
-                    className={cn(
-                      "h-10 rounded-xl text-xs bg-card border-border/80 shadow-2xs focus-visible:ring-blue-600",
-                      isTodayOnly && "opacity-60 bg-muted/50 cursor-not-allowed",
-                    )}
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-foreground">
-                    To Date
-                  </label>
-                  <Input
-                    type="date"
-                    disabled={isTodayOnly}
-                    max={getTodayDateString()}
-                    value={dateTo}
-                    onChange={(e) => setDateTo(e.target.value)}
-                    className={cn(
-                      "h-10 rounded-xl text-xs bg-card border-border/80 shadow-2xs focus-visible:ring-blue-600",
-                      isTodayOnly && "opacity-60 bg-muted/50 cursor-not-allowed",
-                    )}
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between rounded-xl border border-blue-200/70 bg-blue-50/40 dark:border-blue-900/60 dark:bg-blue-950/20 px-3.5 py-2">
-                <label
-                  htmlFor="modal-today-toggle"
-                  className="cursor-pointer select-none text-xs font-semibold text-blue-900 dark:text-blue-200"
-                >
-                  Today&apos;s Report{" "}
-                  <span className="font-normal text-muted-foreground ml-1">
-                    ({isTodayOnly ? "Locked to today" : "Custom date range"})
-                  </span>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <label htmlFor="modal-today-toggle" className="cursor-pointer select-none text-xs font-semibold text-blue-900 dark:text-blue-200">
+                  Today&apos;s Report
+                  <span className="ml-1 font-normal text-muted-foreground">({isTodayOnly ? "Locked to today" : "Custom date range"})</span>
                 </label>
-                <Switch
-                  id="modal-today-toggle"
-                  checked={isTodayOnly}
-                  onCheckedChange={handleTodayToggle}
-                  className="data-[state=checked]:bg-blue-600"
-                />
+                <Switch id="modal-today-toggle" checked={isTodayOnly} onCheckedChange={handleTodayToggle} className="data-[state=checked]:bg-blue-600" />
               </div>
+
+              <DateRangePicker
+                fromDate={dateFrom}
+                toDate={dateTo}
+                disabled={isTodayOnly}
+                maxDate={getTodayDateString()}
+                align="end"
+                className="ml-auto"
+                onChange={({ fromDate, toDate }) => { setDateFrom(fromDate); setDateTo(toDate); }}
+              />
             </div>
           )}
 
@@ -399,15 +364,6 @@ export function SelectFieldsModal({
           </Button>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-              className="text-xs font-semibold rounded-xl px-4 h-9 cursor-pointer"
-            >
-              Cancel
-            </Button>
-
             {onDownloadExcel ? (
               <Button
                 type="button"
@@ -415,8 +371,8 @@ export function SelectFieldsModal({
                 onClick={() => handleAction(onDownloadExcel)}
                 className="gap-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl px-4 h-9 shadow-xs cursor-pointer"
               >
-                <FileSpreadsheet className="size-3.5" />
-                Download Excel
+                <Download className="size-3.5" aria-hidden />
+                Excel
               </Button>
             ) : null}
 

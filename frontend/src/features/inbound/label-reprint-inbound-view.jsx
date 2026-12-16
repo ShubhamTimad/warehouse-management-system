@@ -1,3 +1,4 @@
+import { groupReprintMaterials, groupReprintReceipts, reprintReceiptKey, reprintMaterialKey } from "./reprint-material-groups";
 import { AppSelect } from "@/components/ui/select";
 import { useEffect, useMemo, useState } from"react";
 import { ChevronRight } from"lucide-react";
@@ -127,10 +128,17 @@ export function LabelReprintInboundView({
     [labels, search],
   );
 
-  const totalPages = Math.max(1, Math.ceil(filteredLabels.length / pageSize));
+  const materialGroups = useMemo(() => groupReprintReceipts(filteredLabels), [filteredLabels]);
+  const receiptMaterials = useMemo(() => activeLabel
+    ? groupReprintMaterials(labels.filter((label) => reprintReceiptKey(label) === reprintReceiptKey(activeLabel)))
+    : [], [labels, activeLabel]);
+  const activeMaterialLabels = useMemo(() => activeLabel
+    ? labels.filter((label) => reprintMaterialKey(label) === reprintMaterialKey(activeLabel))
+    : [], [labels, activeLabel]);
+  const totalPages = Math.max(1, Math.ceil(materialGroups.length / pageSize));
   const paginatedLabels = useMemo(() => {
-    return filteredLabels.slice((page - 1) * pageSize, page * pageSize);
-  }, [filteredLabels, page, pageSize]);
+    return materialGroups.slice((page - 1) * pageSize, page * pageSize);
+  }, [materialGroups, page, pageSize]);
 
   function openLabel(label) {
     onSelectLabel(label);
@@ -147,9 +155,8 @@ export function LabelReprintInboundView({
   function exportList() {
     downloadXlsx(
       "label-reprint-list.xlsx",
-      ["Label No.", "GR No.", "Material Code", "Material Description", "Pack Type", "SR no. / Batch no.", "Printed", "Last printed", "Status"],
+      ["GR No.", "Material Code", "Material Description", "Pack Type", "SR no. / Batch no.", "Printed", "Last printed", "Status"],
       filteredLabels.map((label) => [
-        label.label_no,
         label.document_no ?? "",
         label.material_code ?? "",
         label.material_name ?? label.material_code ?? "",
@@ -179,7 +186,6 @@ export function LabelReprintInboundView({
           >
             <dl className="divide-y divide-border/50">
               {[
-                ["Label No.", activeLabel.label_no],
                 ["GR No.", activeLabel.document_no ??"—"],
                 ["Material Code", activeLabel.material_code],
                 ["Material Description", activeLabel.material_name],
@@ -213,6 +219,47 @@ export function LabelReprintInboundView({
                 Use reprint only when the original label is missing, damaged,
                 unreadable, or otherwise unusable.
               </p> */}
+              <label className="block space-y-1.5 text-xs">
+                <span className="font-semibold">Material<span className="ml-1 text-destructive">*</span></span>
+                <AppSelect
+                  value={reprintMaterialKey(activeLabel)}
+                  onChange={(event) => {
+                    const material = receiptMaterials.find((entry) => entry.groupKey === event.target.value);
+                    if (material) onSelectLabel(material.labels[0]);
+                  }}
+                  disabled={working === "reprint-label"}
+                  className="h-9 w-full text-xs"
+                  aria-label="Select material to reprint"
+                >
+                  {receiptMaterials.map((material) => (
+                    <option key={material.groupKey} value={material.groupKey}>
+                      {material.material_code} — {material.material_name || material.material_code}
+                    </option>
+                  ))}
+                </AppSelect>
+              </label>
+              <label className="block space-y-1.5 text-xs">
+                <span className="font-semibold">{activeSerialNo ? "Serial Number" : "Batch / Label"}<span className="ml-1 text-destructive">*</span></span>
+                <AppSelect
+                  visibleOptionCount={5}
+                  value={String(activeLabel.id)}
+                  onChange={(event) => {
+                    const label = activeMaterialLabels.find((entry) => String(entry.id) === event.target.value);
+                    if (label) onSelectLabel(label);
+                  }}
+                  disabled={working === "reprint-label"}
+                  className="h-9 w-full text-xs"
+                  aria-label={activeSerialNo ? "Select one serial number" : "Select one batch or label"}
+                >
+                  {activeMaterialLabels.map((label) => (
+                    <option key={label.id} value={String(label.id)}>
+                      {resolveLabelSerialNo(label) || label.batch_code || "Standard"}
+                      {label.pack_type ? ` · ${label.pack_type}` : ""}
+                      {!resolveLabelSerialNo(label) ? ` · ${formatQuantityWithUom(label.quantity, label.uom)}` : ""}
+                    </option>
+                  ))}
+                </AppSelect>
+              </label>
               <label className="block space-y-1.5 text-xs">
                 <span className="text-xs font-bold text-black dark:text-white">
                   Reason
@@ -285,9 +332,9 @@ export function LabelReprintInboundView({
         <InboundListToolbar
           search={search}
           onSearchChange={setSearch}
-          filteredCount={filteredLabels.length}
-          totalCount={labels.length}
-          placeholder="Search by Label No., GR No., Material Code, Material Description, Pack Type, SR No. / Batch No..."
+          filteredCount={materialGroups.length}
+          totalCount={materialGroups.length}
+          placeholder="Search by GR No., Material Code, Material Description, SR No. / Batch No..."
           onExport={exportList}
         />
 
@@ -295,11 +342,9 @@ export function LabelReprintInboundView({
           <TableHeader>
             <AdminTableHeaderRow>
               <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
-              <AdminTableHeadCell>Label No.</AdminTableHeadCell>
               <AdminTableHeadCell>GR No.</AdminTableHeadCell>
               <AdminTableHeadCell>Material Code</AdminTableHeadCell>
-              <AdminTableHeadCell>Material Description</AdminTableHeadCell>
-              <AdminTableHeadCell>Pack Type</AdminTableHeadCell>
+              <AdminTableHeadCell>Materials</AdminTableHeadCell>
               <AdminTableHeadCell>SR No. / Batch No.</AdminTableHeadCell>
               <AdminTableHeadCell className="!text-left">
                 Printed
@@ -310,38 +355,50 @@ export function LabelReprintInboundView({
           </TableHeader>
           <TableBody>
             {loading ? (
-              <AdminTableEmptyRow colSpan={10}>
+              <AdminTableEmptyRow colSpan={8}>
                 <PageLoader className="min-h-32" />
               </AdminTableEmptyRow>
             ) : filteredLabels.length ? (
               paginatedLabels.map((label, idx) => (
                 <AdminTableBodyRow
-                  key={label.id}
+                  key={label.groupKey}
                   interactive={false}
+                  className="label-reprint-list-row"
                 >
                   <AdminTableCell className={cn(inboundCompactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
                     {(page - 1) * pageSize + idx + 1}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
-                    {label.label_no}
-                  </AdminTableCell>
-                  <AdminTableCell className={inboundCompactCellClass}>
                     {label.document_no ?? "—"}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
-                    {label.material_code || "—"}
+                    {(() => {
+                      const codes = [...new Set(label.labels.map((entry) => entry.material_code).filter(Boolean))];
+                      if (codes.length <= 1) return codes[0] || "—";
+                      return (
+                        <details className="group/materials" onClick={(event) => event.stopPropagation()}>
+                          <summary className="flex cursor-pointer list-none items-center gap-2 text-xs [&::-webkit-details-marker]:hidden">
+                            <span>{codes[0]}</span>
+                            <span className="text-primary hover:underline">
+                              <span className="group-open/materials:hidden">+{codes.length - 1} View</span>
+                              <span className="hidden group-open/materials:inline">Hide</span>
+                            </span>
+                          </summary>
+                          <ol aria-label="Material codes" className="mt-2 max-h-[calc(4.5rem+1px)] list-inside list-decimal overflow-y-auto overscroll-contain border-t border-dashed border-border text-xs font-normal [&>li]:h-6 [&>li]:leading-6">
+                            {codes.map((code) => <li key={code}>{code}</li>)}
+                          </ol>
+                        </details>
+                      );
+                    })()}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
-                    {label.material_name || label.material_code || "—"}
+                    {new Set(label.labels.map((entry) => entry.material_code)).size} Material
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
-                    {label.pack_type || "—"}
-                  </AdminTableCell>
-                  <AdminTableCell className={inboundCompactCellClass}>
-                    {resolveLabelSerialNo(label) || label.batch_code || label.su_no || "—"}
+                    Select in details
                   </AdminTableCell>
                   <AdminTableCell className={cn(inboundCompactCellClass, "tabular-nums")}>
-                    {label.print_count}
+                    {label.labels.reduce((total, entry) => total + Number(entry.print_count || 0), 0)}
                   </AdminTableCell>
                   <AdminTableCell className={inboundCompactCellClass}>
                     <AdminPillBadge
@@ -371,7 +428,7 @@ export function LabelReprintInboundView({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={10}>
+              <AdminTableEmptyRow colSpan={8}>
                 {labels.length
                   ?"No matching printed labels."
                   :"No printed labels are available for reprint."}
@@ -382,7 +439,7 @@ export function LabelReprintInboundView({
         <AdminTablePagination
           page={page}
           totalPages={totalPages}
-          total={filteredLabels.length}
+          total={materialGroups.length}
           pageSize={pageSize}
           onPageChange={setPage}
           onPageSizeChange={setPageSize}

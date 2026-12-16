@@ -430,13 +430,21 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
             copies: 1,
           });
         }
-        await handleReprinted(selectedSerialLabels.length);
+        const reprintedCount = selectedSerialLabels.length;
+        setSelectedSerialIds([]);
+        setSerialSearch('');
+        setReprintReason('');
+        setOtherReason('');
+        await handleReprinted(reprintedCount);
       } else {
         await LabelService.reprint({
           label_no: label.label_no,
           reason: effectiveReason,
           copies: copyCount,
         });
+        setLabelCountInput('1');
+        setReprintReason('');
+        setOtherReason('');
         await handleReprinted(copyCount);
       }
     } catch (error: any) {

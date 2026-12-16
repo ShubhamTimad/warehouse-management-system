@@ -13,6 +13,7 @@ import { Table } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toTitleCase } from "@/lib/title-case"
 import { cn } from "@/lib/utils"
+import { orderListToolbar } from "./list-toolbar-order"
 
 export { AdminTableEmptyRow, AdminTableLoadingRow }
 
@@ -324,7 +325,7 @@ export function AdminDataTable({
     const onTbodyClick = (event: MouseEvent) => {
       const target = event.target as HTMLElement | null
       if (!target) return
-      if (target.closest('button, a, input, select, textarea, [role="checkbox"], [role="menuitem"]')) {
+      if (target.closest('button, a, input, select, textarea, details, summary, [role="button"], [role="checkbox"], [role="menuitem"]')) {
         return
       }
       const row = target.closest("tr") as HTMLTableRowElement | null
@@ -397,6 +398,16 @@ export function AdminDataTable({
     }
   }, [enableColumnFilters, children])
 
+  React.useEffect(() => {
+    const root = leadingRef.current;
+    if (!root) return;
+    const applyOrder = () => orderListToolbar(root);
+    applyOrder();
+    const observer = new MutationObserver(applyOrder);
+    observer.observe(root, { childList: true, subtree: true, characterData: true });
+    return () => observer.disconnect();
+  }, [children, searchRowEl]);
+
   const hasFilterableColumns =
     enableColumnFilters && !hasExistingFilterButton && columns.some((c) => c.filterable)
   const filterControls = hasFilterableColumns ? (
@@ -432,12 +443,12 @@ export function AdminDataTable({
     </div>
   ) : null
 
-  const hasPanelHeader = Boolean(title || description || headerActions)
+  const hasPanelHeader = Boolean(title || headerActions)
   const resolvedHeaderActions =
     hasPanelHeader && !searchRowEl ? (
-      <div className="flex flex-wrap items-center gap-2">
-        {headerActions}
+      <div className="flex flex-wrap items-center gap-2" ref={(element) => orderListToolbar(element)}>
         {filterControls}
+        {headerActions}
       </div>
     ) : (
       headerActions
