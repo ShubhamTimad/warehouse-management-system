@@ -300,6 +300,8 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
   const savingScanRef = useRef(false);
   /** Avoid repeating the "all lines scanned" toast for the same state. */
   const allScannedToastShownRef = useRef(false);
+  /** Track route-group switches so we only clear scan UI when the operator changes group. */
+  const prevRouteGroupKeyRef = useRef<string | undefined>(undefined);
 
   const orderType: TransferOrderType =
     order?.transfer_type || transferTypeParam || 'BIN';
@@ -332,10 +334,10 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     );
   }, [order, activeLineId]);
 
-  const routeGroups = useMemo<RouteGroup[]>(() => {
+  /** All route groups (open + completed) — used for picker / labels. */
+  const allRouteGroups = useMemo<RouteGroup[]>(() => {
     const map = new Map<string, TransferOrderLine[]>();
     for (const item of order?.items || []) {
-      if (lineOpenScanQuantity(item) <= 0) continue;
       const key = routeKey(item, orderType);
       const rows = map.get(key) || [];
       rows.push(item);
@@ -349,6 +351,30 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       lines,
     }));
   }, [order?.items, orderType]);
+
+  /** Open-only groups — scan flow continues against these. */
+  const routeGroups = useMemo(
+    () =>
+      allRouteGroups
+        .map(group => ({
+          ...group,
+          lines: group.lines.filter(line => lineOpenScanQuantity(line) > 0),
+        }))
+        .filter(group => group.lines.length > 0),
+    [allRouteGroups],
+  );
+
+  const isRouteGroupComplete = useCallback(
+    (group: RouteGroup) =>
+      group.lines.length > 0 &&
+      group.lines.every(line => lineOpenScanQuantity(line) <= 0),
+    [],
+  );
+
+  const allLineItemsDone = useMemo(() => {
+    if (!order?.items?.length) return false;
+    return order.items.every(item => lineOpenScanQuantity(item) <= 0);
+  }, [order?.items]);
 
   const destTargetOptions = useMemo(() => {
     const raw = isPlant
@@ -369,6 +395,18 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       null
     );
   }, [activeLine, routeGroups]);
+
+  /** Keep last selection visible after its open qty hits 0 (all done / group complete). */
+  const displayRouteGroup = useMemo(() => {
+    if (!activeLine) return null;
+    return (
+      activeRouteGroup ||
+      allRouteGroups.find(group =>
+        group.lines.some(line => line.id === activeLine.id),
+      ) ||
+      null
+    );
+  }, [activeLine, activeRouteGroup, allRouteGroups]);
 
   const routeGroupLines = activeRouteGroup?.lines || (activeLine ? [activeLine] : []);
 
@@ -676,7 +714,14 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
   );
 
   useEffect(() => {
-    resetScanState();
+    const nextKey = activeRouteGroup?.key;
+    const prevKey = prevRouteGroupKeyRef.current;
+    prevRouteGroupKeyRef.current = nextKey;
+    // Only wipe local scan UI when switching between two open groups.
+    // Completing a group (key → undefined) or returning with PENDING must not reset.
+    if (prevKey && nextKey && prevKey !== nextKey) {
+      resetScanState();
+    }
   }, [activeRouteGroup?.key, resetScanState]);
 
   const formatLineLabel = useCallback((line: TransferOrderLine) => {
@@ -804,15 +849,15 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
 
   const filteredRouteGroups = useMemo(() => {
     const q = lineSearch.trim().toLowerCase();
-    if (!q) return routeGroups;
-    return routeGroups.filter(group => {
+    if (!q) return allRouteGroups;
+    return allRouteGroups.filter(group => {
       const label = formatRouteGroupLabel(group).toLowerCase();
       if (label.includes(q)) return true;
       return group.lines.some(line =>
         formatLineLabel(line).toLowerCase().includes(q),
       );
     });
-  }, [routeGroups, lineSearch, formatRouteGroupLabel, formatLineLabel]);
+  }, [allRouteGroups, lineSearch, formatRouteGroupLabel, formatLineLabel]);
 
   const rejectScan = (
     silent: boolean,
@@ -2088,6 +2133,37 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     [isInterFacility, activeGroupPicks],
   );
 
+  /**
+   * WH/Plant picks safe to save as PENDING immediately (like Bin):
+   * - non-serial: confirmed
+   * - serial: all open qty serials scanned for that line
+   * Partial serial lines stay local until complete or Submit.
+   */
+  const interFacilityPersistPicks = useMemo(() => {
+    if (!isInterFacility) return [];
+    return localReadyPicks.filter(pick => {
+      if (!pick.quant.is_serial_managed) return true;
+      const line =
+        routeGroupLines.find(item => item.id === pick.lineId) ||
+        order?.items?.find(item => item.id === pick.lineId);
+      const openQty = line ? lineOpenScanQuantity(line) : 0;
+      return openQty > 0 && pick.serials.length >= openQty;
+    });
+  }, [isInterFacility, localReadyPicks, routeGroupLines, order?.items]);
+
+  const interFacilityPersistKey = useMemo(
+    () =>
+      interFacilityPersistPicks
+        .map(
+          pick =>
+            `${pick.lineId}:${pick.quantity}:${pick.serials.join(',')}`,
+        )
+        .sort()
+        .join('|'),
+    [interFacilityPersistPicks],
+  );
+  const lastInterPersistKeyRef = useRef('');
+
   const interGroupReady =
     isInterFacility &&
     localReadyPicks.length > 0 &&
@@ -2095,6 +2171,84 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
 
   // Saved PENDING scans + newly scanned local picks waiting for Submit.
   const readySubmitCount = pendingScans.length + localReadyPicks.length;
+
+  // WH/Plant: persist completed materials as PENDING so go-back keeps progress (Bin already does this).
+  useEffect(() => {
+    if (!isInterFacility) return;
+    if (savingScanRef.current || savingScan) return;
+    if (!validatedSourceBin) return;
+    if (!interFacilityPersistKey || interFacilityPersistPicks.length === 0) {
+      return;
+    }
+    if (lastInterPersistKeyRef.current === interFacilityPersistKey) return;
+    const destCode = String(
+      selectedDestWarehouse || destTargetOptions[0] || '',
+    )
+      .trim()
+      .toUpperCase();
+    if (!destCode) return;
+
+    lastInterPersistKeyRef.current = interFacilityPersistKey;
+    const picksSnapshot = interFacilityPersistPicks.map(pick => ({
+      ...pick,
+      confirmed: true,
+    }));
+    void persistGroupScans(picksSnapshot, destCode).then(ok => {
+      if (!ok) {
+        // Allow a later retry after the operator changes something.
+        lastInterPersistKeyRef.current = '';
+      }
+    });
+  }, [
+    isInterFacility,
+    savingScan,
+    validatedSourceBin,
+    selectedDestWarehouse,
+    destTargetOptions,
+    interFacilityPersistKey,
+    interFacilityPersistPicks,
+    persistGroupScans,
+  ]);
+
+  // After reload / go-back: restore source + dest from PENDING so Submit stays usable.
+  useEffect(() => {
+    if (!isInterFacility || !order) return;
+    if (pendingScans.length === 0) return;
+
+    if (!selectedDestWarehouse && destTargetOptions.length >= 1) {
+      setSelectedDestWarehouse(destTargetOptions[0]);
+    }
+
+    if (validatedSourceBin) return;
+    const src = String(pendingScans[0]?.source_bin_code || '')
+      .trim()
+      .toUpperCase();
+    if (!src) return;
+
+    setSourceBinInput(src);
+    setValidatedSourceBin(src);
+    let cancelled = false;
+    void (async () => {
+      try {
+        const quants = await BinTransferService.loadSourceQuants(src);
+        if (!cancelled) {
+          setSourceQuants(quants);
+        }
+      } catch {
+        // Keep restored bin code even if stock refresh fails.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isInterFacility,
+    order,
+    pendingScans,
+    validatedSourceBin,
+    selectedDestWarehouse,
+    destTargetOptions,
+  ]);
 
   const canPostConfirm = isInterFacility
     ? !savingScan &&
@@ -2366,22 +2520,38 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
 
           <DetailFieldRow label="Line Item">
             <TouchableOpacity
-              style={styles.dropdownTrigger}
+              style={[
+                styles.dropdownTrigger,
+                allLineItemsDone && styles.dropdownTriggerDisabled,
+              ]}
               activeOpacity={0.75}
+              disabled={allLineItemsDone}
               onPress={() => {
+                if (allLineItemsDone) return;
                 setLineSearch('');
                 setLinePickerOpen(true);
               }}>
-              <Text style={styles.dropdownTriggerText} numberOfLines={1}>
-                {activeRouteGroup
-                  ? formatRouteGroupLabel(activeRouteGroup)
+              <Text
+                style={[
+                  styles.dropdownTriggerText,
+                  allLineItemsDone && styles.dropdownTriggerTextDisabled,
+                ]}
+                numberOfLines={1}>
+                {displayRouteGroup
+                  ? formatRouteGroupLabel(displayRouteGroup)
                   : 'Select line item'}
               </Text>
-              <Text style={styles.dropdownChevron}>▾</Text>
+              <Text
+                style={[
+                  styles.dropdownChevron,
+                  allLineItemsDone && styles.dropdownChevronDisabled,
+                ]}>
+                ▾
+              </Text>
             </TouchableOpacity>
           </DetailFieldRow>
 
-          {activeRouteGroup ? (
+          {displayRouteGroup ? (
             <DetailFieldRow label="Planned">
               <DetailValue>
                 {isInterFacility
@@ -2394,7 +2564,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                     : `${order.source_warehouse_code || '—'} → ${
                         order.destination_warehouse_code || '—'
                       }`
-                  : `${activeRouteGroup.source} → ${activeRouteGroup.dest}`}
+                  : `${displayRouteGroup.source} → ${displayRouteGroup.dest}`}
               </DetailValue>
             </DetailFieldRow>
           ) : null}
@@ -2961,28 +3131,47 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                 <Text style={styles.pickerEmptyText}>No matching lines</Text>
               ) : (
                 filteredRouteGroups.map(group => {
-                  const selected = group.key === activeRouteGroup?.key;
+                  const selected =
+                    group.key === displayRouteGroup?.key ||
+                    group.key === activeRouteGroup?.key;
+                  const complete = isRouteGroupComplete(group);
                   return (
                     <TouchableOpacity
                       key={group.key}
                       style={[
                         styles.pickerOption,
-                        selected && styles.pickerOptionSelected,
+                        selected && !complete && styles.pickerOptionSelected,
+                        complete && styles.pickerOptionDisabled,
                       ]}
-                      activeOpacity={0.75}
+                      activeOpacity={complete ? 1 : 0.75}
+                      disabled={complete}
                       onPress={() => {
-                        setActiveLineId(group.lines[0]?.id || '');
+                        if (complete) return;
+                        const openLine =
+                          group.lines.find(
+                            line => lineOpenScanQuantity(line) > 0,
+                          ) || group.lines[0];
+                        setActiveLineId(openLine?.id || '');
                         setLinePickerOpen(false);
                       }}>
                       <Text
                         style={[
                           styles.pickerOptionText,
-                          selected && styles.pickerOptionTextSelected,
+                          selected &&
+                            !complete &&
+                            styles.pickerOptionTextSelected,
+                          complete && styles.pickerOptionTextDisabled,
                         ]}
                         numberOfLines={2}>
                         {formatRouteGroupLabel(group)}
+                        {complete ? '  · Done' : ''}
                       </Text>
-                      <Text style={styles.pickerOptionSubText} numberOfLines={2}>
+                      <Text
+                        style={[
+                          styles.pickerOptionSubText,
+                          complete && styles.pickerOptionSubTextDisabled,
+                        ]}
+                        numberOfLines={2}>
                         {group.lines.map(line => formatLineLabel(line)).join(', ')}
                       </Text>
                     </TouchableOpacity>
@@ -3656,6 +3845,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: Colors.text,
   },
+  dropdownTriggerTextDisabled: {
+    color: '#6B7280',
+  },
   dropdownPlaceholder: {
     fontWeight: '400',
     color: '#9CA3AF',
@@ -3663,6 +3855,9 @@ const styles = StyleSheet.create({
   dropdownChevron: {
     fontSize: 14,
     color: Colors.textSecondary,
+  },
+  dropdownChevronDisabled: {
+    color: '#9CA3AF',
   },
   qtyRow: {
     flex: 1,
@@ -3787,6 +3982,10 @@ const styles = StyleSheet.create({
   pickerOptionSelected: {
     backgroundColor: '#E3F2FD',
   },
+  pickerOptionDisabled: {
+    backgroundColor: '#F3F4F6',
+    opacity: 0.85,
+  },
   pickerOptionText: {
     fontSize: 13,
     color: Colors.text,
@@ -3795,10 +3994,16 @@ const styles = StyleSheet.create({
   pickerOptionTextSelected: {
     color: Colors.primary,
   },
+  pickerOptionTextDisabled: {
+    color: '#6B7280',
+  },
   pickerOptionSubText: {
     marginTop: 4,
     fontSize: 12,
     color: Colors.textSecondary,
+  },
+  pickerOptionSubTextDisabled: {
+    color: '#9CA3AF',
   },
   progressBlock: {
     marginLeft: 132,

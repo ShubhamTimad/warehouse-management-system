@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '../../components/ScreenHeader';
 import ReturnService from '../../api/returnService';
+import BinTransferService from '../../api/binTransferService';
 import { ConfirmActionButton } from '../../components/common/ConfirmActionButton';
 import { DetailFieldRow, DetailValue } from '../../components/common/DetailFieldRow';
 import { DetailSheet } from '../../components/common/DetailSheet';
@@ -48,7 +49,7 @@ import { parseScannedQrText } from '../../utils/qr-scan-parser';
 import { extractBinCode } from '../../utils/warehouse-qr';
 import { Colors, Radius } from '../../constants';
 
-type ScannerTarget = 'material' | 'bin' | null;
+type ScannerTarget = 'material' | 'bin' | 'serial_continuous' | null;
 type SourceMaster = WarehouseOrder | WarehouseReservation;
 type LineScanDraft = {
   materialScanValue: string;
@@ -103,6 +104,9 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
   const [materialScanned, setMaterialScanned] = useState(false);
   const [scannedSerials, setScannedSerials] = useState<string[]>([]);
   const [serialsExpanded, setSerialsExpanded] = useState(false);
+  /** No autofocus on open — armed only after the user taps the field. */
+  const [materialFocusArmed, setMaterialFocusArmed] = useState(false);
+  const [binFocusArmed, setBinFocusArmed] = useState(false);
   const [returnBinCode, setReturnBinCode] = useState('');
   const [binScanned, setBinScanned] = useState(false);
   const [returnQty, setReturnQty] = useState('');
@@ -314,6 +318,8 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     setBinScanned(false);
     setReturnQty('');
     setRfidBinInput('');
+    setMaterialFocusArmed(false);
+    setBinFocusArmed(false);
   };
 
   const selectLine = (line: MasterLineItem) => {
@@ -344,6 +350,8 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     } else {
       resetScanState(true);
     }
+    setMaterialFocusArmed(false);
+    setBinFocusArmed(false);
     setFeedback(null);
   };
 
@@ -520,17 +528,25 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     }
   };
 
-  const applyMaterialScan = (
+  const applyMaterialScan = async (
     scanValue: string,
     opts?: { silent?: boolean },
-  ): boolean | { ok: false; message?: string } => {
+  ): Promise<boolean | { ok: false; title?: string; message?: string }> => {
     const silent = Boolean(opts?.silent);
-    const reject = (msg: string) => {
+    const reject = (msg: string, title = 'Invalid code') => {
       if (!silent) {
-        setFeedback({ type: 'error', text: msg });
+        setFeedback({
+          type: 'error',
+          text:
+            title === 'Invalid serial'
+              ? `Invalid serial${msg ? `: ${msg}` : ''}`
+              : msg,
+        });
       }
       setMaterialScanValue('');
-      return silent ? ({ ok: false, message: msg } as const) : false;
+      return silent
+        ? ({ ok: false, title, message: msg } as const)
+        : false;
     };
 
     if (!selectedLine) {
@@ -540,21 +556,58 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     if (serialManaged) {
       const serial = parseScannedQrText(scanValue, 'SERIAL').toUpperCase();
       if (!serial) {
-        return reject('Scan a valid serial number.');
+        return reject(serial || 'No serial detected', 'Invalid serial');
+      }
+      if (
+        serial === String(selectedLine.material_code || '').trim().toUpperCase()
+      ) {
+        return reject(serial, 'Invalid serial');
       }
       if (scannedSerials.includes(serial)) {
-        return reject(`Serial ${serial} already scanned.`);
+        if (!silent) {
+          setFeedback({
+            type: 'error',
+            text: `Serial ${serial} already scanned.`,
+          });
+        }
+        setMaterialScanValue('');
+        return silent
+          ? { ok: false, title: 'Already scanned', message: serial }
+          : false;
       }
       if (scannedSerials.length >= maxQty) {
-        return reject(`Already scanned ${maxQty} serial(s) for this line.`);
+        return reject(
+          `Already scanned ${maxQty} serial(s) for this line.`,
+          'Invalid serial',
+        );
       }
+
+      // Validate serial exists and belongs to this material.
+      const looked = await BinTransferService.lookupSerial(serial);
+      const lookedMat = String(looked.material_code || '')
+        .trim()
+        .toUpperCase();
+      const lineMat = String(selectedLine.material_code || '')
+        .trim()
+        .toUpperCase();
+      if (
+        !looked.found ||
+        (lookedMat && lookedMat !== '-' && lookedMat !== lineMat)
+      ) {
+        return reject(serial, 'Invalid serial');
+      }
+
       const next = [...scannedSerials, serial];
       setScannedSerials(next);
       setMaterialScanned(true);
       // Clear for next SN while more are needed; keep last when complete.
       setMaterialScanValue(next.length >= maxQty ? serial : '');
       setReturnQty(String(next.length));
-      showSuccessToast(`Serial ${serial} verified (${next.length}/${maxQty}).`);
+      if (!silent) {
+        showSuccessToast(
+          `Serial ${serial} verified (${next.length}/${maxQty}).`,
+        );
+      }
       return true;
     }
 
@@ -572,13 +625,15 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     if (!returnQty.trim() && maxQty > 0) {
       setReturnQty(String(maxQty));
     }
-    showSuccessToast(
-      binScanned
-        ? returnableLines.length > 1
-          ? `${line.material_code} verified. Scan another material or tap Confirm Return.`
-          : `${line.material_code} verified. Ready to confirm return.`
-        : `${line.material_code} verified. Enter quantity and scan bin.`,
-    );
+    if (!silent) {
+      showSuccessToast(
+        binScanned
+          ? returnableLines.length > 1
+            ? `${line.material_code} verified. Scan another material or tap Confirm Return.`
+            : `${line.material_code} verified. Ready to confirm return.`
+          : `${line.material_code} verified. Enter quantity and scan bin.`,
+      );
+    }
     return true;
   };
 
@@ -594,15 +649,27 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     setMaterialScanValue(text);
   };
 
+  // Close continuous serial camera once required count is met.
+  useEffect(() => {
+    if (
+      scannerTarget === 'serial_continuous' &&
+      serialManaged &&
+      maxQty > 0 &&
+      scannedSerials.length >= maxQty
+    ) {
+      setScannerTarget(null);
+    }
+  }, [scannerTarget, serialManaged, maxQty, scannedSerials.length]);
+
   const handleScannerResult = async (
     value: string,
-  ): Promise<boolean | { ok: false; message?: string }> => {
+  ): Promise<boolean | { ok: false; title?: string; message?: string }> => {
     const target = scannerTarget;
     if (target === 'bin') {
       // Modal shows success toast then closes via onClose.
       return applyBinScan(value, { silent: true });
     }
-    if (target === 'material') {
+    if (target === 'material' || target === 'serial_continuous') {
       return applyMaterialScan(value, { silent: true });
     }
     return false;
@@ -738,6 +805,18 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
 
   const docKind = sourceType === 'order' ? 'Order' : 'Reservation';
   const scanStepLabel = serialManaged ? 'Serial Scan' : 'Material Scan';
+  const materialNeedsMoreScans = serialManaged
+    ? maxQty === 0 || scannedSerials.length < maxQty
+    : !materialScanned;
+  const materialStepComplete = serialManaged
+    ? maxQty > 0
+      ? scannedSerials.length >= maxQty
+      : scannedSerials.length > 0
+    : materialScanned;
+  const materialKeepFocus =
+    materialFocusArmed && Boolean(selectedLine) && materialNeedsMoreScans;
+  const binScanEnabled = Boolean(selectedLine) && materialStepComplete;
+  const binKeepFocus = binFocusArmed && binScanEnabled && !binScanned;
 
   const successRows: SuccessSummaryRow[] = [];
   if (returnSuccess?.documentNo) {
@@ -914,29 +993,15 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
                   showClear={false}
                   neutral
                   compact
-                  keepFocus={
-                    Boolean(selectedLine) &&
-                    (!serialManaged ||
-                      maxQty === 0 ||
-                      scannedSerials.length < maxQty)
-                  }
+                  keepFocus={materialKeepFocus}
                   value={materialScanValue}
                   onChangeText={onMaterialInputChange}
                   onScan={selectedLine ? applyMaterialScan : undefined}
+                  onFocus={() => setMaterialFocusArmed(true)}
                   placeholder="Scan Material"
                   validated={!serialManaged && materialScanned}
-                  editable={
-                    Boolean(selectedLine) &&
-                    (!serialManaged ||
-                      maxQty === 0 ||
-                      scannedSerials.length < maxQty)
-                  }
-                  active={
-                    Boolean(selectedLine) &&
-                    (!serialManaged ||
-                      maxQty === 0 ||
-                      scannedSerials.length < maxQty)
-                  }
+                  editable={Boolean(selectedLine) && materialNeedsMoreScans}
+                  active={Boolean(selectedLine) && materialNeedsMoreScans}
                 />
               ) : (
                 <ScanTextField
@@ -945,34 +1010,24 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
                   showClear={false}
                   neutral
                   compact
-                  keepFocus={
-                    Boolean(selectedLine) &&
-                    (!serialManaged ||
-                      maxQty === 0 ||
-                      scannedSerials.length < maxQty)
-                  }
+                  keepFocus={materialKeepFocus}
                   value={materialScanValue}
                   onChangeText={onMaterialInputChange}
                   onScan={selectedLine ? applyMaterialScan : undefined}
+                  onFocus={() => setMaterialFocusArmed(true)}
                   placeholder="Scan Material"
                   validated={!serialManaged && materialScanned}
-                  editable={
-                    Boolean(selectedLine) &&
-                    (!serialManaged ||
-                      maxQty === 0 ||
-                      scannedSerials.length < maxQty)
-                  }
+                  editable={Boolean(selectedLine) && materialNeedsMoreScans}
                 />
               )}
               {!materialRfidEnabled ? (
                 <CameraScanButton
-                  onPress={() => setScannerTarget('material')}
-                  disabled={
-                    !selectedLine ||
-                    (serialManaged &&
-                      maxQty > 0 &&
-                      scannedSerials.length >= maxQty)
+                  onPress={() =>
+                    setScannerTarget(
+                      serialManaged ? 'serial_continuous' : 'material',
+                    )
                   }
+                  disabled={!selectedLine || !materialNeedsMoreScans}
                   label=""
                   compact
                 />
@@ -998,7 +1053,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
             <Text style={styles.uomText}>{selectedLine?.uom || 'NOS'}</Text>
           </DetailFieldRow>
 
-          <DetailFieldRow label="Bin Scan" compact={Boolean(selectedLine)}>
+          <DetailFieldRow label="Bin Scan" compact={binScanEnabled}>
             <View style={styles.scanFieldGroup}>
               {binRfidEnabled ? (
                 <RfidTextField
@@ -1007,14 +1062,19 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
                   showClear={false}
                   neutral
                   compact
-                  keepFocus={Boolean(selectedLine) && !binScanned}
+                  keepFocus={binKeepFocus}
                   placeholder="Scan bin"
                   value={rfidBinInput}
                   onChangeText={onRfidInputChange}
-                  editable={Boolean(selectedLine)}
+                  onFocus={() => {
+                    if (binScanEnabled) {
+                      setBinFocusArmed(true);
+                    }
+                  }}
+                  editable={binScanEnabled}
                   validated={binScanned}
-                  onScan={selectedLine ? applyBinScan : undefined}
-                  active={Boolean(selectedLine)}
+                  onScan={binScanEnabled ? applyBinScan : undefined}
+                  active={binScanEnabled}
                 />
               ) : (
                 <ScanTextField
@@ -1023,19 +1083,24 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
                   showClear={false}
                   neutral
                   compact
-                  keepFocus={Boolean(selectedLine) && !binScanned}
+                  keepFocus={binKeepFocus}
                   placeholder="Scan bin"
                   value={rfidBinInput}
                   onChangeText={onRfidInputChange}
-                  editable={Boolean(selectedLine)}
+                  onFocus={() => {
+                    if (binScanEnabled) {
+                      setBinFocusArmed(true);
+                    }
+                  }}
+                  editable={binScanEnabled}
                   validated={binScanned}
-                  onScan={selectedLine ? applyBinScan : undefined}
+                  onScan={binScanEnabled ? applyBinScan : undefined}
                 />
               )}
               {!binRfidEnabled ? (
                 <CameraScanButton
                   onPress={() => setScannerTarget('bin')}
-                  disabled={!selectedLine}
+                  disabled={!binScanEnabled}
                   label=""
                   compact
                 />
@@ -1058,7 +1123,12 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
               </TouchableOpacity>
 
               {serialsExpanded ? (
-                <View style={styles.serialItemsList}>
+                <ScrollView
+                  style={styles.serialItemsList}
+                  contentContainerStyle={styles.serialItemsListContent}
+                  nestedScrollEnabled
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator>
                   {scannedSerials.map((sn, idx) => (
                     <View key={sn} style={styles.serialRow}>
                       <Text style={styles.serialIndexText}>{idx + 1}.</Text>
@@ -1077,7 +1147,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
                       </TouchableOpacity>
                     </View>
                   ))}
-                </View>
+                </ScrollView>
               ) : null}
             </View>
           ) : null}
@@ -1156,17 +1226,26 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
 
       <BarcodeScannerModal
         visible={scannerTarget !== null}
+        isContinuous={scannerTarget === 'serial_continuous'}
+        continuousCooldownMs={250}
         title={
           scannerTarget === 'bin'
             ? 'Scan Return Bin'
-            : serialManaged
-              ? 'Scan Serial QR'
+            : scannerTarget === 'serial_continuous'
+              ? 'Continuous Serial Scan'
               : 'Scan Material / Serial QR'
         }
+        subtitle={
+          scannerTarget === 'serial_continuous'
+            ? `Scanned: ${scannedSerials.length} / ${Math.max(maxQty, 1)} Units`
+            : undefined
+        }
         hint={
-          serialManaged
-            ? 'Point at the serial QR on the label.'
-            : 'Point at the material or serial QR on the label.'
+          scannerTarget === 'bin'
+            ? 'Point at the return bin QR / barcode.'
+            : scannerTarget === 'serial_continuous'
+              ? 'Point at the serial QR on the label.'
+              : 'Point at the material or serial QR on the label.'
         }
         onClose={() => setScannerTarget(null)}
         onScan={handleScannerResult}
@@ -1736,21 +1815,21 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   serialItemsList: {
-    marginTop: 6,
-    gap: 4,
+    marginTop: 4,
+    // ~4 plain serial rows visible; scroll for the rest
+    maxHeight: 112,
+  },
+  serialItemsListContent: {
+    paddingBottom: 2,
   },
   serialRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FAFBFC',
-    borderColor: Colors.border,
-    borderWidth: 1,
-    borderRadius: Radius.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    gap: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 2,
   },
   serialIndexText: {
+    width: 28,
     fontSize: 12,
     fontWeight: '600',
     color: Colors.textSecondary,
@@ -1758,16 +1837,17 @@ const styles = StyleSheet.create({
   serialRowText: {
     flex: 1,
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
     color: Colors.text,
   },
   chipRemoveBtn: {
-    padding: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
   },
   chipRemoveText: {
     fontSize: 16,
     fontWeight: '700',
-    color: Colors.danger,
+    color: Colors.textSecondary,
     lineHeight: 16,
   },
   qtyRow: {
