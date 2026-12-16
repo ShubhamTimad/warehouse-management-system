@@ -761,9 +761,9 @@ export function QualityInspectionSection({
               <AdminTableHeadCell className="!text-[13px]">
                 Inspection No.
               </AdminTableHeadCell>
-              <AdminTableHeadCell className="!text-[13px]">
+              {/* <AdminTableHeadCell className="!text-[13px]">
                 Material Code
-              </AdminTableHeadCell>
+              </AdminTableHeadCell> */}
               <AdminTableHeadCell className="!text-[13px] text-center">
                 Status
               </AdminTableHeadCell>
@@ -772,11 +772,11 @@ export function QualityInspectionSection({
           </TableHeader>
           <TableBody>
             {loading ? (
-              <AdminTableEmptyRow colSpan={6}>
+              <AdminTableEmptyRow colSpan={5}>
                 <PageLoader className="min-h-32" />
               </AdminTableEmptyRow>
             ) : filteredGroups.length === 0 ? (
-              <AdminTableEmptyRow colSpan={6}>
+              <AdminTableEmptyRow colSpan={5}>
                 No quality inspection lots found.
               </AdminTableEmptyRow>
             ) : (
@@ -797,7 +797,8 @@ export function QualityInspectionSection({
                     <AdminTableCell className="font-normal text-foreground">
                       {group.inspectionNoSummary}
                     </AdminTableCell>
-                    <AdminTableCell
+                    {/* Material column hidden.
+<AdminTableCell
                       className="font-normal text-foreground"
                       title={group.uniqueMaterialCodes.join(", ")}
                     >
@@ -820,6 +821,7 @@ export function QualityInspectionSection({
                         </details>
                       )}
                     </AdminTableCell>
+*/}
                     <AdminTableCell className="text-center">
                       <LineStatusBadge status={group.status} />
                     </AdminTableCell>

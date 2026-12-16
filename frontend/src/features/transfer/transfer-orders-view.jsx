@@ -1185,7 +1185,7 @@ export function TransferOrdersView({
                     <AdminTableHeadCell>Destination WH</AdminTableHeadCell>
                   </>
                 ) : null}
-                <AdminTableHeadCell>Material</AdminTableHeadCell>
+                {/* <AdminTableHeadCell>Material</AdminTableHeadCell> */}
                 <AdminTableHeadCell>Status</AdminTableHeadCell>
                 <AdminTableHeadCell>Date / Time</AdminTableHeadCell>
                 <AdminTableHeadCell className="text-right">
@@ -1198,10 +1198,10 @@ export function TransferOrdersView({
                 <AdminTableEmptyRow
                   colSpan={
                     selectedType === "STORAGE_LOCATION"
-                      ? 9
+                      ? 8
                       : selectedType === "BIN" || selectedType === "WAREHOUSE"
-                        ? 8
-                        : 7
+                        ? 7
+                        : 6
                   }
                 >
                   <PageLoader className="min-h-32" />
@@ -1274,12 +1274,14 @@ export function TransferOrdersView({
                           </AdminTableCell>
                         </>
                       ) : null}
-                      <AdminTableCell className="text-black dark:text-white">
+                      {/* Material column hidden.
+<AdminTableCell className="text-black dark:text-white">
                         <OrderMaterialCell
                           items={o.items}
                           onShowMore={() => setMaterialsModalOrder(o)}
                         />
                       </AdminTableCell>
+*/}
                       <AdminTableCell>
                         <AdminPillBadge
                           tone={
@@ -1316,10 +1318,10 @@ export function TransferOrdersView({
                 <AdminTableEmptyRow
                   colSpan={
                     selectedType === "STORAGE_LOCATION"
-                      ? 9
+                      ? 8
                       : selectedType === "BIN" || selectedType === "WAREHOUSE"
-                        ? 8
-                        : 7
+                        ? 7
+                        : 6
                   }
                 >
                   {orders.length === 0
