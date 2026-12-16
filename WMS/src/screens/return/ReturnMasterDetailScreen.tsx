@@ -461,6 +461,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
         type: 'error',
         text: 'Select a returnable line first.',
       });
+      setRfidBinInput('');
       return;
     }
 
@@ -470,6 +471,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
         type: 'error',
         text: 'Enter a valid return bin RFID tag.',
       });
+      setRfidBinInput('');
       return;
     }
 
@@ -480,6 +482,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
         type: 'error',
         text: `${binCode} looks like a material code. Scan a bin (e.g. BIN-…).`,
       });
+      setRfidBinInput('');
       return;
     }
 
@@ -519,6 +522,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
   const applyMaterialScan = (scanValue: string) => {
     if (!selectedLine) {
       setFeedback({ type: 'error', text: 'Select a returnable line first.' });
+      setMaterialScanValue('');
       return;
     }
 
@@ -526,6 +530,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
       const serial = parseScannedQrText(scanValue, 'SERIAL').toUpperCase();
       if (!serial) {
         setFeedback({ type: 'error', text: 'Scan a valid serial number.' });
+        setMaterialScanValue('');
         return;
       }
       if (scannedSerials.includes(serial)) {
@@ -533,6 +538,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
           type: 'error',
           text: `Serial ${serial} already scanned.`,
         });
+        setMaterialScanValue('');
         return;
       }
       if (scannedSerials.length >= maxQty) {
@@ -540,12 +546,14 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
           type: 'error',
           text: `Already scanned ${maxQty} serial(s) for this line.`,
         });
+        setMaterialScanValue('');
         return;
       }
       const next = [...scannedSerials, serial];
       setScannedSerials(next);
       setMaterialScanned(true);
-      setMaterialScanValue(next.join(', '));
+      // Clear for next SN while more are needed; keep last when complete.
+      setMaterialScanValue(next.length >= maxQty ? serial : '');
       setReturnQty(String(next.length));
       showSuccessToast(`Serial ${serial} verified (${next.length}/${maxQty}).`);
       return;
@@ -558,6 +566,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
         type: 'error',
         text: `Scanned ${normalized || 'code'} does not match ${selectedLine.material_code}.`,
       });
+      setMaterialScanValue('');
       return;
     }
 
@@ -897,7 +906,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
             </TouchableOpacity>
           </DetailFieldRow>
 
-          <DetailFieldRow label={scanStepLabel}>
+          <DetailFieldRow label={scanStepLabel} compact={Boolean(selectedLine)}>
             <View style={styles.scanFieldGroup}>
               <RfidTextField
                 style={styles.noMarginField}
@@ -905,6 +914,12 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
                 showClear={false}
                 neutral
                 compact
+                keepFocus={
+                  Boolean(selectedLine) &&
+                  (!serialManaged ||
+                    maxQty === 0 ||
+                    scannedSerials.length < maxQty)
+                }
                 value={materialScanValue}
                 onChangeText={onMaterialInputChange}
                 onScan={selectedLine ? applyMaterialScan : undefined}
@@ -958,7 +973,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
             <Text style={styles.uomText}>{selectedLine?.uom || 'NOS'}</Text>
           </DetailFieldRow>
 
-          <DetailFieldRow label="Bin Scan">
+          <DetailFieldRow label="Bin Scan" compact={Boolean(selectedLine)}>
             <View style={styles.scanFieldGroup}>
               <RfidTextField
                 style={styles.noMarginField}
@@ -966,6 +981,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
                 showClear={false}
                 neutral
                 compact
+                keepFocus={Boolean(selectedLine) && !binScanned}
                 placeholder="Scan bin"
                 value={rfidBinInput}
                 onChangeText={onRfidInputChange}

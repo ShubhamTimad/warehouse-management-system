@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
+  Dimensions,
   Modal,
   Platform,
   Pressable,
@@ -35,6 +36,11 @@ import { useUserProfile } from '../../hooks/useUserProfile';
 import { useWarehouseScanModes } from '../../hooks/useWarehouseScanModes';
 import { parseScannedQrText } from '../../utils/qr-scan-parser';
 import { Colors, Radius } from '../../constants';
+
+/** One sheet scroll only — serials expand/collapse inline (no nested list). */
+const MATERIALS_LIST_MAX_HEIGHT = Math.round(
+  Dimensions.get('window').height * 0.58,
+);
 
 type SystemSnap = { qty: number; uom: string };
 type ScannerTarget = 'bin' | 'material' | null;
@@ -119,8 +125,18 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
   const [materialsDetailOpen, setMaterialsDetailOpen] = useState(false);
   const [materialsDetailTab, setMaterialsDetailTab] =
     useState<MaterialsTab>('remaining');
+  /** Which material's scanned-serials accordion is open in View details (one at a time). */
+  const [detailSerialExpandedKey, setDetailSerialExpandedKey] = useState<
+    string | null
+  >(null);
 
   const didToastAllComplete = useRef(false);
+
+  useEffect(() => {
+    if (!materialsDetailOpen) {
+      setDetailSerialExpandedKey(null);
+    }
+  }, [materialsDetailOpen]);
 
   const loadDocumentMaterials = useCallback(
     async (detail: PhysicalScanSession) => {
@@ -331,7 +347,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
     return systemQtyMap[rowKey(bin, materialCode)] || null;
   };
 
-  const serialScannedFor = useCallback(
+  const serialLinesFor = useCallback(
     (bin: string, materialCode: string) => {
       return sessionLines.filter(
         row =>
@@ -342,9 +358,16 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
             .trim()
             .toUpperCase() === materialCode.toUpperCase() &&
           String(row.serial_number || '').trim(),
-      ).length;
+      );
     },
     [sessionLines],
+  );
+
+  const serialScannedFor = useCallback(
+    (bin: string, materialCode: string) => {
+      return serialLinesFor(bin, materialCode).length;
+    },
+    [serialLinesFor],
   );
 
   const serialExpectedFor = useCallback(
@@ -626,6 +649,72 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
     } finally {
       setWorking(null);
     }
+  };
+
+  /**
+   * Accordion for scanned SNs — expands inline in the materials sheet (no nested
+   * ScrollView). One smooth sheet scroll; tap header again to collapse.
+   */
+  const renderDetailSerialDropdown = (
+    expandKey: string,
+    serialLines: PhysicalScanLine[],
+    canRemove: boolean,
+  ) => {
+    if (serialLines.length === 0) {
+      return null;
+    }
+    const open = detailSerialExpandedKey === expandKey;
+    return (
+      <View style={styles.detailSerialList}>
+        <TouchableOpacity
+          style={[
+            styles.detailSerialToggle,
+            open && styles.detailSerialToggleOpen,
+          ]}
+          activeOpacity={0.75}
+          onPress={() =>
+            setDetailSerialExpandedKey(prev =>
+              prev === expandKey ? null : expandKey,
+            )
+          }>
+          <Text style={styles.detailSerialToggleText}>
+            Scanned serials ({serialLines.length})
+          </Text>
+          <Text style={styles.detailSerialToggleChevron}>
+            {open ? '▲' : '▼'}
+          </Text>
+        </TouchableOpacity>
+        {open ? (
+          <View style={styles.detailSerialPanel}>
+            {serialLines.map((line, idx) => (
+              <View
+                key={line.id}
+                style={[
+                  styles.detailSerialRow,
+                  idx === serialLines.length - 1 && styles.detailSerialRowLast,
+                ]}>
+                <Text style={styles.serialIndexText}>{idx + 1}.</Text>
+                <Text style={styles.serialRowText} numberOfLines={1} selectable>
+                  {String(line.serial_number || '').trim()}
+                </Text>
+                {canRemove ? (
+                  <TouchableOpacity
+                    onPress={() => removeLine(line)}
+                    disabled={working === `remove-${line.id}`}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                    {working === `remove-${line.id}` ? (
+                      <ActivityIndicator size="small" color={Colors.danger} />
+                    ) : (
+                      <Text style={styles.chipRemoveText}>×</Text>
+                    )}
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </View>
+    );
   };
 
   const commitBatchQty = async (material: DocMaterial, rawQty: string) => {
@@ -1182,7 +1271,12 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
             </View>
           </DetailFieldRow>
 
-          <DetailFieldRow label="Material">
+          <DetailFieldRow
+            label="Material"
+            compact={Boolean(
+              activeMaterial?.is_serial_managed &&
+                !isMaterialComplete(activeMaterial),
+            )}>
             <View style={styles.scanFieldGroup}>
               <RfidTextField
                 style={styles.noMarginField}
@@ -1190,6 +1284,14 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
                 showClear={false}
                 neutral
                 compact
+                keepFocus={
+                  draft &&
+                  binValidated &&
+                  Boolean(
+                    activeMaterial?.is_serial_managed &&
+                      !isMaterialComplete(activeMaterial),
+                  )
+                }
                 value={materialFieldValue}
                 onChangeText={onMaterialInputChange}
                 onScan={draft ? value => resolveMaterial(value) : undefined}
@@ -1222,8 +1324,12 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
                       activeMaterial?.is_serial_managed &&
                         !isMaterialComplete(activeMaterial),
                     )) &&
-                  working !== 'material' &&
-                  working !== 'add'
+                  // Keep serial field editable while validating so focus stays for next SN.
+                  (Boolean(
+                    activeMaterial?.is_serial_managed &&
+                      !isMaterialComplete(activeMaterial),
+                  ) ||
+                    (working !== 'material' && working !== 'add'))
                 }
                 validated={false}
                 active={
@@ -1235,8 +1341,11 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
                       activeMaterial?.is_serial_managed &&
                         !isMaterialComplete(activeMaterial),
                     )) &&
-                  working !== 'material' &&
-                  working !== 'add'
+                  (Boolean(
+                    activeMaterial?.is_serial_managed &&
+                      !isMaterialComplete(activeMaterial),
+                  ) ||
+                    (working !== 'material' && working !== 'add'))
                 }
                 right={
                   working === 'material' || working === 'add' ? (
@@ -1582,7 +1691,10 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
             </View>
             <ScrollView
               style={styles.materialsList}
-              keyboardShouldPersistTaps="handled">
+              contentContainerStyle={styles.materialsListContent}
+              keyboardShouldPersistTaps="handled"
+              nestedScrollEnabled={false}
+              showsVerticalScrollIndicator>
               {materialsDetailTab === 'remaining' ? (
                 remainingMaterials.length === 0 ? (
                   <Text style={styles.pickerEmptyText}>
@@ -1592,17 +1704,19 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
                   </Text>
                 ) : (
                   remainingMaterials.map(mat => {
+                    const matKey = rowKey(mat.bin_code, mat.material_code);
                     const snap = systemSnapFor(mat.bin_code, mat.material_code);
                     const expected = serialExpectedFor(
                       mat.bin_code,
                       mat.material_code,
                       mat.available_qty,
                     );
-                    const scanned = mat.is_serial_managed
-                      ? serialScannedFor(mat.bin_code, mat.material_code)
-                      : 0;
+                    const serialLines = mat.is_serial_managed
+                      ? serialLinesFor(mat.bin_code, mat.material_code)
+                      : [];
+                    const scanned = serialLines.length;
                     return (
-                      <View key={rowKey(mat.bin_code, mat.material_code)} style={styles.materialsRow}>
+                      <View key={matKey} style={styles.materialsRow}>
                         <Text style={styles.materialsRowTitle} numberOfLines={1}>
                           {mat.material_code}
                           {mat.material_name ? ` · ${mat.material_name}` : ''}
@@ -1616,6 +1730,13 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
                                 : `System ${formatQty(snap?.qty ?? mat.available_qty)} ${mat.uom || ''} · serial`
                             : `System ${formatQty(snap?.qty ?? mat.available_qty)} ${mat.uom || ''}`}
                         </Text>
+                        {mat.is_serial_managed
+                          ? renderDetailSerialDropdown(
+                              matKey,
+                              serialLines,
+                              draft,
+                            )
+                          : null}
                       </View>
                     );
                   })
@@ -1633,6 +1754,9 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
                     !row.is_serial_managed && snap != null
                       ? row.qty - Number(snap.qty || 0)
                       : null;
+                  const serialLines = row.is_serial_managed
+                    ? serialLinesFor(row.bin_code, row.material_code)
+                    : [];
                   return (
                     <View key={row.key} style={styles.materialsRow}>
                       <Text style={styles.materialsRowTitle} numberOfLines={1}>
@@ -1650,6 +1774,13 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
                           ? ` · ${formatDiff(diff)}`
                           : ''}
                       </Text>
+                      {row.is_serial_managed
+                        ? renderDetailSerialDropdown(
+                            row.key,
+                            serialLines,
+                            draft,
+                          )
+                        : null}
                     </View>
                   );
                 })
@@ -2025,7 +2156,7 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     paddingBottom: 20,
     gap: 10,
-    maxHeight: '70%',
+    maxHeight: '85%',
   },
   materialsTabs: {
     flexDirection: 'row',
@@ -2050,7 +2181,10 @@ const styles = StyleSheet.create({
     color: Colors.primary,
   },
   materialsList: {
-    maxHeight: 320,
+    maxHeight: MATERIALS_LIST_MAX_HEIGHT,
+  },
+  materialsListContent: {
+    paddingBottom: 8,
   },
   materialsRow: {
     paddingVertical: 10,
@@ -2071,5 +2205,56 @@ const styles = StyleSheet.create({
     marginTop: 2,
     fontSize: 12,
     color: Colors.textSecondary,
+  },
+  detailSerialList: {
+    marginTop: 8,
+  },
+  detailSerialToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F1F5F9',
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  detailSerialToggleOpen: {
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    borderBottomWidth: 0,
+    backgroundColor: '#E2E8F0',
+  },
+  detailSerialToggleText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  detailSerialToggleChevron: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+  },
+  detailSerialPanel: {
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderTopWidth: 0,
+    borderBottomLeftRadius: Radius.sm,
+    borderBottomRightRadius: Radius.sm,
+    backgroundColor: '#FFFFFF',
+  },
+  detailSerialRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    gap: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.border,
+    minHeight: 40,
+  },
+  detailSerialRowLast: {
+    borderBottomWidth: 0,
   },
 });

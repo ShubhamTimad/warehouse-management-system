@@ -538,9 +538,11 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         type: 'error',
         text: 'Select an open line before scanning the source bin.',
       });
+      setRfidBinInput('');
       return;
     }
 
+    let accepted = false;
     try {
       setBinLoading(true);
       setFeedback(null);
@@ -579,6 +581,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
       setStorageUnitId(resolution.storageUnitId);
       setBinScanned(true);
       setRfidBinInput(resolution.binCode);
+      accepted = true;
 
       if (trackingType === 'SERIAL') {
         setConfirmQty(String(scannedSerials.length));
@@ -613,6 +616,9 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
       });
     } finally {
       setBinLoading(false);
+      if (!accepted) {
+        setRfidBinInput('');
+      }
     }
   };
 
@@ -667,6 +673,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         type: 'error',
         text: 'Select a material line first.',
       });
+      setMaterialScanValue('');
       return;
     }
 
@@ -679,6 +686,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
           type: 'error',
           text: 'Please scan or enter a valid serial number.',
         });
+        setMaterialScanValue('');
         return;
       }
 
@@ -687,6 +695,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
           type: 'error',
           text: `Serial ${cleanSn} has already been scanned.`,
         });
+        setMaterialScanValue('');
         return;
       }
 
@@ -695,12 +704,18 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         requiredSerialCount > 0
       ) {
         showSuccessToast('All required serials have already been scanned.');
+        setMaterialScanValue('');
         return;
       }
 
       const nextSerials = [...scannedSerials, cleanSn];
       setScannedSerials(nextSerials);
-      setMaterialScanValue(cleanSn);
+      // Clear for next SN while more are needed; keep last when complete.
+      setMaterialScanValue(
+        nextSerials.length >= requiredSerialCount && requiredSerialCount > 0
+          ? cleanSn
+          : '',
+      );
       setMaterialScanned(true);
       setConfirmQty(String(nextSerials.length));
 
@@ -728,6 +743,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
           type: 'error',
           text: `Scanned code (${normalized || serialNormalized || scanValue}) does not match line material ${selectedLine.material_code}.`,
         });
+        setMaterialScanValue('');
         return;
       }
     }
@@ -1086,7 +1102,9 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
             </TouchableOpacity>
           </DetailFieldRow>
 
-          <DetailFieldRow label={scanStepLabel}>
+          <DetailFieldRow
+            label={scanStepLabel}
+            compact={Boolean(selectedLine)}>
             <View style={styles.scanFieldGroup}>
               <RfidTextField
                 style={styles.noMarginField}
@@ -1094,6 +1112,12 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
                 showClear={false}
                 neutral
                 compact
+                keepFocus={
+                  Boolean(selectedLine) &&
+                  (trackingType !== 'SERIAL' ||
+                    maxQty === 0 ||
+                    scannedSerials.length < maxQty)
+                }
                 value={materialScanValue}
                 onChangeText={onMaterialInputChange}
                 onScan={selectedLine ? applyMaterialScan : undefined}
@@ -1170,7 +1194,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
             </TouchableOpacity>
           </DetailFieldRow>
 
-          <DetailFieldRow label="Bin Scan">
+          <DetailFieldRow label="Bin Scan" compact={Boolean(selectedLine)}>
             <View style={styles.scanFieldGroup}>
               <RfidTextField
                 style={styles.noMarginField}
@@ -1178,13 +1202,15 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
                 showClear={false}
                 neutral
                 compact
+                keepFocus={Boolean(selectedLine) && !binScanned}
                 placeholder="Scan bin"
                 value={rfidBinInput}
                 onChangeText={onRfidInputChange}
+                // Stay editable while validating so focus is not dropped.
                 editable={Boolean(selectedLine)}
                 validated={binScanned}
                 onScan={selectedLine ? applyBinScan : undefined}
-                active={binRfidEnabled && Boolean(selectedLine) && !binLoading}
+                active={binRfidEnabled && Boolean(selectedLine)}
                 right={
                   binLoading ? (
                     <View style={styles.inputSpinnerContainer}>
