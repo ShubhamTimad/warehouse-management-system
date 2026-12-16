@@ -89,6 +89,7 @@ export function RfidTextField({
   const onScanRef = useRef(onScan);
   const valueRef = useRef(value);
   const keepFocusRef = useRef(keepFocus);
+  const isScanningRef = useRef(false);
   const lastScanRef = useRef<{ value: string; time: number }>({ value: '', time: 0 });
 
   useEffect(() => {
@@ -178,6 +179,7 @@ export function RfidTextField({
     // Listen to standard React Native DeviceEventEmitter for 'RFID_SCANNED'
     try {
       const sub = DeviceEventEmitter.addListener('RFID_SCANNED', (epc: string) => {
+        isScanningRef.current = false;
         handleCompletedScan(epc);
       });
       subs.push(sub);
@@ -185,10 +187,11 @@ export function RfidTextField({
       // ignore
     }
 
-    // Listen to UHFModule if available
+    // SEUIC UHF module
     if (uhfEmitter) {
       try {
         const sub = uhfEmitter.addListener('RFID_SCANNED', (epc: string) => {
+          isScanningRef.current = false;
           handleCompletedScan(epc);
         });
         subs.push(sub);
@@ -197,29 +200,48 @@ export function RfidTextField({
       }
     }
 
-    // Listen to hardware scan trigger key if available
-    if (scanKeyEmitter && UHFModule) {
-      try {
-        const sub = scanKeyEmitter.addListener('SCAN_TRIGGER', () => {
-          try {
-            UHFModule.startScan();
-          } catch (err) {
-            console.warn('RfidTextField: Failed to start UHF scan on trigger:', err);
-          }
-        });
-        subs.push(sub);
-      } catch {
-        // ignore
+    const handleTrigger = () => {
+      if (isScanningRef.current) {
+        return;
       }
-
+      isScanningRef.current = true;
       try {
-        ScanKeyModule?.startListening();
+        if (UHFModule?.startScan) {
+          UHFModule.startScan();
+        }
+      } catch (err) {
+        isScanningRef.current = false;
+        console.warn('RfidTextField: Failed to start UHF scan on trigger:', err);
+      }
+    };
+
+    // ScanKeyModule emits SCAN_TRIGGER via DeviceEventEmitter
+    try {
+      const sub = DeviceEventEmitter.addListener('SCAN_TRIGGER', handleTrigger);
+      subs.push(sub);
+    } catch {
+      // ignore
+    }
+
+    if (scanKeyEmitter && UHFModule && ScanKeyModule) {
+      try {
+        const sub = scanKeyEmitter.addListener('SCAN_TRIGGER', handleTrigger);
+        subs.push(sub);
       } catch {
         // ignore
       }
     }
 
+    if (ScanKeyModule) {
+      try {
+        ScanKeyModule.startListening();
+      } catch (error) {
+        console.warn('RfidTextField: Failed to start trigger listener:', error);
+      }
+    }
+
     return () => {
+      isScanningRef.current = false;
       subs.forEach(s => {
         try {
           s.remove();
