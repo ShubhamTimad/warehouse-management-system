@@ -21,7 +21,6 @@ export type AdminPageProps = {
 /** Consistent content width and spacing for workspace / admin pages. */
 export function AdminPage({
   children,
-  description,
   actions,
   fullWidth = false,
   dense = false,
@@ -42,25 +41,14 @@ export function AdminPage({
         className,
       )}
     >
-      {description || actions ? (
+      {actions ? (
         <div
           className={cn(
             "flex shrink-0 flex-wrap items-center justify-between gap-2",
             dense ? "gap-2" : "gap-4 sm:flex-row sm:items-start",
           )}
         >
-          {description ? (
-            <p
-              className={cn(
-                "text-foreground",
-                dense ? "text-xs" : "max-w-2xl text-sm leading-relaxed",
-              )}
-            >
-              {description}
-            </p>
-          ) : (
-            <span />
-          )}
+          <span />
           {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
         </div>
       ) : null}
@@ -71,7 +59,6 @@ export function AdminPage({
 
 export function AdminSection({
   title,
-  description,
   children,
   className,
 }: {
@@ -85,7 +72,6 @@ export function AdminSection({
       {title ? (
         <div className="space-y-1">
           <h3 className="app-section-heading">{toTitleCase(title)}</h3>
-          {description ? <p className="text-xs leading-relaxed text-foreground">{description}</p> : null}
         </div>
       ) : null}
       {children}

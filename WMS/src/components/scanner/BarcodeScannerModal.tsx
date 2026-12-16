@@ -11,6 +11,12 @@ import {
 } from 'react-native';
 import { Camera, CameraType } from 'react-native-camera-kit';
 
+export type BarcodeScanResult =
+  | boolean
+  | void
+  | { ok: true }
+  | { ok: false; title?: string; message?: string };
+
 type BarcodeScannerModalProps = {
   visible: boolean;
   title: string;
@@ -21,8 +27,13 @@ type BarcodeScannerModalProps = {
   /** Re-arm delay after a continuous scan. Keep low for rapid material/serial picking. */
   continuousCooldownMs?: number;
   onClose: () => void;
-  /** Return false to show a mismatch banner; true/void for success. */
-  onScan: (value: string) => Promise<boolean | void> | boolean | void;
+  /**
+   * Return false / { ok: false } to keep the camera open and show an in-view
+   * error banner. true / void / { ok: true } = accepted.
+   */
+  onScan: (
+    value: string,
+  ) => Promise<BarcodeScanResult> | BarcodeScanResult;
 };
 
 type ScanFeedback = {
@@ -31,9 +42,32 @@ type ScanFeedback = {
   title: string;
 };
 
-/** How long single-scan keeps preview + success before handing value to parent (parent closes). */
-const SINGLE_SUCCESS_HOLD_MS = 850;
-const DISPLAY_VALUE_MAX = 48;
+/** Single-scan: show success toast, then close the camera. */
+const SINGLE_SUCCESS_HOLD_MS = 1500;
+/** Continuous success toast — readable before the next code. */
+const CONTINUOUS_SUCCESS_HOLD_MS = 1600;
+/** Invalid toast hold before re-arming. */
+const INVALID_HOLD_MS = 2000;
+const DISPLAY_VALUE_MAX = 42;
+
+function normalizeScanResult(
+  result: BarcodeScanResult,
+): { ok: boolean; title?: string; message?: string } {
+  if (result === false) {
+    return { ok: false };
+  }
+  if (result && typeof result === 'object') {
+    if (result.ok) {
+      return { ok: true };
+    }
+    return {
+      ok: false,
+      title: result.title,
+      message: result.message,
+    };
+  }
+  return { ok: true };
+}
 
 let cachedCameraPermission: boolean | null = null;
 
@@ -95,9 +129,11 @@ export function BarcodeScannerModal({
   const commitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const onScanRef = useRef(onScan);
+  const onCloseRef = useRef(onClose);
   const isContinuousRef = useRef(isContinuous);
   const continuousCooldownMsRef = useRef(continuousCooldownMs);
   onScanRef.current = onScan;
+  onCloseRef.current = onClose;
   isContinuousRef.current = isContinuous;
   continuousCooldownMsRef.current = continuousCooldownMs;
   visibleRef.current = visible;
@@ -197,31 +233,88 @@ export function BarcodeScannerModal({
       const continuous = isContinuousRef.current;
       const cooldown = continuousCooldownMsRef.current;
 
-      if (continuous) {
-        // No match/not-matched banner — count in subtitle updates only when parent accepts.
-        Promise.resolve(onScanRef.current(value)).catch(() => undefined);
+      clearCommitTimer();
+      clearRearmTimer();
 
+      /**
+       * @param keepLastValue When true (continuous success), keep blocking the
+       * same barcode still in frame so it is not re-fired as "already scanned".
+       * A different code always passes the lastValue check above.
+       */
+      const rearmAfter = (delayMs: number, keepLastValue = false) => {
         clearRearmTimer();
         rearmTimerRef.current = setTimeout(() => {
-          resetScanLock();
-        }, cooldown);
-        return;
-      }
+          scannedRef.current = false;
+          if (!keepLastValue) {
+            lastValueRef.current = null;
+          }
+          setFeedback(null);
+        }, delayMs);
+      };
 
-      // Single scan: show success + value on live preview, then commit (parent closes).
-      setFeedback({
-        ok: true,
-        value,
-        title: 'Success',
-      });
+      Promise.resolve(onScanRef.current(value))
+        .then(raw => {
+          if (!visibleRef.current) {
+            return;
+          }
 
-      clearCommitTimer();
-      commitTimerRef.current = setTimeout(() => {
-        if (!visibleRef.current) {
-          return;
-        }
-        Promise.resolve(onScanRef.current(value)).catch(() => undefined);
-      }, SINGLE_SUCCESS_HOLD_MS);
+          const { ok, title: errorTitle, message } = normalizeScanResult(raw);
+
+          if (!ok) {
+            setFeedback({
+              ok: false,
+              title: errorTitle?.trim() || 'Invalid code',
+              // Prefer a short reason; fall back to the scanned value.
+              value: message?.trim() || value,
+            });
+            rearmAfter(INVALID_HOLD_MS, false);
+            return;
+          }
+
+          if (continuous) {
+            setFeedback({
+              ok: true,
+              value,
+              title: 'Scanned successfully',
+            });
+            rearmAfter(
+              Math.max(cooldown, CONTINUOUS_SUCCESS_HOLD_MS),
+              true,
+            );
+            return;
+          }
+
+          // Single scan: hold success toast, then close (parent should not close first).
+          setFeedback({
+            ok: true,
+            value,
+            title: 'Scanned successfully',
+          });
+          clearCommitTimer();
+          commitTimerRef.current = setTimeout(() => {
+            if (!visibleRef.current) {
+              return;
+            }
+            // Parent may have switched into continuous (e.g. first serial) — stay open.
+            if (isContinuousRef.current) {
+              setFeedback(null);
+              scannedRef.current = false;
+              return;
+            }
+            onCloseRef.current();
+          }, SINGLE_SUCCESS_HOLD_MS);
+        })
+        .catch(() => {
+          if (!visibleRef.current) {
+            return;
+          }
+          setFeedback({
+            ok: false,
+            value,
+            title: 'Invalid code',
+          });
+          rearmAfter(INVALID_HOLD_MS, false);
+        });
     },
     [],
   );
@@ -285,18 +378,32 @@ export function BarcodeScannerModal({
               </View>
               {feedback ? (
                 <View
-                  style={[
-                    styles.feedbackBanner,
-                    !feedback.ok && styles.feedbackBannerError,
-                  ]}
+                  style={styles.toastWrap}
+                  pointerEvents="none"
                   accessibilityLiveRegion="polite">
-                  <Text style={styles.feedbackTitle}>
-                    {feedback.ok ? '✓ ' : '✗ '}
-                    {feedback.title}
-                  </Text>
-                  <Text style={styles.feedbackValue} numberOfLines={2}>
-                    {truncateDisplayValue(feedback.value)}
-                  </Text>
+                  <View
+                    style={[
+                      styles.toastCard,
+                      feedback.ok ? styles.toastCardOk : styles.toastCardErr,
+                    ]}>
+                    <View
+                      style={[
+                        styles.toastBadge,
+                        feedback.ok ? styles.toastBadgeOk : styles.toastBadgeErr,
+                      ]}>
+                      <Text style={styles.toastBadgeText}>
+                        {feedback.ok ? '✓' : '!'}
+                      </Text>
+                    </View>
+                    <View style={styles.toastTextCol}>
+                      <Text style={styles.toastTitle} numberOfLines={1}>
+                        {feedback.title}
+                      </Text>
+                      <Text style={styles.toastValue} numberOfLines={2}>
+                        {truncateDisplayValue(feedback.value)}
+                      </Text>
+                    </View>
+                  </View>
                 </View>
               ) : null}
             </>
@@ -381,42 +488,75 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   guideFrameSuccess: {
-    borderColor: '#34D399',
+    borderColor: '#4ADE80',
   },
   guideFrameError: {
     borderColor: '#F87171',
   },
-  feedbackBanner: {
+  toastWrap: {
     position: 'absolute',
-    top: 16,
-    left: 16,
-    right: 16,
-    backgroundColor: 'rgba(16, 185, 129, 0.96)',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 12,
-    elevation: 6,
+    left: 20,
+    right: 20,
+    bottom: 28,
+    alignItems: 'center',
+  },
+  toastCard: {
+    maxWidth: 420,
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.92)',
     shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.4,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 8,
   },
-  feedbackBannerError: {
-    backgroundColor: 'rgba(220, 38, 38, 0.96)',
+  toastCardOk: {
+    borderColor: 'rgba(74, 222, 128, 0.55)',
   },
-  feedbackTitle: {
-    color: '#FFFFFF',
+  toastCardErr: {
+    borderColor: 'rgba(248, 113, 113, 0.55)',
+  },
+  toastBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  toastBadgeOk: {
+    backgroundColor: 'rgba(34, 197, 94, 0.22)',
+  },
+  toastBadgeErr: {
+    backgroundColor: 'rgba(239, 68, 68, 0.22)',
+  },
+  toastBadgeText: {
+    color: '#F8FAFC',
+    fontSize: 16,
     fontWeight: '800',
-    fontSize: 15,
-    textAlign: 'center',
   },
-  feedbackValue: {
-    marginTop: 6,
-    color: '#FFFFFF',
+  toastTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  toastTitle: {
+    color: '#F8FAFC',
+    fontSize: 15,
     fontWeight: '700',
-    fontSize: 13,
+    letterSpacing: 0.1,
+  },
+  toastValue: {
+    marginTop: 3,
+    color: 'rgba(226, 232, 240, 0.88)',
+    fontSize: 12,
+    fontWeight: '600',
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-    textAlign: 'center',
   },
   centered: {
     flex: 1,

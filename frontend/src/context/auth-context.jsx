@@ -1,5 +1,11 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { api } from "../lib/api";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import {
+  api,
+  ApiError,
+  resetSessionExpiredGuard,
+  setSessionExpiredHandler,
+} from "../lib/api";
 import {
   clearSession,
   getStoredUser,
@@ -19,6 +25,31 @@ export function AuthProvider({ children }) {
   const [status, setStatus] = useState(() => (getTokens() && getStoredUser() ? "authenticated" : "loading"));
   const [user, setUser] = useState(getStoredUser());
 
+  const logout = useCallback((options = {}) => {
+    clearSession();
+    setUser(null);
+    setStatus("anonymous");
+    if (options.reason === "expired") {
+      toast.error("Your session has expired. Please sign in again.");
+    }
+  }, []);
+
+  // When /refresh fails, clear React auth too — do not leave the workspace showing "Not authenticated".
+  useEffect(() => {
+    setSessionExpiredHandler(() => {
+      logout({ reason: "expired" });
+    });
+    return () => setSessionExpiredHandler(null);
+  }, [logout]);
+
+  const refreshProfile = useCallback(async () => {
+    const profile = await api.get("/me", { auth: true });
+    setStoredUser(profile);
+    setUser(profile);
+    setStatus("authenticated");
+    return profile;
+  }, []);
+
   useEffect(() => {
     const storedTokens = getTokens();
     const cachedUser = getStoredUser();
@@ -35,20 +66,17 @@ export function AuthProvider({ children }) {
       setStatus("authenticated");
     }
 
-    void refreshProfile().catch(() => {
-      clearSession();
-      setUser(null);
-      setStatus("anonymous");
+    void refreshProfile().catch((err) => {
+      // Only drop the session on auth failure. Transient /me errors must not force logout.
+      const isAuthFailure =
+        err instanceof ApiError && (err.status === 401 || err.status === 403);
+      if (isAuthFailure || !getTokens()) {
+        clearSession();
+        setUser(null);
+        setStatus("anonymous");
+      }
     });
-  }, []);
-
-  async function refreshProfile() {
-    const profile = await api.get("/me", { auth: true });
-    setStoredUser(profile);
-    setUser(profile);
-    setStatus("authenticated");
-    return profile;
-  }
+  }, [refreshProfile]);
 
   async function login(identifier, password, loginPortal) {
     const payload = await api.post("/login", {
@@ -60,6 +88,7 @@ export function AuthProvider({ children }) {
 
     if (isTokenPair(payload)) {
       setTokens(payload);
+      resetSessionExpiredGuard();
       // Don't hang forever on /me if the API is busy — show workspace ASAP.
       try {
         const profile = await Promise.race([
@@ -105,6 +134,7 @@ export function AuthProvider({ children }) {
       client_type: "web",
     });
     setTokens(tokens);
+    resetSessionExpiredGuard();
     return refreshProfile();
   }
 
@@ -119,12 +149,6 @@ export function AuthProvider({ children }) {
       setup_token: setupToken,
       otp,
     });
-  }
-
-  function logout() {
-    clearSession();
-    setUser(null);
-    setStatus("anonymous");
   }
 
   const value = useMemo(() => {
@@ -146,7 +170,7 @@ export function AuthProvider({ children }) {
       logout,
       refreshProfile,
     };
-  }, [status, user]);
+  }, [status, user, logout, refreshProfile]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

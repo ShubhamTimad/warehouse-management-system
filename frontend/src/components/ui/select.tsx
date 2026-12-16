@@ -42,8 +42,9 @@ function SelectContent({
   className,
   children,
   position = "popper",
+  visibleOptionCount,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.Content>) {
+}: React.ComponentProps<typeof SelectPrimitive.Content> & { visibleOptionCount?: number }) {
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
@@ -60,7 +61,10 @@ function SelectContent({
         )}
         {...props}
       >
-        <SelectPrimitive.Viewport className="max-h-72 w-full min-w-[var(--radix-select-trigger-width)] scroll-my-1 p-1">
+        <SelectPrimitive.Viewport
+          className="max-h-72 w-full min-w-[var(--radix-select-trigger-width)] scroll-my-1 p-1"
+          style={visibleOptionCount ? { maxHeight: `min(${visibleOptionCount * 32 + 8}px, var(--radix-select-content-available-height))` } : undefined}
+        >
           {children}
         </SelectPrimitive.Viewport>
       </SelectPrimitive.Content>
@@ -134,8 +138,10 @@ function AppSelect({
   id,
   className,
   placeholder,
+  visibleOptionCount,
   children,
 }: {
+  visibleOptionCount?: number
   value?: string | number | null
   onChange?: (event: { target: { value: string } }) => void
   onValueChange?: (value: string) => void
@@ -167,12 +173,13 @@ function AppSelect({
       <SelectTrigger id={id} className={className} data-placeholder-hint={strValue === "" ? "true" : undefined}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent visibleOptionCount={visibleOptionCount}>
         {options.map((opt, idx) => (
           <SelectItem
             key={`${opt.value}-${idx}`}
             value={opt.value === "" ? EMPTY_OPTION_VALUE : opt.value}
             disabled={opt.disabled}
+            className={visibleOptionCount ? "h-8 py-0" : undefined}
           >
             {opt.label}
           </SelectItem>
