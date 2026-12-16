@@ -67,6 +67,7 @@ function matchesLabelSearch(label, query) {
 
 export function LabelReprintInboundView({
   loading = false,
+  onSearchQueue,
   labels,
   selectedLabel,
   reprintCopies,
@@ -331,7 +332,7 @@ export function LabelReprintInboundView({
       >
         <InboundListToolbar
           search={search}
-          onSearchChange={setSearch}
+          onSearchChange={(value) => { setSearch(value); onSearchQueue?.(value); }}
           filteredCount={materialGroups.length}
           totalCount={materialGroups.length}
           placeholder="Search by GR No., Material Code, Material Description, SR No. / Batch No..."
