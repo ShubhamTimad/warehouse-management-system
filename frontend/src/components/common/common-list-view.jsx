@@ -1,4 +1,5 @@
 import * as React from "react";
+import { orderListToolbar } from "@/components/layout/list-toolbar-order";
 import { Search, Inbox, Eye, ListFilter, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fuzzyMatch } from "@/lib/fuzzy-search";
@@ -62,7 +63,6 @@ export function ListContainer({
         <div className="app-panel-header bg-muted/20">
           <div>
             {title ? <h3 className="app-panel-title">{title}</h3> : null}
-            {subtitle ? <p className="app-panel-description">{subtitle}</p> : null}
           </div>
           {headerActions ? (
             <div className="flex items-center gap-2">{headerActions}</div>
@@ -205,7 +205,7 @@ export function CommonListView({
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       {hasToolbar ? (
-        <div className="app-list-toolbar shrink-0 justify-between">
+        <div className="app-list-toolbar shrink-0 justify-between" ref={(element) => orderListToolbar(element)}>
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
             {onSearchChange ? (
               <div className="relative min-w-[14rem] max-w-md flex-1">

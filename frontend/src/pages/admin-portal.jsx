@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Mail, Network, ShieldCheck } from "lucide-react";
@@ -101,6 +101,8 @@ export function AdminPortalPage({
   );
   const [flash, setFlash] = useState(null);
   const [loading, setLoading] = useState(true);
+  const adminLoadVersion = useRef(0);
+  const settingsOnly = activeTab === "settings";
   const [working, setWorking] = useState(null);
 
   const [users, setUsers] = useState([]);
@@ -429,8 +431,9 @@ export function AdminPortalPage({
 
   useEffect(() => {
     void loadAdminData();
+    return () => { adminLoadVersion.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [settingsOnly]);
 
   useEffect(() => {
     if (!flash) return;
@@ -489,11 +492,13 @@ export function AdminPortalPage({
   }
 
   async function loadAdminData() {
+    const version = ++adminLoadVersion.current;
     setLoading(true);
     setFlash(null);
 
     try {
-      const data = await loadAdminPortalData();
+      const data = await loadAdminPortalData({ settingsOnly });
+      if (version !== adminLoadVersion.current) return;
       setUsers(data.users);
       setRoles(data.roles);
       setPermissionCatalog(data.permissionCatalog);
@@ -504,7 +509,7 @@ export function AdminPortalPage({
       setBins(data.bins);
       setSuppliers(data.suppliers || []);
       try {
-        await refreshMaterialsData();
+        if (!settingsOnly) await refreshMaterialsData();
       } catch (caught) {
         setFlash({
           type: "error",
@@ -514,6 +519,7 @@ export function AdminPortalPage({
           ),
         });
       }
+      if (version !== adminLoadVersion.current) return;
       setPasswordPolicy(data.passwordPolicy);
       setAuthPolicy(data.authPolicy);
       setSessionIdle(data.sessionIdle);
@@ -525,7 +531,7 @@ export function AdminPortalPage({
         text: renderAdminError(caught, "Unable to load the admin portal."),
       });
     } finally {
-      setLoading(false);
+      if (version === adminLoadVersion.current) setLoading(false);
     }
   }
 

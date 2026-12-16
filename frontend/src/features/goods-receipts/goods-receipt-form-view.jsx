@@ -1,3 +1,4 @@
+import { PageLoader } from "@/components/ui/page-loader";
 import { AlertCircle, Info, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import {
@@ -241,6 +242,16 @@ export function GoodsReceiptFormView({
 
   function handleMaterialSelect(rowKey, materialCode) {
     onUpdateLine(rowKey, "material_code", materialCode);
+  }
+
+  if (loadingOptions) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-4">
+        <AdminPanel title={title} onBack={onBack}>
+          <PageLoader />
+        </AdminPanel>
+      </div>
+    );
   }
 
   return (
@@ -644,11 +655,14 @@ export function GoodsReceiptFormView({
                           <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                             <MasterField
                               label="Batch Code"
+                              required
                             >
                               <Input
                                 className={masterInputClass}
                                 value={item.batch_code}
-                                placeholder="Enter Batch Code (Optional)"
+                                placeholder="Enter Batch Code"
+                                required
+                                aria-required="true"
                                 onChange={(event) =>
                                   onUpdateLine(
                                     item.rowKey,
