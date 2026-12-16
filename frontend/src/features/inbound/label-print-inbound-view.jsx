@@ -47,6 +47,7 @@ function matchesReceiptSummarySearch(summary, query) {
 
 export function LabelPrintInboundView({
   loading = false,
+  onSearchQueue,
   goodsReceipts,
   goodsReceiptItems,
   pendingPrintItems,
@@ -574,7 +575,7 @@ export function LabelPrintInboundView({
       >
         <InboundListToolbar
           search={search}
-          onSearchChange={setSearch}
+          onSearchChange={(value) => { setSearch(value); onSearchQueue?.(value); }}
           filteredCount={filteredReceipts.length}
           totalCount={receiptSummaries.length}
           placeholder="Search by GR No., Supplier, Pending Item..."

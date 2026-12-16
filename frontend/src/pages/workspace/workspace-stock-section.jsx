@@ -67,7 +67,7 @@ function ListToolbar({
         </div>
 
         {warehouseOptions.length > 0 && (
-          <div className="flex shrink-0 items-center gap-1.5 rounded-md border border-border/60 bg-muted/40 px-2 py-1">
+          <div data-list-toolbar-order="0" className="flex shrink-0 items-center gap-1.5 rounded-md border border-border/60 bg-muted/40 px-2 py-1">
             <WarehouseIcon className="size-3.5 shrink-0 text-muted-foreground" />
             <span className="text-xs font-medium text-muted-foreground">WH:</span>
             <AppSelect
@@ -399,14 +399,14 @@ export function WorkspaceStockSection({
               <AdminTableHeadCell>SL</AdminTableHeadCell>
               <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
               <AdminTableHeadCell>Plant</AdminTableHeadCell>
-              <AdminTableHeadCell>Material Code</AdminTableHeadCell>
+              {/* <AdminTableHeadCell>Material Code</AdminTableHeadCell> */}
               <AdminTableHeadCell className="!text-left">Bin Item</AdminTableHeadCell>
               <AdminTableHeadCell>Action</AdminTableHeadCell>
             </AdminTableHeaderRow>
           </TableHeader>
           <TableBody>
             {loading ? (
-              <AdminTableEmptyRow colSpan={9}>
+              <AdminTableEmptyRow colSpan={8}>
                 <PageLoader className="min-h-32" />
               </AdminTableEmptyRow>
             ) : paginatedBinSummaries.length ? (
@@ -414,6 +414,7 @@ export function WorkspaceStockSection({
                 <AdminTableBodyRow
                   key={summary.binId}
                   interactive={false}
+                  className="bin-stock-list-row"
                 >
                   <AdminTableCell className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
                     {(page - 1) * pageSize + idx + 1}
@@ -433,13 +434,24 @@ export function WorkspaceStockSection({
                   <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {summary.plantCode}
                   </AdminTableCell>
-                  <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
-                    {summary.materialsList?.length
-                      ? summary.materialsList.length > 5
-                        ? `${summary.materialsList.slice(0, 5).join(",")} ...`
-                        : summary.materialsList.join(",")
-                      :"—"}
+                  {/* Material column hidden.
+<AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
+                    {summary.materialsList?.length > 1 ? (
+                      <details className="group/materials" onClick={(event) => event.stopPropagation()}>
+                        <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
+                          <span>{summary.materialsList[0]}</span>
+                          <span className="text-xs font-normal text-primary hover:underline">
+                            <span className="group-open/materials:hidden">+{summary.materialsList.length - 1} View</span>
+                            <span className="hidden group-open/materials:inline">Hide</span>
+                          </span>
+                        </summary>
+                        <ol aria-label="Material codes" className="mt-2 max-h-[calc(4.5rem+1px)] list-inside list-decimal overflow-y-auto overscroll-contain border-t border-dashed border-border text-xs [&>li]:h-6 [&>li]:leading-6">
+                          {summary.materialsList.map((code) => <li key={code}>{code}</li>)}
+                        </ol>
+                      </details>
+                    ) : summary.materialsList?.[0] || "—"}
                   </AdminTableCell>
+*/}
                   <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums")}>
                     {summary.materialCount}
                   </AdminTableCell>
@@ -465,7 +477,7 @@ export function WorkspaceStockSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={9}>
+              <AdminTableEmptyRow colSpan={8}>
                 {binSummaries.length
                   ? `No matching stock bins in ${selectedWarehouseFilter ==="ALL" ?"any warehouse" : selectedWarehouseFilter}.`
                   :"No stock in bins yet."}

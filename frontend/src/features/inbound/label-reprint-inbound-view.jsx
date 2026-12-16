@@ -67,6 +67,7 @@ function matchesLabelSearch(label, query) {
 
 export function LabelReprintInboundView({
   loading = false,
+  onSearchQueue,
   labels,
   selectedLabel,
   reprintCopies,
@@ -331,7 +332,7 @@ export function LabelReprintInboundView({
       >
         <InboundListToolbar
           search={search}
-          onSearchChange={setSearch}
+          onSearchChange={(value) => { setSearch(value); onSearchQueue?.(value); }}
           filteredCount={materialGroups.length}
           totalCount={materialGroups.length}
           placeholder="Search by GR No., Material Code, Material Description, SR No. / Batch No..."
@@ -343,7 +344,7 @@ export function LabelReprintInboundView({
             <AdminTableHeaderRow>
               <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>GR No.</AdminTableHeadCell>
-              <AdminTableHeadCell>Material Code</AdminTableHeadCell>
+              {/* <AdminTableHeadCell>Material Code</AdminTableHeadCell> */}
               <AdminTableHeadCell>Materials</AdminTableHeadCell>
               <AdminTableHeadCell>SR No. / Batch No.</AdminTableHeadCell>
               <AdminTableHeadCell className="!text-left">
@@ -355,7 +356,7 @@ export function LabelReprintInboundView({
           </TableHeader>
           <TableBody>
             {loading ? (
-              <AdminTableEmptyRow colSpan={8}>
+              <AdminTableEmptyRow colSpan={7}>
                 <PageLoader className="min-h-32" />
               </AdminTableEmptyRow>
             ) : filteredLabels.length ? (
@@ -371,7 +372,8 @@ export function LabelReprintInboundView({
                   <AdminTableCell className={inboundCompactCellClass}>
                     {label.document_no ?? "—"}
                   </AdminTableCell>
-                  <AdminTableCell className={inboundCompactCellClass}>
+                  {/* Material column hidden.
+<AdminTableCell className={inboundCompactCellClass}>
                     {(() => {
                       const codes = [...new Set(label.labels.map((entry) => entry.material_code).filter(Boolean))];
                       if (codes.length <= 1) return codes[0] || "—";
@@ -391,6 +393,7 @@ export function LabelReprintInboundView({
                       );
                     })()}
                   </AdminTableCell>
+*/}
                   <AdminTableCell className={inboundCompactCellClass}>
                     {new Set(label.labels.map((entry) => entry.material_code)).size} Material
                   </AdminTableCell>
@@ -428,7 +431,7 @@ export function LabelReprintInboundView({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={8}>
+              <AdminTableEmptyRow colSpan={7}>
                 {labels.length
                   ?"No matching printed labels."
                   :"No printed labels are available for reprint."}

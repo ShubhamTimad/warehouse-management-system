@@ -303,6 +303,8 @@ svg.lucide {
 
 /* Expanded materials must not vertically center the other receipt columns. */
 .app-data-table-card tr.quality-material-list-row > td,
-.app-data-table-card tr.label-reprint-list-row > td {
+.app-data-table-card tr.label-reprint-list-row > td,
+.app-data-table-card tr.bin-stock-list-row > td,
+.app-data-table-card tr:has(.order-material-codes) > td {
     vertical-align: top !important;
 }

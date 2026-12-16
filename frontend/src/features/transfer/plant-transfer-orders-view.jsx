@@ -671,7 +671,7 @@ export function PlantTransferOrdersView({
                 <AdminTableHeadCell>Order No.</AdminTableHeadCell>
                 <AdminTableHeadCell>Source Plant</AdminTableHeadCell>
                 <AdminTableHeadCell>Destination Plant</AdminTableHeadCell>
-                <AdminTableHeadCell>Material</AdminTableHeadCell>
+                {/* <AdminTableHeadCell>Material</AdminTableHeadCell> */}
                 <AdminTableHeadCell>Status</AdminTableHeadCell>
                 <AdminTableHeadCell>Date / Time</AdminTableHeadCell>
                 <AdminTableHeadCell className="text-right">
@@ -681,7 +681,7 @@ export function PlantTransferOrdersView({
             </TableHeader>
             <TableBody>
               {loadingList ? (
-                <AdminTableEmptyRow colSpan={8}>
+                <AdminTableEmptyRow colSpan={7}>
                   <PageLoader className="min-h-32" />
                 </AdminTableEmptyRow>
               ) : pagedOrders.length ? (
@@ -716,12 +716,14 @@ export function PlantTransferOrdersView({
                       <AdminTableCell className="text-black dark:text-white whitespace-nowrap">
                         {formatPlantLabel(dstPlant)}
                       </AdminTableCell>
-                      <AdminTableCell className="text-black dark:text-white">
+                      {/* Material column hidden.
+<AdminTableCell className="text-black dark:text-white">
                         <OrderMaterialCell
                           items={o.items}
                           onShowMore={() => setMaterialsModalOrder(o)}
                         />
                       </AdminTableCell>
+*/}
                       <AdminTableCell>
                         <AdminPillBadge
                           tone={
@@ -755,7 +757,7 @@ export function PlantTransferOrdersView({
                   );
                 })
               ) : (
-                <AdminTableEmptyRow colSpan={8}>
+                <AdminTableEmptyRow colSpan={7}>
                   {orders.length === 0
                     ? "No plant transfer orders found."
                     : "No plant transfer orders match your filters."}
