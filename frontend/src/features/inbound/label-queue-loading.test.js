@@ -28,3 +28,17 @@ test('refresh still fetches all print metadata and tolerates missing material ma
   assert.deepEqual(result.materials,[]);
   assert.deepEqual(result.labels,['history']);
 });
+
+test('GR search reaches server queries instead of searching only the initial capped rows', async () => {
+  const deps = services();
+  await loadLabelQueueData(deps, {
+    search: 'GR-20261204-0004', warehouseCode: 'P01-WH01',
+    includeReceipts: false, includeMaterials: false,
+  });
+  assert.deepEqual(deps.calls.find(call => call[0] === 'pending')[1], {
+    limit: 100, search: 'GR-20261204-0004',
+  });
+  assert.deepEqual(deps.calls.find(call => call[0] === 'history')[1], {
+    limit: 300, warehouse_code: 'P01-WH01', search: 'GR-20261204-0004',
+  });
+});

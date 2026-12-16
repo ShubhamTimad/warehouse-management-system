@@ -91,27 +91,23 @@ export function getUniqueOrderMaterialCodes(items) {
   ];
 }
 
-export function OrderMaterialCell({ items, onShowMore }) {
+export function OrderMaterialCell({ items }) {
   const uniqueCodes = getUniqueOrderMaterialCodes(items);
   if (uniqueCodes.length === 0) return "—";
   if (uniqueCodes.length === 1) return uniqueCodes[0];
   return (
-    <div
-      className="flex flex-wrap items-center gap-1.5"
-      title={uniqueCodes.join(", ")}
-    >
-      <span>{uniqueCodes[0]}</span>
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onShowMore?.();
-        }}
-        className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-100 cursor-pointer dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60"
-      >
-        +{uniqueCodes.length - 1} more
-      </button>
-    </div>
+    <details className="group/materials order-material-codes" onClick={(event) => event.stopPropagation()}>
+      <summary className="flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+        <span>{uniqueCodes[0]}</span>
+        <span className="text-xs font-normal text-primary hover:underline">
+          <span className="group-open/materials:hidden">+{uniqueCodes.length - 1} View</span>
+          <span className="hidden group-open/materials:inline">Hide</span>
+        </span>
+      </summary>
+      <ol aria-label="Material codes" className="mt-2 max-h-[calc(4.5rem+1px)] list-inside list-decimal overflow-y-auto overscroll-contain border-t border-dashed border-border text-xs font-normal [&>li]:h-6 [&>li]:leading-6">
+        {uniqueCodes.map((code) => <li key={code}>{code}</li>)}
+      </ol>
+    </details>
   );
 }
 

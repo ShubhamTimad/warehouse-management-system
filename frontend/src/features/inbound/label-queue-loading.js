@@ -5,10 +5,11 @@ export async function loadLabelQueueData({ labelService, goodsReceiptService }, 
   includeHistory = true,
   includeMaterials = true,
   warehouseCode,
+  search,
 } = {}) {
   const [labels, pendingItems, receipts, materials] = await Promise.all([
-    includeHistory ? labelService.getLabelHistory({ limit: 300, warehouse_code: warehouseCode }) : undefined,
-    includePending ? labelService.getPendingLabels(100) : undefined,
+    includeHistory ? labelService.getLabelHistory({ limit: 300, warehouse_code: warehouseCode, ...(search ? { search } : {}) }) : undefined,
+    includePending ? labelService.getPendingLabels(search ? { limit: 100, search } : 100) : undefined,
     includeReceipts ? goodsReceiptService.getGoodsReceipts({ limit: 100 }) : undefined,
     includeReceipts && includeMaterials ? goodsReceiptService.getMaterials().catch(() => []) : undefined,
   ]);

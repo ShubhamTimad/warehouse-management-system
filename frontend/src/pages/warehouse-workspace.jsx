@@ -1,3 +1,4 @@
+import { createFormOptionsLoader } from "@/features/goods-receipts/form-options-loader";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -459,6 +460,13 @@ export function WarehouseWorkspacePage() {
   const [goodsReceiptDetailLoading, setGoodsReceiptDetailLoading] = useState(false);
   const [editingGoodsReceiptId, setEditingGoodsReceiptId] = useState(null);
   const [goodsReceiptFormOptions, setGoodsReceiptFormOptions] = useState(null);
+  const [goodsReceiptOptionsLoading, setGoodsReceiptOptionsLoading] = useState(false);
+  const goodsReceiptOptionsLoader = useRef(null);
+  if (!goodsReceiptOptionsLoader.current) {
+    goodsReceiptOptionsLoader.current = createFormOptionsLoader(() =>
+      api.get("/warehouse/goods-receipts/form-options", { auth: true, dedupe: true }),
+    );
+  }
   const [goodsReceiptForm, setGoodsReceiptForm] = useState(() =>
     createGoodsReceiptFormState(),
   );
@@ -597,11 +605,17 @@ export function WarehouseWorkspacePage() {
 
   // Load Sidebar Badge Counts & Goods Receipts
   async function fetchGoodsReceiptFormOptions() {
+    const loader = goodsReceiptOptionsLoader.current;
+    if (!loader.isFresh()) setGoodsReceiptOptionsLoading(true);
     try {
-      const options = await api.get("/warehouse/goods-receipts/form-options", { auth: true });
-      if (options) setGoodsReceiptFormOptions(options);
-    } catch (e) {
-      console.error("Failed to fetch GR form options", e);
+      const options = await loader.load();
+      setGoodsReceiptFormOptions(options);
+      return options;
+    } catch (error) {
+      toast.error(renderError(error, "Unable to load suppliers and materials. Close and reopen the Goods Receipt form to retry."));
+      return null;
+    } finally {
+      setGoodsReceiptOptionsLoading(false);
     }
   }
 
@@ -1401,6 +1415,7 @@ export function WarehouseWorkspacePage() {
   }
 
   function openGoodsReceiptEditModal(document) {
+    void fetchGoodsReceiptFormOptions();
     setGoodsReceiptFormMode("edit");
     setEditingGoodsReceiptId(document.id);
     const meta = document.meta_json || {};
@@ -1573,6 +1588,15 @@ export function WarehouseWorkspacePage() {
       }
       if (item.material_description && item.material_description.trim().length > 500) {
         toast.error(`Material Description on Line ${idx + 1} Cannot Exceed 500 Characters.`);
+        return;
+      }
+      const batchMaterial = goodsReceiptMaterialMap.get(String(item.material_code).trim().toUpperCase());
+      const needsBatchCode = Boolean(
+        item.is_batch_managed || batchMaterial?.is_batch_managed ||
+        ["BATCH", "BATCH_MANAGED"].includes(batchMaterial?.tracking_type)
+      );
+      if (needsBatchCode && !item.batch_code?.trim()) {
+        toast.error(`Batch Code Is Required for Line ${idx + 1} (${item.material_code}).`);
         return;
       }
       if (item.batch_code?.trim() && item.batch_code.trim().length <= 4) {
@@ -2197,7 +2221,7 @@ export function WarehouseWorkspacePage() {
             detailLoading={goodsReceiptDetailLoading}
             formMode={goodsReceiptFormMode}
             form={goodsReceiptForm}
-            formLoadingOptions={working === "goods-receipt-form-options"}
+            formLoadingOptions={goodsReceiptOptionsLoading}
             plants={assignedPlants}
             warehouses={assignedWarehouses}
             suppliers={goodsReceiptFormOptions?.suppliers ?? []}

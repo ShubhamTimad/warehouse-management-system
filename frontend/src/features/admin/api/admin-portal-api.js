@@ -20,7 +20,13 @@ async function safeGet(url, fallback) {
   }
 }
 
-export async function loadAdminPortalData() {
+export async function loadAdminPortalData({ settingsOnly = false } = {}) {
+  // Settings must not wait for unrelated operational and user directories.
+  const get = (url, fallback) => {
+    const needed = url.startsWith("/admin/settings/") ||
+      url.startsWith("/admin/org-units?") || url.startsWith("/admin/warehouses?");
+    return settingsOnly && !needed ? Promise.resolve(fallback) : safeGet(url, fallback);
+  };
   const [
     users,
     roles,
@@ -37,20 +43,20 @@ export async function loadAdminPortalData() {
     warehouseCodeSettings,
     suppliers,
   ] = await Promise.all([
-    safeGet("/admin/users?limit=200", []),
-    safeGet("/admin/roles?limit=200", []),
-    safeGet("/admin/permissions/catalog", { modules: [] }),
-    safeGet("/admin/org-units?type=PLANT&limit=500", []),
-    safeGet("/admin/warehouses?limit=200", { items: [] }),
-    safeGet("/admin/storage-locations?limit=200", { items: [] }),
-    safeGet("/admin/racks?limit=200", { items: [] }),
-    safeGet("/admin/bins?limit=200", { items: [] }),
-    safeGet("/admin/settings/password-policy", { min_length: 8, require_uppercase: true, require_numbers: true, require_special_chars: true }),
-    safeGet("/admin/settings/auth-policy", { password_enabled: true, mfa_enabled: false, captcha_enabled: false }),
-    safeGet("/admin/settings/session-idle", { idle_timeout_minutes: 30 }),
-    safeGet("/admin/settings/financial-year", { current_financial_year: "2025-2026" }),
-    safeGet("/admin/settings/warehouse-codes", { auto_generate: true }),
-    safeGet("/warehouse/suppliers?limit=500", []),
+    get("/admin/users?limit=200", []),
+    get("/admin/roles?limit=200", []),
+    get("/admin/permissions/catalog", { modules: [] }),
+    get("/admin/org-units?type=PLANT&limit=500", []),
+    get("/admin/warehouses?limit=200", { items: [] }),
+    get("/admin/storage-locations?limit=200", { items: [] }),
+    get("/admin/racks?limit=200", { items: [] }),
+    get("/admin/bins?limit=200", { items: [] }),
+    get("/admin/settings/password-policy", { min_length: 8, require_uppercase: true, require_numbers: true, require_special_chars: true }),
+    get("/admin/settings/auth-policy", { password_enabled: true, mfa_enabled: false, captcha_enabled: false }),
+    get("/admin/settings/session-idle", { idle_timeout_minutes: 30 }),
+    get("/admin/settings/financial-year", { current_financial_year: "2025-2026" }),
+    get("/admin/settings/warehouse-codes", { auto_generate: true }),
+    get("/warehouse/suppliers?limit=500", []),
   ]);
 
   return {

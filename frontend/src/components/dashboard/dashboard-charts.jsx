@@ -1708,8 +1708,8 @@ export function MovementCountChart({
     >
       <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-border/60 pb-1.5">
         <div className="flex items-center gap-2">
-          <div className="flex size-6 items-center justify-center rounded-[6px] border border-border bg-slate-100 text-foreground/80 xl:size-7">
-            <BarChart3 className="size-3.5" />
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-primary">
+            <BarChart3 className="size-[1.125rem]" />
           </div>
           <h3 className="text-sm font-bold text-foreground xl:text-[15px]">Movement Count</h3>
         </div>
