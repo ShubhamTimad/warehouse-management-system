@@ -32,6 +32,7 @@ import PhysicalScanService, {
 import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
 import { CameraScanButton } from '../../components/scanner/CameraScanButton';
 import { RfidTextField } from '../../components/scanner/RfidTextField';
+import { ScanTextField } from '../../components/scanner/ScanTextField';
 import { useUserProfile } from '../../hooks/useUserProfile';
 import { useWarehouseScanModes } from '../../hooks/useWarehouseScanModes';
 import { parseScannedQrText } from '../../utils/qr-scan-parser';
@@ -1232,34 +1233,62 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
 
           <DetailFieldRow label="Source Bin">
             <View style={styles.scanFieldGroup}>
-              <RfidTextField
-                style={styles.noMarginField}
-                showLabel={false}
-                showClear={false}
-                neutral
-                compact
-                value={binCode}
-                onChangeText={onBinChange}
-                onScan={draft ? value => resolveBin(value) : undefined}
-                placeholder={
-                  selectedBin ? `Scan ${selectedBin}` : 'Scan source bin'
-                }
-                editable={draft && Boolean(selectedBin) && working !== 'bin'}
-                validated={binValidated}
-                active={
-                  binRfidEnabled &&
-                  draft &&
-                  Boolean(selectedBin) &&
-                  working !== 'bin'
-                }
-                right={
-                  working === 'bin' ? (
-                    <View style={styles.inputSpinnerContainer}>
-                      <ActivityIndicator size="small" color={Colors.primary} />
-                    </View>
-                  ) : null
-                }
-              />
+              {binRfidEnabled ? (
+                <RfidTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  value={binCode}
+                  onChangeText={onBinChange}
+                  onScan={draft ? value => resolveBin(value) : undefined}
+                  placeholder={
+                    selectedBin ? `Scan ${selectedBin}` : 'Scan source bin'
+                  }
+                  editable={draft && Boolean(selectedBin) && working !== 'bin'}
+                  validated={binValidated}
+                  active={
+                    draft && Boolean(selectedBin) && working !== 'bin'
+                  }
+                  right={
+                    working === 'bin' ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              ) : (
+                <ScanTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  value={binCode}
+                  onChangeText={onBinChange}
+                  onScan={draft ? value => resolveBin(value) : undefined}
+                  placeholder={
+                    selectedBin ? `Scan ${selectedBin}` : 'Scan source bin'
+                  }
+                  editable={draft && Boolean(selectedBin) && working !== 'bin'}
+                  validated={binValidated}
+                  right={
+                    working === 'bin' ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              )}
               {!binRfidEnabled ? (
                 <CameraScanButton
                   onPress={() => setScannerTarget('bin')}
@@ -1278,83 +1307,151 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
                 !isMaterialComplete(activeMaterial),
             )}>
             <View style={styles.scanFieldGroup}>
-              <RfidTextField
-                style={styles.noMarginField}
-                showLabel={false}
-                showClear={false}
-                neutral
-                compact
-                keepFocus={
-                  draft &&
-                  binValidated &&
-                  Boolean(
-                    activeMaterial?.is_serial_managed &&
-                      !isMaterialComplete(activeMaterial),
-                  )
-                }
-                value={materialFieldValue}
-                onChangeText={onMaterialInputChange}
-                onScan={draft ? value => resolveMaterial(value) : undefined}
-                placeholder={
-                  !selectedBin
-                    ? 'Select line item first'
-                    : !binValidated
-                      ? `Scan ${selectedBin} first`
-                      : activeMaterial?.is_serial_managed &&
-                          !isMaterialComplete(activeMaterial)
-                        ? (() => {
-                            const expected = serialExpectedFor(
-                              activeMaterial.bin_code,
-                              activeMaterial.material_code,
-                              activeMaterial.available_qty,
-                            );
-                            return expected > 0
-                              ? `Scan serial (${activeSerialLines.length}/${expected})`
-                              : `Scan serial (${activeSerialLines.length})`;
-                          })()
-                        : materialsComplete
-                          ? 'All scanned'
-                          : 'Scan material'
-                }
-                editable={
-                  draft &&
-                  binValidated &&
-                  (!materialsComplete ||
+              {materialRfidEnabled ? (
+                <RfidTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  keepFocus={
+                    draft &&
+                    binValidated &&
                     Boolean(
                       activeMaterial?.is_serial_managed &&
                         !isMaterialComplete(activeMaterial),
-                    )) &&
-                  // Keep serial field editable while validating so focus stays for next SN.
-                  (Boolean(
-                    activeMaterial?.is_serial_managed &&
-                      !isMaterialComplete(activeMaterial),
-                  ) ||
-                    (working !== 'material' && working !== 'add'))
-                }
-                validated={false}
-                active={
-                  materialRfidEnabled &&
-                  draft &&
-                  binValidated &&
-                  (!materialsComplete ||
+                    )
+                  }
+                  value={materialFieldValue}
+                  onChangeText={onMaterialInputChange}
+                  onScan={draft ? value => resolveMaterial(value) : undefined}
+                  placeholder={
+                    !selectedBin
+                      ? 'Select line item first'
+                      : !binValidated
+                        ? `Scan ${selectedBin} first`
+                        : activeMaterial?.is_serial_managed &&
+                            !isMaterialComplete(activeMaterial)
+                          ? (() => {
+                              const expected = serialExpectedFor(
+                                activeMaterial.bin_code,
+                                activeMaterial.material_code,
+                                activeMaterial.available_qty,
+                              );
+                              return expected > 0
+                                ? `Scan serial (${activeSerialLines.length}/${expected})`
+                                : `Scan serial (${activeSerialLines.length})`;
+                            })()
+                          : materialsComplete
+                            ? 'All scanned'
+                            : 'Scan material'
+                  }
+                  editable={
+                    draft &&
+                    binValidated &&
+                    (!materialsComplete ||
+                      Boolean(
+                        activeMaterial?.is_serial_managed &&
+                          !isMaterialComplete(activeMaterial),
+                      )) &&
+                    (Boolean(
+                      activeMaterial?.is_serial_managed &&
+                        !isMaterialComplete(activeMaterial),
+                    ) ||
+                      (working !== 'material' && working !== 'add'))
+                  }
+                  validated={false}
+                  active={
+                    draft &&
+                    binValidated &&
+                    (!materialsComplete ||
+                      Boolean(
+                        activeMaterial?.is_serial_managed &&
+                          !isMaterialComplete(activeMaterial),
+                      )) &&
+                    (Boolean(
+                      activeMaterial?.is_serial_managed &&
+                        !isMaterialComplete(activeMaterial),
+                    ) ||
+                      (working !== 'material' && working !== 'add'))
+                  }
+                  right={
+                    working === 'material' || working === 'add' ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              ) : (
+                <ScanTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  keepFocus={
+                    draft &&
+                    binValidated &&
                     Boolean(
                       activeMaterial?.is_serial_managed &&
                         !isMaterialComplete(activeMaterial),
-                    )) &&
-                  (Boolean(
-                    activeMaterial?.is_serial_managed &&
-                      !isMaterialComplete(activeMaterial),
-                  ) ||
-                    (working !== 'material' && working !== 'add'))
-                }
-                right={
-                  working === 'material' || working === 'add' ? (
-                    <View style={styles.inputSpinnerContainer}>
-                      <ActivityIndicator size="small" color={Colors.primary} />
-                    </View>
-                  ) : null
-                }
-              />
+                    )
+                  }
+                  value={materialFieldValue}
+                  onChangeText={onMaterialInputChange}
+                  onScan={draft ? value => resolveMaterial(value) : undefined}
+                  placeholder={
+                    !selectedBin
+                      ? 'Select line item first'
+                      : !binValidated
+                        ? `Scan ${selectedBin} first`
+                        : activeMaterial?.is_serial_managed &&
+                            !isMaterialComplete(activeMaterial)
+                          ? (() => {
+                              const expected = serialExpectedFor(
+                                activeMaterial.bin_code,
+                                activeMaterial.material_code,
+                                activeMaterial.available_qty,
+                              );
+                              return expected > 0
+                                ? `Scan serial (${activeSerialLines.length}/${expected})`
+                                : `Scan serial (${activeSerialLines.length})`;
+                            })()
+                          : materialsComplete
+                            ? 'All scanned'
+                            : 'Scan material'
+                  }
+                  editable={
+                    draft &&
+                    binValidated &&
+                    (!materialsComplete ||
+                      Boolean(
+                        activeMaterial?.is_serial_managed &&
+                          !isMaterialComplete(activeMaterial),
+                      )) &&
+                    (Boolean(
+                      activeMaterial?.is_serial_managed &&
+                        !isMaterialComplete(activeMaterial),
+                    ) ||
+                      (working !== 'material' && working !== 'add'))
+                  }
+                  validated={false}
+                  right={
+                    working === 'material' || working === 'add' ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              )}
               {!materialRfidEnabled ? (
                 <CameraScanButton
                   onPress={() => setScannerTarget('material')}

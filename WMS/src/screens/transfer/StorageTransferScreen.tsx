@@ -26,7 +26,7 @@ import StorageLocationTransferService, {
 import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
 import { SearchableSelect } from '../../components/common/SearchableSelect';
 import { CameraScanButton } from '../../components/scanner/CameraScanButton';
-import { RfidTextField } from '../../components/scanner/RfidTextField';
+import { ScanTextField } from '../../components/scanner/ScanTextField';
 import {
   parseScannedBatchOrMaterial,
   parseScannedBin,
@@ -754,7 +754,7 @@ export default function StorageTransferScreen({ navigation }: any) {
         showsVerticalScrollIndicator={false}>
         <DetailSheet style={styles.sheet}>
           <DetailFieldRow label="Origin Bin">
-            <RfidTextField
+            <ScanTextField
               style={styles.noMarginField}
               showLabel={false}
               neutral
@@ -920,7 +920,7 @@ export default function StorageTransferScreen({ navigation }: any) {
           </DetailFieldRow>
 
           <DetailFieldRow label="Destination Bin">
-            <RfidTextField
+            <ScanTextField
               style={styles.noMarginField}
               showLabel={false}
               neutral

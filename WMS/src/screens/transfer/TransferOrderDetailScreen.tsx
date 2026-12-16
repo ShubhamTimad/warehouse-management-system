@@ -35,6 +35,7 @@ import { SuccessSummaryModal } from '../../components/common/SuccessSummaryModal
 import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
 import { CameraScanButton } from '../../components/scanner/CameraScanButton';
 import { RfidTextField } from '../../components/scanner/RfidTextField';
+import { ScanTextField } from '../../components/scanner/ScanTextField';
 import { useWarehouseScanModes } from '../../hooks/useWarehouseScanModes';
 import { Colors, Radius } from '../../constants';
 import { matchMaterialScanToQuant } from '../../utils/bin-transfer-shared';
@@ -2332,38 +2333,78 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
 
           <DetailFieldRow label="Source Bin">
             <View style={styles.scanFieldGroup}>
-              <RfidTextField
-                style={styles.noMarginField}
-                showLabel={false}
-                showClear={false}
-                neutral
-                compact
-                value={sourceBinInput}
-                placeholder={
-                  activeRouteGroup?.source && activeRouteGroup.source !== '—'
-                    ? `Scan ${activeRouteGroup.source}`
-                    : 'Scan source bin'
-                }
-                validated={sourceValidated}
-                onChangeText={text => {
-                  setSourceBinInput(text);
-                  if (validatedSourceBin && text !== validatedSourceBin) {
-                    setValidatedSourceBin('');
-                    setSourceQuants([]);
-                    setSourceSerials([]);
-                    resetDownstreamFromSource();
+              {binRfidEnabled ? (
+                <RfidTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  value={sourceBinInput}
+                  placeholder={
+                    activeRouteGroup?.source && activeRouteGroup.source !== '—'
+                      ? `Scan ${activeRouteGroup.source}`
+                      : 'Scan source bin'
                   }
-                }}
-                onScan={handleValidateSourceBin}
-                active={binRfidEnabled && Boolean(activeLine) && !sourceLoading}
-                right={
-                  sourceLoading ? (
-                    <View style={styles.inputSpinnerContainer}>
-                      <ActivityIndicator size="small" color={Colors.primary} />
-                    </View>
-                  ) : null
-                }
-              />
+                  validated={sourceValidated}
+                  onChangeText={text => {
+                    setSourceBinInput(text);
+                    if (validatedSourceBin && text !== validatedSourceBin) {
+                      setValidatedSourceBin('');
+                      setSourceQuants([]);
+                      setSourceSerials([]);
+                      resetDownstreamFromSource();
+                    }
+                  }}
+                  onScan={handleValidateSourceBin}
+                  active={Boolean(activeLine) && !sourceLoading}
+                  right={
+                    sourceLoading ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              ) : (
+                <ScanTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  value={sourceBinInput}
+                  placeholder={
+                    activeRouteGroup?.source && activeRouteGroup.source !== '—'
+                      ? `Scan ${activeRouteGroup.source}`
+                      : 'Scan source bin'
+                  }
+                  validated={sourceValidated}
+                  onChangeText={text => {
+                    setSourceBinInput(text);
+                    if (validatedSourceBin && text !== validatedSourceBin) {
+                      setValidatedSourceBin('');
+                      setSourceQuants([]);
+                      setSourceSerials([]);
+                      resetDownstreamFromSource();
+                    }
+                  }}
+                  onScan={handleValidateSourceBin}
+                  right={
+                    sourceLoading ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              )}
               {!binRfidEnabled ? (
                 <CameraScanButton
                   onPress={() => setScannerTarget('source_bin')}
@@ -2379,39 +2420,78 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             label="Material"
             compact={materialFieldOpen}>
             <View style={styles.scanFieldGroup}>
-              <RfidTextField
-                style={styles.noMarginField}
-                showLabel={false}
-                showClear={false}
-                neutral
-                compact
-                keepFocus={materialFieldOpen}
-                value={materialFieldValue}
-                placeholder={
-                  canScanMoreSerials && serialProgress
-                    ? `Scan serial (${serialProgress.scanned}/${serialProgress.max})`
-                    : materialsComplete && !canScanMoreSerials
-                      ? materialFieldValue || 'All scanned'
-                      : 'Scan material'
-                }
-                validated={
-                  materialsComplete &&
-                  !canScanMoreSerials &&
-                  Boolean(materialFieldValue)
-                }
-                // Stay editable until all materials/serials are done (loading must not blur).
-                editable={materialFieldOpen}
-                active={materialRfidEnabled && materialFieldOpen}
-                onChangeText={setMaterialInput}
-                onScan={handleValidateMaterial}
-                right={
-                  materialLoading ? (
-                    <View style={styles.inputSpinnerContainer}>
-                      <ActivityIndicator size="small" color={Colors.primary} />
-                    </View>
-                  ) : null
-                }
-              />
+              {materialRfidEnabled ? (
+                <RfidTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  keepFocus={materialFieldOpen}
+                  value={materialFieldValue}
+                  placeholder={
+                    canScanMoreSerials && serialProgress
+                      ? `Scan serial (${serialProgress.scanned}/${serialProgress.max})`
+                      : materialsComplete && !canScanMoreSerials
+                        ? materialFieldValue || 'All scanned'
+                        : 'Scan material'
+                  }
+                  validated={
+                    materialsComplete &&
+                    !canScanMoreSerials &&
+                    Boolean(materialFieldValue)
+                  }
+                  editable={materialFieldOpen}
+                  active={materialFieldOpen}
+                  onChangeText={setMaterialInput}
+                  onScan={handleValidateMaterial}
+                  right={
+                    materialLoading ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              ) : (
+                <ScanTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  keepFocus={materialFieldOpen}
+                  value={materialFieldValue}
+                  placeholder={
+                    canScanMoreSerials && serialProgress
+                      ? `Scan serial (${serialProgress.scanned}/${serialProgress.max})`
+                      : materialsComplete && !canScanMoreSerials
+                        ? materialFieldValue || 'All scanned'
+                        : 'Scan material'
+                  }
+                  validated={
+                    materialsComplete &&
+                    !canScanMoreSerials &&
+                    Boolean(materialFieldValue)
+                  }
+                  editable={materialFieldOpen}
+                  onChangeText={setMaterialInput}
+                  onScan={handleValidateMaterial}
+                  right={
+                    materialLoading ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              )}
               {!materialRfidEnabled ? (
                 <CameraScanButton
                   onPress={() => setScannerTarget('material')}
@@ -2479,60 +2559,117 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
           ) : (
             <DetailFieldRow label="Destination">
               <View style={styles.scanFieldGroup}>
-                <RfidTextField
-                  style={styles.noMarginField}
-                  showLabel={false}
-                  showClear={false}
-                  neutral
-                  compact
-                  value={destBinInput}
-                  placeholder={
-                    activeRouteGroup?.dest && activeRouteGroup.dest !== '—'
-                      ? `Scan ${activeRouteGroup.dest}`
-                      : 'Scan destination'
-                  }
-                  validated={destValidated}
-                  editable={hasScannedMaterials && !destLoading}
-                  active={
-                    binRfidEnabled && hasScannedMaterials && !destLoading
-                  }
-                  onChangeText={text => {
-                    setDestBinInput(text);
-                    if (validatedDestBin && text !== validatedDestBin) {
-                      setValidatedDestBin('');
-                      setConfirmMaterialInput('');
-                      setLastConfirmedMaterial('');
-                      // Bin: keep Material serials/qty; only re-confirm after new dest.
-                      setGroupPicks(prev =>
-                        prev.map(pick =>
-                          isBin
-                            ? {
-                                ...pick,
-                                confirmed: false,
-                                confirmedSerials: [],
-                              }
-                            : {
-                                ...pick,
-                                confirmed: false,
-                                serials: [],
-                                confirmedSerials: [],
-                              },
-                        ),
-                      );
-                      if (!isBin) {
-                        setActiveSerialLineId(null);
-                      }
+                {binRfidEnabled ? (
+                  <RfidTextField
+                    style={styles.noMarginField}
+                    showLabel={false}
+                    showClear={false}
+                    neutral
+                    compact
+                    value={destBinInput}
+                    placeholder={
+                      activeRouteGroup?.dest && activeRouteGroup.dest !== '—'
+                        ? `Scan ${activeRouteGroup.dest}`
+                        : 'Scan destination'
                     }
-                  }}
-                  onScan={handleValidateDestBin}
-                  right={
-                    destLoading ? (
-                      <View style={styles.inputSpinnerContainer}>
-                        <ActivityIndicator size="small" color={Colors.primary} />
-                      </View>
-                    ) : null
-                  }
-                />
+                    validated={destValidated}
+                    editable={hasScannedMaterials && !destLoading}
+                    active={hasScannedMaterials && !destLoading}
+                    onChangeText={text => {
+                      setDestBinInput(text);
+                      if (validatedDestBin && text !== validatedDestBin) {
+                        setValidatedDestBin('');
+                        setConfirmMaterialInput('');
+                        setLastConfirmedMaterial('');
+                        // Bin: keep Material serials/qty; only re-confirm after new dest.
+                        setGroupPicks(prev =>
+                          prev.map(pick =>
+                            isBin
+                              ? {
+                                  ...pick,
+                                  confirmed: false,
+                                  confirmedSerials: [],
+                                }
+                              : {
+                                  ...pick,
+                                  confirmed: false,
+                                  serials: [],
+                                  confirmedSerials: [],
+                                },
+                          ),
+                        );
+                        if (!isBin) {
+                          setActiveSerialLineId(null);
+                        }
+                      }
+                    }}
+                    onScan={handleValidateDestBin}
+                    right={
+                      destLoading ? (
+                        <View style={styles.inputSpinnerContainer}>
+                          <ActivityIndicator
+                            size="small"
+                            color={Colors.primary}
+                          />
+                        </View>
+                      ) : null
+                    }
+                  />
+                ) : (
+                  <ScanTextField
+                    style={styles.noMarginField}
+                    showLabel={false}
+                    showClear={false}
+                    neutral
+                    compact
+                    value={destBinInput}
+                    placeholder={
+                      activeRouteGroup?.dest && activeRouteGroup.dest !== '—'
+                        ? `Scan ${activeRouteGroup.dest}`
+                        : 'Scan destination'
+                    }
+                    validated={destValidated}
+                    editable={hasScannedMaterials && !destLoading}
+                    onChangeText={text => {
+                      setDestBinInput(text);
+                      if (validatedDestBin && text !== validatedDestBin) {
+                        setValidatedDestBin('');
+                        setConfirmMaterialInput('');
+                        setLastConfirmedMaterial('');
+                        setGroupPicks(prev =>
+                          prev.map(pick =>
+                            isBin
+                              ? {
+                                  ...pick,
+                                  confirmed: false,
+                                  confirmedSerials: [],
+                                }
+                              : {
+                                  ...pick,
+                                  confirmed: false,
+                                  serials: [],
+                                  confirmedSerials: [],
+                                },
+                          ),
+                        );
+                        if (!isBin) {
+                          setActiveSerialLineId(null);
+                        }
+                      }
+                    }}
+                    onScan={handleValidateDestBin}
+                    right={
+                      destLoading ? (
+                        <View style={styles.inputSpinnerContainer}>
+                          <ActivityIndicator
+                            size="small"
+                            color={Colors.primary}
+                          />
+                        </View>
+                      ) : null
+                    }
+                  />
+                )}
                 {!binRfidEnabled ? (
                   <CameraScanButton
                     onPress={() => setScannerTarget('dest_bin')}
@@ -2551,47 +2688,80 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                 label="Confirm Material"
                 compact={destValidated && !allMaterialsConfirmed}>
                 <View style={styles.scanFieldGroup}>
-                  <RfidTextField
-                    style={styles.noMarginField}
-                    showLabel={false}
-                    showClear={false}
-                    neutral
-                    compact
-                    keepFocus={destValidated && !allMaterialsConfirmed}
-                    value={confirmFieldValue}
-                    placeholder={
-                      allMaterialsConfirmed
-                        ? confirmFieldValue || 'All confirmed'
-                        : binConfirmSerialProgress
-                          ? `Confirm serial (${binConfirmSerialProgress.scanned}/${binConfirmSerialProgress.max})`
-                          : `Confirm (${confirmedCount}/${Math.max(
-                              activeGroupPicks.length,
-                              1,
-                            )})`
-                    }
-                    validated={
-                      allMaterialsConfirmed && Boolean(confirmFieldValue)
-                    }
-                    // Stay editable until every material/serial is confirmed.
-                    editable={destValidated && !allMaterialsConfirmed}
-                    active={
-                      materialRfidEnabled &&
-                      destValidated &&
-                      !allMaterialsConfirmed
-                    }
-                    onChangeText={setConfirmMaterialInput}
-                    onScan={handleConfirmMaterial}
-                    right={
-                      confirmMaterialLoading ? (
-                        <View style={styles.inputSpinnerContainer}>
-                          <ActivityIndicator
-                            size="small"
-                            color={Colors.primary}
-                          />
-                        </View>
-                      ) : null
-                    }
-                  />
+                  {materialRfidEnabled ? (
+                    <RfidTextField
+                      style={styles.noMarginField}
+                      showLabel={false}
+                      showClear={false}
+                      neutral
+                      compact
+                      keepFocus={destValidated && !allMaterialsConfirmed}
+                      value={confirmFieldValue}
+                      placeholder={
+                        allMaterialsConfirmed
+                          ? confirmFieldValue || 'All confirmed'
+                          : binConfirmSerialProgress
+                            ? `Confirm serial (${binConfirmSerialProgress.scanned}/${binConfirmSerialProgress.max})`
+                            : `Confirm (${confirmedCount}/${Math.max(
+                                activeGroupPicks.length,
+                                1,
+                              )})`
+                      }
+                      validated={
+                        allMaterialsConfirmed && Boolean(confirmFieldValue)
+                      }
+                      editable={destValidated && !allMaterialsConfirmed}
+                      active={destValidated && !allMaterialsConfirmed}
+                      onChangeText={setConfirmMaterialInput}
+                      onScan={handleConfirmMaterial}
+                      right={
+                        confirmMaterialLoading ? (
+                          <View style={styles.inputSpinnerContainer}>
+                            <ActivityIndicator
+                              size="small"
+                              color={Colors.primary}
+                            />
+                          </View>
+                        ) : null
+                      }
+                    />
+                  ) : (
+                    <ScanTextField
+                      style={styles.noMarginField}
+                      showLabel={false}
+                      showClear={false}
+                      neutral
+                      compact
+                      keepFocus={destValidated && !allMaterialsConfirmed}
+                      value={confirmFieldValue}
+                      placeholder={
+                        allMaterialsConfirmed
+                          ? confirmFieldValue || 'All confirmed'
+                          : binConfirmSerialProgress
+                            ? `Confirm serial (${binConfirmSerialProgress.scanned}/${binConfirmSerialProgress.max})`
+                            : `Confirm (${confirmedCount}/${Math.max(
+                                activeGroupPicks.length,
+                                1,
+                              )})`
+                      }
+                      validated={
+                        allMaterialsConfirmed && Boolean(confirmFieldValue)
+                      }
+                      editable={destValidated && !allMaterialsConfirmed}
+                      onChangeText={setConfirmMaterialInput}
+                      onScan={handleConfirmMaterial}
+                      right={
+                        confirmMaterialLoading ? (
+                          <View style={styles.inputSpinnerContainer}>
+                            <ActivityIndicator
+                              size="small"
+                              color={Colors.primary}
+                            />
+                          </View>
+                        ) : null
+                      }
+                    />
+                  )}
                   {!materialRfidEnabled ? (
                     <CameraScanButton
                       onPress={() => setScannerTarget('material_confirm')}
