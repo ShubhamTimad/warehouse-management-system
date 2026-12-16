@@ -24,6 +24,10 @@ export interface ScopedWarehouse {
   warehouse_name: string;
   plant_id: number;
   plant_code?: string | null;
+  is_quality_inspection_enabled?: boolean;
+  is_rfid_enabled?: boolean;
+  material_scan_mode?: string;
+  bin_scan_mode?: string;
 }
 
 export interface UserMe {

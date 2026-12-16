@@ -24,6 +24,8 @@ import { SuccessSummaryModal } from '../../components/common/SuccessSummaryModal
 import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
 import { CameraScanButton } from '../../components/scanner/CameraScanButton';
 import { RfidTextField } from '../../components/scanner/RfidTextField';
+import { ScanTextField } from '../../components/scanner/ScanTextField';
+import { useWarehouseScanModes } from '../../hooks/useWarehouseScanModes';
 import {
   getMaterialTrackingType,
   getPutawayRemainingQuantity,
@@ -112,6 +114,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
   const [confirmLoading, setConfirmLoading] = useState(false);
   const [putawaySuccess, setPutawaySuccess] = useState<any | null>(null);
+  const { materialRfidEnabled, binRfidEnabled } = useWarehouseScanModes();
 
   const isBinValidated = Boolean(validatedBinId && validatedBinCode.trim());
 
@@ -346,6 +349,8 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
 
       if (res.valid) {
         setIsMaterialValidated(true);
+        // Clear so the field is ready for the next scan (validated state stays).
+        setMaterialScanInput('');
         Alert.alert(
           '✓ Material Validated',
           `Material ${activeTask.material_code} validated successfully.`,
@@ -384,13 +389,13 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
   const handleValidateSerial = async (
     rawSerial: string,
     isContinuous: boolean = false,
-  ) => {
+  ): Promise<boolean> => {
     const cleanSerial = parseScannedSerial(rawSerial);
     if (!cleanSerial) {
       if (!isContinuous) {
         Alert.alert('Validation', 'Please scan or enter a Serial Number.');
       }
-      return;
+      return false;
     }
 
     // Check client duplicate
@@ -398,7 +403,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
       if (!isContinuous) {
         Alert.alert('Duplicate Serial', `Serial '${cleanSerial}' has already been scanned.`);
       }
-      return;
+      return false;
     }
 
     try {
@@ -421,18 +426,20 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
         if (!isContinuous) {
           setScannerTarget(null);
         }
-      } else {
-        if (!isContinuous) {
-          setScannerTarget(null);
-          Alert.alert(
-            'Invalid Serial',
-            toAlertString(
-              res.message,
-              `Serial '${cleanSerial}' is not valid for this task.`,
-            ),
-          );
-        }
+        return true;
       }
+
+      if (!isContinuous) {
+        setScannerTarget(null);
+        Alert.alert(
+          'Invalid Serial',
+          toAlertString(
+            res.message,
+            `Serial '${cleanSerial}' is not valid for this task.`,
+          ),
+        );
+      }
+      return false;
     } catch (err: any) {
       if (!isContinuous) {
         setScannerTarget(null);
@@ -442,6 +449,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
         );
         Alert.alert('Validation Error', msg);
       }
+      return false;
     } finally {
       setMaterialLoading(false);
     }
@@ -485,7 +493,9 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
   // -------------------------------------------------------------
   // SCANNER RESULT ROUTER
   // -------------------------------------------------------------
-  const handleScannerResult = async (scannedValue: string) => {
+  const handleScannerResult = async (
+    scannedValue: string,
+  ): Promise<boolean | void> => {
     const target = scannerTarget;
     if (target === 'bin') {
       setScannerTarget(null);
@@ -494,7 +504,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
       setScannerTarget(null);
       await handleValidateMaterialOrBatch(scannedValue);
     } else if (target === 'serial_continuous') {
-      await handleValidateSerial(scannedValue, true);
+      return handleValidateSerial(scannedValue, true);
     }
   };
 
@@ -663,55 +673,108 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
             </TouchableOpacity>
           </DetailFieldRow>
 
-          <DetailFieldRow label="Material Scan">
-            <TextInput
-              style={[
-                styles.textInput,
-                styles.textInputActive,
-              ]}
-              value={materialScanInput}
-              onChangeText={
-                trackingType === 'SERIAL'
-                  ? onSerialInputChange
-                  : onMaterialInputChange
-              }
-              onSubmitEditing={() => {
-                if (!materialScanInput.trim()) {
-                  return;
-                }
-                if (trackingType === 'SERIAL') {
-                  handleValidateSerial(materialScanInput.trim());
-                } else {
-                  handleValidateMaterialOrBatch(materialScanInput.trim());
-                }
-              }}
-              placeholder={
-                trackingType === 'SERIAL'
-                  ? 'Scan Serial No.'
-                  : trackingType === 'BATCH'
-                    ? 'Material Scan'
-                    : 'Batch / Serial / Material'
-              }
-              placeholderTextColor={Colors.placeholder}
-              editable={!materialLoading}
-              autoCapitalize="characters"
-              autoCorrect={false}
-              returnKeyType="done"
-            />
-            {materialLoading ? (
-              <ActivityIndicator size="small" color={Colors.primary} />
-            ) : (
-              <CameraScanButton
-                onPress={() =>
-                  setScannerTarget(
-                    trackingType === 'SERIAL' ? 'serial_continuous' : 'material',
-                  )
-                }
-                disabled={materialLoading}
-                label=""
-                compact
-              />
-            )}
+          <DetailFieldRow
+            label="Material Scan"
+            compact={trackingType === 'SERIAL'}>
+            <View style={styles.scanFieldGroup}>
+              {materialRfidEnabled ? (
+                <RfidTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  keepFocus={trackingType === 'SERIAL'}
+                  value={materialScanInput}
+                  onChangeText={
+                    trackingType === 'SERIAL'
+                      ? onSerialInputChange
+                      : onMaterialInputChange
+                  }
+                  onScan={value => {
+                    if (trackingType === 'SERIAL') {
+                      handleValidateSerial(value);
+                    } else {
+                      handleValidateMaterialOrBatch(value);
+                    }
+                  }}
+                  placeholder={
+                    trackingType === 'SERIAL'
+                      ? 'Scan Serial No.'
+                      : trackingType === 'BATCH'
+                        ? 'Material Scan'
+                        : 'Batch / Serial / Material'
+                  }
+                  // Keep serial field editable during validate so focus/keyboard stay for next SN.
+                  editable={trackingType === 'SERIAL' ? true : !materialLoading}
+                  active={trackingType === 'SERIAL' || !materialLoading}
+                  right={
+                    materialLoading ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              ) : (
+                <ScanTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  keepFocus={trackingType === 'SERIAL'}
+                  value={materialScanInput}
+                  onChangeText={
+                    trackingType === 'SERIAL'
+                      ? onSerialInputChange
+                      : onMaterialInputChange
+                  }
+                  onScan={value => {
+                    if (trackingType === 'SERIAL') {
+                      handleValidateSerial(value);
+                    } else {
+                      handleValidateMaterialOrBatch(value);
+                    }
+                  }}
+                  placeholder={
+                    trackingType === 'SERIAL'
+                      ? 'Scan Serial No.'
+                      : trackingType === 'BATCH'
+                        ? 'Material Scan'
+                        : 'Batch / Serial / Material'
+                  }
+                  editable={trackingType === 'SERIAL' ? true : !materialLoading}
+                  right={
+                    materialLoading ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              )}
+              {!materialRfidEnabled ? (
+                <CameraScanButton
+                  onPress={() =>
+                    setScannerTarget(
+                      trackingType === 'SERIAL'
+                        ? 'serial_continuous'
+                        : 'material',
+                    )
+                  }
+                  disabled={materialLoading}
+                  label=""
+                  compact
+                />
+              ) : null}
+            </View>
           </DetailFieldRow>
 
           {trackingType === 'SERIAL' && scannedSerials.length > 0 ? (
@@ -772,30 +835,62 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
           </DetailFieldRow>
 
           <DetailFieldRow label="Bin Scan">
-            <RfidTextField
-              style={styles.noMarginField}
-              showLabel={false}
-              showClear={false}
-              neutral
-              compact
-              value={binInput}
-              placeholder="Bin Scan"
-              onChangeText={onBinInputChange}
-              onScan={handleValidateBin}
-              right={
-                binLoading ? (
-                  <View style={styles.inputSpinnerContainer}>
-                    <ActivityIndicator size="small" color={Colors.primary} />
-                  </View>
-                ) : null
-              }
-            />
-            <CameraScanButton
-              onPress={() => setScannerTarget('bin')}
-              disabled={binLoading}
-              label=""
-              compact
-            />
+            <View style={styles.scanFieldGroup}>
+              {binRfidEnabled ? (
+                <RfidTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  value={binInput}
+                  placeholder="Bin Scan"
+                  onChangeText={onBinInputChange}
+                  onScan={handleValidateBin}
+                  active={!binLoading}
+                  right={
+                    binLoading ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              ) : (
+                <ScanTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  value={binInput}
+                  placeholder="Bin Scan"
+                  onChangeText={onBinInputChange}
+                  onScan={handleValidateBin}
+                  right={
+                    binLoading ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              )}
+              {!binRfidEnabled ? (
+                <CameraScanButton
+                  onPress={() => setScannerTarget('bin')}
+                  disabled={binLoading}
+                  label=""
+                  compact
+                />
+              ) : null}
+            </View>
           </DetailFieldRow>
 
           <ConfirmActionButton
@@ -1122,7 +1217,15 @@ const styles = StyleSheet.create({
   },
   noMarginField: {
     flex: 1,
+    minWidth: 0,
     marginBottom: 0,
+  },
+  scanFieldGroup: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   inputSpinnerContainer: {
     paddingHorizontal: 6,
@@ -1215,16 +1318,14 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
   },
   serialListContainer: {
-    marginTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Colors.border,
-    paddingTop: 8,
+    marginTop: 0,
+    paddingTop: 0,
   },
   serialListHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 4,
+    paddingVertical: 0,
   },
   serialListTitle: {
     fontSize: 12,

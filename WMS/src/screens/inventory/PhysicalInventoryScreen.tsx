@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  RefreshControl,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -59,6 +60,7 @@ export default function PhysicalInventoryScreen({ navigation }: any) {
 
   const [sessions, setSessions] = useState<PhysicalScanSession[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [searchText, setSearchText] = useState('');
@@ -115,6 +117,8 @@ export default function PhysicalInventoryScreen({ navigation }: any) {
 
       if (mode === 'initial') {
         setLoading(true);
+      } else if (mode === 'refresh') {
+        setRefreshing(true);
       } else if (mode === 'more') {
         setLoadingMore(true);
       }
@@ -156,12 +160,17 @@ export default function PhysicalInventoryScreen({ navigation }: any) {
         if (reqId === requestIdRef.current) {
           fetchingRef.current = false;
           setLoading(false);
+          setRefreshing(false);
           setLoadingMore(false);
         }
       }
     },
     [buildParams],
   );
+
+  const onRefresh = useCallback(() => {
+    fetchPage(true, 'refresh');
+  }, [fetchPage]);
 
   useFocusEffect(
     useCallback(() => {
@@ -187,6 +196,10 @@ export default function PhysicalInventoryScreen({ navigation }: any) {
       const dateLabel = formatListDate(item.started_at);
       const scannedMaterial = Number(item.line_count) || 0;
       const binCount = (item.assigned_bins || []).filter(Boolean).length;
+      const warehouse =
+        String(item.warehouse_code || profileWarehouse || '')
+          .trim()
+          .toUpperCase() || '—';
 
       return (
         <TouchableOpacity
@@ -196,26 +209,30 @@ export default function PhysicalInventoryScreen({ navigation }: any) {
             navigation.navigate('PhysicalScanCount', { sessionId: item.id })
           }>
           <View style={styles.rowTop}>
-            <Text style={styles.grNo}>
+            <Text style={styles.grNo} numberOfLines={1}>
               <Text style={styles.fieldTitle}>PI No: </Text>
               {item.session_no || '—'}
             </Text>
             {dateLabel ? <Text style={styles.date}>{dateLabel}</Text> : null}
           </View>
+          <Text style={styles.line} numberOfLines={1}>
+            <Text style={styles.fieldTitle}>Warehouse: </Text>
+            {warehouse}
+          </Text>
           <Text style={styles.line}>
             <Text style={styles.fieldTitle}>Scanned Material: </Text>
             {scannedMaterial}
+            {binCount > 0 ? (
+              <>
+                <Text style={styles.fieldTitle}> · Bins: </Text>
+                {binCount}
+              </>
+            ) : null}
           </Text>
-          {binCount > 0 ? (
-            <Text style={styles.line}>
-              <Text style={styles.fieldTitle}>Bins: </Text>
-              {binCount}
-            </Text>
-          ) : null}
         </TouchableOpacity>
       );
     },
-    [navigation],
+    [navigation, profileWarehouse],
   );
 
   if (loading && sessions.length === 0) {
@@ -253,6 +270,13 @@ export default function PhysicalInventoryScreen({ navigation }: any) {
         }
         onEndReached={handleEndReached}
         onEndReachedThreshold={0.4}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={Colors.primary}
+          />
+        }
         ListFooterComponent={
           loadingMore ? (
             <View style={styles.footerLoader}>

@@ -25,7 +25,24 @@ type BarcodeScannerModalProps = {
   onScan: (value: string) => Promise<boolean | void> | boolean | void;
 };
 
+type ScanFeedback = {
+  ok: boolean;
+  value: string;
+  title: string;
+};
+
+/** How long single-scan keeps preview + success before handing value to parent (parent closes). */
+const SINGLE_SUCCESS_HOLD_MS = 850;
+const DISPLAY_VALUE_MAX = 48;
+
 let cachedCameraPermission: boolean | null = null;
+
+function truncateDisplayValue(value: string): string {
+  if (value.length <= DISPLAY_VALUE_MAX) {
+    return value;
+  }
+  return `${value.slice(0, DISPLAY_VALUE_MAX - 1)}…`;
+}
 
 async function requestCameraPermission(): Promise<boolean> {
   if (Platform.OS !== 'android') {
@@ -67,9 +84,7 @@ export function BarcodeScannerModal({
 }: BarcodeScannerModalProps) {
   const [ready, setReady] = useState(cachedCameraPermission === true);
   const [permissionDenied, setPermissionDenied] = useState(false);
-  const [lastScannedFeedback, setLastScannedFeedback] = useState<string | null>(
-    null,
-  );
+  const [feedback, setFeedback] = useState<ScanFeedback | null>(null);
   /** Bumps every open so Camera fully remounts — stale sessions stopped scanning. */
   const [cameraSession, setCameraSession] = useState(0);
 
@@ -77,8 +92,14 @@ export function BarcodeScannerModal({
   const lastValueRef = useRef<string | null>(null);
   const visibleRef = useRef(visible);
   const rearmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const commitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const onScanRef = useRef(onScan);
+  const isContinuousRef = useRef(isContinuous);
+  const continuousCooldownMsRef = useRef(continuousCooldownMs);
   onScanRef.current = onScan;
+  isContinuousRef.current = isContinuous;
+  continuousCooldownMsRef.current = continuousCooldownMs;
   visibleRef.current = visible;
 
   const clearRearmTimer = () => {
@@ -88,6 +109,18 @@ export function BarcodeScannerModal({
     }
   };
 
+  const clearCommitTimer = () => {
+    if (commitTimerRef.current) {
+      clearTimeout(commitTimerRef.current);
+      commitTimerRef.current = null;
+    }
+  };
+
+  const clearAllTimers = () => {
+    clearRearmTimer();
+    clearCommitTimer();
+  };
+
   const resetScanLock = () => {
     scannedRef.current = false;
     lastValueRef.current = null;
@@ -95,18 +128,18 @@ export function BarcodeScannerModal({
 
   useEffect(() => {
     if (!visible) {
-      clearRearmTimer();
+      clearAllTimers();
       resetScanLock();
-      setLastScannedFeedback(null);
+      setFeedback(null);
       setPermissionDenied(false);
-      // Drop ready briefly so Camera unmounts while closed (see render).
+      // Drop ready so Camera unmounts while closed (releases native session).
       setReady(false);
       return;
     }
 
-    clearRearmTimer();
+    clearAllTimers();
     resetScanLock();
-    setLastScannedFeedback(null);
+    setFeedback(null);
     setCameraSession(prev => prev + 1);
 
     let cancelled = false;
@@ -138,18 +171,13 @@ export function BarcodeScannerModal({
 
     return () => {
       cancelled = true;
-      clearRearmTimer();
+      clearAllTimers();
     };
   }, [visible]);
 
   const handleReadCode = useCallback(
     (event: { nativeEvent: { codeStringValue?: string } }) => {
-      // Ignore ghost events while modal is closing / closed (kept Camera alive before).
-      if (!visibleRef.current) {
-        return;
-      }
-
-      if (scannedRef.current) {
+      if (!visibleRef.current || scannedRef.current) {
         return;
       }
 
@@ -158,7 +186,7 @@ export function BarcodeScannerModal({
         return;
       }
 
-      // Same code only blocked until re-arm — different codes always accepted.
+      // Same code blocked until re-arm — different codes always accepted.
       if (lastValueRef.current === value) {
         return;
       }
@@ -166,41 +194,42 @@ export function BarcodeScannerModal({
       scannedRef.current = true;
       lastValueRef.current = value;
 
-      if (isContinuous) {
-        setLastScannedFeedback('…');
-        Promise.resolve(onScanRef.current(value))
-          .then(result => {
-            if (!visibleRef.current) {
-              return;
-            }
-            setLastScannedFeedback(
-              result === true ? '✓ OK — next' : '✗ Not matched — try next',
-            );
-          })
-          .catch(() => {
-            if (visibleRef.current) {
-              setLastScannedFeedback('✗ Scan error');
-            }
-          });
+      const continuous = isContinuousRef.current;
+      const cooldown = continuousCooldownMsRef.current;
+
+      if (continuous) {
+        // No match/not-matched banner — count in subtitle updates only when parent accepts.
+        Promise.resolve(onScanRef.current(value)).catch(() => undefined);
 
         clearRearmTimer();
         rearmTimerRef.current = setTimeout(() => {
           resetScanLock();
-          if (visibleRef.current) {
-            setLastScannedFeedback(null);
-          }
-        }, continuousCooldownMs);
-      } else {
-        // Bin / single: fire once, parent closes modal. Do not wait for API.
-        Promise.resolve(onScanRef.current(value)).catch(() => undefined);
-        // Lock until modal closes; next open starts a new cameraSession.
+        }, cooldown);
+        return;
       }
+
+      // Single scan: show success + value on live preview, then commit (parent closes).
+      setFeedback({
+        ok: true,
+        value,
+        title: 'Success',
+      });
+
+      clearCommitTimer();
+      commitTimerRef.current = setTimeout(() => {
+        if (!visibleRef.current) {
+          return;
+        }
+        Promise.resolve(onScanRef.current(value)).catch(() => undefined);
+      }, SINGLE_SUCCESS_HOLD_MS);
     },
-    [isContinuous, continuousCooldownMs],
+    [],
   );
 
-  // Native library defaults to 2000ms if unset / -1.
-  const nativeScanThrottleMs = isContinuous ? Math.max(continuousCooldownMs, 100) : 100;
+  // Native library defaults to 2000ms if unset / -1 — keep throttle tight.
+  const nativeScanThrottleMs = isContinuous
+    ? Math.max(continuousCooldownMs, 100)
+    : 200;
   const bottomHint =
     hint ||
     (isContinuous
@@ -208,13 +237,10 @@ export function BarcodeScannerModal({
       : 'Align the QR / barcode in view — closes after one scan.');
 
   return (
-    <Modal
-      visible={visible}
-      animationType="none"
-      onRequestClose={onClose}>
+    <Modal visible={visible} animationType="none" onRequestClose={onClose}>
       <View style={styles.container}>
         <View style={styles.header}>
-          <View style={{ flex: 1 }}>
+          <View style={styles.headerText}>
             <Text style={styles.title}>{title}</Text>
             {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
           </View>
@@ -241,6 +267,7 @@ export function BarcodeScannerModal({
                 key={`cam-${cameraSession}`}
                 style={styles.camera}
                 cameraType={CameraType.Back}
+                resizeMode="cover"
                 scanBarcode
                 // showFrame=true requires QR fully inside the box — often blocks 2nd scan.
                 showFrame={false}
@@ -248,17 +275,27 @@ export function BarcodeScannerModal({
                 onReadCode={handleReadCode}
               />
               <View pointerEvents="none" style={styles.guideOverlay}>
-                <View style={styles.guideFrame} />
+                <View
+                  style={[
+                    styles.guideFrame,
+                    feedback?.ok === true && styles.guideFrameSuccess,
+                    feedback?.ok === false && styles.guideFrameError,
+                  ]}
+                />
               </View>
-              {lastScannedFeedback ? (
+              {feedback ? (
                 <View
                   style={[
                     styles.feedbackBanner,
-                    lastScannedFeedback.startsWith('✗') &&
-                    styles.feedbackBannerError,
-                  ]}>
-                  <Text style={styles.feedbackBannerText}>
-                    {lastScannedFeedback}
+                    !feedback.ok && styles.feedbackBannerError,
+                  ]}
+                  accessibilityLiveRegion="polite">
+                  <Text style={styles.feedbackTitle}>
+                    {feedback.ok ? '✓ ' : '✗ '}
+                    {feedback.title}
+                  </Text>
+                  <Text style={styles.feedbackValue} numberOfLines={2}>
+                    {truncateDisplayValue(feedback.value)}
                   </Text>
                 </View>
               ) : null}
@@ -293,6 +330,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     backgroundColor: '#111',
   },
+  headerText: {
+    flex: 1,
+    paddingRight: 12,
+  },
   title: {
     color: '#FFF',
     fontSize: 18,
@@ -319,12 +360,15 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#000',
     position: 'relative',
+    overflow: 'hidden',
   },
   camera: {
-    flex: 1,
+    ...StyleSheet.absoluteFillObject,
+    width: '100%',
+    height: '100%',
   },
   guideOverlay: {
-    ...StyleSheet.absoluteFill,
+    ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -336,23 +380,43 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: 'transparent',
   },
+  guideFrameSuccess: {
+    borderColor: '#34D399',
+  },
+  guideFrameError: {
+    borderColor: '#F87171',
+  },
   feedbackBanner: {
     position: 'absolute',
-    top: 20,
-    alignSelf: 'center',
-    backgroundColor: 'rgba(16, 185, 129, 0.95)',
+    top: 16,
+    left: 16,
+    right: 16,
+    backgroundColor: 'rgba(16, 185, 129, 0.96)',
     paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    elevation: 4,
+    paddingVertical: 12,
+    borderRadius: 12,
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
   },
   feedbackBannerError: {
-    backgroundColor: 'rgba(220, 38, 38, 0.95)',
+    backgroundColor: 'rgba(220, 38, 38, 0.96)',
   },
-  feedbackBannerText: {
+  feedbackTitle: {
     color: '#FFFFFF',
     fontWeight: '800',
-    fontSize: 14,
+    fontSize: 15,
+    textAlign: 'center',
+  },
+  feedbackValue: {
+    marginTop: 6,
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 13,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    textAlign: 'center',
   },
   centered: {
     flex: 1,

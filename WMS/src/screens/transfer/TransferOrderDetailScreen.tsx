@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import {
   ActivityIndicator,
   Alert,
+  Dimensions,
   Modal,
   Platform,
   Pressable,
@@ -34,6 +35,8 @@ import { SuccessSummaryModal } from '../../components/common/SuccessSummaryModal
 import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
 import { CameraScanButton } from '../../components/scanner/CameraScanButton';
 import { RfidTextField } from '../../components/scanner/RfidTextField';
+import { ScanTextField } from '../../components/scanner/ScanTextField';
+import { useWarehouseScanModes } from '../../hooks/useWarehouseScanModes';
 import { Colors, Radius } from '../../constants';
 import { matchMaterialScanToQuant } from '../../utils/bin-transfer-shared';
 import {
@@ -41,6 +44,11 @@ import {
   parseScannedBin,
   parseScannedSerial,
 } from '../../utils/putaway-shared';
+
+/** One sheet scroll only — serials expand/collapse inline (no nested list). */
+const MATERIALS_LIST_MAX_HEIGHT = Math.round(
+  Dimensions.get('window').height * 0.58,
+);
 
 type ScannerTarget =
   | 'source_bin'
@@ -205,6 +213,13 @@ function serialRecordCode(row: any): string {
     .toUpperCase();
 }
 
+function scanHasSerial(
+  serials: string[] | undefined | null,
+  serialUpper: string,
+): boolean {
+  return (serials || []).some(sn => codesEqual(sn, serialUpper));
+}
+
 function formatRouteLine(order: TransferOrder) {
   const type = order.transfer_type;
   if (type === 'BIN') {
@@ -261,7 +276,10 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
   const [confirmMaterialLoading, setConfirmMaterialLoading] = useState(false);
 
   const [activeSerialLineId, setActiveSerialLineId] = useState<string | null>(null);
-  const [serialsExpanded, setSerialsExpanded] = useState(false);
+  /** Line IDs with expanded serial dropdown in Materials → Scanned sheet. */
+  const [detailSerialExpanded, setDetailSerialExpanded] = useState<
+    Record<string, boolean>
+  >({});
   const [materialsDetailOpen, setMaterialsDetailOpen] = useState(false);
   const [materialsDetailTab, setMaterialsDetailTab] = useState<
     'remaining' | 'scanned'
@@ -274,6 +292,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
   const [lastConfirmedMaterial, setLastConfirmedMaterial] = useState('');
 
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
+  const { materialRfidEnabled, binRfidEnabled } = useWarehouseScanModes();
   const [savingScan, setSavingScan] = useState(false);
   const [confirmLoading, setConfirmLoading] = useState(false);
   const [success, setSuccess] = useState<any | null>(null);
@@ -438,10 +457,10 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       return pick.serials.length < maxQty;
     });
   }, [usesInlineSerialFlow, activeGroupPicks, routeGroupLines, sourceQuants]);
-  const materialScanEnabled =
-    sourceValidated &&
-    !materialLoading &&
-    (!materialsComplete || canScanMoreSerials);
+  const materialFieldOpen =
+    sourceValidated && (!materialsComplete || canScanMoreSerials);
+  /** Camera / non-serial: disable while request in flight. Serial keeps field open. */
+  const materialScanEnabled = materialFieldOpen && !materialLoading;
   const serialProgress = useMemo(() => {
     if (!usesInlineSerialFlow || activeGroupPicks.length === 0) return null;
     const pick =
@@ -926,8 +945,26 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     [pendingScans, activeGroupPicks],
   );
 
+  /** True if SN is already on an in-progress pick or a saved PENDING scan. */
+  const isSerialAlreadyScanned = useCallback(
+    (serialRaw: string) => {
+      const upper = String(serialRaw || '')
+        .trim()
+        .toUpperCase();
+      if (!upper) return false;
+      if (groupPicks.some(pick => scanHasSerial(pick.serials, upper))) {
+        return true;
+      }
+      return pendingScans.some(scan =>
+        scanHasSerial(scan.serial_numbers, upper),
+      );
+    },
+    [groupPicks, pendingScans],
+  );
+
   const handleValidateMaterial = async (raw: string) => {
     if (!sourceValidated || !routeGroupLines.length) return;
+    let accepted = false;
     try {
       setMaterialLoading(true);
       let workingQuants = sourceQuants;
@@ -938,6 +975,16 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       // Material field also accepts serial / label SN for serial materials.
       if (usesInlineSerialFlow) {
         const snCandidate = parseScannedSerial(raw).trim().toUpperCase();
+
+        // Completed / saved serials must never be accepted again.
+        if (snCandidate && isSerialAlreadyScanned(snCandidate)) {
+          Alert.alert(
+            'Already scanned',
+            `Serial ${snCandidate} is already scanned.`,
+          );
+          return;
+        }
+
         let serialRow: any =
           snCandidate &&
           sourceSerials.find(row => serialRecordMatches(row, snCandidate));
@@ -962,15 +1009,49 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             .toUpperCase();
           const serialCode = serialRecordCode(serialRow) || snCandidate;
 
-          // Material already scanned → add this serial to that pick.
-          const existingPick = activeGroupPicks.find(
-            pick =>
-              codesEqual(pick.material_code, serialMat) &&
-              pick.quant.is_serial_managed,
-          );
+          if (isSerialAlreadyScanned(serialCode)) {
+            Alert.alert(
+              'Already scanned',
+              `Serial ${serialCode} is already scanned.`,
+            );
+            return;
+          }
+
+          // Prefer an in-progress serial pick that still needs qty.
+          const existingPick =
+            activeGroupPicks.find(pick => {
+              if (
+                !codesEqual(pick.material_code, serialMat) ||
+                !pick.quant.is_serial_managed
+              ) {
+                return false;
+              }
+              const line = routeGroupLines.find(
+                item => item.id === pick.lineId,
+              );
+              const openQty = line
+                ? lineOpenScanQuantity(line)
+                : pick.quantity;
+              const maxQty = Math.max(
+                0,
+                Math.min(
+                  openQty,
+                  availableForMaterial(workingQuants, serialMat) || openQty,
+                ),
+              );
+              return pick.serials.length < maxQty;
+            }) ||
+            activeGroupPicks.find(
+              pick =>
+                codesEqual(pick.material_code, serialMat) &&
+                pick.quant.is_serial_managed,
+            );
           if (existingPick) {
-            if (existingPick.serials.includes(serialCode)) {
-              Alert.alert('Duplicate', `Serial ${serialCode} already added.`);
+            if (scanHasSerial(existingPick.serials, serialCode)) {
+              Alert.alert(
+                'Already scanned',
+                `Serial ${serialCode} is already scanned.`,
+              );
               return;
             }
             const line = routeGroupLines.find(
@@ -1024,6 +1105,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             setMaterialInput(
               !moreLinesWaiting && !needMoreSerials ? serialCode : '',
             );
+            accepted = true;
             return;
           }
 
@@ -1061,7 +1143,9 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       const line = routeGroupLines.find(
         item =>
           codesEqual(item.material_code, materialCode) &&
-          !activeGroupPicks.some(pick => pick.lineId === item.id),
+          lineOpenScanQuantity(item) > 0 &&
+          !activeGroupPicks.some(pick => pick.lineId === item.id) &&
+          !pendingScans.some(scan => scan.order_item_id === item.id),
       );
 
       if (!line) {
@@ -1071,7 +1155,12 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
         const alreadyPending = pendingScans.some(scan =>
           codesEqual(scan.material_code, materialCode),
         );
-        if (alreadyPending) {
+        if (seedSerial && isSerialAlreadyScanned(seedSerial)) {
+          Alert.alert(
+            'Already scanned',
+            `Serial ${seedSerial} is already scanned.`,
+          );
+        } else if (alreadyPending) {
           Alert.alert(
             'Already saved',
             `Material ${materialCode} is already saved and ready to confirm. Continue with remaining materials.`,
@@ -1247,8 +1336,13 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       } else {
         setActiveSerialLineId(null);
       }
+      accepted = true;
     } finally {
       setMaterialLoading(false);
+      // Invalid / rejected scans must not leave the bad value in the box.
+      if (!accepted) {
+        setMaterialInput('');
+      }
     }
   };
 
@@ -1538,6 +1632,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
 
   const handleConfirmMaterial = async (raw: string) => {
     if (!destValidated || activeGroupPicks.length === 0) return;
+    let accepted = false;
     try {
       setConfirmMaterialLoading(true);
       const snCandidate = parseScannedSerial(raw).trim().toUpperCase();
@@ -1545,6 +1640,18 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
 
       // --- Bin serial: re-scan each Material serial one-by-one (not whole qty). ---
       if (isBin && snCandidate) {
+        if (
+          pendingScans.some(scan =>
+            scanHasSerial(scan.serial_numbers, snCandidate),
+          )
+        ) {
+          Alert.alert(
+            'Already scanned',
+            `Serial ${snCandidate} is already scanned.`,
+          );
+          return;
+        }
+
         const serialPick = activeGroupPicks.find(
           pick =>
             !pick.confirmed &&
@@ -1590,8 +1697,8 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             )
           ) {
             Alert.alert(
-              'Already confirmed',
-              `Serial ${snCandidate} is already confirmed for ${serialPick.material_code}.`,
+              'Already scanned',
+              `Serial ${snCandidate} is already scanned.`,
             );
             return;
           }
@@ -1635,6 +1742,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
               ? ''
               : snCandidate,
           );
+          accepted = true;
 
           if (!serialsFullyConfirmed) {
             return;
@@ -1720,6 +1828,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       setGroupPicks(nextPicks);
       setConfirmMaterialInput(stillNeedConfirm ? '' : displayCode || materialCode);
       setLastConfirmedMaterial(displayCode || materialCode);
+      accepted = true;
 
       const pick = nextActive.find(row => row.lineId === targetId);
       if (!pick) return;
@@ -1746,27 +1855,55 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       }
     } finally {
       setConfirmMaterialLoading(false);
+      // Invalid / rejected scans must not leave the bad value in the box.
+      if (!accepted) {
+        setConfirmMaterialInput('');
+      }
     }
   };
 
-  const handleAddSerial = async (raw: string, continuous = false) => {
-    if (!activeSerialLineId) return;
+  const handleAddSerial = async (
+    raw: string,
+    continuous = false,
+  ): Promise<boolean> => {
+    if (!activeSerialLineId) return false;
     const sn = parseScannedSerial(raw);
     if (!sn) {
       if (!continuous) {
         Alert.alert('Validation', 'Please scan a valid serial.');
       }
-      return;
+      return false;
     }
     const upper = sn.toUpperCase();
     const pick = activeGroupPicks.find(row => row.lineId === activeSerialLineId);
-    if (!pick) return;
+    if (!pick) return false;
 
-    if (pick.serials.includes(upper)) {
+    if (isSerialAlreadyScanned(upper)) {
       if (!continuous) {
-        Alert.alert('Duplicate', `Serial ${upper} already added.`);
+        Alert.alert('Already scanned', `Serial ${upper} is already scanned.`);
       }
-      return;
+      return false;
+    }
+
+    // Reject serials known to belong to a different material in the source bin.
+    if (sourceSerials.length > 0) {
+      const serialRow = sourceSerials.find(row =>
+        serialRecordMatches(row, upper),
+      );
+      if (serialRow) {
+        const serialMat = String(serialRow.material_code || '')
+          .trim()
+          .toUpperCase();
+        if (serialMat && !codesEqual(serialMat, pick.material_code)) {
+          if (!continuous) {
+            Alert.alert(
+              'Wrong material',
+              `Serial ${upper} belongs to ${serialMat}, not ${pick.material_code}.`,
+            );
+          }
+          return false;
+        }
+      }
     }
 
     const line = routeGroupLines.find(item => item.id === pick.lineId);
@@ -1791,7 +1928,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
           )}.`,
         );
       }
-      return;
+      return false;
     }
 
     const nextSerials = [...pick.serials, upper];
@@ -1837,31 +1974,32 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       setActiveSerialLineId(nextSerialLine?.lineId || activeSerialLineId);
 
       // BIN auto-saves after confirm+serials; WH/Plant wait for Submit Transfer.
-      if (isInterFacility) {
-        return;
-      }
-
-      const ready =
-        nextActive.length > 0 &&
-        nextActive.every(row => row.confirmed) &&
-        nextActive.every(
-          row =>
-            row.quantity > 0 &&
-            (row.quant.is_serial_managed
-              ? row.serials.length === row.quantity
-              : true),
-        );
-      if (ready) {
-        await persistGroupScans(nextActive);
+      if (!isInterFacility) {
+        const ready =
+          nextActive.length > 0 &&
+          nextActive.every(row => row.confirmed) &&
+          nextActive.every(
+            row =>
+              row.quantity > 0 &&
+              (row.quant.is_serial_managed
+                ? row.serials.length === row.quantity
+                : true),
+          );
+        if (ready) {
+          await persistGroupScans(nextActive);
+        }
       }
     }
+
+    return true;
   };
 
-  const handleRemoveSerial = (serialCode: string) => {
-    if (!activeSerialLineId) return;
+  const handleRemoveSerial = (serialCode: string, lineId?: string) => {
+    const targetLineId = lineId || activeSerialLineId;
+    if (!targetLineId) return;
     setGroupPicks(prev =>
       prev.map(row => {
-        if (row.lineId !== activeSerialLineId) return row;
+        if (row.lineId !== targetLineId) return row;
         const serials = row.serials.filter(s => s !== serialCode);
         return {
           ...row,
@@ -1908,10 +2046,6 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
         ? true
         : Boolean(selectedDestWarehouse) || destTargetOptions.length > 0)
     : pendingScans.length > 0 && !savingScan && !confirmLoading;
-
-  const activeSerialPick = activeGroupPicks.find(
-    pick => pick.lineId === activeSerialLineId,
-  );
 
   const handlePostConfirm = async () => {
     if (!order) return;
@@ -2080,7 +2214,9 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     void load();
   };
 
-  const handleScannerResult = async (scannedValue: string) => {
+  const handleScannerResult = async (
+    scannedValue: string,
+  ): Promise<boolean | void> => {
     const target = scannerTarget;
     if (target === 'source_bin') {
       setScannerTarget(null);
@@ -2095,7 +2231,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       setScannerTarget(null);
       await handleConfirmMaterial(scannedValue);
     } else if (target === 'serial_continuous') {
-      await handleAddSerial(scannedValue, true);
+      return handleAddSerial(scannedValue, true);
     }
   };
 
@@ -2197,88 +2333,173 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
 
           <DetailFieldRow label="Source Bin">
             <View style={styles.scanFieldGroup}>
-              <RfidTextField
-                style={styles.noMarginField}
-                showLabel={false}
-                showClear={false}
-                neutral
-                compact
-                value={sourceBinInput}
-                placeholder={
-                  activeRouteGroup?.source && activeRouteGroup.source !== '—'
-                    ? `Scan ${activeRouteGroup.source}`
-                    : 'Scan source bin'
-                }
-                validated={sourceValidated}
-                onChangeText={text => {
-                  setSourceBinInput(text);
-                  if (validatedSourceBin && text !== validatedSourceBin) {
-                    setValidatedSourceBin('');
-                    setSourceQuants([]);
-                    setSourceSerials([]);
-                    resetDownstreamFromSource();
+              {binRfidEnabled ? (
+                <RfidTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  value={sourceBinInput}
+                  placeholder={
+                    activeRouteGroup?.source && activeRouteGroup.source !== '—'
+                      ? `Scan ${activeRouteGroup.source}`
+                      : 'Scan source bin'
                   }
-                }}
-                onScan={handleValidateSourceBin}
-                right={
-                  sourceLoading ? (
-                    <View style={styles.inputSpinnerContainer}>
-                      <ActivityIndicator size="small" color={Colors.primary} />
-                    </View>
-                  ) : null
-                }
-              />
-              <CameraScanButton
-                onPress={() => setScannerTarget('source_bin')}
-                disabled={sourceLoading || !activeLine}
-                label=""
-                compact
-              />
+                  validated={sourceValidated}
+                  onChangeText={text => {
+                    setSourceBinInput(text);
+                    if (validatedSourceBin && text !== validatedSourceBin) {
+                      setValidatedSourceBin('');
+                      setSourceQuants([]);
+                      setSourceSerials([]);
+                      resetDownstreamFromSource();
+                    }
+                  }}
+                  onScan={handleValidateSourceBin}
+                  active={Boolean(activeLine) && !sourceLoading}
+                  right={
+                    sourceLoading ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              ) : (
+                <ScanTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  value={sourceBinInput}
+                  placeholder={
+                    activeRouteGroup?.source && activeRouteGroup.source !== '—'
+                      ? `Scan ${activeRouteGroup.source}`
+                      : 'Scan source bin'
+                  }
+                  validated={sourceValidated}
+                  onChangeText={text => {
+                    setSourceBinInput(text);
+                    if (validatedSourceBin && text !== validatedSourceBin) {
+                      setValidatedSourceBin('');
+                      setSourceQuants([]);
+                      setSourceSerials([]);
+                      resetDownstreamFromSource();
+                    }
+                  }}
+                  onScan={handleValidateSourceBin}
+                  right={
+                    sourceLoading ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              )}
+              {!binRfidEnabled ? (
+                <CameraScanButton
+                  onPress={() => setScannerTarget('source_bin')}
+                  disabled={sourceLoading || !activeLine}
+                  label=""
+                  compact
+                />
+              ) : null}
             </View>
           </DetailFieldRow>
 
-          <DetailFieldRow label="Material">
+          <DetailFieldRow
+            label="Material"
+            compact={materialFieldOpen}>
             <View style={styles.scanFieldGroup}>
-              <RfidTextField
-                style={styles.noMarginField}
-                showLabel={false}
-                showClear={false}
-                neutral
-                compact
-                value={materialFieldValue}
-                placeholder={
-                  canScanMoreSerials && serialProgress
-                    ? `Scan serial (${serialProgress.scanned}/${serialProgress.max})`
-                    : materialsComplete && !canScanMoreSerials
-                      ? materialFieldValue || 'All scanned'
-                      : 'Scan material'
-                }
-                validated={
-                  materialsComplete &&
-                  !canScanMoreSerials &&
-                  Boolean(materialFieldValue)
-                }
-                editable={materialScanEnabled}
-                active={
-                  materialScanEnabled &&
-                  (!materialsComplete || canScanMoreSerials)
-                }
-                onChangeText={setMaterialInput}
-                onScan={handleValidateMaterial}
-                right={
-                  materialLoading ? (
-                    <View style={styles.inputSpinnerContainer}>
-                      <ActivityIndicator size="small" color={Colors.primary} />
-                    </View>
-                  ) : null
-                }
-              />
-              <CameraScanButton
-                onPress={() => setScannerTarget('material')}
-                disabled={!materialScanEnabled}
-                label=""
-                compact
-              />
+              {materialRfidEnabled ? (
+                <RfidTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  keepFocus={materialFieldOpen}
+                  value={materialFieldValue}
+                  placeholder={
+                    canScanMoreSerials && serialProgress
+                      ? `Scan serial (${serialProgress.scanned}/${serialProgress.max})`
+                      : materialsComplete && !canScanMoreSerials
+                        ? materialFieldValue || 'All scanned'
+                        : 'Scan material'
+                  }
+                  validated={
+                    materialsComplete &&
+                    !canScanMoreSerials &&
+                    Boolean(materialFieldValue)
+                  }
+                  editable={materialFieldOpen}
+                  active={materialFieldOpen}
+                  onChangeText={setMaterialInput}
+                  onScan={handleValidateMaterial}
+                  right={
+                    materialLoading ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              ) : (
+                <ScanTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  keepFocus={materialFieldOpen}
+                  value={materialFieldValue}
+                  placeholder={
+                    canScanMoreSerials && serialProgress
+                      ? `Scan serial (${serialProgress.scanned}/${serialProgress.max})`
+                      : materialsComplete && !canScanMoreSerials
+                        ? materialFieldValue || 'All scanned'
+                        : 'Scan material'
+                  }
+                  validated={
+                    materialsComplete &&
+                    !canScanMoreSerials &&
+                    Boolean(materialFieldValue)
+                  }
+                  editable={materialFieldOpen}
+                  onChangeText={setMaterialInput}
+                  onScan={handleValidateMaterial}
+                  right={
+                    materialLoading ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              )}
+              {!materialRfidEnabled ? (
+                <CameraScanButton
+                  onPress={() => setScannerTarget('material')}
+                  disabled={!materialScanEnabled}
+                  label=""
+                  compact
+                />
+              ) : null}
             </View>
           </DetailFieldRow>
 
@@ -2338,102 +2559,53 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
           ) : (
             <DetailFieldRow label="Destination">
               <View style={styles.scanFieldGroup}>
-                <RfidTextField
-                  style={styles.noMarginField}
-                  showLabel={false}
-                  showClear={false}
-                  neutral
-                  compact
-                  value={destBinInput}
-                  placeholder={
-                    activeRouteGroup?.dest && activeRouteGroup.dest !== '—'
-                      ? `Scan ${activeRouteGroup.dest}`
-                      : 'Scan destination'
-                  }
-                  validated={destValidated}
-                  editable={hasScannedMaterials && !destLoading}
-                  active={hasScannedMaterials}
-                  onChangeText={text => {
-                    setDestBinInput(text);
-                    if (validatedDestBin && text !== validatedDestBin) {
-                      setValidatedDestBin('');
-                      setConfirmMaterialInput('');
-                      setLastConfirmedMaterial('');
-                      // Bin: keep Material serials/qty; only re-confirm after new dest.
-                      setGroupPicks(prev =>
-                        prev.map(pick =>
-                          isBin
-                            ? {
-                                ...pick,
-                                confirmed: false,
-                                confirmedSerials: [],
-                              }
-                            : {
-                                ...pick,
-                                confirmed: false,
-                                serials: [],
-                                confirmedSerials: [],
-                              },
-                        ),
-                      );
-                      if (!isBin) {
-                        setActiveSerialLineId(null);
-                      }
-                    }
-                  }}
-                  onScan={handleValidateDestBin}
-                  right={
-                    destLoading ? (
-                      <View style={styles.inputSpinnerContainer}>
-                        <ActivityIndicator size="small" color={Colors.primary} />
-                      </View>
-                    ) : null
-                  }
-                />
-                <CameraScanButton
-                  onPress={() => setScannerTarget('dest_bin')}
-                  disabled={!hasScannedMaterials || destLoading}
-                  label=""
-                  compact
-                />
-              </View>
-            </DetailFieldRow>
-          )}
-
-          {!isInterFacility ? (
-            <>
-              <DetailFieldRow label="Confirm Material">
-                <View style={styles.scanFieldGroup}>
+                {binRfidEnabled ? (
                   <RfidTextField
                     style={styles.noMarginField}
                     showLabel={false}
                     showClear={false}
                     neutral
                     compact
-                    value={confirmFieldValue}
+                    value={destBinInput}
                     placeholder={
-                      allMaterialsConfirmed
-                        ? confirmFieldValue || 'All confirmed'
-                        : binConfirmSerialProgress
-                          ? `Confirm serial (${binConfirmSerialProgress.scanned}/${binConfirmSerialProgress.max})`
-                          : `Confirm (${confirmedCount}/${Math.max(
-                              activeGroupPicks.length,
-                              1,
-                            )})`
+                      activeRouteGroup?.dest && activeRouteGroup.dest !== '—'
+                        ? `Scan ${activeRouteGroup.dest}`
+                        : 'Scan destination'
                     }
-                    validated={
-                      allMaterialsConfirmed && Boolean(confirmFieldValue)
-                    }
-                    editable={
-                      destValidated &&
-                      !allMaterialsConfirmed &&
-                      !confirmMaterialLoading
-                    }
-                    active={destValidated && !allMaterialsConfirmed}
-                    onChangeText={setConfirmMaterialInput}
-                    onScan={handleConfirmMaterial}
+                    validated={destValidated}
+                    editable={hasScannedMaterials && !destLoading}
+                    active={hasScannedMaterials && !destLoading}
+                    onChangeText={text => {
+                      setDestBinInput(text);
+                      if (validatedDestBin && text !== validatedDestBin) {
+                        setValidatedDestBin('');
+                        setConfirmMaterialInput('');
+                        setLastConfirmedMaterial('');
+                        // Bin: keep Material serials/qty; only re-confirm after new dest.
+                        setGroupPicks(prev =>
+                          prev.map(pick =>
+                            isBin
+                              ? {
+                                  ...pick,
+                                  confirmed: false,
+                                  confirmedSerials: [],
+                                }
+                              : {
+                                  ...pick,
+                                  confirmed: false,
+                                  serials: [],
+                                  confirmedSerials: [],
+                                },
+                          ),
+                        );
+                        if (!isBin) {
+                          setActiveSerialLineId(null);
+                        }
+                      }
+                    }}
+                    onScan={handleValidateDestBin}
                     right={
-                      confirmMaterialLoading ? (
+                      destLoading ? (
                         <View style={styles.inputSpinnerContainer}>
                           <ActivityIndicator
                             size="small"
@@ -2443,16 +2615,165 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                       ) : null
                     }
                   />
-                  <CameraScanButton
-                    onPress={() => setScannerTarget('material_confirm')}
-                    disabled={
-                      !destValidated ||
-                      allMaterialsConfirmed ||
-                      confirmMaterialLoading
+                ) : (
+                  <ScanTextField
+                    style={styles.noMarginField}
+                    showLabel={false}
+                    showClear={false}
+                    neutral
+                    compact
+                    value={destBinInput}
+                    placeholder={
+                      activeRouteGroup?.dest && activeRouteGroup.dest !== '—'
+                        ? `Scan ${activeRouteGroup.dest}`
+                        : 'Scan destination'
                     }
+                    validated={destValidated}
+                    editable={hasScannedMaterials && !destLoading}
+                    onChangeText={text => {
+                      setDestBinInput(text);
+                      if (validatedDestBin && text !== validatedDestBin) {
+                        setValidatedDestBin('');
+                        setConfirmMaterialInput('');
+                        setLastConfirmedMaterial('');
+                        setGroupPicks(prev =>
+                          prev.map(pick =>
+                            isBin
+                              ? {
+                                  ...pick,
+                                  confirmed: false,
+                                  confirmedSerials: [],
+                                }
+                              : {
+                                  ...pick,
+                                  confirmed: false,
+                                  serials: [],
+                                  confirmedSerials: [],
+                                },
+                          ),
+                        );
+                        if (!isBin) {
+                          setActiveSerialLineId(null);
+                        }
+                      }
+                    }}
+                    onScan={handleValidateDestBin}
+                    right={
+                      destLoading ? (
+                        <View style={styles.inputSpinnerContainer}>
+                          <ActivityIndicator
+                            size="small"
+                            color={Colors.primary}
+                          />
+                        </View>
+                      ) : null
+                    }
+                  />
+                )}
+                {!binRfidEnabled ? (
+                  <CameraScanButton
+                    onPress={() => setScannerTarget('dest_bin')}
+                    disabled={!hasScannedMaterials || destLoading}
                     label=""
                     compact
                   />
+                ) : null}
+              </View>
+            </DetailFieldRow>
+          )}
+
+          {!isInterFacility ? (
+            <>
+              <DetailFieldRow
+                label="Confirm Material"
+                compact={destValidated && !allMaterialsConfirmed}>
+                <View style={styles.scanFieldGroup}>
+                  {materialRfidEnabled ? (
+                    <RfidTextField
+                      style={styles.noMarginField}
+                      showLabel={false}
+                      showClear={false}
+                      neutral
+                      compact
+                      keepFocus={destValidated && !allMaterialsConfirmed}
+                      value={confirmFieldValue}
+                      placeholder={
+                        allMaterialsConfirmed
+                          ? confirmFieldValue || 'All confirmed'
+                          : binConfirmSerialProgress
+                            ? `Confirm serial (${binConfirmSerialProgress.scanned}/${binConfirmSerialProgress.max})`
+                            : `Confirm (${confirmedCount}/${Math.max(
+                                activeGroupPicks.length,
+                                1,
+                              )})`
+                      }
+                      validated={
+                        allMaterialsConfirmed && Boolean(confirmFieldValue)
+                      }
+                      editable={destValidated && !allMaterialsConfirmed}
+                      active={destValidated && !allMaterialsConfirmed}
+                      onChangeText={setConfirmMaterialInput}
+                      onScan={handleConfirmMaterial}
+                      right={
+                        confirmMaterialLoading ? (
+                          <View style={styles.inputSpinnerContainer}>
+                            <ActivityIndicator
+                              size="small"
+                              color={Colors.primary}
+                            />
+                          </View>
+                        ) : null
+                      }
+                    />
+                  ) : (
+                    <ScanTextField
+                      style={styles.noMarginField}
+                      showLabel={false}
+                      showClear={false}
+                      neutral
+                      compact
+                      keepFocus={destValidated && !allMaterialsConfirmed}
+                      value={confirmFieldValue}
+                      placeholder={
+                        allMaterialsConfirmed
+                          ? confirmFieldValue || 'All confirmed'
+                          : binConfirmSerialProgress
+                            ? `Confirm serial (${binConfirmSerialProgress.scanned}/${binConfirmSerialProgress.max})`
+                            : `Confirm (${confirmedCount}/${Math.max(
+                                activeGroupPicks.length,
+                                1,
+                              )})`
+                      }
+                      validated={
+                        allMaterialsConfirmed && Boolean(confirmFieldValue)
+                      }
+                      editable={destValidated && !allMaterialsConfirmed}
+                      onChangeText={setConfirmMaterialInput}
+                      onScan={handleConfirmMaterial}
+                      right={
+                        confirmMaterialLoading ? (
+                          <View style={styles.inputSpinnerContainer}>
+                            <ActivityIndicator
+                              size="small"
+                              color={Colors.primary}
+                            />
+                          </View>
+                        ) : null
+                      }
+                    />
+                  )}
+                  {!materialRfidEnabled ? (
+                    <CameraScanButton
+                      onPress={() => setScannerTarget('material_confirm')}
+                      disabled={
+                        !destValidated ||
+                        allMaterialsConfirmed ||
+                        confirmMaterialLoading
+                      }
+                      label=""
+                      compact
+                    />
+                  ) : null}
                 </View>
               </DetailFieldRow>
 
@@ -2491,63 +2812,6 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                       All materials confirmed
                     </Text>
                   ) : null}
-                </View>
-              ) : null}
-            </>
-          ) : null}
-
-          {/* Serials are scanned in Material for Bin / WH / Plant — no extra Serial box. */}
-          {false && activeSerialPick ? (
-            <>
-              <DetailFieldRow label="Serial">
-                <View style={styles.scanFieldGroup}>
-                  <RfidTextField
-                    style={styles.noMarginField}
-                    showLabel={false}
-                    showClear={false}
-                    neutral
-                    compact
-                    value=""
-                    placeholder={`${activeSerialPick.material_code} (${activeSerialPick.serials.length}/${activeSerialPick.quantity})`}
-                    active
-                    onChangeText={() => undefined}
-                    onScan={value => handleAddSerial(value)}
-                  />
-                  <CameraScanButton
-                    onPress={() => setScannerTarget('serial_continuous')}
-                    label=""
-                    compact
-                  />
-                </View>
-              </DetailFieldRow>
-              {activeSerialPick.serials.length > 0 ? (
-                <View style={styles.serialListContainer}>
-                  <TouchableOpacity
-                    style={styles.serialListHeader}
-                    activeOpacity={0.7}
-                    onPress={() => setSerialsExpanded(prev => !prev)}>
-                    <Text style={styles.serialListTitle}>
-                      Scanned Serial ({activeSerialPick.serials.length})
-                    </Text>
-                    <Text style={styles.serialListArrow}>
-                      {serialsExpanded ? '▲' : '▼'}
-                    </Text>
-                  </TouchableOpacity>
-                  {serialsExpanded
-                    ? activeSerialPick.serials.map((sn, idx) => (
-                        <View key={sn} style={styles.serialRow}>
-                          <Text style={styles.serialIndexText}>{idx + 1}.</Text>
-                          <Text style={styles.serialRowText} numberOfLines={1}>
-                            {sn}
-                          </Text>
-                          <TouchableOpacity
-                            onPress={() => handleRemoveSerial(sn)}
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                            <Text style={styles.chipRemoveText}>×</Text>
-                          </TouchableOpacity>
-                        </View>
-                      ))
-                    : null}
                 </View>
               ) : null}
             </>
@@ -2704,7 +2968,9 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             </View>
             <ScrollView
               style={styles.materialsList}
-              keyboardShouldPersistTaps="handled">
+              keyboardShouldPersistTaps="handled"
+              nestedScrollEnabled={false}
+              showsVerticalScrollIndicator>
               {materialsDetailTab === 'remaining' ? (
                 remainingMaterialRows.length === 0 ? (
                   <Text style={styles.pickerEmptyText}>
@@ -2747,6 +3013,9 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                   const serialMax = pick.quant.is_serial_managed
                     ? Math.max(openQty, pick.serials.length)
                     : 0;
+                  const serialsOpen = Boolean(
+                    detailSerialExpanded[pick.lineId],
+                  );
                   return (
                     <View key={pick.lineId} style={styles.materialsRow}>
                       <Text
@@ -2764,14 +3033,55 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                           ? ' · confirmed'
                           : ' · pending confirm'}
                       </Text>
-                      {usesInlineSerialFlow &&
-                      pick.quant.is_serial_managed &&
+                      {pick.quant.is_serial_managed &&
                       pick.serials.length > 0 ? (
-                        <Text
-                          style={styles.materialsRowSerials}
-                          numberOfLines={3}>
-                          {pick.serials.join(', ')}
-                        </Text>
+                        <View style={styles.detailSerialList}>
+                          <TouchableOpacity
+                            style={styles.serialListHeader}
+                            activeOpacity={0.7}
+                            onPress={() =>
+                              setDetailSerialExpanded(prev => ({
+                                ...prev,
+                                [pick.lineId]: !prev[pick.lineId],
+                              }))
+                            }>
+                            <Text style={styles.serialListTitle}>
+                              Scanned serials ({pick.serials.length})
+                            </Text>
+                            <Text style={styles.serialListArrow}>
+                              {serialsOpen ? '▲' : '▼'}
+                            </Text>
+                          </TouchableOpacity>
+                          {serialsOpen ? (
+                            <View style={styles.detailSerialItems}>
+                              {pick.serials.map((sn, idx) => (
+                                <View key={sn} style={styles.detailSerialRow}>
+                                  <Text style={styles.serialIndexText}>
+                                    {idx + 1}.
+                                  </Text>
+                                  <Text
+                                    style={styles.serialRowText}
+                                    numberOfLines={1}
+                                    selectable>
+                                    {sn}
+                                  </Text>
+                                  <TouchableOpacity
+                                    onPress={() =>
+                                      handleRemoveSerial(sn, pick.lineId)
+                                    }
+                                    hitSlop={{
+                                      top: 8,
+                                      bottom: 8,
+                                      left: 8,
+                                      right: 8,
+                                    }}>
+                                    <Text style={styles.chipRemoveText}>×</Text>
+                                  </TouchableOpacity>
+                                </View>
+                              ))}
+                            </View>
+                          ) : null}
+                        </View>
                       ) : null}
                     </View>
                   );
@@ -2835,7 +3145,9 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             </View>
             <ScrollView
               style={styles.materialsList}
-              keyboardShouldPersistTaps="handled">
+              keyboardShouldPersistTaps="handled"
+              nestedScrollEnabled={false}
+              showsVerticalScrollIndicator>
               {confirmDetailTab === 'remaining' ? (
                 remainingConfirmPicks.length === 0 ? (
                   <Text style={styles.pickerEmptyText}>
@@ -2895,58 +3207,181 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             </View>
             <ScrollView
               style={styles.materialsList}
-              keyboardShouldPersistTaps="handled">
+              keyboardShouldPersistTaps="handled"
+              nestedScrollEnabled={false}
+              showsVerticalScrollIndicator>
               {readySubmitCount === 0 ? (
                 <Text style={styles.pickerEmptyText}>No saved scans</Text>
               ) : (
                 <>
-                  {pendingScans.map(scan => (
-                    <View key={scan.id} style={styles.readyModalRow}>
-                      <View style={styles.readyTextWrap}>
-                        <Text style={styles.readyMaterial} numberOfLines={1}>
-                          {scan.material_code}
-                        </Text>
-                        <Text style={styles.readyMeta} numberOfLines={1}>
-                          {isInterFacility
-                            ? `${scan.source_bin_code} → ${
-                                isPlant
-                                  ? order.destination_plant_code ||
-                                    order.destination_warehouse_code ||
-                                    '—'
-                                  : order.destination_warehouse_code || '—'
-                              }`
-                            : `${scan.source_bin_code} → ${
-                                scan.destination_bin_code || '—'
-                              }`}
-                        </Text>
-                        <Text style={styles.readyMeta}>
-                          {formatOpenQty(Number(scan.quantity) || 0, scan.uom)}
-                        </Text>
+                  {pendingScans.map(scan => {
+                    const pendingSerials = (scan.serial_numbers || [])
+                      .map(sn => String(sn || '').trim())
+                      .filter(Boolean);
+                    const expandKey = `pending-${scan.id}`;
+                    const serialsOpen = Boolean(
+                      detailSerialExpanded[expandKey],
+                    );
+                    return (
+                      <View key={scan.id} style={styles.readyModalRow}>
+                        <View style={styles.readyTextWrap}>
+                          <Text style={styles.readyMaterial} numberOfLines={1}>
+                            {scan.material_code}
+                          </Text>
+                          <Text style={styles.readyMeta} numberOfLines={1}>
+                            {isInterFacility
+                              ? `${scan.source_bin_code} → ${
+                                  isPlant
+                                    ? order.destination_plant_code ||
+                                      order.destination_warehouse_code ||
+                                      '—'
+                                    : order.destination_warehouse_code || '—'
+                                }`
+                              : `${scan.source_bin_code} → ${
+                                  scan.destination_bin_code || '—'
+                                }`}
+                          </Text>
+                          <Text style={styles.readyMeta}>
+                            {formatOpenQty(
+                              Number(scan.quantity) || 0,
+                              scan.uom,
+                            )}
+                            {pendingSerials.length > 0
+                              ? ` · serial ${pendingSerials.length}`
+                              : ''}
+                          </Text>
+                          {pendingSerials.length > 0 ? (
+                            <View style={styles.detailSerialList}>
+                              <TouchableOpacity
+                                style={styles.serialListHeader}
+                                activeOpacity={0.7}
+                                onPress={() =>
+                                  setDetailSerialExpanded(prev => ({
+                                    ...prev,
+                                    [expandKey]: !prev[expandKey],
+                                  }))
+                                }>
+                                <Text style={styles.serialListTitle}>
+                                  Scanned serials ({pendingSerials.length})
+                                </Text>
+                                <Text style={styles.serialListArrow}>
+                                  {serialsOpen ? '▲' : '▼'}
+                                </Text>
+                              </TouchableOpacity>
+                              {serialsOpen ? (
+                                <View style={styles.detailSerialItems}>
+                                  {pendingSerials.map((sn, idx) => (
+                                    <View
+                                      key={`${scan.id}-${sn}-${idx}`}
+                                      style={styles.detailSerialRow}>
+                                      <Text style={styles.serialIndexText}>
+                                        {idx + 1}.
+                                      </Text>
+                                      <Text
+                                        style={styles.serialRowText}
+                                        numberOfLines={1}
+                                        selectable>
+                                        {sn}
+                                      </Text>
+                                    </View>
+                                  ))}
+                                </View>
+                              ) : null}
+                            </View>
+                          ) : null}
+                        </View>
+                        <TouchableOpacity
+                          onPress={() => handleDeleteScan(scan.id)}>
+                          <Text style={styles.deleteText}>Remove</Text>
+                        </TouchableOpacity>
                       </View>
-                      <TouchableOpacity onPress={() => handleDeleteScan(scan.id)}>
-                        <Text style={styles.deleteText}>Remove</Text>
-                      </TouchableOpacity>
-                    </View>
-                  ))}
-                  {localReadyPicks.map(pick => (
-                    <View key={`local-${pick.lineId}`} style={styles.readyModalRow}>
-                      <View style={styles.readyTextWrap}>
-                        <Text style={styles.readyMaterial} numberOfLines={1}>
-                          {pick.material_code}
-                        </Text>
-                        <Text style={styles.readyMeta} numberOfLines={1}>
-                          {`${validatedSourceBin || '—'} → ${
-                            selectedDestWarehouse ||
-                            destTargetOptions[0] ||
-                            '—'
-                          }`}
-                        </Text>
-                        <Text style={styles.readyMeta}>
-                          {formatOpenQty(pick.quantity, pick.uom)} · pending save
-                        </Text>
+                    );
+                  })}
+                  {localReadyPicks.map(pick => {
+                    const serialsOpen = Boolean(
+                      detailSerialExpanded[`ready-${pick.lineId}`],
+                    );
+                    return (
+                      <View
+                        key={`local-${pick.lineId}`}
+                        style={styles.readyModalRow}>
+                        <View style={styles.readyTextWrap}>
+                          <Text style={styles.readyMaterial} numberOfLines={1}>
+                            {pick.material_code}
+                          </Text>
+                          <Text style={styles.readyMeta} numberOfLines={1}>
+                            {`${validatedSourceBin || '—'} → ${
+                              selectedDestWarehouse ||
+                              destTargetOptions[0] ||
+                              '—'
+                            }`}
+                          </Text>
+                          <Text style={styles.readyMeta}>
+                            {formatOpenQty(pick.quantity, pick.uom)} · pending
+                            save
+                            {pick.quant.is_serial_managed
+                              ? ` · serial ${pick.serials.length}`
+                              : ''}
+                          </Text>
+                          {pick.quant.is_serial_managed &&
+                          pick.serials.length > 0 ? (
+                            <View style={styles.detailSerialList}>
+                              <TouchableOpacity
+                                style={styles.serialListHeader}
+                                activeOpacity={0.7}
+                                onPress={() =>
+                                  setDetailSerialExpanded(prev => ({
+                                    ...prev,
+                                    [`ready-${pick.lineId}`]:
+                                      !prev[`ready-${pick.lineId}`],
+                                  }))
+                                }>
+                                <Text style={styles.serialListTitle}>
+                                  Scanned serials ({pick.serials.length})
+                                </Text>
+                                <Text style={styles.serialListArrow}>
+                                  {serialsOpen ? '▲' : '▼'}
+                                </Text>
+                              </TouchableOpacity>
+                              {serialsOpen ? (
+                                <View style={styles.detailSerialItems}>
+                                  {pick.serials.map((sn, idx) => (
+                                    <View
+                                      key={sn}
+                                      style={styles.detailSerialRow}>
+                                      <Text style={styles.serialIndexText}>
+                                        {idx + 1}.
+                                      </Text>
+                                      <Text
+                                        style={styles.serialRowText}
+                                        numberOfLines={1}
+                                        selectable>
+                                        {sn}
+                                      </Text>
+                                      <TouchableOpacity
+                                        onPress={() =>
+                                          handleRemoveSerial(sn, pick.lineId)
+                                        }
+                                        hitSlop={{
+                                          top: 8,
+                                          bottom: 8,
+                                          left: 8,
+                                          right: 8,
+                                        }}>
+                                        <Text style={styles.chipRemoveText}>
+                                          ×
+                                        </Text>
+                                      </TouchableOpacity>
+                                    </View>
+                                  ))}
+                                </View>
+                              ) : null}
+                            </View>
+                          ) : null}
+                        </View>
                       </View>
-                    </View>
-                  ))}
+                    );
+                  })}
                 </>
               )}
             </ScrollView>
@@ -3178,10 +3613,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.textSecondary,
   },
-  serialListContainer: {
-    marginLeft: 140,
-    marginBottom: 8,
-  },
   serialListHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3195,12 +3626,6 @@ const styles = StyleSheet.create({
   serialListArrow: {
     fontSize: 11,
     color: Colors.textSecondary,
-  },
-  serialRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 4,
   },
   serialIndexText: {
     width: 18,
@@ -3318,7 +3743,7 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     paddingBottom: 20,
     gap: 10,
-    maxHeight: '70%',
+    maxHeight: '85%',
   },
   materialsTabs: {
     flexDirection: 'row',
@@ -3343,7 +3768,7 @@ const styles = StyleSheet.create({
     color: Colors.primary,
   },
   materialsList: {
-    maxHeight: 320,
+    maxHeight: MATERIALS_LIST_MAX_HEIGHT,
   },
   materialsRow: {
     paddingVertical: 10,
@@ -3369,6 +3794,24 @@ const styles = StyleSheet.create({
     marginTop: 4,
     fontSize: 11,
     color: Colors.textSecondary,
+  },
+  detailSerialList: {
+    marginTop: 8,
+  },
+  detailSerialItems: {
+    marginTop: 6,
+    gap: 6,
+  },
+  detailSerialRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderColor: Colors.border,
+    borderWidth: 1,
+    borderRadius: Radius.md,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 8,
   },
   inlineLoadingRow: {
     flexDirection: 'row',
