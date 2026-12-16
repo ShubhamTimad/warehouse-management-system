@@ -17,7 +17,7 @@ export function orderListToolbar(root) {
       // Search and date controls stay before the toolbar's buttons.
       const inputs = child.matches("input") || child.querySelector("input");
       const buttons = child.matches("button") ? [child] : Array.from(child.querySelectorAll("button"));
-      child.style.order = String(inputs || !buttons.length ? 0 : Math.min(...buttons.map(rankButton)));
+      child.style.order = child.dataset.listToolbarOrder ?? String(inputs || !buttons.length ? 0 : Math.min(...buttons.map(rankButton)));
     }
   };
   visit(root);
