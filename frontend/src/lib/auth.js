@@ -91,3 +91,23 @@ export function clearSession() {
   clearTokens();
   clearStoredUser();
 }
+
+/** Decode JWT `exp` (ms since epoch). Returns null if the token cannot be parsed. */
+export function parseJwtExpiryMs(token) {
+  if (!token || typeof token !== "string") {
+    return null;
+  }
+
+  try {
+    const part = token.split(".")[1];
+    if (!part) {
+      return null;
+    }
+    const padded = part.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((part.length + 3) % 4);
+    const json = globalThis.atob(padded);
+    const payload = JSON.parse(json);
+    return typeof payload.exp === "number" ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}

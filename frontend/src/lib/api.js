@@ -1,4 +1,4 @@
-import { clearSession, getTokens, setTokens } from "./auth";
+import { clearSession, getTokens, parseJwtExpiryMs, setTokens } from "./auth";
 import { createPendingReads } from "./pending-reads";
 
 const pendingReads = createPendingReads();
@@ -20,6 +20,29 @@ const DEFAULT_API_BASE = "/api";
 const API_BASE_URL = (import.meta.env.VITE_API_URL || DEFAULT_API_BASE).replace(/\/$/, "");
 
 let refreshPromise = null;
+let onSessionExpired = null;
+let sessionExpiredNotified = false;
+
+/** Called once when the session is truly dead (refresh failed). AuthProvider should logout. */
+export function setSessionExpiredHandler(handler) {
+  onSessionExpired = handler;
+}
+
+export function resetSessionExpiredGuard() {
+  sessionExpiredNotified = false;
+}
+
+function notifySessionExpired() {
+  if (sessionExpiredNotified) {
+    return;
+  }
+  sessionExpiredNotified = true;
+  try {
+    onSessionExpired?.();
+  } catch {
+    // Auth layer must not break API callers.
+  }
+}
 
 function buildUrl(path) {
   if (path.startsWith("http://") || path.startsWith("https://")) {
@@ -121,22 +144,32 @@ async function refreshTokens() {
     return null;
   }
 
+  const attemptedRefresh = stored.refresh_token;
+
   refreshPromise = (async () => {
     const response = await fetch(buildUrl("/refresh"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ refresh_token: stored.refresh_token }),
+      body: JSON.stringify({ refresh_token: attemptedRefresh }),
     });
 
     if (!response.ok) {
+      // Another tab may have rotated the refresh token already.
+      const latest = getTokens();
+      if (latest?.refresh_token && latest.refresh_token !== attemptedRefresh) {
+        sessionExpiredNotified = false;
+        return latest;
+      }
       clearSession();
+      notifySessionExpired();
       return null;
     }
 
     const tokens = await response.json();
     setTokens(tokens);
+    sessionExpiredNotified = false;
     return tokens;
   })();
 
@@ -145,6 +178,28 @@ async function refreshTokens() {
   } finally {
     refreshPromise = null;
   }
+}
+
+/**
+ * Refresh the access token when it is expired or within `skewMs` of expiry.
+ * Used by the idle tracker so active users never hit a hard JWT wall.
+ */
+export async function ensureFreshAccessToken(skewMs = 60_000) {
+  const tokens = getTokens();
+  if (!tokens?.access_token) {
+    return null;
+  }
+
+  const expiresAt = parseJwtExpiryMs(tokens.access_token);
+  if (expiresAt == null) {
+    return tokens;
+  }
+
+  if (expiresAt - Date.now() > skewMs) {
+    return tokens;
+  }
+
+  return refreshTokens();
 }
 
 async function requestResponse(path, options = {}) {
@@ -183,6 +238,7 @@ async function requestResponse(path, options = {}) {
     if (refreshed) {
       return requestResponse(path, { ...options, auth: true, retryOnUnauthorized: false });
     }
+    // refreshTokens already notified session expired + cleared storage
   }
 
   return response;
