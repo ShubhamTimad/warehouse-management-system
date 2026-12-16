@@ -24,6 +24,7 @@ import { SuccessSummaryModal } from '../../components/common/SuccessSummaryModal
 import { BarcodeScannerModal } from '../../components/scanner/BarcodeScannerModal';
 import { CameraScanButton } from '../../components/scanner/CameraScanButton';
 import { RfidTextField } from '../../components/scanner/RfidTextField';
+import { ScanTextField } from '../../components/scanner/ScanTextField';
 import { useWarehouseScanModes } from '../../hooks/useWarehouseScanModes';
 import {
   getMaterialTrackingType,
@@ -676,47 +677,89 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
             label="Material Scan"
             compact={trackingType === 'SERIAL'}>
             <View style={styles.scanFieldGroup}>
-              <RfidTextField
-                style={styles.noMarginField}
-                showLabel={false}
-                showClear={false}
-                neutral
-                compact
-                keepFocus={trackingType === 'SERIAL'}
-                value={materialScanInput}
-                onChangeText={
-                  trackingType === 'SERIAL'
-                    ? onSerialInputChange
-                    : onMaterialInputChange
-                }
-                onScan={value => {
-                  if (trackingType === 'SERIAL') {
-                    handleValidateSerial(value);
-                  } else {
-                    handleValidateMaterialOrBatch(value);
+              {materialRfidEnabled ? (
+                <RfidTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  keepFocus={trackingType === 'SERIAL'}
+                  value={materialScanInput}
+                  onChangeText={
+                    trackingType === 'SERIAL'
+                      ? onSerialInputChange
+                      : onMaterialInputChange
                   }
-                }}
-                placeholder={
-                  trackingType === 'SERIAL'
-                    ? 'Scan Serial No.'
-                    : trackingType === 'BATCH'
-                      ? 'Material Scan'
-                      : 'Batch / Serial / Material'
-                }
-                // Keep serial field editable during validate so focus/keyboard stay for next SN.
-                editable={trackingType === 'SERIAL' ? true : !materialLoading}
-                active={
-                  materialRfidEnabled &&
-                  (trackingType === 'SERIAL' || !materialLoading)
-                }
-                right={
-                  materialLoading ? (
-                    <View style={styles.inputSpinnerContainer}>
-                      <ActivityIndicator size="small" color={Colors.primary} />
-                    </View>
-                  ) : null
-                }
-              />
+                  onScan={value => {
+                    if (trackingType === 'SERIAL') {
+                      handleValidateSerial(value);
+                    } else {
+                      handleValidateMaterialOrBatch(value);
+                    }
+                  }}
+                  placeholder={
+                    trackingType === 'SERIAL'
+                      ? 'Scan Serial No.'
+                      : trackingType === 'BATCH'
+                        ? 'Material Scan'
+                        : 'Batch / Serial / Material'
+                  }
+                  // Keep serial field editable during validate so focus/keyboard stay for next SN.
+                  editable={trackingType === 'SERIAL' ? true : !materialLoading}
+                  active={trackingType === 'SERIAL' || !materialLoading}
+                  right={
+                    materialLoading ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              ) : (
+                <ScanTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  keepFocus={trackingType === 'SERIAL'}
+                  value={materialScanInput}
+                  onChangeText={
+                    trackingType === 'SERIAL'
+                      ? onSerialInputChange
+                      : onMaterialInputChange
+                  }
+                  onScan={value => {
+                    if (trackingType === 'SERIAL') {
+                      handleValidateSerial(value);
+                    } else {
+                      handleValidateMaterialOrBatch(value);
+                    }
+                  }}
+                  placeholder={
+                    trackingType === 'SERIAL'
+                      ? 'Scan Serial No.'
+                      : trackingType === 'BATCH'
+                        ? 'Material Scan'
+                        : 'Batch / Serial / Material'
+                  }
+                  editable={trackingType === 'SERIAL' ? true : !materialLoading}
+                  right={
+                    materialLoading ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              )}
               {!materialRfidEnabled ? (
                 <CameraScanButton
                   onPress={() =>
@@ -793,25 +836,52 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
 
           <DetailFieldRow label="Bin Scan">
             <View style={styles.scanFieldGroup}>
-              <RfidTextField
-                style={styles.noMarginField}
-                showLabel={false}
-                showClear={false}
-                neutral
-                compact
-                value={binInput}
-                placeholder="Bin Scan"
-                onChangeText={onBinInputChange}
-                onScan={handleValidateBin}
-                active={binRfidEnabled && !binLoading}
-                right={
-                  binLoading ? (
-                    <View style={styles.inputSpinnerContainer}>
-                      <ActivityIndicator size="small" color={Colors.primary} />
-                    </View>
-                  ) : null
-                }
-              />
+              {binRfidEnabled ? (
+                <RfidTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  value={binInput}
+                  placeholder="Bin Scan"
+                  onChangeText={onBinInputChange}
+                  onScan={handleValidateBin}
+                  active={!binLoading}
+                  right={
+                    binLoading ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              ) : (
+                <ScanTextField
+                  style={styles.noMarginField}
+                  showLabel={false}
+                  showClear={false}
+                  neutral
+                  compact
+                  value={binInput}
+                  placeholder="Bin Scan"
+                  onChangeText={onBinInputChange}
+                  onScan={handleValidateBin}
+                  right={
+                    binLoading ? (
+                      <View style={styles.inputSpinnerContainer}>
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.primary}
+                        />
+                      </View>
+                    ) : null
+                  }
+                />
+              )}
               {!binRfidEnabled ? (
                 <CameraScanButton
                   onPress={() => setScannerTarget('bin')}
