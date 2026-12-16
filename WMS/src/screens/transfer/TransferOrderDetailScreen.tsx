@@ -56,6 +56,7 @@ type ScannerTarget =
   | 'dest_bin'
   | 'material_confirm'
   | 'serial_continuous'
+  | 'serial_confirm_continuous'
   | null;
 
 type GroupPick = {
@@ -813,19 +814,35 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     });
   }, [routeGroups, lineSearch, formatRouteGroupLabel, formatLineLabel]);
 
-  const handleValidateSourceBin = async (raw: string) => {
-    if (!activeLine || !order || !activeRouteGroup) return;
+  const rejectScan = (
+    silent: boolean,
+    title: string,
+    message: string,
+  ): false | { ok: false; title?: string; message: string } => {
+    if (!silent) {
+      Alert.alert(title, message);
+    }
+    return silent
+      ? { ok: false, title, message: message || title }
+      : false;
+  };
+
+  const handleValidateSourceBin = async (
+    raw: string,
+    opts?: { silent?: boolean },
+  ): Promise<boolean | { ok: false; message?: string }> => {
+    const silent = Boolean(opts?.silent);
+    if (!activeLine || !order || !activeRouteGroup) return false;
     const clean = parseScannedBin(raw);
     if (!clean) {
-      Alert.alert('Validation', 'Please scan a valid source bin.');
-      return;
+      return rejectScan(silent, 'Validation', 'Please scan a valid source bin.');
     }
     if (activeRouteGroup.source !== '—' && !codesEqual(activeRouteGroup.source, clean)) {
-      Alert.alert(
+      return rejectScan(
+        silent,
         'Wrong bin',
         `Source bin must be ${activeRouteGroup.source}.`,
       );
-      return;
     }
 
     try {
@@ -864,11 +881,11 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
           missingStockLines.length > 8
             ? `\n…and ${missingStockLines.length - 8} more`
             : '';
-        Alert.alert(
+        return rejectScan(
+          silent,
           'Stock not available',
           `No line material has enough stock in bin ${clean}.\n\n${preview}${more}`,
         );
-        return;
       }
 
       setGroupPicks([]);
@@ -889,7 +906,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
         setSourceSerials([]);
       }
 
-      if (missingStockLines.length > 0) {
+      if (missingStockLines.length > 0 && !silent) {
         const preview = missingStockLines
           .slice(0, 8)
           .map(line => {
@@ -910,8 +927,10 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
           `${missingStockLines.length} of ${routeGroupLines.length} materials do not have enough stock in ${clean}.\n\n${preview}${more}\n\nYou can still scan materials that have stock.`,
         );
       }
+      return true;
     } catch (err: any) {
-      Alert.alert(
+      return rejectScan(
+        silent,
         'Error',
         toAlertString(err?.response?.data?.detail, 'Failed to load source bin.'),
       );
@@ -962,8 +981,12 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     [groupPicks, pendingScans],
   );
 
-  const handleValidateMaterial = async (raw: string) => {
-    if (!sourceValidated || !routeGroupLines.length) return;
+  const handleValidateMaterial = async (
+    raw: string,
+    opts?: { silent?: boolean },
+  ): Promise<boolean | { ok: false; message?: string }> => {
+    const silent = Boolean(opts?.silent);
+    if (!sourceValidated || !routeGroupLines.length) return false;
     let accepted = false;
     try {
       setMaterialLoading(true);
@@ -978,11 +1001,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
 
         // Completed / saved serials must never be accepted again.
         if (snCandidate && isSerialAlreadyScanned(snCandidate)) {
-          Alert.alert(
-            'Already scanned',
-            `Serial ${snCandidate} is already scanned.`,
-          );
-          return;
+          return rejectScan(silent, 'Already scanned', snCandidate);
         }
 
         let serialRow: any =
@@ -1010,11 +1029,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
           const serialCode = serialRecordCode(serialRow) || snCandidate;
 
           if (isSerialAlreadyScanned(serialCode)) {
-            Alert.alert(
-              'Already scanned',
-              `Serial ${serialCode} is already scanned.`,
-            );
-            return;
+            return rejectScan(silent, 'Already scanned', serialCode);
           }
 
           // Prefer an in-progress serial pick that still needs qty.
@@ -1048,11 +1063,11 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             );
           if (existingPick) {
             if (scanHasSerial(existingPick.serials, serialCode)) {
-              Alert.alert(
+              return rejectScan(
+                silent,
                 'Already scanned',
-                `Serial ${serialCode} is already scanned.`,
+                serialCode,
               );
-              return;
             }
             const line = routeGroupLines.find(
               item => item.id === existingPick.lineId,
@@ -1068,14 +1083,14 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
               ),
             );
             if (existingPick.serials.length >= maxQty) {
-              Alert.alert(
+              return rejectScan(
+                silent,
                 'Quantity complete',
                 `Open quantity for ${existingPick.material_code} is ${formatOpenQty(
                   maxQty,
                   existingPick.uom,
                 )}.`,
               );
-              return;
             }
             const nextSerials = [...existingPick.serials, serialCode];
             const moreLinesWaiting = routeGroupLines.some(
@@ -1106,7 +1121,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
               !moreLinesWaiting && !needMoreSerials ? serialCode : '',
             );
             accepted = true;
-            return;
+            return true;
           }
 
           seedSerial = serialCode;
@@ -1156,29 +1171,33 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
           codesEqual(scan.material_code, materialCode),
         );
         if (seedSerial && isSerialAlreadyScanned(seedSerial)) {
-          Alert.alert(
+          return rejectScan(
+            silent,
             'Already scanned',
-            `Serial ${seedSerial} is already scanned.`,
+            seedSerial,
           );
-        } else if (alreadyPending) {
-          Alert.alert(
+        }
+        if (alreadyPending) {
+          return rejectScan(
+            silent,
             'Already saved',
             `Material ${materialCode} is already saved and ready to confirm. Continue with remaining materials.`,
           );
-        } else if (inGroup) {
-          Alert.alert(
+        }
+        if (inGroup) {
+          return rejectScan(
+            silent,
             'Already scanned',
             `Material ${materialCode} is already scanned in this group.`,
           );
-        } else {
-          Alert.alert(
-            seedSerial ? 'Serial not on order' : 'Wrong material',
-            seedSerial
-              ? `Serial ${seedSerial} belongs to ${materialCode || '—'}, which is not in this source → dest group.`
-              : `Scanned ${materialCode || '—'} is not in this source → dest group.`,
-          );
         }
-        return;
+        return rejectScan(
+          silent,
+          seedSerial ? 'Serial not on order' : 'Wrong material',
+          seedSerial
+            ? `Serial ${seedSerial} belongs to ${materialCode || '—'}, which is not in this source → dest group.`
+            : `Scanned ${materialCode || '—'} is not in this source → dest group.`,
+        );
       }
 
       const openQty = lineOpenScanQuantity(line);
@@ -1217,14 +1236,14 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       }
 
       if (!quant || available <= 0) {
-        Alert.alert(
+        return rejectScan(
+          silent,
           'Stock not available',
           `Material ${materialCode} has no stock in source bin ${validatedSourceBin}.\n\nRequired: ${formatOpenQty(
             openQty,
             line.uom,
           )}\nAvailable: ${formatOpenQty(0, line.uom)}`,
         );
-        return;
       }
 
       const isSerial = Boolean(quant.is_serial_managed);
@@ -1251,18 +1270,19 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       // Batch: require full open qty. Inline serial: only need some stock.
       if (!(usesInlineSerialFlow && isSerial)) {
         if (available < openQty) {
-          Alert.alert(
+          return rejectScan(
+            silent,
             'Insufficient stock',
             `Material ${materialCode} does not have enough stock in ${validatedSourceBin}.\n\nRequired: ${formatOpenQty(
               openQty,
               line.uom,
             )}\nAvailable: ${formatOpenQty(available, line.uom)}`,
           );
-          return;
         }
 
         if (quantFree < openQty) {
-          Alert.alert(
+          return rejectScan(
+            silent,
             'Insufficient stock',
             `Material ${materialCode} stock is split across batches/SUs in ${validatedSourceBin}.\n\nRequired: ${formatOpenQty(
               openQty,
@@ -1272,17 +1292,16 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
               line.uom,
             )}\nBin total: ${formatOpenQty(available, line.uom)}\n\nNo single batch/SU has enough for this line.`,
           );
-          return;
         }
       }
 
       // Guard: serial scanned on Material must land on a serial-managed quant.
       if (seedSerial && !isSerial) {
-        Alert.alert(
+        return rejectScan(
+          silent,
           'Not serial-managed',
           `Serial ${seedSerial} resolved to ${materialCode}, which is not serial-managed in this bin.`,
         );
-        return;
       }
 
       setGroupPicks(prev => [
@@ -1337,6 +1356,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
         setActiveSerialLineId(null);
       }
       accepted = true;
+      return true;
     } finally {
       setMaterialLoading(false);
       // Invalid / rejected scans must not leave the bad value in the box.
@@ -1364,25 +1384,35 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     setDestWhPickerOpen(false);
   };
 
-  const handleValidateDestBin = async (raw: string) => {
-    if (!activeLine || !order || !hasScannedMaterials) return;
+  const handleValidateDestBin = async (
+    raw: string,
+    opts?: { silent?: boolean },
+  ): Promise<boolean | { ok: false; message?: string }> => {
+    const silent = Boolean(opts?.silent);
+    if (!activeLine || !order || !hasScannedMaterials) return false;
     if (isInterFacility && !selectedDestWarehouse) {
-      Alert.alert(
+      return rejectScan(
+        silent,
         'Validation',
         `Select destination ${destTargetNoun} first.`,
       );
-      return;
     }
-    if (isBin && !activeRouteGroup) return;
+    if (isBin && !activeRouteGroup) return false;
 
     const clean = parseScannedBin(raw);
     if (!clean) {
-      Alert.alert('Validation', 'Please scan a valid destination bin.');
-      return;
+      return rejectScan(
+        silent,
+        'Validation',
+        'Please scan a valid destination bin.',
+      );
     }
     if (codesEqual(clean, validatedSourceBin)) {
-      Alert.alert('Invalid destination', 'Destination bin cannot be the same as source bin.');
-      return;
+      return rejectScan(
+        silent,
+        'Invalid destination',
+        'Destination bin cannot be the same as source bin.',
+      );
     }
     if (
       isBin &&
@@ -1390,11 +1420,11 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       activeRouteGroup.dest !== '—' &&
       !codesEqual(activeRouteGroup.dest, clean)
     ) {
-      Alert.alert(
+      return rejectScan(
+        silent,
         'Wrong bin',
         `Destination bin must be ${activeRouteGroup.dest}.`,
       );
-      return;
     }
 
     try {
@@ -1407,25 +1437,31 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       if (isWarehouse) {
         const expectedWh = selectedDestWarehouse.toUpperCase();
         if (expectedWh && destWh && destWh !== expectedWh) {
-          Alert.alert(
+          setValidatedDestBin('');
+          return rejectScan(
+            silent,
             'Warehouse mismatch',
             `Destination bin is in ${destWh}. Expected ${expectedWh}.`,
           );
-          setValidatedDestBin('');
-          return;
         }
       } else {
         const orderWh = String(order.source_warehouse_code || '').trim().toUpperCase();
         const orderSl = String(order.source_storage_location_code || '').trim().toUpperCase();
         if (orderWh && destWh && destWh !== orderWh) {
-          Alert.alert('Warehouse mismatch', `Destination bin is in ${destWh}.`);
           setValidatedDestBin('');
-          return;
+          return rejectScan(
+            silent,
+            'Warehouse mismatch',
+            `Destination bin is in ${destWh}.`,
+          );
         }
         if (orderSl && destSl && destSl !== orderSl) {
-          Alert.alert('Storage location mismatch', `Destination bin is in ${destSl}.`);
           setValidatedDestBin('');
-          return;
+          return rejectScan(
+            silent,
+            'Storage location mismatch',
+            `Destination bin is in ${destSl}.`,
+          );
         }
       }
 
@@ -1454,9 +1490,11 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       } else {
         setActiveSerialLineId(null);
       }
+      return true;
     } catch (err: any) {
       setValidatedDestBin('');
-      Alert.alert(
+      return rejectScan(
+        silent,
         'Bin not found',
         toAlertString(err?.response?.data?.detail, `Bin '${clean}' was not found.`),
       );
@@ -1630,8 +1668,12 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     ],
   );
 
-  const handleConfirmMaterial = async (raw: string) => {
-    if (!destValidated || activeGroupPicks.length === 0) return;
+  const handleConfirmMaterial = async (
+    raw: string,
+    opts?: { silent?: boolean },
+  ): Promise<boolean | { ok: false; message?: string }> => {
+    const silent = Boolean(opts?.silent);
+    if (!destValidated || activeGroupPicks.length === 0) return false;
     let accepted = false;
     try {
       setConfirmMaterialLoading(true);
@@ -1645,11 +1687,11 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             scanHasSerial(scan.serial_numbers, snCandidate),
           )
         ) {
-          Alert.alert(
+          return rejectScan(
+            silent,
             'Already scanned',
-            `Serial ${snCandidate} is already scanned.`,
+            snCandidate,
           );
-          return;
         }
 
         const serialPick = activeGroupPicks.find(
@@ -1677,17 +1719,17 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
               ),
             );
             if (alreadyReconfirmed || alreadyOnConfirmed) {
-              Alert.alert(
+              return rejectScan(
+                silent,
                 'Already confirmed',
                 `Serial ${snCandidate} is already confirmed.`,
               );
-            } else {
-              Alert.alert(
-                'Serial mismatch',
-                `Scan a serial that was scanned under Material. Got ${snCandidate}.`,
-              );
             }
-            return;
+            return rejectScan(
+              silent,
+              'Serial mismatch',
+              `Scan a serial that was scanned under Material. Got ${snCandidate}.`,
+            );
           }
           // Not a serial label — fall through to material/batch confirm.
         } else {
@@ -1696,19 +1738,19 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
               codesEqual(sn, snCandidate),
             )
           ) {
-            Alert.alert(
+            return rejectScan(
+              silent,
               'Already scanned',
-              `Serial ${snCandidate} is already scanned.`,
+              snCandidate,
             );
-            return;
           }
 
           if (serialPick.serials.length === 0 || serialPick.quantity <= 0) {
-            Alert.alert(
+            return rejectScan(
+              silent,
               'Serial required',
               `Scan serials under Material first for ${serialPick.material_code}.`,
             );
-            return;
           }
 
           const nextConfirmedSerials = [
@@ -1745,7 +1787,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
           accepted = true;
 
           if (!serialsFullyConfirmed) {
-            return;
+            return true;
           }
 
           const ready =
@@ -1763,7 +1805,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
           if (ready) {
             await persistGroupScans(nextActive);
           }
-          return;
+          return true;
         }
       }
 
@@ -1780,7 +1822,8 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
           pick =>
             codesEqual(pick.material_code, materialCode) && pick.confirmed,
         );
-        Alert.alert(
+        return rejectScan(
+          silent,
           already ? 'Already confirmed' : 'Material mismatch',
           already
             ? `Material ${materialCode} is already confirmed. Scan a remaining material.`
@@ -1788,7 +1831,6 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                 displayCode || materialCode || '—'
               }.`,
         );
-        return;
       }
 
       const targetPick = activeGroupPicks[pickIndex];
@@ -1796,13 +1838,13 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
 
       // Bin serial materials cannot be confirmed with a material label alone.
       if (isBin && targetPick.quant.is_serial_managed) {
-        Alert.alert(
+        return rejectScan(
+          silent,
           'Confirm serials',
           `Re-scan each serial for ${targetPick.material_code} (${
             (targetPick.confirmedSerials || []).length
           }/${targetPick.serials.length}).`,
         );
-        return;
       }
 
       if (
@@ -1810,12 +1852,12 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
         targetPick.quant.is_serial_managed &&
         targetPick.quantity <= 0
       ) {
-        Alert.alert(
+        setActiveSerialLineId(targetPick.lineId);
+        return rejectScan(
+          silent,
           'Serial required',
           `Scan at least one serial for ${targetPick.material_code} under Material.`,
         );
-        setActiveSerialLineId(targetPick.lineId);
-        return;
       }
 
       const nextPicks = groupPicks.map(pick =>
@@ -1831,12 +1873,12 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       accepted = true;
 
       const pick = nextActive.find(row => row.lineId === targetId);
-      if (!pick) return;
+      if (!pick) return false;
 
       if (pick.quant.is_serial_managed) {
         if (pick.serials.length !== pick.quantity || pick.quantity <= 0) {
           setActiveSerialLineId(pick.lineId);
-          return;
+          return true;
         }
       }
 
@@ -1853,6 +1895,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       if (ready) {
         await persistGroupScans(nextActive);
       }
+      return true;
     } finally {
       setConfirmMaterialLoading(false);
       // Invalid / rejected scans must not leave the bad value in the box.
@@ -1865,24 +1908,39 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
   const handleAddSerial = async (
     raw: string,
     continuous = false,
-  ): Promise<boolean> => {
-    if (!activeSerialLineId) return false;
+  ): Promise<boolean | { ok: false; message?: string }> => {
+    const silent = continuous;
+    const serialFail = (message: string, scanned?: string) =>
+      silent
+        ? ({
+            ok: false as const,
+            title: 'Invalid serial',
+            message: scanned || message,
+          } as const)
+        : false;
+    if (!activeSerialLineId) {
+      return serialFail('Select a material line for serial scanning.');
+    }
     const sn = parseScannedSerial(raw);
     if (!sn) {
-      if (!continuous) {
+      if (!silent) {
         Alert.alert('Validation', 'Please scan a valid serial.');
       }
-      return false;
+      return serialFail('No serial number detected');
     }
     const upper = sn.toUpperCase();
     const pick = activeGroupPicks.find(row => row.lineId === activeSerialLineId);
-    if (!pick) return false;
+    if (!pick) {
+      return serialFail('No active material line for this serial.', upper);
+    }
 
     if (isSerialAlreadyScanned(upper)) {
-      if (!continuous) {
+      if (!silent) {
         Alert.alert('Already scanned', `Serial ${upper} is already scanned.`);
       }
-      return false;
+      return silent
+        ? { ok: false, title: 'Already scanned', message: upper }
+        : false;
     }
 
     // Reject serials known to belong to a different material in the source bin.
@@ -1895,13 +1953,16 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
           .trim()
           .toUpperCase();
         if (serialMat && !codesEqual(serialMat, pick.material_code)) {
-          if (!continuous) {
+          if (!silent) {
             Alert.alert(
               'Wrong material',
               `Serial ${upper} belongs to ${serialMat}, not ${pick.material_code}.`,
             );
           }
-          return false;
+          return serialFail(
+            `Serial ${upper} belongs to ${serialMat}, not ${pick.material_code}.`,
+            upper,
+          );
         }
       }
     }
@@ -1919,16 +1980,14 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
         )
       : pick.quantity;
     if (pick.serials.length >= maxQty) {
-      if (!continuous) {
-        Alert.alert(
-          'Quantity complete',
-          `Open quantity for ${pick.material_code} is ${formatOpenQty(
-            maxQty,
-            pick.uom,
-          )}.`,
-        );
+      const qtyMsg = `Open quantity for ${pick.material_code} is ${formatOpenQty(
+        maxQty,
+        pick.uom,
+      )}.`;
+      if (!silent) {
+        Alert.alert('Quantity complete', qtyMsg);
       }
-      return false;
+      return serialFail(qtyMsg, upper);
     }
 
     const nextSerials = [...pick.serials, upper];
@@ -2216,23 +2275,32 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
 
   const handleScannerResult = async (
     scannedValue: string,
-  ): Promise<boolean | void> => {
+  ): Promise<boolean | { ok: false; message?: string }> => {
     const target = scannerTarget;
     if (target === 'source_bin') {
-      setScannerTarget(null);
-      await handleValidateSourceBin(scannedValue);
-    } else if (target === 'material') {
-      setScannerTarget(null);
-      await handleValidateMaterial(scannedValue);
-    } else if (target === 'dest_bin') {
-      setScannerTarget(null);
-      await handleValidateDestBin(scannedValue);
-    } else if (target === 'material_confirm') {
-      setScannerTarget(null);
-      await handleConfirmMaterial(scannedValue);
-    } else if (target === 'serial_continuous') {
+      // Modal shows success toast then closes via onClose.
+      return handleValidateSourceBin(scannedValue, { silent: true });
+    }
+    if (target === 'material') {
+      return handleValidateMaterial(scannedValue, { silent: true });
+    }
+    if (target === 'dest_bin') {
+      return handleValidateDestBin(scannedValue, { silent: true });
+    }
+    if (target === 'material_confirm') {
+      return handleConfirmMaterial(scannedValue, { silent: true });
+    }
+    if (target === 'serial_continuous') {
+      // Inline serial flow scans SNs through Material (same as wedge/RFID).
+      if (usesInlineSerialFlow) {
+        return handleValidateMaterial(scannedValue, { silent: true });
+      }
       return handleAddSerial(scannedValue, true);
     }
+    if (target === 'serial_confirm_continuous') {
+      return handleConfirmMaterial(scannedValue, { silent: true });
+    }
+    return false;
   };
 
   if (loading) {
@@ -2494,7 +2562,12 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
               )}
               {!materialRfidEnabled ? (
                 <CameraScanButton
-                  onPress={() => setScannerTarget('material')}
+                  onPress={() =>
+                    setScannerTarget(
+                      // Serial materials: keep camera open like Putaway continuous scan.
+                      usesInlineSerialFlow ? 'serial_continuous' : 'material',
+                    )
+                  }
                   disabled={!materialScanEnabled}
                   label=""
                   compact
@@ -2764,7 +2837,13 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                   )}
                   {!materialRfidEnabled ? (
                     <CameraScanButton
-                      onPress={() => setScannerTarget('material_confirm')}
+                      onPress={() =>
+                        setScannerTarget(
+                          binConfirmSerialProgress
+                            ? 'serial_confirm_continuous'
+                            : 'material_confirm',
+                        )
+                      }
                       disabled={
                         !destValidated ||
                         allMaterialsConfirmed ||
@@ -3447,7 +3526,10 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
 
       <BarcodeScannerModal
         visible={scannerTarget !== null}
-        isContinuous={scannerTarget === 'serial_continuous'}
+        isContinuous={
+          scannerTarget === 'serial_continuous' ||
+          scannerTarget === 'serial_confirm_continuous'
+        }
         continuousCooldownMs={250}
         title={
           scannerTarget === 'source_bin'
@@ -3456,9 +3538,19 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
               ? 'Scan Destination Bin'
               : scannerTarget === 'material_confirm'
                 ? 'Confirm Material'
-                : scannerTarget === 'serial_continuous'
-                  ? 'Continuous Serial Scan'
-                  : 'Scan Material'
+                : scannerTarget === 'serial_confirm_continuous'
+                  ? 'Continuous Confirm Serial'
+                  : scannerTarget === 'serial_continuous'
+                    ? 'Continuous Serial Scan'
+                    : 'Scan Material'
+        }
+        subtitle={
+          scannerTarget === 'serial_continuous' && serialProgress
+            ? `Scanned: ${serialProgress.scanned} / ${serialProgress.max} Units`
+            : scannerTarget === 'serial_confirm_continuous' &&
+                binConfirmSerialProgress
+              ? `Confirmed: ${binConfirmSerialProgress.scanned} / ${binConfirmSerialProgress.max} Units`
+              : undefined
         }
         onClose={() => setScannerTarget(null)}
         onScan={handleScannerResult}
@@ -3628,19 +3720,22 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   serialIndexText: {
-    width: 18,
+    width: 28,
     fontSize: 12,
+    fontWeight: '600',
     color: Colors.textSecondary,
   },
   serialRowText: {
     flex: 1,
     fontSize: 13,
+    fontWeight: '600',
     color: Colors.text,
   },
   chipRemoveText: {
-    fontSize: 18,
-    color: '#B91C1C',
+    fontSize: 16,
     fontWeight: '700',
+    color: Colors.textSecondary,
+    lineHeight: 16,
   },
   pickerOverlay: {
     flex: 1,
@@ -3799,19 +3894,13 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   detailSerialItems: {
-    marginTop: 6,
-    gap: 6,
+    marginTop: 4,
   },
   detailSerialRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderColor: Colors.border,
-    borderWidth: 1,
-    borderRadius: Radius.md,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 2,
   },
   inlineLoadingRow: {
     flexDirection: 'row',

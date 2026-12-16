@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useAuth } from "@/context/auth-context";
-import { api } from "@/lib/api";
+import { api, ensureFreshAccessToken } from "@/lib/api";
+import { getTokens } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,6 +13,9 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 
+const KEEPALIVE_MS = 2 * 60 * 1000;
+const REFRESH_CHECK_MS = 15 * 1000;
+
 export function IdleSessionTracker() {
   const { status, logout, refreshProfile } = useAuth();
   const [idleTimeoutMinutes, setIdleTimeoutMinutes] = useState(10);
@@ -20,7 +24,13 @@ export function IdleSessionTracker() {
 
   const lastActiveRef = useRef(Date.now());
   const lastPingRef = useRef(Date.now());
+  const lastRefreshCheckRef = useRef(0);
   const showWarningModalRef = useRef(false);
+  const logoutRef = useRef(logout);
+
+  useEffect(() => {
+    logoutRef.current = logout;
+  }, [logout]);
 
   // Keep ref synchronized with state
   const setWarningModal = (isOpen) => {
@@ -32,13 +42,14 @@ export function IdleSessionTracker() {
   useEffect(() => {
     lastActiveRef.current = Date.now();
     lastPingRef.current = Date.now();
+    lastRefreshCheckRef.current = 0;
     setWarningModal(false);
 
     if (status !== "authenticated") return;
 
     let isMounted = true;
     api
-      .get("/auth/session-policy")
+      .get("/auth/session-policy", { auth: false })
       .then((data) => {
         if (isMounted && data?.idle_timeout_minutes) {
           setIdleTimeoutMinutes(Number(data.idle_timeout_minutes));
@@ -64,7 +75,7 @@ export function IdleSessionTracker() {
     const now = Date.now();
     lastActiveRef.current = now;
 
-    if (status === "authenticated" && now - lastPingRef.current > 2 * 60 * 1000) {
+    if (status === "authenticated" && now - lastPingRef.current > KEEPALIVE_MS) {
       lastPingRef.current = now;
       api.get("/me", { auth: true }).catch(() => {});
     }
@@ -92,7 +103,7 @@ export function IdleSessionTracker() {
     };
   }, [handleUserActivity]);
 
-  // Check idle interval every 1 second
+  // Idle timeout + proactive token refresh + server keepalive while active
   useEffect(() => {
     if (status !== "authenticated") {
       lastActiveRef.current = Date.now();
@@ -107,11 +118,28 @@ export function IdleSessionTracker() {
       const totalTimeoutSeconds = idleTimeoutMinutes * 60;
       const warningThresholdSeconds = Math.max(30, totalTimeoutSeconds - 60);
 
+      // Keep access JWT fresh and touch server idle while the operator is active.
+      if (elapsedSeconds < totalTimeoutSeconds) {
+        if (now - lastRefreshCheckRef.current >= REFRESH_CHECK_MS) {
+          lastRefreshCheckRef.current = now;
+          void ensureFreshAccessToken().then((tokens) => {
+            if (!tokens && !getTokens()) {
+              // Session-expired handler in AuthProvider performs logout.
+            }
+          });
+        }
+
+        if (elapsedSeconds < 60 && now - lastPingRef.current > KEEPALIVE_MS) {
+          lastPingRef.current = now;
+          api.get("/me", { auth: true }).catch(() => {});
+        }
+      }
+
       if (elapsedSeconds >= totalTimeoutSeconds) {
         setWarningModal(false);
         lastActiveRef.current = Date.now();
         toast.error(`You Have Been Logged Out Due to ${idleTimeoutMinutes} Minute of Inactivity.`);
-        logout();
+        logoutRef.current();
       } else if (elapsedSeconds >= warningThresholdSeconds) {
         const remaining = Math.max(0, Math.ceil(totalTimeoutSeconds - elapsedSeconds));
         setCountdownSeconds(remaining);
@@ -122,23 +150,24 @@ export function IdleSessionTracker() {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [status, idleTimeoutMinutes, logout]);
+  }, [status, idleTimeoutMinutes]);
 
   const handleStayLoggedIn = async () => {
     lastActiveRef.current = Date.now();
     lastPingRef.current = Date.now();
     setWarningModal(false);
     try {
+      await ensureFreshAccessToken(0);
       await refreshProfile();
       toast.success("Session Renewed Successfully.");
     } catch {
-      logout();
+      logoutRef.current({ reason: "expired" });
     }
   };
 
   const handleSignOutNow = () => {
     setWarningModal(false);
-    logout();
+    logoutRef.current();
   };
 
   if (status !== "authenticated" || !showWarningModal) {

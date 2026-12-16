@@ -456,35 +456,34 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     );
   };
 
-  const applyBinScan = (scanValue: string) => {
-    if (!selectedLine) {
-      setFeedback({
-        type: 'error',
-        text: 'Select a returnable line first.',
-      });
+  const applyBinScan = (
+    scanValue: string,
+    opts?: { silent?: boolean },
+  ): boolean | { ok: false; message?: string } => {
+    const silent = Boolean(opts?.silent);
+    const reject = (msg: string) => {
+      if (!silent) {
+        setFeedback({ type: 'error', text: msg });
+      }
       setRfidBinInput('');
-      return;
+      return silent ? ({ ok: false, message: msg } as const) : false;
+    };
+
+    if (!selectedLine) {
+      return reject('Select a returnable line first.');
     }
 
     const binCode = extractBinCode(scanValue);
     if (!binCode) {
-      setFeedback({
-        type: 'error',
-        text: 'Enter a valid return bin RFID tag.',
-      });
-      setRfidBinInput('');
-      return;
+      return reject('Enter a valid return bin RFID tag.');
     }
 
     if (
       binCode === String(selectedLine.material_code || '').toUpperCase()
     ) {
-      setFeedback({
-        type: 'error',
-        text: `${binCode} looks like a material code. Scan a bin (e.g. BIN-…).`,
-      });
-      setRfidBinInput('');
-      return;
+      return reject(
+        `${binCode} looks like a material code. Scan a bin (e.g. BIN-…).`,
+      );
     }
 
     setReturnBinCode(binCode);
@@ -502,6 +501,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
             : `Bin ${binCode} verified. Ready to confirm return.`
           : `Bin ${binCode} verified. Scan material to confirm.`,
     );
+    return true;
   };
 
   const onRfidInputChange = (text: string) => {
@@ -520,35 +520,33 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     }
   };
 
-  const applyMaterialScan = (scanValue: string) => {
-    if (!selectedLine) {
-      setFeedback({ type: 'error', text: 'Select a returnable line first.' });
+  const applyMaterialScan = (
+    scanValue: string,
+    opts?: { silent?: boolean },
+  ): boolean | { ok: false; message?: string } => {
+    const silent = Boolean(opts?.silent);
+    const reject = (msg: string) => {
+      if (!silent) {
+        setFeedback({ type: 'error', text: msg });
+      }
       setMaterialScanValue('');
-      return;
+      return silent ? ({ ok: false, message: msg } as const) : false;
+    };
+
+    if (!selectedLine) {
+      return reject('Select a returnable line first.');
     }
 
     if (serialManaged) {
       const serial = parseScannedQrText(scanValue, 'SERIAL').toUpperCase();
       if (!serial) {
-        setFeedback({ type: 'error', text: 'Scan a valid serial number.' });
-        setMaterialScanValue('');
-        return;
+        return reject('Scan a valid serial number.');
       }
       if (scannedSerials.includes(serial)) {
-        setFeedback({
-          type: 'error',
-          text: `Serial ${serial} already scanned.`,
-        });
-        setMaterialScanValue('');
-        return;
+        return reject(`Serial ${serial} already scanned.`);
       }
       if (scannedSerials.length >= maxQty) {
-        setFeedback({
-          type: 'error',
-          text: `Already scanned ${maxQty} serial(s) for this line.`,
-        });
-        setMaterialScanValue('');
-        return;
+        return reject(`Already scanned ${maxQty} serial(s) for this line.`);
       }
       const next = [...scannedSerials, serial];
       setScannedSerials(next);
@@ -557,18 +555,15 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
       setMaterialScanValue(next.length >= maxQty ? serial : '');
       setReturnQty(String(next.length));
       showSuccessToast(`Serial ${serial} verified (${next.length}/${maxQty}).`);
-      return;
+      return true;
     }
 
     const line = matchMaterialScanToLine(scanValue, [selectedLine]);
     if (!line) {
       const normalized = parseScannedQrText(scanValue, 'MATERIAL');
-      setFeedback({
-        type: 'error',
-        text: `Scanned ${normalized || 'code'} does not match ${selectedLine.material_code}.`,
-      });
-      setMaterialScanValue('');
-      return;
+      return reject(
+        `Scanned ${normalized || 'code'} does not match ${selectedLine.material_code}.`,
+      );
     }
 
     const normalized = parseScannedQrText(scanValue, 'MATERIAL');
@@ -584,6 +579,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
           : `${line.material_code} verified. Ready to confirm return.`
         : `${line.material_code} verified. Enter quantity and scan bin.`,
     );
+    return true;
   };
 
   const onMaterialInputChange = (text: string) => {
@@ -598,16 +594,18 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     setMaterialScanValue(text);
   };
 
-  const handleScannerResult = (value: string) => {
+  const handleScannerResult = async (
+    value: string,
+  ): Promise<boolean | { ok: false; message?: string }> => {
     const target = scannerTarget;
-    setScannerTarget(null);
     if (target === 'bin') {
-      applyBinScan(value);
-      return;
+      // Modal shows success toast then closes via onClose.
+      return applyBinScan(value, { silent: true });
     }
     if (target === 'material') {
-      applyMaterialScan(value);
+      return applyMaterialScan(value, { silent: true });
     }
+    return false;
   };
 
   const executeConfirmReturns = async (entries: typeof readyEntries) => {

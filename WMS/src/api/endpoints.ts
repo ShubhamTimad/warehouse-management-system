@@ -1,6 +1,7 @@
 export const ENDPOINTS = {
   AUTH: {
     LOGIN: "/api/login",
+    REFRESH: "/api/refresh",
     ME: "/api/me",
   },
 

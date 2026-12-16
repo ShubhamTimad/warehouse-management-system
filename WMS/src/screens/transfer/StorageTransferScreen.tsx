@@ -267,10 +267,19 @@ export default function StorageTransferScreen({ navigation }: any) {
   // -------------------------------------------------------------
   // ADD SERIALS / MATERIAL — LOCAL MATCH ONLY (FAST)
   // -------------------------------------------------------------
-  const handleScanOneSerial = (rawCode: string, isContinuous = false): boolean => {
+  const handleScanOneSerial = (
+    rawCode: string,
+    isContinuous = false,
+  ): boolean | { ok: false; message?: string } => {
     const cleanSn = parseScannedSerial(rawCode);
     if (!cleanSn) {
-      return false;
+      return isContinuous
+        ? {
+            ok: false,
+            title: 'Invalid serial',
+            message: 'No serial number detected',
+          }
+        : false;
     }
 
     const isDuplicate = transferItems.some(
@@ -279,10 +288,15 @@ export default function StorageTransferScreen({ navigation }: any) {
 
     if (isDuplicate) {
       if (!isContinuous) {
-        Alert.alert('Duplicate', `Serial ${cleanSn} is already added to the transfer list.`);
+        Alert.alert(
+          'Duplicate',
+          `Serial ${cleanSn} is already added to the transfer list.`,
+        );
       }
       setSerialScanInput('');
-      return false;
+      return isContinuous
+        ? { ok: false, title: 'Already scanned', message: cleanSn }
+        : false;
     }
 
     const matchedSerial = availableSerials.find(
@@ -301,11 +315,14 @@ export default function StorageTransferScreen({ navigation }: any) {
       (sourceQuants.length === 1 ? sourceQuants[0] : null);
 
     if (!targetQuant) {
+      const msg = `Serial ${cleanSn} does not belong to origin bin ${validatedSourceBin}.`;
       if (!isContinuous) {
-        Alert.alert('Rejected', `Serial '${cleanSn}' does not belong to Origin bin ${validatedSourceBin}.`);
+        Alert.alert('Rejected', msg);
       }
       setSerialScanInput('');
-      return false;
+      return isContinuous
+        ? { ok: false, title: 'Invalid serial', message: cleanSn }
+        : false;
     }
 
     const currentAdded = transferItems
@@ -314,14 +331,12 @@ export default function StorageTransferScreen({ navigation }: any) {
 
     const available = Number(targetQuant.available_qty);
     if (currentAdded + 1 > available) {
+      const msg = `Cannot add serial ${cleanSn}. Only ${available} ${targetQuant.uom} available in bin for ${targetQuant.material_code}.`;
       if (!isContinuous) {
-        Alert.alert(
-          'Stock Limit Reached',
-          `Cannot add serial ${cleanSn}. Only ${available} ${targetQuant.uom} available in bin for ${targetQuant.material_code}.`,
-        );
+        Alert.alert('Stock Limit Reached', msg);
       }
       setSerialScanInput('');
-      return false;
+      return isContinuous ? { ok: false, message: msg } : false;
     }
 
     const newItem: TransferItem = {
@@ -414,9 +429,22 @@ export default function StorageTransferScreen({ navigation }: any) {
     return true;
   };
 
-  const handleScanItem = (rawCode: string, isContinuous = false): boolean => {
-    if (handleScanOneSerial(rawCode, isContinuous)) {
+  const handleScanItem = (
+    rawCode: string,
+    isContinuous = false,
+  ): boolean | { ok: false; message?: string } => {
+    const serialResult = handleScanOneSerial(rawCode, isContinuous);
+    if (serialResult === true) {
       return true;
+    }
+    // Real serial parse that failed validation — surface that error.
+    if (
+      serialResult &&
+      typeof serialResult === 'object' &&
+      serialResult.ok === false &&
+      parseScannedSerial(rawCode)
+    ) {
+      return serialResult;
     }
 
     const materialMatch = matchMaterialScanToQuant(rawCode, sourceQuants);
@@ -458,12 +486,13 @@ export default function StorageTransferScreen({ navigation }: any) {
       return ok;
     }
 
-    Alert.alert(
-      'Material Not Available',
-      `Material is not available in bin ${validatedSourceBin || '(none)'}.`,
-    );
-    setScannerTarget(null);
-    return false;
+    const msg = `Material is not available in bin ${validatedSourceBin || '(none)'}.`;
+    if (!isContinuous) {
+      Alert.alert('Material Not Available', msg);
+      setScannerTarget(null);
+      return false;
+    }
+    return { ok: false, message: msg };
   };
 
   const handleUpdateItemQty = (itemId: string, newQtyStr: string) => {
@@ -560,7 +589,10 @@ export default function StorageTransferScreen({ navigation }: any) {
     return false;
   };
 
-  const handleVerifyItem = (scannedRaw: string, isContinuous = false): boolean => {
+  const handleVerifyItem = (
+    scannedRaw: string,
+    isContinuous = false,
+  ): boolean | { ok: false; message?: string } => {
     const cleanSn = parseScannedSerial(scannedRaw);
     const cleanMat = parseScannedBatchOrMaterial(scannedRaw);
     const dedupeKey = (cleanSn || cleanMat || scannedRaw).trim().toUpperCase();
@@ -607,15 +639,13 @@ export default function StorageTransferScreen({ navigation }: any) {
     }
 
     setRescanInput('');
+    const msg = `Scanned code "${scannedRaw}" does not match any item in the transfer list.`;
     if (!isContinuous) {
       setScannerTarget(null);
-      Alert.alert(
-        'Verification Mismatch',
-        `Scanned code "${scannedRaw}" does not match any item in the transfer list.`,
-      );
+      Alert.alert('Verification Mismatch', msg);
+      return false;
     }
-
-    return false;
+    return { ok: false, message: msg };
   };
 
   // Scanner wedge helper: detects scanner newline and submits immediately.
@@ -644,21 +674,29 @@ export default function StorageTransferScreen({ navigation }: any) {
   // -------------------------------------------------------------
   // UNIFIED SCANNER ROUTER
   // -------------------------------------------------------------
-  const handleScannerResult = async (scannedValue: string): Promise<boolean | void> => {
+  const handleScannerResult = async (
+    scannedValue: string,
+  ): Promise<boolean | { ok: false; message?: string }> => {
     const target = scannerTarget;
     if (target === 'serial_continuous') {
       return handleScanItem(scannedValue, true);
     }
     if (target === 'serial_single') {
-      return handleScanItem(scannedValue, false);
+      // Silent validation (no Alert); on success switch into continuous mode.
+      const result = handleScanItem(scannedValue, true);
+      if (result === true) {
+        setScannerTarget('serial_continuous');
+      }
+      return result;
     }
     if (target === 'rescan_continuous') {
       return handleVerifyItem(scannedValue, true);
     }
     if (target === 'rescan_single') {
-      setScannerTarget(null);
-      return handleVerifyItem(scannedValue, false);
+      // Modal shows success toast then closes via onClose.
+      return handleVerifyItem(scannedValue, true);
     }
+    return false;
   };
 
   // -------------------------------------------------------------

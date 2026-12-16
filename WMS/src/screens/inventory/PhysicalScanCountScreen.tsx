@@ -44,7 +44,7 @@ const MATERIALS_LIST_MAX_HEIGHT = Math.round(
 );
 
 type SystemSnap = { qty: number; uom: string };
-type ScannerTarget = 'bin' | 'material' | null;
+type ScannerTarget = 'bin' | 'material' | 'serial_continuous' | null;
 type MaterialsTab = 'remaining' | 'counted';
 type DocMaterial = BinMaterial & { bin_code: string };
 
@@ -299,28 +299,30 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
   }, []);
 
   const resolveBin = useCallback(
-    async (raw: string) => {
+    async (
+      raw: string,
+      opts?: { silent?: boolean },
+    ): Promise<boolean | { ok: false; message?: string }> => {
+      const silent = Boolean(opts?.silent);
+      const reject = (msg: string) => {
+        if (!silent) {
+          setFeedback({ type: 'error', text: msg });
+        }
+        return silent ? ({ ok: false, message: msg } as const) : false;
+      };
+
       const clean = parseScannedQrText(raw || binCode, 'BIN');
       if (!clean) {
-        setFeedback({ type: 'error', text: 'Scan or enter a bin code.' });
-        return;
+        return reject('Scan or enter a bin code.');
       }
 
       const assigned = sessionBins(operation);
       if (assigned.length && !assigned.includes(clean.toUpperCase())) {
-        setFeedback({
-          type: 'error',
-          text: `Bin ${clean} is not assigned to this document.`,
-        });
-        return;
+        return reject(`Bin ${clean} is not assigned to this document.`);
       }
 
       if (selectedBin && selectedBin.toUpperCase() !== clean.toUpperCase()) {
-        setFeedback({
-          type: 'error',
-          text: `Scan bin ${selectedBin} for this line item.`,
-        });
-        return;
+        return reject(`Scan bin ${selectedBin} for this line item.`);
       }
 
       if (!selectedBin) {
@@ -338,6 +340,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
       notifySuccess(
         `Bin ${clean} verified · ${count} material(s). Scan materials.`,
       );
+      return true;
     },
     [binCode, documentMaterials, notifySuccess, operation, selectedBin],
   );
@@ -817,7 +820,25 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
     await commitBatchQty(material, String(next));
   };
 
-  const addSerialLine = async (material: DocMaterial, serial: string) => {
+  const addSerialLine = async (
+    material: DocMaterial,
+    serial: string,
+    opts?: { silent?: boolean },
+  ): Promise<boolean | { ok: false; title?: string; message?: string }> => {
+    const silent = Boolean(opts?.silent);
+    const reject = (msg: string) => {
+      if (!silent) {
+        setFeedback({ type: 'error', text: msg });
+      }
+      return silent
+        ? ({
+            ok: false as const,
+            title: 'Invalid serial',
+            message: serial || msg,
+          } as const)
+        : false;
+    };
+
     const plannedBin = String(material.bin_code || '')
       .trim()
       .toUpperCase();
@@ -825,21 +846,13 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
       .trim()
       .toUpperCase();
     if (!operation?.id) {
-      return;
+      return reject('Session not loaded.');
     }
     if (!bin) {
-      setFeedback({
-        type: 'error',
-        text: `Scan bin ${plannedBin || ''} first.`.trim(),
-      });
-      return;
+      return reject(`Scan bin ${plannedBin || ''} first.`.trim());
     }
     if (plannedBin && bin !== plannedBin) {
-      setFeedback({
-        type: 'error',
-        text: `Scan bin ${plannedBin} for this line item.`,
-      });
-      return;
+      return reject(`Scan bin ${plannedBin} for this line item.`);
     }
     const already = sessionLines.some(
       row =>
@@ -854,8 +867,19 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
           .toUpperCase() === serial,
     );
     if (already) {
-      setFeedback({ type: 'error', text: `Serial ${serial} already counted.` });
-      return;
+      if (!silent) {
+        setFeedback({
+          type: 'error',
+          text: `Serial ${serial} already counted.`,
+        });
+      }
+      return silent
+        ? {
+            ok: false as const,
+            title: 'Already scanned',
+            message: serial,
+          }
+        : false;
     }
     const key = rowKey(bin, material.material_code);
     ensureSystemQty(bin, material.material_code, material.available_qty, material.uom);
@@ -879,12 +903,14 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
       setLastScannedMaterial('');
       setMaterialInput('');
       setSerialsExpanded(false);
-      notifySuccess(`Serial ${serial} counted for ${material.material_code}`);
+      if (!silent) {
+        notifySuccess(`Serial ${serial} counted for ${material.material_code}`);
+      }
+      return true;
     } catch (error: any) {
-      setFeedback({
-        type: 'error',
-        text: error?.response?.data?.detail || 'Failed to add serial.',
-      });
+      const msg =
+        error?.response?.data?.detail || 'Failed to add serial.';
+      return reject(typeof msg === 'string' ? msg : 'Failed to add serial.');
     } finally {
       setWorking(null);
     }
@@ -911,25 +937,27 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
     );
   };
 
-  const resolveMaterial = async (raw: string) => {
+  const resolveMaterial = async (
+    raw: string,
+    opts?: { silent?: boolean },
+  ): Promise<boolean | { ok: false; message?: string }> => {
+    const silent = Boolean(opts?.silent);
+    const reject = (msg: string) => {
+      if (!silent) {
+        setFeedback({ type: 'error', text: msg });
+      }
+      return silent ? ({ ok: false, message: msg } as const) : false;
+    };
+
     if (!selectedBin) {
-      setFeedback({ type: 'error', text: 'Select a line item first.' });
-      return;
+      return reject('Select a line item first.');
     }
     if (!activeBinCode || activeBinCode.toUpperCase() !== selectedBin.toUpperCase()) {
-      setFeedback({
-        type: 'error',
-        text: `Scan bin ${selectedBin} first.`,
-      });
-      return;
+      return reject(`Scan bin ${selectedBin} first.`);
     }
     const clean = parseScannedQrText(raw || materialInput, 'MATERIAL').toUpperCase();
     if (!clean) {
-      setFeedback({
-        type: 'error',
-        text: 'Scan or enter a material / serial code.',
-      });
-      return;
+      return reject('Scan or enter a material / serial code.');
     }
 
     const activeCode = String(activeMaterial?.material_code || '').toUpperCase();
@@ -957,7 +985,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
       notifySuccess(
         `${activeMaterial.material_code} qty → ${next}. Enter count or » to save.`,
       );
-      return;
+      return true;
     }
 
     if (
@@ -965,8 +993,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
       clean !== activeCode &&
       clean !== activeMaterial.material_code
     ) {
-      await addSerialLine(activeMaterial, clean);
-      return;
+      return addSerialLine(activeMaterial, clean, { silent });
     }
 
     try {
@@ -1007,8 +1034,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
               is_serial_managed: true,
               available_qty: 0,
             };
-        await addSerialLine(material, clean);
-        return;
+        return addSerialLine(material, clean, { silent });
       }
 
       let material = pickDocMaterial(clean);
@@ -1048,7 +1074,7 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
         notifySuccess(
           `${material.material_code} is serial-managed. Scan serials in Material.`,
         );
-        return;
+        return true;
       }
 
       const key = rowKey(material.bin_code, material.material_code);
@@ -1062,11 +1088,11 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
         [key]: prev[key] ?? (existing ? formatQty(existing) : ''),
       }));
       notifySuccess(`${material.material_code} selected. Enter counted qty.`);
+      return true;
     } catch (error: any) {
-      setFeedback({
-        type: 'error',
-        text: error?.response?.data?.detail || 'Unable to resolve material.',
-      });
+      const msg =
+        error?.response?.data?.detail || 'Unable to resolve material.';
+      return reject(typeof msg === 'string' ? msg : 'Unable to resolve material.');
     } finally {
       setWorking(null);
     }
@@ -1123,14 +1149,52 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
     await executeCompleteCount();
   };
 
-  const handleScannerResult = (value: string) => {
-    const target = scannerTarget;
-    setScannerTarget(null);
-    if (target === 'bin') {
-      resolveBin(value);
-    } else if (target === 'material') {
-      resolveMaterial(value);
+  const serialCameraActive =
+    (Boolean(activeMaterial?.is_serial_managed) &&
+      !isMaterialComplete(activeMaterial!)) ||
+    remainingMaterials.some(mat => mat.is_serial_managed);
+
+  const serialExpectedCount = activeMaterial?.is_serial_managed
+    ? serialExpectedFor(
+        activeMaterial.bin_code,
+        activeMaterial.material_code,
+        activeMaterial.available_qty,
+      )
+    : 0;
+
+  // Close continuous serial camera once this material's expected count is met
+  // and there are no other incomplete serial materials left in the bin.
+  useEffect(() => {
+    if (scannerTarget !== 'serial_continuous') {
+      return;
     }
+    const activeDone =
+      !activeMaterial?.is_serial_managed ||
+      isMaterialComplete(activeMaterial);
+    const moreSerialsLeft = remainingMaterials.some(mat => mat.is_serial_managed);
+    if (activeDone && !moreSerialsLeft) {
+      setScannerTarget(null);
+    }
+  }, [
+    scannerTarget,
+    activeMaterial,
+    isMaterialComplete,
+    remainingMaterials,
+    activeSerialLines.length,
+  ]);
+
+  const handleScannerResult = async (
+    value: string,
+  ): Promise<boolean | { ok: false; title?: string; message?: string }> => {
+    const target = scannerTarget;
+    if (target === 'bin') {
+      // Modal shows success toast then closes via onClose.
+      return resolveBin(value, { silent: true });
+    }
+    if (target === 'material' || target === 'serial_continuous') {
+      return resolveMaterial(value, { silent: true });
+    }
+    return false;
   };
 
   const onBinChange = (text: string) => {
@@ -1454,7 +1518,11 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
               )}
               {!materialRfidEnabled ? (
                 <CameraScanButton
-                  onPress={() => setScannerTarget('material')}
+                  onPress={() =>
+                    setScannerTarget(
+                      serialCameraActive ? 'serial_continuous' : 'material',
+                    )
+                  }
                   disabled={
                     !draft ||
                     !binValidated ||
@@ -1890,7 +1958,22 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
       {scannerTarget ? (
         <BarcodeScannerModal
           visible
-          title={scannerTarget === 'bin' ? 'Scan Bin' : 'Scan Material'}
+          isContinuous={scannerTarget === 'serial_continuous'}
+          continuousCooldownMs={250}
+          title={
+            scannerTarget === 'bin'
+              ? 'Scan Bin'
+              : scannerTarget === 'serial_continuous'
+                ? 'Continuous Serial Scan'
+                : 'Scan Material'
+          }
+          subtitle={
+            scannerTarget === 'serial_continuous' && activeMaterial
+              ? serialExpectedCount > 0
+                ? `Scanned: ${activeSerialLines.length} / ${serialExpectedCount} Units`
+                : `Scanned: ${activeSerialLines.length} Units`
+              : undefined
+          }
           onClose={() => setScannerTarget(null)}
           onScan={handleScannerResult}
         />
