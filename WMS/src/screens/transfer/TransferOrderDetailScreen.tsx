@@ -293,6 +293,12 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
 
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
   const { materialRfidEnabled, binRfidEnabled } = useWarehouseScanModes();
+  /** RFID hardware listens only while the matching field is focused. */
+  const [sourceBinRfidFocused, setSourceBinRfidFocused] = useState(false);
+  const [materialRfidFocused, setMaterialRfidFocused] = useState(false);
+  const [destBinRfidFocused, setDestBinRfidFocused] = useState(false);
+  const [confirmMaterialRfidFocused, setConfirmMaterialRfidFocused] =
+    useState(false);
   const [savingScan, setSavingScan] = useState(false);
   const [confirmLoading, setConfirmLoading] = useState(false);
   const [success, setSuccess] = useState<any | null>(null);
@@ -2357,7 +2363,13 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                     }
                   }}
                   onScan={handleValidateSourceBin}
-                  active={Boolean(activeLine) && !sourceLoading}
+                  onFocus={() => setSourceBinRfidFocused(true)}
+                  onBlur={() => setSourceBinRfidFocused(false)}
+                  active={
+                    sourceBinRfidFocused &&
+                    Boolean(activeLine) &&
+                    !sourceLoading
+                  }
                   right={
                     sourceLoading ? (
                       <View style={styles.inputSpinnerContainer}>
@@ -2442,7 +2454,9 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                     Boolean(materialFieldValue)
                   }
                   editable={materialFieldOpen}
-                  active={materialFieldOpen}
+                  onFocus={() => setMaterialRfidFocused(true)}
+                  onBlur={() => setMaterialRfidFocused(false)}
+                  active={materialRfidFocused && materialFieldOpen}
                   onChangeText={setMaterialInput}
                   onScan={handleValidateMaterial}
                   right={
@@ -2574,7 +2588,13 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                     }
                     validated={destValidated}
                     editable={hasScannedMaterials && !destLoading}
-                    active={hasScannedMaterials && !destLoading}
+                    onFocus={() => setDestBinRfidFocused(true)}
+                    onBlur={() => setDestBinRfidFocused(false)}
+                    active={
+                      destBinRfidFocused &&
+                      hasScannedMaterials &&
+                      !destLoading
+                    }
                     onChangeText={text => {
                       setDestBinInput(text);
                       if (validatedDestBin && text !== validatedDestBin) {
@@ -2711,7 +2731,13 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                         allMaterialsConfirmed && Boolean(confirmFieldValue)
                       }
                       editable={destValidated && !allMaterialsConfirmed}
-                      active={destValidated && !allMaterialsConfirmed}
+                      onFocus={() => setConfirmMaterialRfidFocused(true)}
+                      onBlur={() => setConfirmMaterialRfidFocused(false)}
+                      active={
+                        confirmMaterialRfidFocused &&
+                        destValidated &&
+                        !allMaterialsConfirmed
+                      }
                       onChangeText={setConfirmMaterialInput}
                       onScan={handleConfirmMaterial}
                       right={

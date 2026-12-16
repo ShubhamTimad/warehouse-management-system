@@ -119,6 +119,9 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
   const [rfidBinInput, setRfidBinInput] = useState('');
   const { materialRfidEnabled, binRfidEnabled } = useWarehouseScanModes();
+  /** RFID hardware listens only while the matching field is focused. */
+  const [materialRfidFocused, setMaterialRfidFocused] = useState(false);
+  const [binRfidFocused, setBinRfidFocused] = useState(false);
 
   const [scannedSerials, setScannedSerials] = useState<string[]>([]);
   const [serialsExpanded, setSerialsExpanded] = useState(false);
@@ -1131,7 +1134,10 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
                       maxQty === 0 ||
                       scannedSerials.length < maxQty)
                   }
+                  onFocus={() => setMaterialRfidFocused(true)}
+                  onBlur={() => setMaterialRfidFocused(false)}
                   active={
+                    materialRfidFocused &&
                     Boolean(selectedLine) &&
                     (trackingType !== 'SERIAL' ||
                       maxQty === 0 ||
@@ -1237,7 +1243,9 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
                   editable={Boolean(selectedLine)}
                   validated={binScanned}
                   onScan={selectedLine ? applyBinScan : undefined}
-                  active={Boolean(selectedLine)}
+                  onFocus={() => setBinRfidFocused(true)}
+                  onBlur={() => setBinRfidFocused(false)}
+                  active={binRfidFocused && Boolean(selectedLine)}
                   right={
                     binLoading ? (
                       <View style={styles.inputSpinnerContainer}>

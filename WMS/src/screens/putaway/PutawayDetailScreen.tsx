@@ -115,6 +115,9 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
   const [confirmLoading, setConfirmLoading] = useState(false);
   const [putawaySuccess, setPutawaySuccess] = useState<any | null>(null);
   const { materialRfidEnabled, binRfidEnabled } = useWarehouseScanModes();
+  /** RFID hardware listens only while the matching field is focused. */
+  const [materialRfidFocused, setMaterialRfidFocused] = useState(false);
+  const [binRfidFocused, setBinRfidFocused] = useState(false);
 
   const isBinValidated = Boolean(validatedBinId && validatedBinCode.trim());
 
@@ -707,7 +710,12 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
                   }
                   // Keep serial field editable during validate so focus/keyboard stay for next SN.
                   editable={trackingType === 'SERIAL' ? true : !materialLoading}
-                  active={trackingType === 'SERIAL' || !materialLoading}
+                  onFocus={() => setMaterialRfidFocused(true)}
+                  onBlur={() => setMaterialRfidFocused(false)}
+                  active={
+                    materialRfidFocused &&
+                    (trackingType === 'SERIAL' || !materialLoading)
+                  }
                   right={
                     materialLoading ? (
                       <View style={styles.inputSpinnerContainer}>
@@ -847,7 +855,9 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
                   placeholder="Bin Scan"
                   onChangeText={onBinInputChange}
                   onScan={handleValidateBin}
-                  active={!binLoading}
+                  onFocus={() => setBinRfidFocused(true)}
+                  onBlur={() => setBinRfidFocused(false)}
+                  active={binRfidFocused && !binLoading}
                   right={
                     binLoading ? (
                       <View style={styles.inputSpinnerContainer}>

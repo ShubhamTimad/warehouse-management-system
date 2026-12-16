@@ -121,6 +121,9 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
 
   const [scannerTarget, setScannerTarget] = useState<ScannerTarget>(null);
   const { materialRfidEnabled, binRfidEnabled } = useWarehouseScanModes();
+  /** RFID hardware listens only while the matching field is focused. */
+  const [materialRfidFocused, setMaterialRfidFocused] = useState(false);
+  const [binRfidFocused, setBinRfidFocused] = useState(false);
   const [linePickerOpen, setLinePickerOpen] = useState(false);
   const [lineSearch, setLineSearch] = useState('');
   const [materialsDetailOpen, setMaterialsDetailOpen] = useState(false);
@@ -1248,8 +1251,13 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
                   }
                   editable={draft && Boolean(selectedBin) && working !== 'bin'}
                   validated={binValidated}
+                  onFocus={() => setBinRfidFocused(true)}
+                  onBlur={() => setBinRfidFocused(false)}
                   active={
-                    draft && Boolean(selectedBin) && working !== 'bin'
+                    binRfidFocused &&
+                    draft &&
+                    Boolean(selectedBin) &&
+                    working !== 'bin'
                   }
                   right={
                     working === 'bin' ? (
@@ -1361,7 +1369,10 @@ export default function PhysicalScanCountScreen({ navigation, route }: any) {
                       (working !== 'material' && working !== 'add'))
                   }
                   validated={false}
+                  onFocus={() => setMaterialRfidFocused(true)}
+                  onBlur={() => setMaterialRfidFocused(false)}
                   active={
+                    materialRfidFocused &&
                     draft &&
                     binValidated &&
                     (!materialsComplete ||
