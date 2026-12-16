@@ -533,20 +533,26 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     prepareExecution();
   }, [prepareExecution]);
 
-  const applyBinScan = async (scanValue: string) => {
+  const applyBinScan = async (
+    scanValue: string,
+    opts?: { silent?: boolean },
+  ): Promise<boolean | { ok: false; message?: string }> => {
+    const silent = Boolean(opts?.silent);
     if (!selectedLine) {
-      setFeedback({
-        type: 'error',
-        text: 'Select an open line before scanning the source bin.',
-      });
+      const msg = 'Select an open line before scanning the source bin.';
+      if (!silent) {
+        setFeedback({ type: 'error', text: msg });
+      }
       setRfidBinInput('');
-      return;
+      return silent ? { ok: false, message: msg } : false;
     }
 
     let accepted = false;
     try {
       setBinLoading(true);
-      setFeedback(null);
+      if (!silent) {
+        setFeedback(null);
+      }
 
       const binCode = scanValue.trim().toUpperCase();
       const quants = await IssueService.loadStockByBin(binCode);
@@ -567,8 +573,10 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         setMaterialScanValue('');
         setMaterialScanned(false);
         setConfirmQty('');
-        setFeedback({ type: 'error', text: resolution.error });
-        return;
+        if (!silent) {
+          setFeedback({ type: 'error', text: resolution.error });
+        }
+        return silent ? { ok: false, message: resolution.error } : false;
       }
 
       let binId = resolution.binId;
@@ -610,11 +618,13 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
             : `${resolution.message} Scan material QR to confirm.`,
         );
       }
+      return true;
     } catch (error: any) {
-      setFeedback({
-        type: 'error',
-        text: formatApiError(error, 'Unable to validate source bin.'),
-      });
+      const msg = formatApiError(error, 'Unable to validate source bin.');
+      if (!silent) {
+        setFeedback({ type: 'error', text: msg });
+      }
+      return silent ? { ok: false, message: msg } : false;
     } finally {
       setBinLoading(false);
       if (!accepted) {
@@ -668,14 +678,21 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     });
   };
 
-  const applyMaterialScan = (scanValue: string) => {
-    if (!selectedLine) {
-      setFeedback({
-        type: 'error',
-        text: 'Select a material line first.',
-      });
+  const applyMaterialScan = (
+    scanValue: string,
+    opts?: { silent?: boolean },
+  ): boolean | { ok: false; message?: string } => {
+    const silent = Boolean(opts?.silent);
+    const reject = (msg: string) => {
+      if (!silent) {
+        setFeedback({ type: 'error', text: msg });
+      }
       setMaterialScanValue('');
-      return;
+      return silent ? ({ ok: false, message: msg } as const) : false;
+    };
+
+    if (!selectedLine) {
+      return reject('Select a material line first.');
     }
 
     if (trackingType === 'SERIAL') {
@@ -683,21 +700,11 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         parseScannedQrText(scanValue, 'SERIAL') || scanValue.trim().toUpperCase();
 
       if (!cleanSn) {
-        setFeedback({
-          type: 'error',
-          text: 'Please scan or enter a valid serial number.',
-        });
-        setMaterialScanValue('');
-        return;
+        return reject('Please scan or enter a valid serial number.');
       }
 
       if (scannedSerials.includes(cleanSn)) {
-        setFeedback({
-          type: 'error',
-          text: `Serial ${cleanSn} has already been scanned.`,
-        });
-        setMaterialScanValue('');
-        return;
+        return reject(`Serial ${cleanSn} has already been scanned.`);
       }
 
       if (
@@ -706,7 +713,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
       ) {
         showSuccessToast('All required serials have already been scanned.');
         setMaterialScanValue('');
-        return;
+        return true;
       }
 
       const nextSerials = [...scannedSerials, cleanSn];
@@ -727,7 +734,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
           `Serial ${cleanSn} verified (${nextSerials.length} / ${requiredSerialCount}).`,
         );
       }
-      return;
+      return true;
     }
 
     const normalized = parseScannedQrText(scanValue, 'MATERIAL');
@@ -740,12 +747,9 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         (/^SN[-_]/i.test(serialNormalized) ||
           serialNormalized !== selectedLine.material_code.toUpperCase());
       if (!(looksLikeSerial && serialNormalized)) {
-        setFeedback({
-          type: 'error',
-          text: `Scanned code (${normalized || serialNormalized || scanValue}) does not match line material ${selectedLine.material_code}.`,
-        });
-        setMaterialScanValue('');
-        return;
+        return reject(
+          `Scanned code (${normalized || serialNormalized || scanValue}) does not match line material ${selectedLine.material_code}.`,
+        );
       }
     }
 
@@ -765,6 +769,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
           : `${displayValue} verified. Ready to confirm issue.`
         : `${displayValue} verified. Enter quantity and scan bin.`,
     );
+    return true;
   };
 
   const onMaterialInputChange = (text: string) => {
@@ -779,18 +784,21 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     setMaterialScanValue(text);
   };
 
-  const handleScannerResult = (value: string) => {
+  const handleScannerResult = async (
+    value: string,
+  ): Promise<boolean | { ok: false; message?: string }> => {
     const target = scannerTarget;
-    setScannerTarget(null);
 
     if (target === 'bin') {
-      applyBinScan(value);
-      return;
+      // Modal shows success toast then closes via onClose.
+      return applyBinScan(value, { silent: true });
     }
 
     if (target === 'material') {
-      applyMaterialScan(value);
+      return applyMaterialScan(value, { silent: true });
     }
+
+    return false;
   };
 
   const executeConfirmPicks = async (

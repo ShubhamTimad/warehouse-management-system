@@ -97,12 +97,6 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
   );
   const [serialsExpanded, setSerialsExpanded] = useState(false);
 
-  useEffect(() => {
-    if (scannedSerials.length === 0) {
-      setSerialsExpanded(false);
-    }
-  }, [scannedSerials.length]);
-
   // Quantity State
   const [confirmQty, setConfirmQty] = useState(() =>
     trackingType === 'SERIAL'
@@ -121,6 +115,18 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
   const requiredSerialCount = useMemo(() => {
     return Math.max(1, Math.round(remainingQty));
   }, [remainingQty]);
+
+  useEffect(() => {
+    if (scannedSerials.length === 0) {
+      setSerialsExpanded(false);
+      return;
+    }
+    // Keep the list open once all required serials are scanned so the empty
+    // scan field does not look like nothing was validated.
+    if (scannedSerials.length >= requiredSerialCount) {
+      setSerialsExpanded(true);
+    }
+  }, [scannedSerials.length, requiredSerialCount]);
 
   // Configure navigation options
   useEffect(() => {
@@ -152,6 +158,9 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
 
         if ((latest.valid_material_scan_count ?? 0) > 0) {
           setIsMaterialValidated(true);
+          if (getMaterialTrackingType(latest) !== 'SERIAL') {
+            setMaterialScanInput(String(latest.material_code || ''));
+          }
         }
       }
     } catch (e) {
@@ -211,16 +220,24 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
   // When active task changes, reset task-specific states
   useEffect(() => {
     if (activeTask) {
+      const taskTracking = getMaterialTrackingType(activeTask);
+      const materialAlreadyValidated =
+        (activeTask.valid_material_scan_count ?? 0) > 0;
       setBinInput(activeTask.to_bin_code || '');
       setValidatedBinCode(activeTask.to_bin_code || '');
       setValidatedBinId(activeTask.to_bin_id || '');
-      setIsMaterialValidated(
-        (activeTask.valid_material_scan_count ?? 0) > 0,
-      );
+      setIsMaterialValidated(materialAlreadyValidated);
       setScannedSerials(activeTask.scanned_serials || []);
+      // Batch/standard: keep validated material code visible in the scan field.
+      // Serial: leave empty so the next SN can be scanned.
+      setMaterialScanInput(
+        taskTracking !== 'SERIAL' && materialAlreadyValidated
+          ? String(activeTask.material_code || '')
+          : '',
+      );
       const rem = getPutawayRemainingQuantity(activeTask);
       setConfirmQty(
-        getMaterialTrackingType(activeTask) === 'SERIAL'
+        taskTracking === 'SERIAL'
           ? String(
             (activeTask.scanned_serials || []).length > 0
               ? (activeTask.scanned_serials || []).length
@@ -263,13 +280,20 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
   // -------------------------------------------------------------
   // STEP 1: VALIDATE DESTINATION BIN
   // -------------------------------------------------------------
-  const handleValidateBin = async (overrideValue?: string) => {
+  const handleValidateBin = async (
+    overrideValue?: string,
+    opts?: { silent?: boolean },
+  ): Promise<boolean | { ok: false; message?: string }> => {
+    const silent = Boolean(opts?.silent);
     const rawVal = overrideValue ?? binInput;
     const cleanBin = parseScannedBin(rawVal);
 
     if (!cleanBin) {
-      Alert.alert('Validation', 'Please scan or enter a Destination Bin code.');
-      return;
+      const msg = 'Please scan or enter a Destination Bin code.';
+      if (!silent) {
+        Alert.alert('Validation', msg);
+      }
+      return silent ? { ok: false, message: msg } : false;
     }
 
     try {
@@ -284,14 +308,19 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
       if (res.valid && res.matched_entity?.id) {
         setValidatedBinId(res.matched_entity.id);
         setValidatedBinCode(res.matched_entity.code || cleanBin);
-      } else {
-        setValidatedBinId('');
-        setValidatedBinCode('');
-        Alert.alert(
-          'Invalid Bin',
-          toAlertString(res.message, 'The entered bin is invalid or not in this warehouse.'),
-        );
+        return true;
       }
+
+      setValidatedBinId('');
+      setValidatedBinCode('');
+      const msg = toAlertString(
+        res.message,
+        'The entered bin is invalid or not in this warehouse.',
+      );
+      if (!silent) {
+        Alert.alert('Invalid Bin', msg);
+      }
+      return silent ? { ok: false as const, message: msg } : false;
     } catch (err: any) {
       setValidatedBinId('');
       setValidatedBinCode('');
@@ -299,7 +328,10 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
         err?.response?.data?.detail,
         'Failed to validate destination bin.',
       );
-      Alert.alert('Validation Error', msg);
+      if (!silent) {
+        Alert.alert('Validation Error', msg);
+      }
+      return silent ? { ok: false as const, message: msg } : false;
     } finally {
       setBinLoading(false);
     }
@@ -324,18 +356,23 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
   // -------------------------------------------------------------
   // STEP 2: MATERIAL / BATCH / SERIAL VALIDATION
   // -------------------------------------------------------------
-  const handleValidateMaterialOrBatch = async (overrideValue?: string) => {
+  const handleValidateMaterialOrBatch = async (
+    overrideValue?: string,
+    opts?: { silent?: boolean },
+  ): Promise<boolean | { ok: false; message?: string }> => {
+    const silent = Boolean(opts?.silent);
     const rawVal = overrideValue ?? materialScanInput;
     const cleanVal = parseScannedBatchOrMaterial(rawVal);
 
     if (!cleanVal) {
-      Alert.alert(
-        'Validation',
+      const msg =
         trackingType === 'BATCH'
           ? 'Please scan or enter the Batch code.'
-          : 'Please scan or enter the Material code.',
-      );
-      return;
+          : 'Please scan or enter the Material code.';
+      if (!silent) {
+        Alert.alert('Validation', msg);
+      }
+      return silent ? { ok: false, message: msg } : false;
     }
 
     try {
@@ -349,26 +386,35 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
 
       if (res.valid) {
         setIsMaterialValidated(true);
-        // Clear so the field is ready for the next scan (validated state stays).
-        setMaterialScanInput('');
-        Alert.alert(
-          '✓ Material Validated',
-          `Material ${activeTask.material_code} validated successfully.`,
+        // Keep material code visible so a cleared field does not look unscanned.
+        setMaterialScanInput(
+          String(activeTask.material_code || cleanVal),
         );
-      } else {
-        setIsMaterialValidated(false);
-        Alert.alert(
-          'Validation Failed',
-          toAlertString(res.message, 'Material code mismatch.'),
-        );
+        if (!silent) {
+          Alert.alert(
+            '✓ Material Validated',
+            `Material ${activeTask.material_code} validated successfully.`,
+          );
+        }
+        return true;
       }
+
+      setIsMaterialValidated(false);
+      const msg = toAlertString(res.message, 'Material code mismatch.');
+      if (!silent) {
+        Alert.alert('Validation Failed', msg);
+      }
+      return silent ? { ok: false, message: msg } : false;
     } catch (err: any) {
       setIsMaterialValidated(false);
       const msg = toAlertString(
         err?.response?.data?.detail,
         'Failed to validate material.',
       );
-      Alert.alert('Validation Error', msg);
+      if (!silent) {
+        Alert.alert('Validation Error', msg);
+      }
+      return silent ? { ok: false, message: msg } : false;
     } finally {
       setMaterialLoading(false);
     }
@@ -388,22 +434,39 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
 
   const handleValidateSerial = async (
     rawSerial: string,
-    isContinuous: boolean = false,
-  ): Promise<boolean> => {
+    opts?: { continuous?: boolean; silent?: boolean },
+  ): Promise<boolean | { ok: false; title?: string; message?: string }> => {
+    const continuous = Boolean(opts?.continuous);
+    const silent = Boolean(opts?.silent) || continuous;
     const cleanSerial = parseScannedSerial(rawSerial);
     if (!cleanSerial) {
-      if (!isContinuous) {
+      if (!silent) {
         Alert.alert('Validation', 'Please scan or enter a Serial Number.');
       }
-      return false;
+      return silent
+        ? {
+            ok: false,
+            title: 'Invalid serial',
+            message: 'No serial number detected',
+          }
+        : false;
     }
 
     // Check client duplicate
     if (scannedSerials.includes(cleanSerial)) {
-      if (!isContinuous) {
-        Alert.alert('Duplicate Serial', `Serial '${cleanSerial}' has already been scanned.`);
+      if (!silent) {
+        Alert.alert(
+          'Duplicate Serial',
+          `Serial ${cleanSerial} has already been scanned.`,
+        );
       }
-      return false;
+      return silent
+        ? {
+            ok: false,
+            title: 'Already scanned',
+            message: cleanSerial,
+          }
+        : false;
     }
 
     try {
@@ -422,34 +485,38 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
         });
         setIsMaterialValidated(true);
         setMaterialScanInput('');
-
-        if (!isContinuous) {
-          setScannerTarget(null);
-        }
         return true;
       }
 
-      if (!isContinuous) {
-        setScannerTarget(null);
-        Alert.alert(
-          'Invalid Serial',
-          toAlertString(
-            res.message,
-            `Serial '${cleanSerial}' is not valid for this task.`,
-          ),
-        );
+      const detail = toAlertString(
+        res.message,
+        `${cleanSerial} is not valid for this putaway.`,
+      );
+      if (!silent) {
+        Alert.alert('Invalid Serial', detail);
       }
-      return false;
+      return silent
+        ? {
+            ok: false,
+            title: 'Invalid serial',
+            message: cleanSerial,
+          }
+        : false;
     } catch (err: any) {
-      if (!isContinuous) {
-        setScannerTarget(null);
-        const msg = toAlertString(
-          err?.response?.data?.detail,
-          'Failed to validate serial number.',
-        );
-        Alert.alert('Validation Error', msg);
+      const detail = toAlertString(
+        err?.response?.data?.detail,
+        'Unable to validate this serial number.',
+      );
+      if (!silent) {
+        Alert.alert('Validation Error', detail);
       }
-      return false;
+      return silent
+        ? {
+            ok: false,
+            title: 'Invalid serial',
+            message: cleanSerial,
+          }
+        : false;
     } finally {
       setMaterialLoading(false);
     }
@@ -495,17 +562,22 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
   // -------------------------------------------------------------
   const handleScannerResult = async (
     scannedValue: string,
-  ): Promise<boolean | void> => {
+  ): Promise<boolean | { ok: false; message?: string }> => {
     const target = scannerTarget;
     if (target === 'bin') {
-      setScannerTarget(null);
-      await handleValidateBin(scannedValue);
-    } else if (target === 'material') {
-      setScannerTarget(null);
-      await handleValidateMaterialOrBatch(scannedValue);
-    } else if (target === 'serial_continuous') {
-      return handleValidateSerial(scannedValue, true);
+      // Modal shows success toast then closes via onClose.
+      return handleValidateBin(scannedValue, { silent: true });
     }
+    if (target === 'material') {
+      return handleValidateMaterialOrBatch(scannedValue, { silent: true });
+    }
+    if (target === 'serial_continuous') {
+      return handleValidateSerial(scannedValue, {
+        continuous: true,
+        silent: true,
+      });
+    }
+    return false;
   };
 
   // -------------------------------------------------------------
@@ -792,7 +864,12 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
               </TouchableOpacity>
 
               {serialsExpanded ? (
-                <View style={styles.serialItemsList}>
+                <ScrollView
+                  style={styles.serialItemsList}
+                  contentContainerStyle={styles.serialItemsListContent}
+                  nestedScrollEnabled
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator>
                   {scannedSerials.map((sn, idx) => (
                     <View key={sn} style={styles.serialRow}>
                       <Text style={styles.serialIndexText}>{idx + 1}.</Text>
@@ -811,7 +888,7 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
                       </TouchableOpacity>
                     </View>
                   ))}
-                </View>
+                </ScrollView>
               ) : null}
             </View>
           ) : null}
@@ -1338,21 +1415,21 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   serialItemsList: {
-    marginTop: 6,
-    gap: 6,
+    marginTop: 4,
+    // ~4 plain serial rows visible; scroll for the rest
+    maxHeight: 112,
+  },
+  serialItemsListContent: {
+    paddingBottom: 2,
   },
   serialRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderColor: Colors.border,
-    borderWidth: 1,
-    borderRadius: Radius.md,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 2,
   },
   serialIndexText: {
+    width: 28,
     fontSize: 12,
     fontWeight: '600',
     color: Colors.textSecondary,
@@ -1360,11 +1437,12 @@ const styles = StyleSheet.create({
   serialRowText: {
     flex: 1,
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
     color: Colors.text,
   },
   chipRemoveBtn: {
-    padding: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
   },
   chipRemoveText: {
     fontSize: 16,

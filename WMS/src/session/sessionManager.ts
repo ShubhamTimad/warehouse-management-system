@@ -28,6 +28,45 @@ export function isOnLoginScreen() {
   return getCurrentRouteName() === 'Login';
 }
 
+function decodeBase64Url(value: string): string {
+  const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = base64 + '==='.slice((base64.length + 3) % 4);
+  const atobFn = (globalThis as {atob?: (input: string) => string}).atob;
+  if (typeof atobFn === 'function') {
+    return atobFn(padded);
+  }
+
+  const bufferCtor = (
+    globalThis as {Buffer?: {from: (data: string, enc: string) => {toString: (enc: string) => string}}}
+  ).Buffer;
+  if (bufferCtor) {
+    return bufferCtor.from(padded, 'base64').toString('utf8');
+  }
+
+  // Minimal base64 decoder for React Native runtimes without atob/Buffer.
+  const alphabet =
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let output = '';
+  let buffer = 0;
+  let bits = 0;
+  for (const char of padded) {
+    if (char === '=') {
+      break;
+    }
+    const index = alphabet.indexOf(char);
+    if (index < 0) {
+      continue;
+    }
+    buffer = (buffer << 6) | index;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      output += String.fromCharCode((buffer >> bits) & 0xff);
+    }
+  }
+  return output;
+}
+
 export function parseJwtExpiryMs(token: string | null | undefined): number | null {
   if (!token) {
     return null;
@@ -38,12 +77,7 @@ export function parseJwtExpiryMs(token: string | null | undefined): number | nul
     if (!part) {
       return null;
     }
-    const padded = part.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((part.length + 3) % 4);
-    const atobFn = (globalThis as {atob?: (value: string) => string}).atob;
-    if (typeof atobFn !== 'function') {
-      return null;
-    }
-    const payload = JSON.parse(atobFn(padded));
+    const payload = JSON.parse(decodeBase64Url(part));
     return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
   } catch {
     return null;
