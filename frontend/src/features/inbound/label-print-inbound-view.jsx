@@ -87,6 +87,7 @@ export function LabelPrintInboundView({
 
   const [stage, setStage] = useState("list");
   const [openingDocument, setOpeningDocument] = useState(null);
+  const [openingDocumentItems, setOpeningDocumentItems] = useState(false);
   const [lineSearch, setLineSearch] = useState("");
 
   const materialsMap = useMemo(
@@ -218,7 +219,7 @@ export function LabelPrintInboundView({
   }, [selectedGoodsReceipt, openingDocument]);
 
   useEffect(() => {
-    if (stage !=="detail" || !activeDocument) {
+    if (stage !=="detail" || !activeDocument || openingDocumentItems || working === `goods-receipt-${activeDocument.id}`) {
       return;
     }
 
@@ -231,7 +232,7 @@ export function LabelPrintInboundView({
       onViewChange?.("list", null);
       onCloseDocument?.();
     }
-  }, [activeDocument, onCloseDocument, onViewChange, scopedPendingPrintItems, stage]);
+  }, [activeDocument, onCloseDocument, onViewChange, scopedPendingPrintItems, stage, openingDocumentItems, working]);
 
   function handleOpenPreview() {
     if (activeLineItem) {
@@ -244,6 +245,7 @@ export function LabelPrintInboundView({
     const document = resolveLabelPrintDocument(summary, goodsReceipts);
     setLineSearch("");
     setOpeningDocument(document);
+    setOpeningDocumentItems(true);
     setStage("detail");
     onViewChange?.("detail", document.document_no);
 
@@ -268,6 +270,8 @@ export function LabelPrintInboundView({
       setStage("list");
       setOpeningDocument(null);
       onViewChange?.("list", null);
+    } finally {
+      setOpeningDocumentItems(false);
     }
   }
 
@@ -295,7 +299,7 @@ export function LabelPrintInboundView({
   }
 
   if (stage ==="detail" && activeDocument) {
-    if (working === `goods-receipt-${activeDocument.id}`) {
+    if (openingDocumentItems || working === `goods-receipt-${activeDocument.id}`) {
       return <PageLoader />;
     }
     return (
