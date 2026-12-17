@@ -9,6 +9,7 @@ import {
 } from "@/components/layout/admin-ui"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { AppSelect } from "@/components/ui/select"
 import { Table } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toTitleCase } from "@/lib/title-case"
@@ -117,6 +118,15 @@ export function StatusFilterTabs({
   items: Array<{ id: string; label: string; count?: number }>
   className?: string
 }) {
+  const isNavigation = items.some((item) => ["operations", "reports", "inbound_logs", "outbound_logs"].includes(item.id));
+  if (!isNavigation) return (
+    <label className={cn("flex w-fit items-center gap-2 text-xs font-medium", className)}>
+      <span>Status</span>
+      <AppSelect value={value} onValueChange={onValueChange} className="h-9 min-w-44 text-sm">
+        {items.map((item) => <option key={item.id} value={item.id}>{item.label}{item.count !== undefined ? ` (${item.count})` : ""}</option>)}
+      </AppSelect>
+    </label>
+  );
   return (
     <WorkspaceTabs value={value} onValueChange={onValueChange} className={cn("w-full", className)}>
       <WorkspaceTabsList className="px-2">
@@ -237,6 +247,18 @@ export function AdminDataTable({
     const tbody = wrap.querySelector("tbody")
     if (!tbody) return
 
+    const serialColumn = Array.from(wrap.querySelectorAll("thead tr:not(.app-table-filter-row) th")).findIndex(
+      (cell) => /^sr\.?\s*no\.?$/i.test((cell.textContent || "").trim()),
+    );
+    const originalNumbers = new Map<HTMLElement, string>();
+    const numberVisibleRow = (row: HTMLTableRowElement, number: number) => {
+      if (serialColumn < 0 || activeFilterEntries.length === 0) return;
+      const cell = row.children[serialColumn] as HTMLElement | undefined;
+      if (!cell) return;
+      if (!originalNumbers.has(cell)) originalNumbers.set(cell, cell.textContent || "");
+      const next = String(number);
+      if (cell.textContent !== next) cell.textContent = next;
+    };
     const applyFilters = () => {
       const rows = Array.from(tbody.querySelectorAll(":scope > tr")) as HTMLTableRowElement[]
       let matchedCount = 0
@@ -262,7 +284,10 @@ export function AdminDataTable({
           return tokens.every((token) => cellText.includes(token))
         })
         row.style.display = matches ? "" : "none"
-        if (matches) matchedCount += 1
+        if (matches) {
+          matchedCount += 1;
+          numberVisibleRow(row, matchedCount);
+        }
       }
       setVisibleRowCount((prev) => (prev === matchedCount ? prev : matchedCount))
     }
@@ -272,6 +297,9 @@ export function AdminDataTable({
     observer.observe(tbody, { childList: true, subtree: true, characterData: true })
     return () => {
       observer.disconnect()
+      for (const [cell, original] of originalNumbers) {
+        if (cell.isConnected && cell.textContent !== original) cell.textContent = original;
+      }
     }
   }, [enableColumnFilters, activeFilterEntries, children])
 
@@ -329,7 +357,7 @@ export function AdminDataTable({
         return
       }
       const row = target.closest("tr") as HTMLTableRowElement | null
-      if (!row || row.parentElement !== tbody) return
+      if (!row || row.parentElement !== tbody || row.dataset.disableRowOpen === "true") return
       if (row.children.length === 1 && (row.children[0] as HTMLTableCellElement).colSpan > 1) return
 
       const headerRow = thead.querySelector("tr:not(.app-table-filter-row)")
@@ -527,7 +555,12 @@ export function AdminDataTable({
             <tr className="app-table-filter-row border-b border-border/60 bg-muted/20">
               {columns.map((col, idx) => (
                 <th key={idx} className="px-2 py-1.5 font-normal normal-case tracking-normal">
-                  {col.filterable ? (
+                  {col.filterable && /^status$/i.test(col.label.trim()) ? (
+                    <AppSelect value={columnFilters[idx] || ""} onValueChange={(value) => setColumnFilters((prev) => ({ ...prev, [idx]: value }))} className="h-8 min-w-36 text-xs">
+                      <option value="">All Statuses</option>
+                      {Array.from(new Set(Array.from(tbodyEl?.querySelectorAll(":scope > tr") || []).filter((row) => row.children.length > 1).map((row) => (row.children[idx]?.textContent || "").trim()).filter(Boolean))).sort().map((status) => <option key={status} value={status}>{status}</option>)}
+                    </AppSelect>
+                  ) : col.filterable ? (
                     <Input
                       type="text"
                       value={columnFilters[idx] || ""}

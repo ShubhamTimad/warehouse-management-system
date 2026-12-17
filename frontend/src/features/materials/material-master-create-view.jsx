@@ -390,7 +390,7 @@ export function MaterialMasterCreateView({
     <div className="flex w-full min-h-0 flex-1 flex-col gap-4 pb-8">
       {/* Page title and Back navigation */}
       <div className="flex items-center justify-between gap-4 pt-1">
-        <h1 className="text-xl font-bold tracking-tight text-slate-900">
+        <h1 className="app-page-heading tracking-tight text-slate-900">
           {title}
         </h1>
         <DetailBackButton onClick={onBack} />

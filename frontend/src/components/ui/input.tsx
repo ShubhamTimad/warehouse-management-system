@@ -5,7 +5,10 @@ import { cn } from "@/lib/utils"
 
 const PICKER_TYPES = new Set(["date", "datetime-local", "month", "week", "time"])
 
-function Input({ className, type, onClick, placeholder, ...props }: React.ComponentProps<"input">) {
+function Input({ className, type, onClick, onChange, max, pastDatesOnly = false, placeholder, ...props }: React.ComponentProps<"input"> & { pastDatesOnly?: boolean }) {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const dateMax = type === "date" && pastDatesOnly ? (max && String(max) < today ? max : today) : max;
   const formattedPlaceholder =
     typeof placeholder === "string" && placeholder.trim()
       ? toTitleCase(placeholder)
@@ -33,6 +36,14 @@ function Input({ className, type, onClick, placeholder, ...props }: React.Compon
         }
       }}
       {...props}
+      max={dateMax}
+      onChange={(event) => {
+        if (type === "date" && pastDatesOnly && event.target.value && event.target.value > String(dateMax)) {
+          event.target.value = String(props.value ?? "");
+          return;
+        }
+        onChange?.(event);
+      }}
     />
   )
 }

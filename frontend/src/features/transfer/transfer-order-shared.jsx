@@ -1,6 +1,6 @@
 import { groupTransferOrderLines, selectableTransferMaterials } from "./transfer-selection";
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Send, Trash2, XCircle } from "lucide-react";
+import { Plus, Send, Trash2, X, XCircle } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -244,16 +244,15 @@ export function TransferOrderBinGroups({ items, stockState, routeReady, busy, on
     const indexes = new Set(group.entries.map(entry => entry.index));
     const used = new Set(group.entries.map(entry => entry.item.material_code).filter(Boolean));
     const canAdd = group.binCode && stockState.rows.some(row => row.bin_code === group.binCode && !used.has(row.material_code));
-    return <div key={group.key} className="space-y-4 rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-      <div className="flex items-center justify-between border-b border-border/60 pb-3">
-        <span className="rounded-md bg-muted px-2.5 py-1 text-xs font-semibold">Line #{groupIndex + 1}{group.binCode ? ` · ${group.binCode}` : ""}</span>
-        <Button type="button" variant="ghost" size="icon" disabled={busy || !routeReady} aria-label={`Delete bin line ${groupIndex + 1}`} onClick={() => { const next = items.filter((_, i) => !indexes.has(i)); onChange(next.length ? next : [blankTransferOrderLine()]); }}><Trash2 className="size-4" /></Button>
-      </div>
-      <div className="max-w-md"><MasterField label="Source Bin" required>
+    return <div key={group.key} className="relative space-y-4 rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
+      <div className="flex items-end gap-3 pr-8"><div className="min-w-0 w-full max-w-md"><MasterField label="Source Bin" required>
         <SearchableSelect value={group.binCode} options={binOptions} disabled={busy || !routeReady || stockState.loading} placeholder={routeReady ? "Select source bin" : "Complete Step 1 details first"} onChange={value => onChange(items.map((item, index) => indexes.has(index) ? { ...blankTransferOrderLine(), source_bin_code: value } : item))} />
       </MasterField></div>
-      <div className="space-y-3">{group.entries.map(({ item, index }) => <TransferOrderLineRow key={index} index={index} line={item} allLines={items} stockState={stockState} warehouseSelected={routeReady} routeReady={routeReady} showDestinationBin={showDestinationBin} destLocationSelected={destLocationSelected} destBinOptions={destBinOptions} multiSource embedded canRemove={group.entries.length > 1} busy={busy} onChange={patch => onChange(items.map((row, i) => i === index ? { ...row, ...patch } : row))} onRemove={() => onChange(items.filter((_, i) => i !== index))} />)}</div>
-      <Button type="button" variant="outline" size="sm" disabled={busy || !routeReady || stockState.loading || !canAdd || items.length >= 200 || group.entries.some(entry => !entry.item.material_code)} onClick={() => onChange([...items, { ...blankTransferOrderLine(), source_bin_code: group.binCode }])}><Plus className="size-4" />Add Material in This Bin</Button>
+        <Button type="button" variant="ghost" size="icon" className="absolute right-3 top-3" disabled={busy || !routeReady} aria-label={`Remove bin line ${groupIndex + 1}`} onClick={() => { const next = items.filter((_, i) => !indexes.has(i)); onChange(next.length ? next : [blankTransferOrderLine()]); }}><X className="size-4" /></Button>
+      </div>
+      <div className="space-y-3">{group.entries.map(({ item, index }) => <TransferOrderLineRow key={index} index={index} line={item} allLines={items} stockState={stockState} warehouseSelected={routeReady} routeReady={routeReady} showDestinationBin={showDestinationBin} destLocationSelected={destLocationSelected} destBinOptions={destBinOptions} multiSource embedded onAddMaterial={index === group.entries[group.entries.length - 1].index ? () => onChange([...items, { ...blankTransferOrderLine(), source_bin_code: group.binCode }]) : undefined} addMaterialDisabled={busy || !routeReady || stockState.loading || !canAdd || items.length >= 200 || group.entries.some(entry => !entry.item.material_code)} canRemove={group.entries.length > 1} busy={busy} onChange={patch => onChange(items.map((row, i) => i === index ? { ...row, ...patch } : row))} onRemove={() => onChange(items.filter((_, i) => i !== index))} />)}</div>
+
+
     </div>;
   })}</div>;
 }
@@ -274,6 +273,8 @@ export function TransferOrderLineRow({
   busy,
   onChange,
   onRemove,
+  onAddMaterial,
+  addMaterialDisabled = false,
 }) {
   const bins = useMemo(
     () => [...new Set(stockState.rows.map((row) => row.bin_code))],
@@ -408,7 +409,7 @@ export function TransferOrderLineRow({
               Available: {selectedMaterial.available_quantity} {selectedMaterial.uom}
             </AdminPillBadge>
           ) : null}
-          className={embedded ? (showDestinationBin ? "md:col-span-5" : "md:col-span-7") : showDestinationBin ? "md:col-span-3" : "md:col-span-5"}
+          className={embedded ? (showDestinationBin ? (onAddMaterial ? "md:col-span-4" : "md:col-span-5") : (onAddMaterial ? "md:col-span-6" : "md:col-span-7")) : showDestinationBin ? "md:col-span-3" : "md:col-span-5"}
         >
           <SearchableSelect
             value={line.material_code}
@@ -501,18 +502,24 @@ export function TransferOrderLineRow({
         <MasterField
           label="UOM"
           required
-          className={showDestinationBin ? "md:col-span-1" : "md:col-span-2"}
+          className={onAddMaterial ? (showDestinationBin ? "md:col-span-3" : "md:col-span-4") : showDestinationBin ? "md:col-span-1" : "md:col-span-2"}
         >
+          <div className="flex items-center gap-2">
           <Input
             required
             readOnly
             value={line.uom}
             placeholder="—"
-            className="h-9 bg-muted/40 text-sm font-medium text-black dark:text-white"
+            className={cn("h-9 min-w-0 bg-muted/40 text-sm font-medium text-black dark:text-white", onAddMaterial && "w-20 shrink-0")}
           />
+          {onAddMaterial ? <>
+            <Button type="button" variant="outline" size="sm" disabled={addMaterialDisabled} onClick={onAddMaterial}><Plus className="size-4" />Add Material</Button>
+            <Button type="button" variant="ghost" size="icon" disabled={!canRemove || busy} onClick={onRemove} aria-label={`Remove material ${line.material_code || index + 1}`} title="Remove Material"><Trash2 className="size-4" /></Button>
+          </> : null}
+          </div>
         </MasterField>
-        {embedded ? (
-          <div className="flex h-9 items-center justify-end self-end md:col-span-1">
+        {embedded && !onAddMaterial ? (
+          <div className={cn("flex min-h-9 flex-wrap items-center justify-end gap-1 self-end", onAddMaterial ? "md:col-span-2" : "md:col-span-1")}>
             <Button type="button" variant="ghost" size="icon" disabled={!canRemove || busy} onClick={onRemove} aria-label={`Remove material ${line.material_code || index + 1}`} title="Remove Material" className="size-9 text-foreground hover:bg-rose-50 hover:text-rose-600">
               <Trash2 className="size-4" />
             </Button>

@@ -1,3 +1,6 @@
+import { LabelReceiptList } from "./label-receipt-list";
+import { labelService } from "@/services/labelService";
+import { toast } from "sonner";
 import { groupReprintMaterials, groupReprintReceipts, reprintReceiptKey, reprintMaterialKey } from "./reprint-material-groups";
 import { AppSelect } from "@/components/ui/select";
 import { useEffect, useMemo, useState } from"react";
@@ -68,6 +71,7 @@ function matchesLabelSearch(label, query) {
 export function LabelReprintInboundView({
   loading = false,
   onSearchQueue,
+  onLoadReceiptLabels,
   labels,
   selectedLabel,
   reprintCopies,
@@ -87,6 +91,7 @@ export function LabelReprintInboundView({
   onViewChange,
 }) {
   const [search, setSearch] = useState("");
+  const [openingReceipt, setOpeningReceipt] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -324,130 +329,14 @@ export function LabelReprintInboundView({
     );
   }
 
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <AdminDataTable
-        className="min-h-[20rem] flex-1"
-        contentClassName="flex min-h-0 flex-1 flex-col"
-      >
-        <InboundListToolbar
-          search={search}
-          onSearchChange={(value) => { setSearch(value); onSearchQueue?.(value); }}
-          filteredCount={materialGroups.length}
-          totalCount={materialGroups.length}
-          placeholder="Search by GR No., Material Code, Material Description, SR No. / Batch No..."
-          onExport={exportList}
-        />
-
-        <Table>
-          <TableHeader>
-            <AdminTableHeaderRow>
-              <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
-              <AdminTableHeadCell>GR No.</AdminTableHeadCell>
-              {/* <AdminTableHeadCell>Material Code</AdminTableHeadCell> */}
-              <AdminTableHeadCell>Materials</AdminTableHeadCell>
-              <AdminTableHeadCell>SR No. / Batch No.</AdminTableHeadCell>
-              <AdminTableHeadCell className="!text-left">
-                Printed
-              </AdminTableHeadCell>
-              <AdminTableHeadCell>Status</AdminTableHeadCell>
-              <AdminTableHeadCell>Action</AdminTableHeadCell>
-            </AdminTableHeaderRow>
-          </TableHeader>
-          <TableBody>
-            {loading ? (
-              <AdminTableEmptyRow colSpan={7}>
-                <PageLoader className="min-h-32" />
-              </AdminTableEmptyRow>
-            ) : filteredLabels.length ? (
-              paginatedLabels.map((label, idx) => (
-                <AdminTableBodyRow
-                  key={label.groupKey}
-                  interactive={false}
-                  className="label-reprint-list-row"
-                >
-                  <AdminTableCell className={cn(inboundCompactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
-                    {(page - 1) * pageSize + idx + 1}
-                  </AdminTableCell>
-                  <AdminTableCell className={inboundCompactCellClass}>
-                    {label.document_no ?? "—"}
-                  </AdminTableCell>
-                  {/* Material column hidden.
-<AdminTableCell className={inboundCompactCellClass}>
-                    {(() => {
-                      const codes = [...new Set(label.labels.map((entry) => entry.material_code).filter(Boolean))];
-                      if (codes.length <= 1) return codes[0] || "—";
-                      return (
-                        <details className="group/materials" onClick={(event) => event.stopPropagation()}>
-                          <summary className="flex cursor-pointer list-none items-center gap-2 text-xs [&::-webkit-details-marker]:hidden">
-                            <span>{codes[0]}</span>
-                            <span className="text-primary hover:underline">
-                              <span className="group-open/materials:hidden">+{codes.length - 1} View</span>
-                              <span className="hidden group-open/materials:inline">Hide</span>
-                            </span>
-                          </summary>
-                          <ol aria-label="Material codes" className="mt-2 max-h-[calc(4.5rem+1px)] list-inside list-decimal overflow-y-auto overscroll-contain border-t border-dashed border-border text-xs font-normal [&>li]:h-6 [&>li]:leading-6">
-                            {codes.map((code) => <li key={code}>{code}</li>)}
-                          </ol>
-                        </details>
-                      );
-                    })()}
-                  </AdminTableCell>
-*/}
-                  <AdminTableCell className={inboundCompactCellClass}>
-                    {new Set(label.labels.map((entry) => entry.material_code)).size} Material
-                  </AdminTableCell>
-                  <AdminTableCell className={inboundCompactCellClass}>
-                    Select in details
-                  </AdminTableCell>
-                  <AdminTableCell className={cn(inboundCompactCellClass, "tabular-nums")}>
-                    {label.labels.reduce((total, entry) => total + Number(entry.print_count || 0), 0)}
-                  </AdminTableCell>
-                  <AdminTableCell className={inboundCompactCellClass}>
-                    <AdminPillBadge
-                      tone={label.status === "ACTIVE" ? "success" : "neutral"}
-                    >
-                      {label.status}
-                    </AdminPillBadge>
-                  </AdminTableCell>
-                  <AdminTableCell
-                    className={cn(
-                      inboundCompactCellClass, "w-16",
-                    )}
-                  >
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      className="h-7 text-xs"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openLabel(label);
-                      }}
-                    >
-                      Details
-                    </Button>
-                  </AdminTableCell>
-                </AdminTableBodyRow>
-              ))
-            ) : (
-              <AdminTableEmptyRow colSpan={7}>
-                {labels.length
-                  ?"No matching printed labels."
-                  :"No printed labels are available for reprint."}
-              </AdminTableEmptyRow>
-            )}
-          </TableBody>
-        </Table>
-        <AdminTablePagination
-          page={page}
-          totalPages={totalPages}
-          total={materialGroups.length}
-          pageSize={pageSize}
-          onPageChange={setPage}
-          onPageSizeChange={setPageSize}
-        />
-      </AdminDataTable>
-    </div>
-  );
+  return <LabelReceiptList mode="reprint" opening={openingReceipt} onOpen={async (row) => {
+    setOpeningReceipt(true);
+    try {
+      const receiptLabels = await labelService.getLabelsByDocument(row.document_id);
+      if (!receiptLabels.length) { toast.error("No labels are available for this receipt."); return; }
+      onLoadReceiptLabels?.(receiptLabels);
+      openLabel(receiptLabels[0]);
+    } catch { toast.error("Unable to load receipt labels."); }
+    finally { setOpeningReceipt(false); }
+  }} />;
 }

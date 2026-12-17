@@ -2861,7 +2861,10 @@ class WarehouseOpsService:
         last_printed_col = func.max(func.coalesce(WarehouseLabel.last_printed_at, WarehouseLabel.created_at))
         is_desc = (sort_order or "").strip().lower() == "desc"
         sort_key = (sort_by or "").strip().lower()
-        if sort_key in {"gr_no", "document_no"}:
+        if sort_key == "created_at":
+            created_col = func.max(WarehouseDocument.created_at)
+            stmt = stmt.order_by(created_col.desc() if is_desc else created_col.asc(), WarehouseDocument.id.desc())
+        elif sort_key in {"gr_no", "document_no"}:
             order_col = WarehouseDocument.document_no.desc() if is_desc else WarehouseDocument.document_no.asc()
             stmt = stmt.order_by(order_col, last_printed_col.desc())
         elif sort_key == "material":
@@ -3805,7 +3808,10 @@ class WarehouseOpsService:
 
         is_desc = (sort_order or "").strip().lower() == "desc"
         sort_key = (sort_by or "").strip().lower()
-        if sort_key in {"gr_no", "document_no"}:
+        if sort_key == "created_at":
+            created_col = WarehouseDocument.created_at
+            stmt = stmt.order_by(created_col.desc() if is_desc else created_col.asc(), WarehouseDocument.id.desc())
+        elif sort_key in {"gr_no", "document_no"}:
             order_col = WarehouseDocument.document_no.desc() if is_desc else WarehouseDocument.document_no.asc()
             stmt = stmt.order_by(order_col, WarehouseDocument.created_at.desc())
         elif sort_key == "material":

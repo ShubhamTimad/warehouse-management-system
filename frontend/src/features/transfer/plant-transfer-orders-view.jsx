@@ -394,7 +394,6 @@ export function PlantTransferOrdersView({
                     Plant & Warehouse Selection
                   </h4>
                 </div>
-                <AdminPillBadge tone="success">Plant to Plant</AdminPillBadge>
               </div>
 
               <MasterFormGrid className="lg:grid-cols-3">
@@ -528,11 +527,7 @@ export function PlantTransferOrdersView({
                     Line
                   </AdminPillBadge>
                 </div>
-                {!isRouteReady ? (
-                  <p className="text-xs font-medium text-muted-foreground">
-                    Fill mandatory Transfer Route &amp; Details fields above to unlock
-                  </p>
-                ) : activeStock.error ? (
+                {isRouteReady && activeStock.error ? (
                   <p role="alert" className="text-xs font-medium text-rose-600">
                     {activeStock.error}
                   </p>

@@ -398,6 +398,7 @@ function ChartDateRangeControls({ fromDate, toDate, onFromChange, onToChange }) 
         From
         <Input
           type="date"
+                  pastDatesOnly
           value={fromDate}
           max={toDate || undefined}
           onChange={(event) => onFromChange(event.target.value)}
@@ -408,6 +409,7 @@ function ChartDateRangeControls({ fromDate, toDate, onFromChange, onToChange }) 
         To
         <Input
           type="date"
+                  pastDatesOnly
           value={toDate}
           min={fromDate || undefined}
           onChange={(event) => onToChange(event.target.value)}
@@ -651,7 +653,7 @@ export function IssuedAndReservationChart({
       ? "Return"
       : hoveredSegment === "issue"
         ? "Issue"
-        : "Total Ops";
+        : "Total Operation";
 
   return (
     <SemiCircleGaugeCard
