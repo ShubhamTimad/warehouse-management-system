@@ -25,6 +25,7 @@ import {
   buildLabelQrPayloadFromLabel,
   formatLabelSizeLabel,
   isItemSerialManaged,
+  resolveLabelBarcodeValue,
   LABEL_SIZE_OPTIONS,
   LABEL_SIZE_STORAGE_KEY,
   PRINTER_NAME_STORAGE_KEY,
@@ -187,9 +188,21 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
     if (!label || !isSerialManaged) {
       return [];
     }
-    return label.document_item_id
+    const siblings = label.document_item_id
       ? lines.filter(line => line.document_item_id === label.document_item_id)
       : [label];
+    return [...siblings].sort((left, right) => {
+      const leftSerial = String(
+        left.serial_number || left.serial_no || left.label_no || '',
+      ).trim();
+      const rightSerial = String(
+        right.serial_number || right.serial_no || right.label_no || '',
+      ).trim();
+      return leftSerial.localeCompare(rightSerial, undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      });
+    });
   }, [label, isSerialManaged, lines]);
 
   useEffect(() => {
@@ -263,7 +276,10 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
           labelRef: 'Label 1 of 1',
           quantity: label.quantity,
           serialNumber: label.serial_number || label.serial_no || null,
-          barcodeValue: label.barcode_value || label.label_no,
+          barcodeValue:
+            resolveLabelBarcodeValue(label) ||
+            label.barcode_value ||
+            label.label_no,
           labelNo: label.label_no,
           qrPayload,
         },
@@ -278,7 +294,10 @@ export default function ReprintDetailScreen({ navigation, route }: any) {
       labelRef: `Label ${index + 1} of ${serialsToPreview.length}`,
       quantity: entry.quantity,
       serialNumber: entry.serial_number || entry.serial_no || null,
-      barcodeValue: entry.barcode_value || entry.label_no,
+      barcodeValue:
+        resolveLabelBarcodeValue(entry) ||
+        entry.barcode_value ||
+        entry.label_no,
       labelNo: entry.label_no,
       qrPayload: buildLabelQrPayloadFromLabel(entry),
     }));

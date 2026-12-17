@@ -88,6 +88,83 @@ export function isItemSerialManaged(
   );
 }
 
+export function isItemBatchManaged(
+  item?: PendingLabelPrintItem | WarehouseLabelItem | any,
+): boolean {
+  if (!item || isItemSerialManaged(item)) {
+    return false;
+  }
+  return Boolean(
+    item.is_batch_managed ||
+      item.isBatchManaged ||
+      item.batch_code ||
+      item.batchCode ||
+      item.tracking_type === 'BATCH',
+  );
+}
+
+/** Unique identifier shown on the label: serial → batch → material code (standard). */
+export function resolveLabelUniqueCode(item?: {
+  material_code?: string | null;
+  materialCode?: string | null;
+  serial_number?: string | null;
+  serialNumber?: string | null;
+  serial_no?: string | null;
+  batch_code?: string | null;
+  batchCode?: string | null;
+  is_serial_managed?: boolean;
+  is_batch_managed?: boolean;
+  tracking_type?: string | null;
+}): {label: string; value: string} {
+  if (!item) {
+    return {label: 'MATERIAL CODE', value: '-'};
+  }
+  const materialCode = String(
+    item.material_code || item.materialCode || '',
+  ).trim();
+  const serial = String(
+    item.serial_number || item.serialNumber || item.serial_no || '',
+  ).trim();
+  const batch = String(item.batch_code || item.batchCode || '').trim();
+
+  if (isItemSerialManaged(item) && serial) {
+    return {label: 'SERIAL NO.', value: serial};
+  }
+  if (isItemBatchManaged(item) && batch) {
+    return {label: 'BATCH CODE', value: batch};
+  }
+  return {label: 'MATERIAL CODE', value: materialCode || '-'};
+}
+
+/**
+ * Barcode payload aligned with web LabelBarcodePreview:
+ * - Serial: SERIAL NO.: <serial>
+ * - Batch / Standard: MATERIAL CODE: <material_code>
+ */
+export function resolveLabelBarcodeValue(item?: {
+  material_code?: string | null;
+  materialCode?: string | null;
+  serial_number?: string | null;
+  serialNumber?: string | null;
+  serial_no?: string | null;
+  is_serial_managed?: boolean;
+  tracking_type?: string | null;
+}): string {
+  if (!item) {
+    return '';
+  }
+  const serial = String(
+    item.serial_number || item.serialNumber || item.serial_no || '',
+  ).trim();
+  if (isItemSerialManaged(item) && serial) {
+    return `SERIAL NO.: ${serial}`;
+  }
+  const materialCode = String(
+    item.material_code || item.materialCode || '',
+  ).trim();
+  return materialCode ? `MATERIAL CODE: ${materialCode}` : '';
+}
+
 export function formatLabelQuantity(
   quantity: number | string | null | undefined,
   uom: string,
@@ -253,7 +330,7 @@ export function previewEntryToSlide(entry: PendingPrintPreviewEntry): PreviewLab
     labelRef: `${unit} ${entry.label_index} of ${entry.label_total}`,
     quantity: entry.quantity,
     serialNumber: entry.serial_number ?? null,
-    barcodeValue: entry.barcode_value ?? null,
+    barcodeValue: resolveLabelBarcodeValue(entry) || entry.barcode_value || null,
     qrPayload: entry.qrcode_value,
   };
 }

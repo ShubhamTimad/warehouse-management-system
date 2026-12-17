@@ -140,6 +140,16 @@ def _build_label_payload(
         batch_code=batch_code,
         timestamp=timestamp,
     )
+    # Unique barcode value:
+    # - Serial-managed: SERIAL NO.: <serial>
+    # - Batch / Standard: MATERIAL CODE: <material_code>
+    if serial_no and str(serial_no).strip():
+        barcode_value = f"SERIAL NO.: {str(serial_no).strip()}"
+    elif material_code and str(material_code).strip():
+        barcode_value = f"MATERIAL CODE: {str(material_code).strip()}"
+    else:
+        barcode_value = label_no.strip().upper()
+
     return {
         "label_no": label_no,
         "document_no": document_no,
@@ -153,7 +163,7 @@ def _build_label_payload(
         "print_format": settings.print_format,
         "label_width_mm": settings.label_width_mm,
         "label_height_mm": settings.label_height_mm,
-        "barcode_value": label_no.strip().upper(),
+        "barcode_value": barcode_value,
         "qr_value": qr_value,
     }
 

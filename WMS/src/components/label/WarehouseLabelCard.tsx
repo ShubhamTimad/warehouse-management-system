@@ -5,6 +5,8 @@ import { LabelQrPreview } from './LabelQrPreview';
 import {
   formatLabelQuantity,
   isItemSerialManaged,
+  resolveLabelBarcodeValue,
+  resolveLabelUniqueCode,
   type LabelSizeKey,
 } from '../../utils/label-print';
 
@@ -73,7 +75,7 @@ export function WarehouseLabelCard({
   uom,
   serialNumber,
   batchCode,
-  suNo,
+  suNo: _suNo,
   qrPayload,
   barcodeValue,
   labelNo,
@@ -82,7 +84,6 @@ export function WarehouseLabelCard({
   labelSize = 'large',
 }: WarehouseLabelCardProps) {
   const isBarcode = codeFormat === 'BARCODE';
-  const effectiveBarcodeValue = barcodeValue || labelNo || serialNumber || batchCode || materialCode;
   const isSerial =
     propIsSerial ??
     isItemSerialManaged({
@@ -90,13 +91,25 @@ export function WarehouseLabelCard({
       serial_number: serialNumber,
       is_serial_managed: propIsSerial,
     });
+  const uniqueCode = resolveLabelUniqueCode({
+    material_code: materialCode,
+    serial_number: serialNumber,
+    batch_code: batchCode,
+    is_serial_managed: isSerial,
+  });
+  const effectiveBarcodeValue =
+    resolveLabelBarcodeValue({
+      material_code: materialCode,
+      serial_number: serialNumber,
+      is_serial_managed: isSerial,
+    }) ||
+    barcodeValue ||
+    labelNo ||
+    materialCode;
 
   const layout = SIZE_LAYOUT[labelSize] ?? SIZE_LAYOUT.large;
   const displayQuantity = isSerial ? 1 : quantity;
   const quantityFormatted = formatLabelQuantity(displayQuantity, uom);
-  const displaySerialOrBatch = isSerial
-    ? serialNumber || 'SN-000237'
-    : batchCode || suNo || '-';
 
   if (layout.qrOnly) {
     return (
@@ -114,10 +127,10 @@ export function WarehouseLabelCard({
           <LabelQrPreview value={qrPayload} size={layout.qrSize} />
         )}
         <Text style={[styles.fieldLabel, { marginTop: 6 }]}>
-          {isSerial ? 'SERIAL NO.' : 'BATCH CODE'}
+          {uniqueCode.label}
         </Text>
         <Text style={styles.microValueText} numberOfLines={1}>
-          {displaySerialOrBatch}
+          {uniqueCode.value}
         </Text>
       </View>
     );
@@ -164,10 +177,10 @@ export function WarehouseLabelCard({
           ) : (
             <>
               <Text style={[styles.fieldLabel, { marginTop: 12 }]}>
-                {isSerial ? 'SERIAL NO.' : 'BATCH CODE'}
+                {uniqueCode.label}
               </Text>
               <Text style={styles.materialDescText} numberOfLines={1}>
-                {displaySerialOrBatch}
+                {uniqueCode.value}
               </Text>
             </>
           )}
@@ -177,11 +190,9 @@ export function WarehouseLabelCard({
       {layout.showQuantity ? (
         <View style={styles.bottomSection}>
           <View style={styles.bottomFullCol}>
-            <Text style={styles.fieldLabel}>
-              {isSerial ? 'SERIAL NO.' : 'BATCH CODE'}
-            </Text>
+            <Text style={styles.fieldLabel}>{uniqueCode.label}</Text>
             <Text style={styles.bottomValueText} numberOfLines={1}>
-              {displaySerialOrBatch}
+              {uniqueCode.value}
             </Text>
           </View>
         </View>
