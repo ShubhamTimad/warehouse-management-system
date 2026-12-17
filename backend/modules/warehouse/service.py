@@ -2871,7 +2871,10 @@ class WarehouseOpsService:
             order_col = Supplier.supplier_code.desc() if is_desc else Supplier.supplier_code.asc()
             stmt = stmt.order_by(order_col, last_printed_col.desc())
         else:
-            stmt = stmt.order_by(last_printed_col.desc())
+            # Default / created_at / date: newest by last printed (or created) first
+            date_desc = (sort_order or "desc").strip().lower() != "asc"
+            order_col = last_printed_col.desc() if date_desc else last_printed_col.asc()
+            stmt = stmt.order_by(order_col)
 
         rows = self._db.execute(stmt.offset(offset).limit(limit)).all()
         return [
@@ -3815,7 +3818,10 @@ class WarehouseOpsService:
             order_col = Supplier.supplier_code.desc() if is_desc else Supplier.supplier_code.asc()
             stmt = stmt.order_by(order_col, WarehouseDocument.created_at.desc())
         else:
-            stmt = stmt.order_by(WarehouseDocument.created_at.desc())
+            # Default / created_at / date: newest GR first (desc unless sort_order=asc)
+            date_desc = (sort_order or "desc").strip().lower() != "asc"
+            order_col = WarehouseDocument.created_at.desc() if date_desc else WarehouseDocument.created_at.asc()
+            stmt = stmt.order_by(order_col)
 
         rows = self._db.execute(stmt.offset(offset).limit(limit)).all()
         doc_ids = {row.document_id for row in rows}

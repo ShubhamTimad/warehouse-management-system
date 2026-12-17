@@ -23,11 +23,11 @@ import {
 } from '../../components/common/ListViewSettingsModal';
 import { Colors } from '../../constants';
 
-type PrintSortBy = 'gr_no' | 'supplier';
+type PrintSortBy = 'created_at' | 'gr_no' | 'supplier';
 
 const DEFAULT_SETTINGS: ListViewSettings<PrintSortBy> = {
   sortOrder: 'desc',
-  sortBy: 'gr_no',
+  sortBy: 'created_at',
   material: null,
   supplier: null,
   dateFrom: '',
@@ -35,6 +35,7 @@ const DEFAULT_SETTINGS: ListViewSettings<PrintSortBy> = {
 };
 
 const SORT_OPTIONS: SortOption<PrintSortBy>[] = [
+  { value: 'created_at', label: 'Date' },
   { value: 'gr_no', label: 'GR No' },
   { value: 'supplier', label: 'Supplier-Supplier Name' },
 ];
