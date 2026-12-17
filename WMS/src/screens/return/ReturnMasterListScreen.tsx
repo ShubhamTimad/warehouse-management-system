@@ -32,17 +32,18 @@ import {
 import { Colors } from '../../constants';
 
 type SourceMaster = WarehouseOrder | WarehouseReservation;
-type ReturnSortBy = 'reservation_number';
+type ReturnSortBy = 'created_at' | 'reservation_number';
 
 const DEFAULT_SETTINGS: ListViewSettings<ReturnSortBy> = {
-  sortOrder: 'asc',
-  sortBy: 'reservation_number',
+  sortOrder: 'desc',
+  sortBy: 'created_at',
   material: null,
   dateFrom: '',
   dateTo: '',
 };
 
 const SORT_OPTIONS: SortOption<ReturnSortBy>[] = [
+  { value: 'created_at', label: 'Date' },
   { value: 'reservation_number', label: 'Reservation No' },
 ];
 
