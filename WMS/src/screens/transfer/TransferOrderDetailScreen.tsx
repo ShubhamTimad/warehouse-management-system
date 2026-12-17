@@ -396,11 +396,18 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
 
   const activeRouteGroup = useMemo(() => {
     if (!activeLine) return null;
+    const activeKey = routeKey(activeLine, orderType);
+    // Prefer open group that still contains this line; if the line was just
+    // saved (open qty 0), match the same source-bin route so remaining
+    // materials in WH/Plant stay scannable.
     return (
-      routeGroups.find(group => group.lines.some(line => line.id === activeLine.id)) ||
+      routeGroups.find(group =>
+        group.lines.some(line => line.id === activeLine.id),
+      ) ||
+      routeGroups.find(group => group.key === activeKey) ||
       null
     );
-  }, [activeLine, routeGroups]);
+  }, [activeLine, routeGroups, orderType]);
 
   /** Keep last selection visible after its open qty hits 0 (all done / group complete). */
   const displayRouteGroup = useMemo(() => {
@@ -410,11 +417,26 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       allRouteGroups.find(group =>
         group.lines.some(line => line.id === activeLine.id),
       ) ||
+      allRouteGroups.find(
+        group => group.key === routeKey(activeLine, orderType),
+      ) ||
       null
     );
-  }, [activeLine, activeRouteGroup, allRouteGroups]);
+  }, [activeLine, activeRouteGroup, allRouteGroups, orderType]);
 
-  const routeGroupLines = activeRouteGroup?.lines || (activeLine ? [activeLine] : []);
+  // Open lines only — never fall back to a completed active line (that closed
+  // Material after the first WH/Plant auto-save).
+  const routeGroupLines = activeRouteGroup?.lines || [];
+  const activeRouteKey = activeLine ? routeKey(activeLine, orderType) : '';
+  /** True when this source-bin route has no open lines left (all saved). */
+  const routeFullySaved =
+    Boolean(activeRouteKey) &&
+    !routeGroups.some(group => group.key === activeRouteKey) &&
+    allRouteGroups.some(
+      group =>
+        group.key === activeRouteKey &&
+        group.lines.every(line => lineOpenScanQuantity(line) <= 0),
+    );
 
   const openLineIdsKey = routeGroupLines.map(line => line.id).join('|');
   const openLineIdSet = useMemo(
@@ -481,9 +503,10 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     pendingScans.length > 0 &&
     routeGroupLines.every(line => lineOpenScanQuantity(line) <= 0);
   const materialsComplete =
-    routeGroupLines.length > 0 &&
-    (activeGroupPicks.length === routeGroupLines.length ||
-      groupCoveredByPending);
+    routeFullySaved ||
+    (routeGroupLines.length > 0 &&
+      (activeGroupPicks.length === routeGroupLines.length ||
+        groupCoveredByPending));
   // Keep Material field open so more serials can be scanned in the same box.
   const canScanMoreSerials = useMemo(() => {
     if (!usesInlineSerialFlow) return false;
@@ -837,20 +860,33 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
   );
 
   const selectNextOpenLine = useCallback(
-    (detail: TransferOrder, currentLineIds: string[] = []) => {
+    (
+      detail: TransferOrder,
+      currentLineIds: string[] = [],
+      preferredRouteKey?: string,
+    ) => {
+      const transferType: TransferOrderType =
+        detail.transfer_type || orderType;
       const openLines = (detail.items || []).filter(
         item => lineOpenScanQuantity(item) > 0,
       );
       if (!openLines.length) {
         return;
       }
+      // Stay on the same source-bin route when possible (WH/Plant multi-material).
+      const sameRoute = preferredRouteKey
+        ? openLines.filter(
+            item => routeKey(item, transferType) === preferredRouteKey,
+          )
+        : [];
+      const pool = sameRoute.length > 0 ? sameRoute : openLines;
       const next =
-        openLines.find(item => !currentLineIds.includes(item.id)) || openLines[0];
+        pool.find(item => !currentLineIds.includes(item.id)) || pool[0];
       if (next?.id) {
         setActiveLineId(next.id);
       }
     },
-    [],
+    [orderType],
   );
 
   const filteredRouteGroups = useMemo(() => {
@@ -1681,6 +1717,16 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             setGroupPicks(prev =>
               prev.filter(pick => !savedLineIds.includes(pick.lineId)),
             );
+            // Advance to next open material on the same source-bin route so
+            // Material stays editable after auto-save (multi-material WH/Plant).
+            const preferredKey =
+              activeRouteKey ||
+              (validatedSourceBin
+                ? String(validatedSourceBin).trim().toUpperCase() || '—'
+                : undefined);
+            selectNextOpenLine(updated, savedLineIds, preferredKey);
+            setMaterialInput('');
+            setActiveSerialLineId(null);
           }
         }
         return true;
@@ -1716,6 +1762,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
       resetScanState,
       selectNextOpenLine,
       load,
+      activeRouteKey,
     ],
   );
 
