@@ -905,7 +905,7 @@ export function IntegrationSection({ mode = "logs" }) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200 pb-3">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">System Integration</h1>
+            <h1 className="app-page-heading tracking-tight text-slate-900">System Integration</h1>
           </div>
           <p className="text-xs text-slate-500">
             Monitor real-time inbound ERP transaction logs and outbound webhook dispatch events.

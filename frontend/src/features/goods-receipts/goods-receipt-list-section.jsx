@@ -555,6 +555,7 @@ export function GoodsReceiptListSection({
               <th className="px-3 py-2 font-normal normal-case tracking-normal xl:px-5">
                 <Input
                   type="date"
+                  pastDatesOnly
                   value={colFilters.postingDate}
                   onChange={(e) => setColFilters((prev) => ({ ...prev, postingDate: e.target.value }))}
                   aria-label="Filter Posting Date"
