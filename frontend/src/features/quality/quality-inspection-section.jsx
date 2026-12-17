@@ -555,7 +555,15 @@ export function QualityInspectionSection({
       {
         key: "remarks",
         label: "Remark",
-        content: selectedGroup.remarks || "—",
+        content: selectedGroup.remarks?.length > 60 ? (
+          <details className="group/remark min-w-0 text-sm font-normal">
+            <summary className="cursor-pointer list-none break-words [&::-webkit-details-marker]:hidden">
+              <span className="group-open/remark:hidden">{selectedGroup.remarks.slice(0, 60).trimEnd()} </span>
+              <span className="text-primary hover:underline"><span className="group-open/remark:hidden">…More</span><span className="hidden group-open/remark:inline">Less</span></span>
+            </summary>
+            <p className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap break-words">{selectedGroup.remarks}</p>
+          </details>
+        ) : selectedGroup.remarks || "—",
       },
     ];
 

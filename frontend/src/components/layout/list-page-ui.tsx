@@ -118,15 +118,6 @@ export function StatusFilterTabs({
   items: Array<{ id: string; label: string; count?: number }>
   className?: string
 }) {
-  const isNavigation = items.some((item) => ["operations", "reports", "inbound_logs", "outbound_logs"].includes(item.id));
-  if (!isNavigation) return (
-    <label className={cn("flex w-fit items-center gap-2 text-xs font-medium", className)}>
-      <span>Status</span>
-      <AppSelect value={value} onValueChange={onValueChange} className="h-9 min-w-44 text-sm">
-        {items.map((item) => <option key={item.id} value={item.id}>{item.label}{item.count !== undefined ? ` (${item.count})` : ""}</option>)}
-      </AppSelect>
-    </label>
-  );
   return (
     <WorkspaceTabs value={value} onValueChange={onValueChange} className={cn("w-full", className)}>
       <WorkspaceTabsList className="px-2">
@@ -557,7 +548,7 @@ export function AdminDataTable({
                 <th key={idx} className="px-2 py-1.5 font-normal normal-case tracking-normal">
                   {col.filterable && /^status$/i.test(col.label.trim()) ? (
                     <AppSelect value={columnFilters[idx] || ""} onValueChange={(value) => setColumnFilters((prev) => ({ ...prev, [idx]: value }))} className="h-8 min-w-36 text-xs">
-                      <option value="">All Statuses</option>
+                      <option value="">All Status</option>
                       {Array.from(new Set(Array.from(tbodyEl?.querySelectorAll(":scope > tr") || []).filter((row) => row.children.length > 1).map((row) => (row.children[idx]?.textContent || "").trim()).filter(Boolean))).sort().map((status) => <option key={status} value={status}>{status}</option>)}
                     </AppSelect>
                   ) : col.filterable ? (
