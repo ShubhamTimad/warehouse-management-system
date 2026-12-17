@@ -409,7 +409,7 @@ export function TransferOrderLineRow({
               Available: {selectedMaterial.available_quantity} {selectedMaterial.uom}
             </AdminPillBadge>
           ) : null}
-          className={embedded ? (showDestinationBin ? (onAddMaterial ? "md:col-span-4" : "md:col-span-5") : (onAddMaterial ? "md:col-span-6" : "md:col-span-7")) : showDestinationBin ? "md:col-span-3" : "md:col-span-5"}
+          className={embedded ? (showDestinationBin ? "md:col-span-4" : "md:col-span-6") : showDestinationBin ? "md:col-span-3" : "md:col-span-5"}
         >
           <SearchableSelect
             value={line.material_code}
@@ -502,7 +502,7 @@ export function TransferOrderLineRow({
         <MasterField
           label="UOM"
           required
-          className={onAddMaterial ? (showDestinationBin ? "md:col-span-3" : "md:col-span-4") : showDestinationBin ? "md:col-span-1" : "md:col-span-2"}
+          className={embedded ? (showDestinationBin ? "md:col-span-3" : "md:col-span-4") : showDestinationBin ? "md:col-span-1" : "md:col-span-2"}
         >
           <div className="flex items-center gap-2">
           <Input
@@ -510,21 +510,15 @@ export function TransferOrderLineRow({
             readOnly
             value={line.uom}
             placeholder="—"
-            className={cn("h-9 min-w-0 bg-muted/40 text-sm font-medium text-black dark:text-white", onAddMaterial && "w-20 shrink-0")}
+            className={cn("h-9 min-w-0 bg-muted/40 text-sm font-medium text-black dark:text-white", embedded && "flex-1")}
           />
-          {onAddMaterial ? <>
-            <Button type="button" variant="outline" size="sm" disabled={addMaterialDisabled} onClick={onAddMaterial}><Plus className="size-4" />Add Material</Button>
+          {embedded ? <>
+            <Button type="button" variant="outline" size="sm" className={!onAddMaterial ? "invisible" : undefined} aria-hidden={!onAddMaterial || undefined} tabIndex={!onAddMaterial ? -1 : undefined} disabled={!onAddMaterial || addMaterialDisabled} onClick={onAddMaterial}><Plus className="size-4" />Add</Button>
             <Button type="button" variant="ghost" size="icon" disabled={!canRemove || busy} onClick={onRemove} aria-label={`Remove material ${line.material_code || index + 1}`} title="Remove Material"><Trash2 className="size-4" /></Button>
           </> : null}
           </div>
         </MasterField>
-        {embedded && !onAddMaterial ? (
-          <div className={cn("flex min-h-9 flex-wrap items-center justify-end gap-1 self-end", onAddMaterial ? "md:col-span-2" : "md:col-span-1")}>
-            <Button type="button" variant="ghost" size="icon" disabled={!canRemove || busy} onClick={onRemove} aria-label={`Remove material ${line.material_code || index + 1}`} title="Remove Material" className="size-9 text-foreground hover:bg-rose-50 hover:text-rose-600">
-              <Trash2 className="size-4" />
-            </Button>
-          </div>
-        ) : null}
+
       </div>
     </div>
   );
