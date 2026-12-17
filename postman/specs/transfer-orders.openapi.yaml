@@ -670,6 +670,8 @@ components:
           title: Id
         order_no:
           type: string
+          description: New orders use TRO-YYYYMMDD-NNNN with a daily sequence (UTC). Existing order numbers remain valid.
+          example: TRO-20261216-0001
           title: Order No
         status:
           type: string
@@ -997,6 +999,8 @@ components:
           title: Id
         order_no:
           type: string
+          description: New orders use TRO-YYYYMMDD-NNNN with a daily sequence (UTC). Existing order numbers remain valid.
+          example: TRO-20261216-0001
           title: Order No
         status:
           type: string
@@ -1061,7 +1065,7 @@ components:
           scanned_quantity: '0'
           source_bin_code: BIN_05
           uom: UNIT
-        order_no: TRO-EXAMPLE001
+        order_no: TRO-20261216-0001
         remarks: Transfer one unit
         scans: []
         source_storage_location_code: ENP-SL02

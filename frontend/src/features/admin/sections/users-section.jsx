@@ -190,7 +190,7 @@ export function UsersSection({
           <DetailBackButton onClick={handleBackToList} className="order-last ml-auto" />
           <div className="flex items-center gap-3">
             <div>
-              <h1 className="text-xl font-bold tracking-tight text-foreground">
+              <h1 className="app-page-heading tracking-tight text-foreground">
                 User Profile
               </h1>
               {/* <p className="text-xs text-muted-foreground">
@@ -412,7 +412,7 @@ export function UsersSection({
           <DetailBackButton onClick={handleBackToList} className="order-last ml-auto" />
           <div className="flex items-center gap-3">
             <div>
-              <h1 className="text-xl font-bold tracking-tight text-foreground">
+              <h1 className="app-page-heading tracking-tight text-foreground">
                 {viewMode ==="edit"
                   ? `Edit User (${userForm.username || userForm.full_name})`
                   :"Create New User"}

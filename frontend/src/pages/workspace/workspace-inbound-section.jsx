@@ -429,41 +429,6 @@ export function WorkspaceInboundSection({
 
 
   // Loaders — keep page-scoped so reprint does not wait on putaway/QI/inventory.
-  const labelSearchVersion = useRef(0);
-  const labelSearchTimer = useRef(null);
-  const [labelSearchLoading, setLabelSearchLoading] = useState(false);
-  useEffect(() => {
-    setLabelSearchLoading(false);
-    return () => {
-      clearTimeout(labelSearchTimer.current);
-      labelSearchVersion.current += 1;
-    };
-  }, [activePage, activeWarehouseCode]);
-
-  function searchLabelQueue(search) {
-    const version = ++labelSearchVersion.current;
-    clearTimeout(labelSearchTimer.current);
-    setLabelSearchLoading(true);
-    labelSearchTimer.current = setTimeout(async () => {
-      try {
-        const reprint = activePage === "reprint";
-        const result = await loadLabelQueueData({ labelService, goodsReceiptService }, {
-          includePending: !reprint, includeReceipts: false,
-          includeHistory: reprint, includeMaterials: false,
-          warehouseCode: String(activeWarehouseCode || "").trim().toUpperCase() || undefined,
-          search: search.trim() || undefined,
-        });
-        if (version !== labelSearchVersion.current) return;
-        if (reprint) setLabels(result.labels || []);
-        else setPendingPrintItems(result.pendingItems || []);
-      } catch (error) {
-        if (version === labelSearchVersion.current) toast.error(renderError(error, "Unable to search labels."));
-      } finally {
-        if (version === labelSearchVersion.current) setLabelSearchLoading(false);
-      }
-    }, 300);
-  }
-
   async function loadLabelData({ includePending = true, includeReceipts = true, includeHistory = true, includeMaterials = true } = {}) {
     if (!canViewLabels) return;
     try {
@@ -561,9 +526,9 @@ export function WorkspaceInboundSection({
     setLoading(true);
     try {
       if (page === "reprint") {
-        await loadLabelData({ includePending: false, includeReceipts: false });
+        // Receipt summary list loads its own server page; labels load on opening a GR.
       } else if (page === "label-print") {
-        await loadLabelData({ includePending: true, includeReceipts: true, includeHistory: false, includeMaterials: false });
+        // Pending summary list loads its own server page.
       } else if (page === "putaway") {
         await loadPutawayData();
       } else if (page === "quality-inspection") {
@@ -845,16 +810,18 @@ export function WorkspaceInboundSection({
     setSelectedGoodsReceiptItem(null);
     try {
       // Keep preview/serial metadata intact, but fetch it only when opening a receipt.
-      const [loadedItems, labelRows, materialRows] = await Promise.all([
+      const [loadedItems, labelRows, materialRows, pendingRows] = await Promise.all([
         goodsReceiptService.getGoodsReceiptItems(document.id),
-        labelService.getLabelHistory({ limit: 300, warehouse_code: String(activeWarehouseCode || "").trim().toUpperCase() || undefined }),
+        labelService.getLabelsByDocument(document.id),
         goodsReceiptService.getMaterials().catch(() => []),
+        labelService.getPendingPrintByDocument(document.id),
       ]);
       setLabels(labelRows || []);
+      setPendingPrintItems(pendingRows || []);
       setMaterials(Array.isArray(materialRows) ? materialRows : []);
       setSelectedGoodsReceipt(document);
       setGoodsReceiptItems(loadedItems);
-      const printableLines = resolveLabelPrintLineItems(document.id, pendingPrintItems, loadedItems);
+      const printableLines = resolveLabelPrintLineItems(document.id, pendingRows || [], loadedItems);
       setSelectedGoodsReceiptItem(printableLines[0] ?? loadedItems[0] ?? null);
       return loadedItems;
     } catch (caught) {
@@ -1538,8 +1505,7 @@ export function WorkspaceInboundSection({
 
       {canViewLabels && activePage === "label-print" ? (
         <LabelPrintInboundView
-          onSearchQueue={searchLabelQueue}
-          loading={loading || labelSearchLoading}
+          loading={loading}
           goodsReceipts={goodsReceipts}
           goodsReceiptItems={goodsReceiptItems}
           pendingPrintItems={pendingPrintItems}
@@ -1580,8 +1546,8 @@ export function WorkspaceInboundSection({
 
       {(canViewLabels || canReprintLabels) && activePage === "reprint" ? (
         <LabelReprintInboundView
-          onSearchQueue={searchLabelQueue}
-          loading={loading || labelSearchLoading}
+          onLoadReceiptLabels={setLabels}
+          loading={loading}
           labels={scopedLabels}
           selectedLabel={selectedLabel}
           reprintCopies={reprintCopies}

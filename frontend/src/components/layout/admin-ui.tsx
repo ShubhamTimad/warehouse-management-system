@@ -345,7 +345,7 @@ export function DetailPageHeader({
 }) {
   return (
     <div className={cn("app-detail-page-header flex flex-wrap items-center justify-between gap-4", className)}>
-      <h1 className="min-w-0 text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+      <h1 className="app-page-heading min-w-0">
         {typeof title === "string" ? toTitleCase(title) : title}
       </h1>
       <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">

@@ -1,5 +1,6 @@
 """Planning is stock-neutral. Posting reuses transfer services in one transaction."""
 from copy import deepcopy
+from datetime import datetime, timezone
 from decimal import Decimal
 import uuid
 from sqlalchemy import and_, or_, select, func
@@ -17,6 +18,18 @@ from modules.warehouse.schema import (
 )
 from modules.warehouse.service import WarehouseOpsService
 from modules.warehouse.services import transfers
+
+
+def next_order_number(svc):
+    date_code = datetime.now(timezone.utc).strftime("%Y%m%d")
+    prefix = f"TRO-{date_code}-"
+    # Serialize daily allocation across PostgreSQL workers until the order commits.
+    if svc._db.get_bind().dialect.name == "postgresql":
+        svc._db.execute(select(func.pg_advisory_xact_lock(821740, int(date_code))))
+    numbers = list(svc._db.scalars(select(TransferOrder.order_no).where(TransferOrder.order_no.like(f"{prefix}%"))))
+    numbers.extend(order.order_no for order in svc._db.new if isinstance(order, TransferOrder) and order.order_no)
+    sequence = max((int(number[len(prefix):]) for number in numbers if number.startswith(prefix) and number[len(prefix):].isdigit()), default=0) + 1
+    return f"{prefix}{sequence:04d}"
 
 
 def code(value):
@@ -261,7 +274,7 @@ def create(svc, payload, actor, existing=None, *, initial_status: str = "DRAFT")
             fail("Only draft orders may be edited")
         order = existing
     else:
-        order = TransferOrder(order_no="TRO-" + uuid.uuid4().hex[:16].upper(), transfer_type=payload.transfer_type,
+        order = TransferOrder(order_no=next_order_number(svc), transfer_type=payload.transfer_type,
                               status=initial_status, created_by_user_id=actor)
         svc._db.add(order)
     order.transfer_type = payload.transfer_type

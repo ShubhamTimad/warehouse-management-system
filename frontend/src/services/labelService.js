@@ -1,6 +1,21 @@
 import { api } from "@/lib/api";
 
 export const labelService = {
+  getReceiptSummary: async (mode, params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => { if (value !== undefined && value !== null && String(value).trim()) query.set(key, String(value)); });
+    const path = mode === "print" ? "pending-print/summary" : "summary";
+    const result = await api.get(`/warehouse/labels/${path}?${query}`, { auth: true });
+    return Array.isArray(result) ? result : result?.items ?? [];
+  },
+  getPendingPrintByDocument: async (id) => {
+    const result = await api.get(`/warehouse/labels/pending-print/${id}`, { auth: true });
+    return Array.isArray(result) ? result : result?.items ?? [];
+  },
+  getLabelsByDocument: async (id) => {
+    const result = await api.get(`/warehouse/labels/by-document/${id}`, { auth: true });
+    return Array.isArray(result) ? result : result?.items ?? [];
+  },
   getPendingLabels: async (limitOrParams = 100) => {
     const params = typeof limitOrParams === "object" ? limitOrParams : { limit: limitOrParams };
     const query = new URLSearchParams();

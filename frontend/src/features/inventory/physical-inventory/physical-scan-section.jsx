@@ -1,3 +1,4 @@
+import { PhysicalOrderPreview } from "./physical-order-preview";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
@@ -130,6 +131,7 @@ function formatDiffDisplay(diff) {
 
 export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = false, pdfOnly = false }) {
   const [tab, setTab] = useState(reportsOnly ? "reports" : "operations");
+  const [previewOrder, setPreviewOrder] = useState(null);
   const [view, setView] = useState("list"); // list | count
   const [operation, setOperation] = useState(null);
   const [history, setHistory] = useState([]);
@@ -1783,6 +1785,8 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
     return [...groups.values()].reverse();
   }, [operation?.lines]);
 
+  if (previewOrder) return <PhysicalOrderPreview order={previewOrder} onBack={() => setPreviewOrder(null)} />;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       {!reportsOnly ? (
@@ -1903,29 +1907,17 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                     <AdminTableCell className="text-left tabular-nums">{row.line_count ?? 0}</AdminTableCell>
                     <AdminTableCell>
                       <div className="flex flex-wrap gap-1">
-                        {isDraftStatus(row.status) ? (
-                          <Button
-                            type="button"
-                            size="xs"
-                            className="gap-1"
-                            disabled={working === `continue-${row.id}`}
-                            onClick={() => void continueDraft(row)}
-                          >
-                            <Play className="size-3" />
-                            Continue
-                          </Button>
-                        ) : (
                           <Button
                             type="button"
                             size="xs"
                             variant="outline"
                             className="gap-1"
-                            onClick={() => void openReport(row.id, row.session_no)}
+                            onClick={() => setPreviewOrder(row)}
                           >
                             <Eye className="size-3" />
                             Preview
                           </Button>
-                        )}
+
                         <Button
                           type="button"
                           size="xs"
@@ -2756,7 +2748,7 @@ export function PhysicalScanSection({ activeWarehouseCode = "", reportsOnly = fa
                         modalSelectedSlocs.map((sloc) => (
                           <span
                             key={sloc}
-                            className="inline-flex items-center gap-1 rounded bg-blue-50 border border-blue-200 px-1.5 py-0.5 text-[11px] font-semibold text-blue-700"
+                            className="inline-flex items-center gap-1 rounded bg-blue-50 border border-blue-200 px-1.5 py-0.5 text-[11px] font-semibold text-black dark:text-white"
                           >
                             {sloc}
                             <span
