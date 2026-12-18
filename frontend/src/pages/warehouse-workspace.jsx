@@ -1,5 +1,15 @@
 import { createFormOptionsLoader } from "@/features/goods-receipts/form-options-loader";
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  startTransition,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { AdminPage } from "@/components/layout/admin-page";
@@ -67,64 +77,27 @@ import {
   resolveAllowedWarehouseCodes,
   filterRowsByWarehouseScope,
 } from "./workspace/workspace-helpers";
+import {
+  preloadWorkspaceSection,
+  warmCommonWorkspaceSections,
+  workspaceSectionImports,
+} from "./workspace/workspace-section-loaders";
 
 // Heavy feature sections load on demand so overview/login do not download the full workspace.
-const WorkspaceOverviewSection = lazy(async () => {
-  const module = await import("./workspace/workspace-overview-section");
-  return { default: module.WorkspaceOverviewSection };
-});
-const GoodsReceiptListSection = lazy(async () => {
-  const module = await import("@/features/goods-receipts/goods-receipt-list-section");
-  return { default: module.GoodsReceiptListSection };
-});
-const WorkspaceInboundSection = lazy(async () => {
-  const module = await import("./workspace/workspace-inbound-section");
-  return { default: module.WorkspaceInboundSection };
-});
-const WorkspaceStockSection = lazy(async () => {
-  const module = await import("./workspace/workspace-stock-section");
-  return { default: module.WorkspaceStockSection };
-});
-const WorkspaceTransferSection = lazy(async () => {
-  const module = await import("./workspace/workspace-transfer-section");
-  return { default: module.WorkspaceTransferSection };
-});
-const WarehouseOrderSection = lazy(async () => {
-  const module = await import("@/features/orders/warehouse-order-section");
-  return { default: module.WarehouseOrderSection };
-});
-const WarehouseReservationSection = lazy(async () => {
-  const module = await import("@/features/reservations/warehouse-reservation-section");
-  return { default: module.WarehouseReservationSection };
-});
-const WorkspaceIssueDocumentsSection = lazy(async () => {
-  const module = await import("./workspace/workspace-issue-section");
-  return { default: module.WorkspaceIssueDocumentsSection };
-});
-const WorkspaceReturnSection = lazy(async () => {
-  const module = await import("./workspace/workspace-return-section");
-  return { default: module.WorkspaceReturnSection };
-});
-const WorkspacePhysicalSection = lazy(async () => {
-  const module = await import("./workspace/workspace-physical-section");
-  return { default: module.WorkspacePhysicalSection };
-});
-const WarehouseReportsView = lazy(async () => {
-  const module = await import("@/features/reports/warehouse-reports-view");
-  return { default: module.WarehouseReportsView };
-});
-const WarehouseMapView = lazy(async () => {
-  const module = await import("@/features/warehouse-map/warehouse-map-view");
-  return { default: module.WarehouseMapView };
-});
-const AdminPortalPage = lazy(async () => {
-  const module = await import("@/pages/admin-portal");
-  return { default: module.AdminPortalPage };
-});
-const MaterialMasterSection = lazy(async () => {
-  const module = await import("@/features/admin/sections/material-master-section");
-  return { default: module.MaterialMasterSection };
-});
+const WorkspaceOverviewSection = lazy(workspaceSectionImports.loadOverview);
+const GoodsReceiptListSection = lazy(workspaceSectionImports.loadGoodsReceipts);
+const WorkspaceInboundSection = lazy(workspaceSectionImports.loadInbound);
+const WorkspaceStockSection = lazy(workspaceSectionImports.loadStock);
+const WorkspaceTransferSection = lazy(workspaceSectionImports.loadTransfer);
+const WarehouseOrderSection = lazy(workspaceSectionImports.loadOrders);
+const WarehouseReservationSection = lazy(workspaceSectionImports.loadReservations);
+const WorkspaceIssueDocumentsSection = lazy(workspaceSectionImports.loadIssue);
+const WorkspaceReturnSection = lazy(workspaceSectionImports.loadReturn);
+const WorkspacePhysicalSection = lazy(workspaceSectionImports.loadPhysical);
+const WarehouseReportsView = lazy(workspaceSectionImports.loadReports);
+const WarehouseMapView = lazy(workspaceSectionImports.loadMap);
+const AdminPortalPage = lazy(workspaceSectionImports.loadAdmin);
+const MaterialMasterSection = lazy(workspaceSectionImports.loadMaterials);
 
 function WorkspaceSectionFallback() {
   return <PageLoader className="min-h-[16rem]" />;
@@ -2139,18 +2112,8 @@ export function WarehouseWorkspacePage() {
   function openWorkspacePage(pageKey, options = {}) {
     if (isMobileShell) setIsMobileSidebarOpen(false);
 
-    setNavResetKey((prev) => prev + 1);
-    setSelectedGoodsReceipt(null);
-    setSelectedGoodsReceiptItem(null);
-    setSelectedMaterial(null);
-    setSelectedWarehouseOrder(null);
-    setSelectedWarehouseReservation(null);
-    setGoodsReceiptView("list");
-    setInboundSectionView("list");
-    setTransferSectionView("list");
-    setStockSectionView("list");
-    setWarehouseOrderView("list");
-    setWarehouseReservationView("list");
+    // Start downloading the target chunk immediately (hover may already have).
+    void preloadWorkspaceSection(pageKey);
 
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete("draft");
@@ -2171,16 +2134,40 @@ export function WarehouseWorkspacePage() {
     } else {
       nextParams.delete("to");
     }
-    if (pageKey === "material-master") {
-      const nextStatus = parseMaterialTabParam(options.tab);
-      setMaterialMasterItems([]);
-      setMaterialMasterLoading(true);
-      setMaterialMasterFilter({ stockStatus: nextStatus, search: "" });
-    }
     if (pageKey === "overview") nextParams.delete("page");
     else nextParams.set("page", pageKey);
-    setSearchParams(nextParams);
+
+    // Keep showing the previous page until the next lazy section is ready.
+    startTransition(() => {
+      setNavResetKey((prev) => prev + 1);
+      setSelectedGoodsReceipt(null);
+      setSelectedGoodsReceiptItem(null);
+      setSelectedMaterial(null);
+      setSelectedWarehouseOrder(null);
+      setSelectedWarehouseReservation(null);
+      setGoodsReceiptView("list");
+      setInboundSectionView("list");
+      setTransferSectionView("list");
+      setStockSectionView("list");
+      setWarehouseOrderView("list");
+      setWarehouseReservationView("list");
+      if (pageKey === "material-master") {
+        const nextStatus = parseMaterialTabParam(options.tab);
+        setMaterialMasterItems([]);
+        setMaterialMasterLoading(true);
+        setMaterialMasterFilter({ stockStatus: nextStatus, search: "" });
+      }
+      setSearchParams(nextParams);
+    });
   }
+
+  const handlePrefetchWorkspacePage = useCallback((pageKey) => {
+    void preloadWorkspaceSection(pageKey);
+  }, []);
+
+  useEffect(() => {
+    warmCommonWorkspaceSections();
+  }, []);
 
   return (
     <WmsAppShellLayout
@@ -2193,6 +2180,7 @@ export function WarehouseWorkspacePage() {
           groups={sidebarSections}
           adminNavItems={adminSidebarNavItems}
           onNavigate={(pageKey) => openWorkspacePage(pageKey)}
+          onPrefetch={handlePrefetchWorkspacePage}
         />
       }
       userName={workspaceUserName}
