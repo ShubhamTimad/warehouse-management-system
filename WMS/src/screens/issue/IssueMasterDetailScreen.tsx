@@ -694,15 +694,16 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     const silent = Boolean(opts?.silent);
     const reject = (msg: string, title = 'Invalid code') => {
       if (!silent) {
-        setFeedback({
-          type: 'error',
-          text:
-            title === 'Invalid serial'
-              ? `Invalid serial${msg ? `: ${msg}` : ''}`
-              : msg,
-        });
+        const toastText =
+          title === 'Invalid serial'
+            ? `Invalid serial${msg ? `: ${msg}` : ''}`
+            : title === 'Invalid material'
+              ? `Invalid material${msg ? `: ${msg}` : ''}`
+              : msg;
+        showSuccessToast(toastText);
       }
       setMaterialScanValue('');
+      setMaterialScanned(false);
       return silent
         ? ({ ok: false, title, message: msg } as const)
         : false;
@@ -813,25 +814,16 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     }
 
     const normalized = parseScannedQrText(scanValue, 'MATERIAL');
-    const serialNormalized = parseScannedQrText(scanValue, 'SERIAL');
     const matched = matchMaterialScanToLine(scanValue, [selectedLine]);
 
     if (!matched) {
-      const looksLikeSerial =
-        Boolean(serialNormalized) &&
-        (/^SN[-_]/i.test(serialNormalized) ||
-          serialNormalized !== selectedLine.material_code.toUpperCase());
-      if (!(looksLikeSerial && serialNormalized)) {
-        return reject(
-          `Scanned code (${normalized || serialNormalized || scanValue}) does not match line material ${selectedLine.material_code}.`,
-        );
-      }
+      return reject(
+        `Scanned code (${normalized || scanValue}) does not match line material ${selectedLine.material_code}.`,
+        'Invalid material',
+      );
     }
 
-    const displayValue =
-      matched
-        ? normalized || selectedLine.material_code
-        : serialNormalized || normalized || scanValue.trim().toUpperCase();
+    const displayValue = normalized || selectedLine.material_code;
     setMaterialScanValue(displayValue);
     setMaterialScanned(true);
     if (!confirmQty.trim() && maxQty > 0) {

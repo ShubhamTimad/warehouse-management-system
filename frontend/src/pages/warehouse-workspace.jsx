@@ -1,10 +1,11 @@
 import { createFormOptionsLoader } from "@/features/goods-receipts/form-options-loader";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { AdminPage } from "@/components/layout/admin-page";
 import { ListPageHeader } from "@/components/layout/list-page-ui";
 import { WmsAppShellLayout } from "@/components/layout/wms-app-shell-layout";
+import { PageLoader } from "@/components/ui/page-loader";
 import { Calendar, Clock } from "lucide-react";
 import { WorkspaceSidebarNav } from "@/components/layout/workspace-sidebar-nav";
 import { useAuth } from "@/context/auth-context";
@@ -22,17 +23,8 @@ import {
   adminTabForWorkspacePage,
   isWorkspaceAdminEmbedPage,
 } from "@/lib/admin-nav";
-import { AdminPortalPage } from "@/pages/admin-portal";
-import { MaterialMasterSection } from "@/features/admin/sections/material-master-section";
-import {
-  WarehouseOrderSection,
-  createEmptyWarehouseOrderForm,
-} from "@/features/orders/warehouse-order-section";
-import {
-  WarehouseReservationSection,
-  createEmptyWarehouseReservationForm,
-} from "@/features/reservations/warehouse-reservation-section";
-import { GoodsReceiptListSection } from "@/features/goods-receipts/goods-receipt-list-section";
+import { createEmptyWarehouseOrderForm } from "@/features/orders/order-types";
+import { createEmptyWarehouseReservationForm } from "@/features/reservations/reservation-types";
 import {
   createGoodsReceiptFormState,
   createGoodsReceiptLine,
@@ -51,17 +43,7 @@ import {
   updateMaterial,
 } from "@/features/materials/material-api";
 
-// Extracted Domain Workspace Sections
-import { WorkspaceOverviewSection } from "./workspace/workspace-overview-section";
 import { buildBinStockSummaries, enrichBinStockLines } from "@/features/inventory/stock-utils";
-import { WorkspaceInboundSection } from "./workspace/workspace-inbound-section";
-import { WorkspaceStockSection } from "./workspace/workspace-stock-section";
-import { WorkspaceTransferSection } from "./workspace/workspace-transfer-section";
-import { WorkspaceIssueDocumentsSection } from "./workspace/workspace-issue-section";
-import { WorkspaceReturnSection } from "./workspace/workspace-return-section";
-import { WorkspacePhysicalSection } from "./workspace/workspace-physical-section";
-import { WarehouseReportsView } from "@/features/reports/warehouse-reports-view";
-import { WarehouseMapView } from "@/features/warehouse-map/warehouse-map-view";
 import { countPutawayDocumentsByStatus } from "@/features/inbound/inbound-shared";
 import {
   countBinTransferDocumentsByStatus,
@@ -85,6 +67,68 @@ import {
   resolveAllowedWarehouseCodes,
   filterRowsByWarehouseScope,
 } from "./workspace/workspace-helpers";
+
+// Heavy feature sections load on demand so overview/login do not download the full workspace.
+const WorkspaceOverviewSection = lazy(async () => {
+  const module = await import("./workspace/workspace-overview-section");
+  return { default: module.WorkspaceOverviewSection };
+});
+const GoodsReceiptListSection = lazy(async () => {
+  const module = await import("@/features/goods-receipts/goods-receipt-list-section");
+  return { default: module.GoodsReceiptListSection };
+});
+const WorkspaceInboundSection = lazy(async () => {
+  const module = await import("./workspace/workspace-inbound-section");
+  return { default: module.WorkspaceInboundSection };
+});
+const WorkspaceStockSection = lazy(async () => {
+  const module = await import("./workspace/workspace-stock-section");
+  return { default: module.WorkspaceStockSection };
+});
+const WorkspaceTransferSection = lazy(async () => {
+  const module = await import("./workspace/workspace-transfer-section");
+  return { default: module.WorkspaceTransferSection };
+});
+const WarehouseOrderSection = lazy(async () => {
+  const module = await import("@/features/orders/warehouse-order-section");
+  return { default: module.WarehouseOrderSection };
+});
+const WarehouseReservationSection = lazy(async () => {
+  const module = await import("@/features/reservations/warehouse-reservation-section");
+  return { default: module.WarehouseReservationSection };
+});
+const WorkspaceIssueDocumentsSection = lazy(async () => {
+  const module = await import("./workspace/workspace-issue-section");
+  return { default: module.WorkspaceIssueDocumentsSection };
+});
+const WorkspaceReturnSection = lazy(async () => {
+  const module = await import("./workspace/workspace-return-section");
+  return { default: module.WorkspaceReturnSection };
+});
+const WorkspacePhysicalSection = lazy(async () => {
+  const module = await import("./workspace/workspace-physical-section");
+  return { default: module.WorkspacePhysicalSection };
+});
+const WarehouseReportsView = lazy(async () => {
+  const module = await import("@/features/reports/warehouse-reports-view");
+  return { default: module.WarehouseReportsView };
+});
+const WarehouseMapView = lazy(async () => {
+  const module = await import("@/features/warehouse-map/warehouse-map-view");
+  return { default: module.WarehouseMapView };
+});
+const AdminPortalPage = lazy(async () => {
+  const module = await import("@/pages/admin-portal");
+  return { default: module.AdminPortalPage };
+});
+const MaterialMasterSection = lazy(async () => {
+  const module = await import("@/features/admin/sections/material-master-section");
+  return { default: module.MaterialMasterSection };
+});
+
+function WorkspaceSectionFallback() {
+  return <PageLoader className="min-h-[16rem]" />;
+}
 
 const WORKSPACE_PAGE_KEYS = [
   "overview",
@@ -2167,302 +2211,304 @@ export function WarehouseWorkspacePage() {
           <ListPageHeader title={activePageMeta.title} />
         ) : null}
 
-        {activePage === "overview" ? (
-          <WorkspaceOverviewSection
-            loading={!overviewReady || (!overviewError && overviewSummary?.includes_charts === false)}
-            onRefresh={() => void prefetchOverview(activeWarehouseCode)}
-            dashboardSummary={overviewSummary}
-            error={overviewError}
-            canViewInventory={canViewInventory}
-            emptyBins={scopedEmptyBins}
-            goodsReceipts={scopedGoodsReceipts}
-            occupiedBinCount={scopedOccupiedBinSummaries.length}
-            occupiedBinSummaries={scopedOccupiedBinSummaries}
-            inventoryQuants={scopedInventoryQuants}
-            pendingPrintItemsCount={scopedPendingPrintCount}
-            putawayTasksCount={openPutawayTasksCount}
-            putawayTasks={scopedPutawayDashboardTasks}
-            putawayProgress={putawayProgressStats}
-            transferProgress={binTransferProgressStats}
-            binTransfers={scopedBinTransferDocuments}
-            slTransferProgress={slTransferProgressStats}
-            slTransfers={scopedSlTransferDocuments}
-            whTransferProgress={whTransferProgressStats}
-            whTransfers={scopedWhTransferDocuments}
-            plantTransfers={scopedPlantTransferDocuments}
-            materials={
-              Array.isArray(materials) && materials.length
-                ? materials
-                : (goodsReceiptFormOptions?.materials ?? [])
-            }
-            tasks={scopedTasks}
-            warehouseOrders={scopedWarehouseOrders}
-            warehouseReservations={scopedWarehouseReservations}
-            issueOrders={scopedIssueOrders}
-            issueReservations={scopedIssueReservations}
-            returnReservations={scopedReturnReservations}
-            activeWarehouseCode={activeWarehouseCode}
-            onNavigateToPage={openWorkspacePage}
-            onOpenGoodsReceipt={(document) => {
-              openWorkspacePage("goods-receipts");
-              void openGoodsReceiptDetail(document);
-            }}
-          />
-        ) : null}
-
-        {activePage === "goods-receipts" ? (
-          <GoodsReceiptListSection
-            embedded
-            loading={goodsReceiptsLoading}
-            working={working}
-            goodsReceipts={scopedGoodsReceipts}
-            goodsReceiptItems={goodsReceiptItems}
-            selectedGoodsReceipt={selectedGoodsReceipt}
-            detailLoading={goodsReceiptDetailLoading}
-            formMode={goodsReceiptFormMode}
-            form={goodsReceiptForm}
-            formLoadingOptions={goodsReceiptOptionsLoading}
-            plants={assignedPlants}
-            warehouses={assignedWarehouses}
-            suppliers={goodsReceiptFormOptions?.suppliers ?? []}
-            materials={goodsReceiptFormOptions?.materials ?? []}
-            activeWarehouseCode={activeWarehouseCode}
-            getMatchedMaterial={(code) => goodsReceiptMaterialMap.get(code)}
-            importFile={goodsReceiptImportFile}
-            importInputKey={goodsReceiptImportInputKey}
-            importResult={goodsReceiptImportResult}
-            canCreate={canPrintLabels}
-            canEdit={isAdminUser}
-            initialFromDate={searchParams.get("from") || ""}
-            initialToDate={searchParams.get("to") || ""}
-            onOpenDocument={(document) => void openGoodsReceiptDetail(document)}
-            onCloseDocument={handleCloseGoodsReceipt}
-            onStartEdit={(document) => openGoodsReceiptEditModal(document)}
-            onStartCreate={() => openGoodsReceiptCreateModal()}
-            onCloseForm={closeGoodsReceiptForm}
-            onSaveForm={() => handleSaveGoodsReceipt()}
-            onUpdateForm={updateGoodsReceiptForm}
-            onUpdateLine={updateGoodsReceiptLine}
-            onAddLine={addGoodsReceiptLine}
-            onRemoveLine={removeGoodsReceiptLine}
-            onDownloadTemplate={() => void handleDownloadGoodsReceiptTemplate()}
-            onExport={() => void handleDownloadGoodsReceiptExport()}
-            onImportFileChange={(file) => setGoodsReceiptImportFile(file)}
-            onImport={() => void handleImportGoodsReceipts()}
-            onViewChange={setGoodsReceiptView}
-          />
-        ) : null}
-
-        {activeTab === "inbound" ? (
-          <WorkspaceInboundSection
-            activePage={activePage}
-            activeWarehouseCode={activeWarehouseCode}
-            warehouseReady={warehouseScopeReady}
-            isQiEnabled={isSuperAdmin || isQiEnabledForActiveWarehouse}
-            navResetKey={navResetKey}
-            initialFromDate={searchParams.get("from") || ""}
-            initialToDate={searchParams.get("to") || ""}
-            onViewChange={(view, title) => {
-              setInboundSectionView(view);
-              setInboundDetailTitle(title ?? null);
-            }}
-            onCloseDocument={handleCloseGoodsReceipt}
-            draftId={searchParams.get("draft")}
-            onOperationsChanged={() => void prefetchOverview(activeWarehouseCode)}
-            onDraftsChange={() => void refreshWorkspaceDrafts()}
-            onNavigateToBinStock={handleNavigateToBinStock}
-            onNavigateToPage={openWorkspacePage}
-          />
-        ) : null}
-
-        {activeTab === "stock" ? (
-          <WorkspaceStockSection
-            activePage={activePage}
-            activeWarehouseCode={activeWarehouseCode}
-            availableWarehouses={assignedWarehouses}
-            navResetKey={navResetKey}
-            onViewChange={(view, selectedBin) => {
-              setStockSectionView(view);
-              setSelectedStockBinCode(selectedBin?.binCode ?? null);
-            }}
-          />
-        ) : null}
-
-        {activePage === "warehouse-map" || activePage === "map" || activeTab === "map" ? (
-          <WarehouseMapView
-            activeWarehouseCode={activeWarehouseCode}
-            availableWarehouses={assignedWarehouses}
-            inventoryQuants={scopedInventoryQuants}
-            emptyBins={scopedEmptyBins}
-            canManageRacks={canConfirmTasks || isSuperAdmin}
-            onNavigateToBinStock={handleNavigateToBinStock}
-          />
-        ) : null}
-
-        {activeTab === "transfer" ? (
-          <WorkspaceTransferSection
-            activePage={activePage}
-            activeWarehouseCode={activeWarehouseCode}
-            navResetKey={navResetKey}
-            initialFromDate={searchParams.get("from") || ""}
-            initialToDate={searchParams.get("to") || ""}
-            onViewChange={(view, title) => {
-              setTransferSectionView(view);
-              setTransferDetailTitle(title ?? null);
-            }}
-            draftId={searchParams.get("draft")}
-            draftUserId={workspaceDraftUserId}
-            onDraftsChange={() => void refreshWorkspaceDrafts()}
-            onNavigateToBinStock={handleNavigateToBinStock}
-          />
-        ) : null}
-
-        {activeTab === "orders" ? (
-          <WarehouseOrderSection
-            embedded
-            loading={warehouseOrdersLoading}
-            navResetKey={navResetKey}
-            orders={scopedWarehouseOrders}
-            formOptions={warehouseOrderFormOptions}
-            assignedPlants={assignedPlants}
-            assignedWarehouses={assignedWarehouses}
-            activeWarehouseCode={activeWarehouseCode}
-            form={warehouseOrderForm}
-            selectedOrder={selectedWarehouseOrder}
-            detailLoading={warehouseOrderDetailLoading}
-            working={working}
-            canCreate={canConfirmTasks}
-            inventoryByMaterialCode={inventoryByMaterialCode}
-            setForm={setWarehouseOrderForm}
-            onOpenOrder={openWarehouseOrderDetail}
-            onCloseOrder={closeWarehouseOrderDetail}
-            onStartCreate={startWarehouseOrderCreate}
-            onSaveCreate={handleCreateWarehouseOrder}
-            onViewChange={(view, title) => {
-              setWarehouseOrderView(view);
-              setWarehouseOrderDetailTitle(title ?? null);
-            }}
-          />
-        ) : null}
-
-        {activeTab === "reservations" ? (
-          <WarehouseReservationSection
-            embedded
-            loading={warehouseReservationsLoading}
-            navResetKey={navResetKey}
-            reservations={warehouseReservations}
-            formOptions={warehouseReservationFormOptions}
-            assignedPlants={assignedPlants}
-            assignedWarehouses={assignedWarehouses}
-            activeWarehouseCode={activeWarehouseCode}
-            form={warehouseReservationForm}
-            selectedReservation={selectedWarehouseReservation}
-            detailLoading={warehouseReservationDetailLoading}
-            working={working}
-            canCreate={canConfirmTasks}
-            inventoryByMaterialCode={inventoryByMaterialCode}
-            inventoryQuants={scopedInventoryQuants}
-            setForm={setWarehouseReservationForm}
-            onOpenReservation={openWarehouseReservationDetail}
-            onCloseReservation={closeWarehouseReservationDetail}
-            onStartCreate={startWarehouseReservationCreate}
-            onSaveCreate={handleCreateWarehouseReservation}
-            onViewChange={(view, title) => {
-              setWarehouseReservationView(view);
-              setWarehouseReservationDetailTitle(title ?? null);
-            }}
-          />
-        ) : null}
-
-        {activePage === "issue-documents" || activePage === "issue-order" || activePage === "issue-reservation" ? (
-          <WorkspaceIssueDocumentsSection
-            activePage={activePage}
-            navResetKey={navResetKey}
-            warehouseCode={activeWarehouseCode}
-            initialTab={searchParams.get("tab") || "open"}
-            initialFromDate={searchParams.get("from") || ""}
-            initialToDate={searchParams.get("to") || ""}
-            onViewChange={(view, title) => {
-              if (activePage === "issue-order") {
-                setIssueOrderView(view);
-                setIssueOrderDetailTitle(title ?? null);
-              } else if (activePage === "issue-reservation") {
-                setIssueReservationView(view);
-                setIssueReservationDetailTitle(title ?? null);
+        <Suspense fallback={<WorkspaceSectionFallback />}>
+          {activePage === "overview" ? (
+            <WorkspaceOverviewSection
+              loading={!overviewReady || (!overviewError && overviewSummary?.includes_charts === false)}
+              onRefresh={() => void prefetchOverview(activeWarehouseCode)}
+              dashboardSummary={overviewSummary}
+              error={overviewError}
+              canViewInventory={canViewInventory}
+              emptyBins={scopedEmptyBins}
+              goodsReceipts={scopedGoodsReceipts}
+              occupiedBinCount={scopedOccupiedBinSummaries.length}
+              occupiedBinSummaries={scopedOccupiedBinSummaries}
+              inventoryQuants={scopedInventoryQuants}
+              pendingPrintItemsCount={scopedPendingPrintCount}
+              putawayTasksCount={openPutawayTasksCount}
+              putawayTasks={scopedPutawayDashboardTasks}
+              putawayProgress={putawayProgressStats}
+              transferProgress={binTransferProgressStats}
+              binTransfers={scopedBinTransferDocuments}
+              slTransferProgress={slTransferProgressStats}
+              slTransfers={scopedSlTransferDocuments}
+              whTransferProgress={whTransferProgressStats}
+              whTransfers={scopedWhTransferDocuments}
+              plantTransfers={scopedPlantTransferDocuments}
+              materials={
+                Array.isArray(materials) && materials.length
+                  ? materials
+                  : (goodsReceiptFormOptions?.materials ?? [])
               }
-            }}
-          />
-        ) : null}
+              tasks={scopedTasks}
+              warehouseOrders={scopedWarehouseOrders}
+              warehouseReservations={scopedWarehouseReservations}
+              issueOrders={scopedIssueOrders}
+              issueReservations={scopedIssueReservations}
+              returnReservations={scopedReturnReservations}
+              activeWarehouseCode={activeWarehouseCode}
+              onNavigateToPage={openWorkspacePage}
+              onOpenGoodsReceipt={(document) => {
+                openWorkspacePage("goods-receipts");
+                void openGoodsReceiptDetail(document);
+              }}
+            />
+          ) : null}
 
-        {activePage === "return-order" || activePage === "return-reservation" || activePage === "supplier-return" ? (
-          <WorkspaceReturnSection
-            activePage={activePage}
-            navResetKey={navResetKey}
-            initialTab={searchParams.get("tab") || "all"}
-            warehouseCode={activeWarehouseCode}
-            initialFromDate={searchParams.get("from") || ""}
-            initialToDate={searchParams.get("to") || ""}
-          />
-        ) : null}
+          {activePage === "goods-receipts" ? (
+            <GoodsReceiptListSection
+              embedded
+              loading={goodsReceiptsLoading}
+              working={working}
+              goodsReceipts={scopedGoodsReceipts}
+              goodsReceiptItems={goodsReceiptItems}
+              selectedGoodsReceipt={selectedGoodsReceipt}
+              detailLoading={goodsReceiptDetailLoading}
+              formMode={goodsReceiptFormMode}
+              form={goodsReceiptForm}
+              formLoadingOptions={goodsReceiptOptionsLoading}
+              plants={assignedPlants}
+              warehouses={assignedWarehouses}
+              suppliers={goodsReceiptFormOptions?.suppliers ?? []}
+              materials={goodsReceiptFormOptions?.materials ?? []}
+              activeWarehouseCode={activeWarehouseCode}
+              getMatchedMaterial={(code) => goodsReceiptMaterialMap.get(code)}
+              importFile={goodsReceiptImportFile}
+              importInputKey={goodsReceiptImportInputKey}
+              importResult={goodsReceiptImportResult}
+              canCreate={canPrintLabels}
+              canEdit={isAdminUser}
+              initialFromDate={searchParams.get("from") || ""}
+              initialToDate={searchParams.get("to") || ""}
+              onOpenDocument={(document) => void openGoodsReceiptDetail(document)}
+              onCloseDocument={handleCloseGoodsReceipt}
+              onStartEdit={(document) => openGoodsReceiptEditModal(document)}
+              onStartCreate={() => openGoodsReceiptCreateModal()}
+              onCloseForm={closeGoodsReceiptForm}
+              onSaveForm={() => handleSaveGoodsReceipt()}
+              onUpdateForm={updateGoodsReceiptForm}
+              onUpdateLine={updateGoodsReceiptLine}
+              onAddLine={addGoodsReceiptLine}
+              onRemoveLine={removeGoodsReceiptLine}
+              onDownloadTemplate={() => void handleDownloadGoodsReceiptTemplate()}
+              onExport={() => void handleDownloadGoodsReceiptExport()}
+              onImportFileChange={(file) => setGoodsReceiptImportFile(file)}
+              onImport={() => void handleImportGoodsReceipts()}
+              onViewChange={setGoodsReceiptView}
+            />
+          ) : null}
 
-        {activePage === "physical-inventory" || activePage === "physical-documents" || activePage === "physical-counts" ? (
-          <WorkspacePhysicalSection
-            activePage={activePage}
-            navResetKey={navResetKey}
-            activeWarehouseCode={activeWarehouseCode}
-          />
-        ) : null}
+          {activeTab === "inbound" ? (
+            <WorkspaceInboundSection
+              activePage={activePage}
+              activeWarehouseCode={activeWarehouseCode}
+              warehouseReady={warehouseScopeReady}
+              isQiEnabled={isSuperAdmin || isQiEnabledForActiveWarehouse}
+              navResetKey={navResetKey}
+              initialFromDate={searchParams.get("from") || ""}
+              initialToDate={searchParams.get("to") || ""}
+              onViewChange={(view, title) => {
+                setInboundSectionView(view);
+                setInboundDetailTitle(title ?? null);
+              }}
+              onCloseDocument={handleCloseGoodsReceipt}
+              draftId={searchParams.get("draft")}
+              onOperationsChanged={() => void prefetchOverview(activeWarehouseCode)}
+              onDraftsChange={() => void refreshWorkspaceDrafts()}
+              onNavigateToBinStock={handleNavigateToBinStock}
+              onNavigateToPage={openWorkspacePage}
+            />
+          ) : null}
 
-        {activePage === "reports" ? (
-          <WarehouseReportsView
-            key={`reports-${navResetKey}`}
-            warehouseCode={activeWarehouseCode}
-            canViewGr={canViewLabels}
-            canViewIssued={canViewTasks}
-            canViewPi={canViewPhysicalInventory}
-          />
-        ) : null}
+          {activeTab === "stock" ? (
+            <WorkspaceStockSection
+              activePage={activePage}
+              activeWarehouseCode={activeWarehouseCode}
+              availableWarehouses={assignedWarehouses}
+              navResetKey={navResetKey}
+              onViewChange={(view, selectedBin) => {
+                setStockSectionView(view);
+                setSelectedStockBinCode(selectedBin?.binCode ?? null);
+              }}
+            />
+          ) : null}
 
-        {embeddedAdminTab && isWorkspaceAdminEmbedPage(activePage) ? (
-          <AdminPortalPage
-            embedded
-            forcedTab={embeddedAdminTab}
-            entryResetSignal={adminEmbedResetSignal}
-          />
-        ) : null}
+          {activePage === "warehouse-map" || activePage === "map" || activeTab === "map" ? (
+            <WarehouseMapView
+              activeWarehouseCode={activeWarehouseCode}
+              availableWarehouses={assignedWarehouses}
+              inventoryQuants={scopedInventoryQuants}
+              emptyBins={scopedEmptyBins}
+              canManageRacks={canConfirmTasks || isSuperAdmin}
+              onNavigateToBinStock={handleNavigateToBinStock}
+            />
+          ) : null}
 
-        {activePage === "material-master" ? (
-          <MaterialMasterSection
-            key={`material-master-${materialMasterResetKey}`}
-            embedded
-            initialTab={searchParams.get("tab") || "ALL"}
-            navResetKey={navResetKey}
-            listLoading={materialMasterLoading}
-            working={working}
-            materials={materialMasterItems}
-            stockSummary={materialMasterSummary}
-            onFilterChange={handleMaterialFilterChange}
-            inventoryByMaterialCode={inventoryByMaterialCodeForActiveWh}
-            materialForm={materialForm}
-            emptyMaterialForm={EMPTY_MATERIAL_FORM}
-            selectedMaterial={selectedMaterial}
-            selectedMaterialQuants={selectedMaterialQuants}
-            selectedMaterialGoodsReceipts={selectedMaterialGoodsReceipts}
-            selectedMaterialMovementHistory={selectedMaterialMovementHistory}
-            detailLoading={materialDetailLoading}
-            goodsReceiptsLoading={materialGoodsReceiptsLoading}
-            movementHistoryLoading={materialMovementHistoryLoading}
-            canCreate={canCreateMaterials}
-            setMaterialForm={setMaterialForm}
-            onOpenMaterial={(material) => void handleOpenMaterial(material)}
-            onCloseMaterial={handleCloseMaterial}
-            onCreateMaterial={handleCreateMaterial}
-            onUpdateMaterial={handleUpdateMaterial}
-            onExportMaterials={handleExportMaterials}
-            onReloadMaterials={() => void loadMaterialData(null, { forceSummary: true })}
-            onViewChange={setMaterialMasterView}
-          />
-        ) : null}
+          {activeTab === "transfer" ? (
+            <WorkspaceTransferSection
+              activePage={activePage}
+              activeWarehouseCode={activeWarehouseCode}
+              navResetKey={navResetKey}
+              initialFromDate={searchParams.get("from") || ""}
+              initialToDate={searchParams.get("to") || ""}
+              onViewChange={(view, title) => {
+                setTransferSectionView(view);
+                setTransferDetailTitle(title ?? null);
+              }}
+              draftId={searchParams.get("draft")}
+              draftUserId={workspaceDraftUserId}
+              onDraftsChange={() => void refreshWorkspaceDrafts()}
+              onNavigateToBinStock={handleNavigateToBinStock}
+            />
+          ) : null}
+
+          {activeTab === "orders" ? (
+            <WarehouseOrderSection
+              embedded
+              loading={warehouseOrdersLoading}
+              navResetKey={navResetKey}
+              orders={scopedWarehouseOrders}
+              formOptions={warehouseOrderFormOptions}
+              assignedPlants={assignedPlants}
+              assignedWarehouses={assignedWarehouses}
+              activeWarehouseCode={activeWarehouseCode}
+              form={warehouseOrderForm}
+              selectedOrder={selectedWarehouseOrder}
+              detailLoading={warehouseOrderDetailLoading}
+              working={working}
+              canCreate={canConfirmTasks}
+              inventoryByMaterialCode={inventoryByMaterialCode}
+              setForm={setWarehouseOrderForm}
+              onOpenOrder={openWarehouseOrderDetail}
+              onCloseOrder={closeWarehouseOrderDetail}
+              onStartCreate={startWarehouseOrderCreate}
+              onSaveCreate={handleCreateWarehouseOrder}
+              onViewChange={(view, title) => {
+                setWarehouseOrderView(view);
+                setWarehouseOrderDetailTitle(title ?? null);
+              }}
+            />
+          ) : null}
+
+          {activeTab === "reservations" ? (
+            <WarehouseReservationSection
+              embedded
+              loading={warehouseReservationsLoading}
+              navResetKey={navResetKey}
+              reservations={warehouseReservations}
+              formOptions={warehouseReservationFormOptions}
+              assignedPlants={assignedPlants}
+              assignedWarehouses={assignedWarehouses}
+              activeWarehouseCode={activeWarehouseCode}
+              form={warehouseReservationForm}
+              selectedReservation={selectedWarehouseReservation}
+              detailLoading={warehouseReservationDetailLoading}
+              working={working}
+              canCreate={canConfirmTasks}
+              inventoryByMaterialCode={inventoryByMaterialCode}
+              inventoryQuants={scopedInventoryQuants}
+              setForm={setWarehouseReservationForm}
+              onOpenReservation={openWarehouseReservationDetail}
+              onCloseReservation={closeWarehouseReservationDetail}
+              onStartCreate={startWarehouseReservationCreate}
+              onSaveCreate={handleCreateWarehouseReservation}
+              onViewChange={(view, title) => {
+                setWarehouseReservationView(view);
+                setWarehouseReservationDetailTitle(title ?? null);
+              }}
+            />
+          ) : null}
+
+          {activePage === "issue-documents" || activePage === "issue-order" || activePage === "issue-reservation" ? (
+            <WorkspaceIssueDocumentsSection
+              activePage={activePage}
+              navResetKey={navResetKey}
+              warehouseCode={activeWarehouseCode}
+              initialTab={searchParams.get("tab") || "open"}
+              initialFromDate={searchParams.get("from") || ""}
+              initialToDate={searchParams.get("to") || ""}
+              onViewChange={(view, title) => {
+                if (activePage === "issue-order") {
+                  setIssueOrderView(view);
+                  setIssueOrderDetailTitle(title ?? null);
+                } else if (activePage === "issue-reservation") {
+                  setIssueReservationView(view);
+                  setIssueReservationDetailTitle(title ?? null);
+                }
+              }}
+            />
+          ) : null}
+
+          {activePage === "return-order" || activePage === "return-reservation" || activePage === "supplier-return" ? (
+            <WorkspaceReturnSection
+              activePage={activePage}
+              navResetKey={navResetKey}
+              initialTab={searchParams.get("tab") || "all"}
+              warehouseCode={activeWarehouseCode}
+              initialFromDate={searchParams.get("from") || ""}
+              initialToDate={searchParams.get("to") || ""}
+            />
+          ) : null}
+
+          {activePage === "physical-inventory" || activePage === "physical-documents" || activePage === "physical-counts" ? (
+            <WorkspacePhysicalSection
+              activePage={activePage}
+              navResetKey={navResetKey}
+              activeWarehouseCode={activeWarehouseCode}
+            />
+          ) : null}
+
+          {activePage === "reports" ? (
+            <WarehouseReportsView
+              key={`reports-${navResetKey}`}
+              warehouseCode={activeWarehouseCode}
+              canViewGr={canViewLabels}
+              canViewIssued={canViewTasks}
+              canViewPi={canViewPhysicalInventory}
+            />
+          ) : null}
+
+          {embeddedAdminTab && isWorkspaceAdminEmbedPage(activePage) ? (
+            <AdminPortalPage
+              embedded
+              forcedTab={embeddedAdminTab}
+              entryResetSignal={adminEmbedResetSignal}
+            />
+          ) : null}
+
+          {activePage === "material-master" ? (
+            <MaterialMasterSection
+              key={`material-master-${materialMasterResetKey}`}
+              embedded
+              initialTab={searchParams.get("tab") || "ALL"}
+              navResetKey={navResetKey}
+              listLoading={materialMasterLoading}
+              working={working}
+              materials={materialMasterItems}
+              stockSummary={materialMasterSummary}
+              onFilterChange={handleMaterialFilterChange}
+              inventoryByMaterialCode={inventoryByMaterialCodeForActiveWh}
+              materialForm={materialForm}
+              emptyMaterialForm={EMPTY_MATERIAL_FORM}
+              selectedMaterial={selectedMaterial}
+              selectedMaterialQuants={selectedMaterialQuants}
+              selectedMaterialGoodsReceipts={selectedMaterialGoodsReceipts}
+              selectedMaterialMovementHistory={selectedMaterialMovementHistory}
+              detailLoading={materialDetailLoading}
+              goodsReceiptsLoading={materialGoodsReceiptsLoading}
+              movementHistoryLoading={materialMovementHistoryLoading}
+              canCreate={canCreateMaterials}
+              setMaterialForm={setMaterialForm}
+              onOpenMaterial={(material) => void handleOpenMaterial(material)}
+              onCloseMaterial={handleCloseMaterial}
+              onCreateMaterial={handleCreateMaterial}
+              onUpdateMaterial={handleUpdateMaterial}
+              onExportMaterials={handleExportMaterials}
+              onReloadMaterials={() => void loadMaterialData(null, { forceSummary: true })}
+              onViewChange={setMaterialMasterView}
+            />
+          ) : null}
+        </Suspense>
       </AdminPage>
     </WmsAppShellLayout>
   );
