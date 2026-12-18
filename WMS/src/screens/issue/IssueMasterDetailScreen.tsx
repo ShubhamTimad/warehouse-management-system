@@ -550,7 +550,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     if (!selectedLine) {
       const msg = 'Select an open line before scanning the source bin.';
       if (!silent) {
-        setFeedback({ type: 'error', text: msg });
+        showSuccessToast(msg);
       }
       setRfidBinInput('');
       return silent ? { ok: false, message: msg } : false;
@@ -575,15 +575,13 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
       );
 
       if ('error' in resolution) {
+        // Keep material / qty / serials — only the bin needs to be rescanned.
         setSourceBinCode('');
         setSourceBinId('');
         setStorageUnitId(null);
         setBinScanned(false);
-        setMaterialScanValue('');
-        setMaterialScanned(false);
-        setConfirmQty('');
         if (!silent) {
-          setFeedback({ type: 'error', text: resolution.error });
+          showSuccessToast(resolution.error);
         }
         return silent ? { ok: false, message: resolution.error } : false;
       }
@@ -631,7 +629,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     } catch (error: any) {
       const msg = formatApiError(error, 'Unable to validate source bin.');
       if (!silent) {
-        setFeedback({ type: 'error', text: msg });
+        showSuccessToast(msg);
       }
       return silent ? { ok: false, message: msg } : false;
     } finally {
@@ -694,15 +692,16 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     const silent = Boolean(opts?.silent);
     const reject = (msg: string, title = 'Invalid code') => {
       if (!silent) {
-        setFeedback({
-          type: 'error',
-          text:
-            title === 'Invalid serial'
-              ? `Invalid serial${msg ? `: ${msg}` : ''}`
-              : msg,
-        });
+        const toastText =
+          title === 'Invalid serial'
+            ? `Invalid serial${msg ? `: ${msg}` : ''}`
+            : title === 'Invalid material'
+              ? `Invalid material${msg ? `: ${msg}` : ''}`
+              : msg;
+        showSuccessToast(toastText);
       }
       setMaterialScanValue('');
+      setMaterialScanned(false);
       return silent
         ? ({ ok: false, title, message: msg } as const)
         : false;
@@ -813,25 +812,16 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     }
 
     const normalized = parseScannedQrText(scanValue, 'MATERIAL');
-    const serialNormalized = parseScannedQrText(scanValue, 'SERIAL');
     const matched = matchMaterialScanToLine(scanValue, [selectedLine]);
 
     if (!matched) {
-      const looksLikeSerial =
-        Boolean(serialNormalized) &&
-        (/^SN[-_]/i.test(serialNormalized) ||
-          serialNormalized !== selectedLine.material_code.toUpperCase());
-      if (!(looksLikeSerial && serialNormalized)) {
-        return reject(
-          `Scanned code (${normalized || serialNormalized || scanValue}) does not match line material ${selectedLine.material_code}.`,
-        );
-      }
+      return reject(
+        `Scanned code (${normalized || scanValue}) does not match line material ${selectedLine.material_code}.`,
+        'Invalid material',
+      );
     }
 
-    const displayValue =
-      matched
-        ? normalized || selectedLine.material_code
-        : serialNormalized || normalized || scanValue.trim().toUpperCase();
+    const displayValue = normalized || selectedLine.material_code;
     setMaterialScanValue(displayValue);
     setMaterialScanned(true);
     if (!confirmQty.trim() && maxQty > 0) {
@@ -942,27 +932,8 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
         item => lineOpenQuantity(item) > 0,
       );
 
-      const firstEntry = entries[0];
       const multiCount = entries.length;
-      const matName =
-        (firstEntry?.line as any)?.material_description ||
-        (firstEntry?.line as any)?.material_name ||
-        '';
-      const summaryMaterial =
-        multiCount > 1
-          ? `${multiCount} Line Items`
-          : firstEntry?.line.material_code;
-      const summaryBin =
-        multiCount > 1
-          ? Array.from(
-              new Set(
-                entries.map(
-                  e => e.draft.sourceBinCode || e.draft.sourceBinId,
-                ),
-              ),
-            ).join(', ')
-          : firstEntry?.draft.sourceBinCode || firstEntry?.draft.sourceBinId;
-      const totalQty = entries.reduce((acc, e) => acc + e.qty, 0);
+      const lineItemCount = String(multiCount);
 
       if (stillOpen) {
         try {
@@ -981,11 +952,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
             'The pick was confirmed successfully.\nThere are still items remaining to issue.',
           completed: false,
           documentNo: displayNumber,
-          materialCode: summaryMaterial,
-          materialName: matName,
-          fromBin: summaryBin,
-          qty: multiCount > 1 ? totalQty : firstEntry?.qty,
-          uom: multiCount > 1 ? '' : firstEntry?.line.uom || 'EA',
+          materialCode: lineItemCount,
           status: 'IN PROGRESS',
         });
       } else {
@@ -994,11 +961,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
           message: `Stock has been issued successfully against ${sourceType === 'order' ? 'order' : 'reservation'}.`,
           completed: true,
           documentNo: displayNumber,
-          materialCode: summaryMaterial,
-          materialName: matName,
-          fromBin: summaryBin,
-          qty: multiCount > 1 ? totalQty : firstEntry?.qty,
-          uom: multiCount > 1 ? '' : firstEntry?.line.uom || 'EA',
+          materialCode: lineItemCount,
           status: 'COMPLETED',
         });
       }
@@ -1058,16 +1021,7 @@ export default function IssueMasterDetailScreen({ navigation, route }: any) {
     });
   }
   if (issueSuccess?.materialCode) {
-    successRows.push({ label: 'Material Code: ', value: issueSuccess.materialCode });
-  }
-  if (issueSuccess?.fromBin) {
-    successRows.push({ label: 'Source Bin: ', value: issueSuccess.fromBin });
-  }
-  if (issueSuccess?.qty !== undefined) {
-    successRows.push({
-      label: 'Quantity: ',
-      value: `${issueSuccess.qty} ${issueSuccess.uom || ''}`.trim(),
-    });
+    successRows.push({ label: 'Line Item: ', value: issueSuccess.materialCode });
   }
   if (issueSuccess?.status) {
     successRows.push({ label: 'Status: ', value: issueSuccess.status });

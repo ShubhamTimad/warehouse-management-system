@@ -161,6 +161,7 @@ export function CommonListView({
         headerClassName: "w-14",
         cellClassName: "w-14 font-mono text-xs text-muted-foreground",
         render: (_val, _row, idx) => {
+          if (Object.values(columnFilters).some((value) => String(value || "").trim()) || String(search || "").trim()) return idx + 1;
           if (pagination?.page && pagination?.pageSize) {
             return (pagination.page - 1) * pagination.pageSize + idx + 1;
           }
@@ -169,7 +170,7 @@ export function CommonListView({
       },
       ...columns,
     ];
-  }, [columns, showSrNo, pagination]);
+  }, [columns, showSrNo, pagination, columnFilters, search]);
 
   const activeColumnFilterCount = React.useMemo(() => {
     return Object.values(columnFilters).filter((val) =>
@@ -291,7 +292,10 @@ export function CommonListView({
                       return <th key={col.key || cIdx} className="px-3 py-2 xl:px-5" />;
                     }
                     const label = typeof col.header === "string" ? col.header : col.key;
-                    const options = Array.isArray(col.filterOptions) ? col.filterOptions : null;
+                    const options = Array.isArray(col.filterOptions) ? col.filterOptions
+                      : /^status$/i.test(String(label).trim())
+                        ? [...new Set(data.map((row) => String(rawColumnValue(row, col) || "").trim()).filter(Boolean))].sort().map((value) => ({ value, label: value }))
+                        : null;
                     return (
                       <th key={col.key || cIdx} className="px-3 py-2 font-normal normal-case tracking-normal xl:px-5">
                         {options ? (
@@ -311,7 +315,7 @@ export function CommonListView({
                             onChange={(e) =>
                               setColumnFilters((prev) => ({ ...prev, [col.key]: e.target.value }))
                             }
-                            placeholder={`Filter ${label}`}
+                            placeholder={label}
                             aria-label={`Filter ${label}`}
                             className="h-8 min-w-[7rem] text-xs font-normal shadow-none"
                           />

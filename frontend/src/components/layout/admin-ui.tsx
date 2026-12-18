@@ -3,7 +3,7 @@ import { ArrowLeft, type LucideIcon } from "lucide-react"
 import { Link } from "react-router-dom"
 
 import { Button } from "@/components/ui/button"
-import { PageLoader } from "@/components/ui/page-loader"
+import { Skeleton } from "@/components/ui/skeleton"
 import { TableCell, TableHead } from "@/components/ui/table"
 import { adminPillToneClass, type AdminPillTone } from "@/components/layout/admin-pill"
 import { titleCaseChildren } from "@/lib/title-case-node"
@@ -85,9 +85,9 @@ export function AdminPanel({
   return (
     <div className={cn(adminPanelClass, className)}>
       {title || headerActions || onBack ? (
-        <div className="app-panel-header">
+        <div className="app-panel-header !items-center">
           <div className="min-w-0">
-            {title ? <h3 className="app-panel-title">{toTitleCase(title)}</h3> : null}
+            {title ? <h3 className={/^(create|edit)\b/i.test(title.trim()) ? "app-page-heading" : "app-panel-title"}>{toTitleCase(title)}</h3> : null}
           </div>
           {headerActions || onBack ? (
             <div className="ml-auto flex shrink-0 items-center gap-2 self-center">{headerActions}{onBack ? <DetailBackButton onClick={onBack} /> : null}</div>
@@ -345,7 +345,7 @@ export function DetailPageHeader({
 }) {
   return (
     <div className={cn("app-detail-page-header flex flex-wrap items-center justify-between gap-4", className)}>
-      <h1 className="min-w-0 text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+      <h1 className="app-page-heading min-w-0">
         {typeof title === "string" ? toTitleCase(title) : title}
       </h1>
       <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
@@ -401,19 +401,35 @@ export function AdminTableEmptyRow({
   )
 }
 
-/** Fixed-height loader so the table card does not jump when rows arrive. */
+/** Fixed-height skeleton rows so the table card does not jump when data arrives. */
 export function AdminTableLoadingRow({
   colSpan,
 }: {
   colSpan: number
-  /** Ignored. The caption is always "Loading". */
+  /** Ignored. Kept for call-site compatibility. */
   label?: string
 }) {
+  const rowCount = 6
   return (
-    <tr>
-      <td colSpan={colSpan} className="app-empty-state">
-        <PageLoader compact className="min-h-48 py-10" />
-      </td>
-    </tr>
+    <>
+      {Array.from({ length: rowCount }).map((_, rowIndex) => (
+        <tr key={rowIndex} aria-hidden={rowIndex > 0 || undefined}>
+          <td colSpan={colSpan} className="px-4 py-3.5">
+            {rowIndex === 0 ? (
+              <span className="sr-only" role="status" aria-live="polite" aria-busy="true">
+                Loading
+              </span>
+            ) : null}
+            <div className="flex items-center gap-4">
+              <Skeleton className="h-4 w-10 shrink-0" />
+              <Skeleton className="h-4 w-1/4" />
+              <Skeleton className="h-4 w-1/5" />
+              <Skeleton className="h-4 w-1/6" />
+              <Skeleton className="ml-auto h-4 w-16 shrink-0" />
+            </div>
+          </td>
+        </tr>
+      ))}
+    </>
   )
 }

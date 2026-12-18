@@ -6,7 +6,6 @@ import {
   Dialog,
   DialogContent,
   DialogTitle,
-  DialogDescription,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -175,6 +174,7 @@ export function SelectFieldsModal({
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent
+        aria-describedby={undefined}
         showCloseButton={false}
         className="w-[94vw] max-w-2xl sm:max-w-2xl max-h-[88vh] flex flex-col p-0 gap-0 overflow-hidden rounded-2xl border border-border/80 shadow-2xl bg-card"
       >
@@ -184,11 +184,6 @@ export function SelectFieldsModal({
             <DialogTitle className="text-lg font-bold tracking-tight text-foreground">
               {config.title} Report
             </DialogTitle>
-            <DialogDescription className="mt-0.5 text-xs text-muted-foreground">
-              {reportTypeKey === "pi"
-                ? "Select a Physical Inventory document and columns to export."
-                : `Configure date range and choose columns to include in the ${config.title} report.`}
-            </DialogDescription>
           </div>
           <button
             type="button"

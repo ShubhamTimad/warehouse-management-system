@@ -1,0 +1,39 @@
+openapi: 3.1.0
+info:
+  title: Label receipt summary sorting
+  version: 1.0.0
+  description: Additional sorting contract for existing label summary endpoints. Other response fields and filters remain unchanged.
+paths:
+  /api/warehouse/labels/summary:
+    get:
+      summary: List printed receipt summaries
+      parameters:
+        - $ref: '#/components/parameters/SortBy'
+        - $ref: '#/components/parameters/SortOrder'
+      responses:
+        '200':
+          description: Receipt summaries; default order remains last printed first.
+  /api/warehouse/labels/pending-print/summary:
+    get:
+      summary: List pending receipt summaries
+      parameters:
+        - $ref: '#/components/parameters/SortBy'
+        - $ref: '#/components/parameters/SortOrder'
+      responses:
+        '200':
+          description: Pending receipt summaries; default order remains newest receipt first.
+components:
+  parameters:
+    SortBy:
+      in: query
+      name: sort_by
+      schema:
+        type: string
+      description: Use created_at to sort by goods receipt creation timestamp. Existing sort keys remain supported.
+    SortOrder:
+      in: query
+      name: sort_order
+      schema:
+        type: string
+        enum: [asc, desc]
+      description: Direction for an explicitly requested sort key.

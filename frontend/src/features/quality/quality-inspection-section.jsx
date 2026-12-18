@@ -1,3 +1,4 @@
+import { inspectionExportRows } from "./inspection-export-rows";
 import { AppSelect } from "@/components/ui/select";
 import { useDetailUrlParam } from "@/hooks/use-detail-url-param";
 import { useEffect, useMemo, useState } from "react";
@@ -266,34 +267,8 @@ export function QualityInspectionSection({
   function exportList() {
     downloadXlsx(
       "quality-inspections.xlsx",
-      [
-        "Sr. No.",
-        "Inspection No",
-        "GR No.",
-        "PO No",
-        "Material Code",
-        "Line Count",
-        "Supplier",
-        "Received Qty",
-        "Accepted Qty",
-        "Rejected Qty",
-        "Return Order(s)",
-        "Status",
-      ],
-      filteredGroups.map((group, idx) => [
-        idx + 1,
-        group.inspectionNoSummary,
-        group.document_no,
-        group.po_no,
-        group.uniqueMaterialCodes.join(", "),
-        group.items.length,
-        group.supplier_name,
-        group.receivedSummary,
-        group.acceptedSummary,
-        group.rejectedSummary,
-        group.returnDocs.join(", "),
-        group.status,
-      ]),
+      ["Sr. No.", "Inspection No", "GR No.", "PO No", "Material Code", "Material Name", "Supplier", "Received Qty.", "Accepted Qty.", "Rejected Qty.", "UOM", "Return Order", "Status"],
+      inspectionExportRows(filteredGroups),
       "Quality Inspections",
     );
   }
@@ -580,7 +555,15 @@ export function QualityInspectionSection({
       {
         key: "remarks",
         label: "Remark",
-        content: selectedGroup.remarks || "—",
+        content: selectedGroup.remarks?.length > 60 ? (
+          <details className="group/remark min-w-0 text-sm font-normal">
+            <summary className="cursor-pointer list-none break-words [&::-webkit-details-marker]:hidden">
+              <span className="group-open/remark:hidden">{selectedGroup.remarks.slice(0, 60).trimEnd()} </span>
+              <span className="text-primary hover:underline"><span className="group-open/remark:hidden">…More</span><span className="hidden group-open/remark:inline">Less</span></span>
+            </summary>
+            <p className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap break-words">{selectedGroup.remarks}</p>
+          </details>
+        ) : selectedGroup.remarks || "—",
       },
     ];
 
@@ -608,9 +591,9 @@ export function QualityInspectionSection({
                     <AdminTableHeadCell className="w-16">Sr. No.</AdminTableHeadCell>
                     <AdminTableHeadCell>Material Code</AdminTableHeadCell>
                     <AdminTableHeadCell>Material Name</AdminTableHeadCell>
-                    <AdminTableHeadCell className="!text-left">Received Qty</AdminTableHeadCell>
-                    <AdminTableHeadCell className="!text-left">Accepted Qty</AdminTableHeadCell>
-                    <AdminTableHeadCell className="!text-left">Rejected Qty</AdminTableHeadCell>
+                    <AdminTableHeadCell className="!text-left">Received Qty.</AdminTableHeadCell>
+                    <AdminTableHeadCell className="!text-left">Accepted Qty.</AdminTableHeadCell>
+                    <AdminTableHeadCell className="!text-left">Rejected Qty.</AdminTableHeadCell>
                     <AdminTableHeadCell>Status</AdminTableHeadCell>
                     <AdminTableHeadCell>Reason</AdminTableHeadCell>
                   </AdminTableHeaderRow>
@@ -641,9 +624,19 @@ export function QualityInspectionSection({
                           <LineStatusBadge status={item.status} />
                         </AdminTableCell>
                         <AdminTableCell className="text-foreground">
-                          {Number(item.rejected_qty) > 0 && item.rejection_reason
-                            ? item.rejection_reason
-                            : "—"}
+                          <div className="w-60 whitespace-normal break-words text-xs">
+                            {Number(item.rejected_qty) > 0 && item.rejection_reason ? (
+                              item.rejection_reason.length > 60 ? (
+                                <details className="group/reason" onClick={(event) => event.stopPropagation()}>
+                                  <summary className="cursor-pointer list-none group-open/reason:hidden [&::-webkit-details-marker]:hidden">
+                                    <span className="group-open/reason:hidden">{item.rejection_reason.slice(0, 60).trimEnd()} </span>
+                                    <span className="text-primary hover:underline"><span className="group-open/reason:hidden">…more</span><span className="hidden group-open/reason:inline">Hide</span></span>
+                                  </summary>
+                                  <p className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words">{item.rejection_reason}{" "}<button type="button" className="text-primary hover:underline" onClick={(event) => { event.stopPropagation(); event.currentTarget.closest("details")?.removeAttribute("open"); }}>Hide</button></p>
+                                </details>
+                              ) : item.rejection_reason
+                            ) : "—"}
+                          </div>
                         </AdminTableCell>
                       </AdminTableBodyRow>
                     ))
@@ -1083,9 +1076,24 @@ export function QualityInspectionSection({
 
             {/* Quality Checklist */}
             <div className="space-y-2">
-              <label className="text-xs font-semibold text-foreground block">
-                Quality Inspection Checkpoint <span className="text-destructive font-bold">*</span>:
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-foreground">
+                  Quality Inspection Checkpoint <span className="text-destructive font-bold">*</span>:
+                </span>
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+                  <input
+                    type="checkbox"
+                    checked={checklist.length > 0 && checklist.every((item) => item.passed)}
+                    ref={(element) => { if (element) element.indeterminate = checklist.some((item) => item.passed) && !checklist.every((item) => item.passed); }}
+                    onChange={(event) => {
+                      const passed = event.target.checked;
+                      setChecklist((current) => current.map((item) => ({ ...item, passed })));
+                    }}
+                    className="size-4 rounded border-border text-primary focus:ring-primary"
+                  />
+                  Select All
+                </label>
+              </div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {checklist.map((c) => (
                   <label

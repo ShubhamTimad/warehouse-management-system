@@ -958,13 +958,7 @@ export function TransferOrdersView({
                     Transfer Route & Details
                   </h4>
                 </div>
-                {selectedType ? (
-                  <AdminPillBadge
-                    tone={TRANSFER_ORDER_TYPE_TONES[selectedType] || "neutral"}
-                  >
-                    {TRANSFER_ORDER_TYPES[selectedType] || selectedType}
-                  </AdminPillBadge>
-                ) : null}
+
               </div>
 
               {renderRouteFields()}
@@ -984,11 +978,7 @@ export function TransferOrdersView({
                     Line
                   </AdminPillBadge>
                 </div>
-                {!isRouteReady ? (
-                  <p className="text-xs font-medium text-muted-foreground">
-                    Fill mandatory Transfer Route &amp; Details fields above to unlock
-                  </p>
-                ) : activeStock.error ? (
+                {isRouteReady && activeStock.error ? (
                   <p role="alert" className="text-xs font-medium text-rose-600">
                     {activeStock.error}
                   </p>
@@ -1187,7 +1177,7 @@ export function TransferOrdersView({
                 ) : null}
                 {/* <AdminTableHeadCell>Material</AdminTableHeadCell> */}
                 <AdminTableHeadCell>Status</AdminTableHeadCell>
-                <AdminTableHeadCell>Date / Time</AdminTableHeadCell>
+                <AdminTableHeadCell>Date</AdminTableHeadCell>
                 <AdminTableHeadCell className="text-right">
                   Action
                 </AdminTableHeadCell>

@@ -5,6 +5,8 @@ import { LabelQrPreview } from './LabelQrPreview';
 import {
   formatLabelQuantity,
   isItemSerialManaged,
+  resolveLabelBarcodeValue,
+  resolveLabelUniqueCode,
   type LabelSizeKey,
 } from '../../utils/label-print';
 
@@ -73,7 +75,7 @@ export function WarehouseLabelCard({
   uom,
   serialNumber,
   batchCode,
-  suNo,
+  suNo: _suNo,
   qrPayload,
   barcodeValue,
   labelNo,
@@ -82,7 +84,6 @@ export function WarehouseLabelCard({
   labelSize = 'large',
 }: WarehouseLabelCardProps) {
   const isBarcode = codeFormat === 'BARCODE';
-  const effectiveBarcodeValue = barcodeValue || labelNo || serialNumber || batchCode || materialCode;
   const isSerial =
     propIsSerial ??
     isItemSerialManaged({
@@ -90,15 +91,38 @@ export function WarehouseLabelCard({
       serial_number: serialNumber,
       is_serial_managed: propIsSerial,
     });
+  const uniqueCode = resolveLabelUniqueCode({
+    material_code: materialCode,
+    serial_number: serialNumber,
+    batch_code: batchCode,
+    is_serial_managed: isSerial,
+  });
+  // Standard materials use material code as the unique id — already shown in
+  // the top MATERIAL CODE field on small/medium/large, so use description there.
+  const isStandardMaterial = uniqueCode.label === 'MATERIAL CODE';
+  const secondaryLabel = isStandardMaterial
+    ? 'MATERIAL DESCRIPTION'
+    : uniqueCode.label;
+  const secondaryValue = isStandardMaterial
+    ? String(materialName || '').trim() || '—'
+    : uniqueCode.value;
+  const effectiveBarcodeValue =
+    resolveLabelBarcodeValue({
+      material_code: materialCode,
+      serial_number: serialNumber,
+      is_serial_managed: isSerial,
+    }) ||
+    barcodeValue ||
+    labelNo ||
+    materialCode;
 
   const layout = SIZE_LAYOUT[labelSize] ?? SIZE_LAYOUT.large;
   const displayQuantity = isSerial ? 1 : quantity;
   const quantityFormatted = formatLabelQuantity(displayQuantity, uom);
-  const displaySerialOrBatch = isSerial
-    ? serialNumber || 'SN-000237'
-    : batchCode || suNo || '-';
 
   if (layout.qrOnly) {
+    // Micro has no separate MATERIAL CODE field — unique code (material for
+    // standard) is the only identifier under the QR/barcode.
     return (
       <View style={[styles.cardContainer, styles.microCard]}>
         {isBarcode ? (
@@ -114,14 +138,16 @@ export function WarehouseLabelCard({
           <LabelQrPreview value={qrPayload} size={layout.qrSize} />
         )}
         <Text style={[styles.fieldLabel, { marginTop: 6 }]}>
-          {isSerial ? 'SERIAL NO.' : 'BATCH CODE'}
+          {uniqueCode.label}
         </Text>
         <Text style={styles.microValueText} numberOfLines={1}>
-          {displaySerialOrBatch}
+          {uniqueCode.value}
         </Text>
       </View>
     );
   }
+
+  const hideBottomBorder = !layout.showQuantity || isBarcode;
 
   return (
     <View style={styles.cardContainer}>
@@ -138,7 +164,7 @@ export function WarehouseLabelCard({
       <View
         style={[
           styles.topSection,
-          (!layout.showQuantity || isBarcode) && styles.topSectionNoBottom,
+          hideBottomBorder && styles.topSectionNoBottom,
         ]}>
         {!isBarcode ? (
           <View style={[styles.qrWrapper, { width: layout.qrWrapperWidth }]}>
@@ -164,10 +190,10 @@ export function WarehouseLabelCard({
           ) : (
             <>
               <Text style={[styles.fieldLabel, { marginTop: 12 }]}>
-                {isSerial ? 'SERIAL NO.' : 'BATCH CODE'}
+                {secondaryLabel}
               </Text>
-              <Text style={styles.materialDescText} numberOfLines={1}>
-                {displaySerialOrBatch}
+              <Text style={styles.materialDescText} numberOfLines={2}>
+                {secondaryValue}
               </Text>
             </>
           )}
@@ -177,11 +203,9 @@ export function WarehouseLabelCard({
       {layout.showQuantity ? (
         <View style={styles.bottomSection}>
           <View style={styles.bottomFullCol}>
-            <Text style={styles.fieldLabel}>
-              {isSerial ? 'SERIAL NO.' : 'BATCH CODE'}
-            </Text>
-            <Text style={styles.bottomValueText} numberOfLines={1}>
-              {displaySerialOrBatch}
+            <Text style={styles.fieldLabel}>{secondaryLabel}</Text>
+            <Text style={styles.bottomValueText} numberOfLines={2}>
+              {secondaryValue}
             </Text>
           </View>
         </View>

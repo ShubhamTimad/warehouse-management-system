@@ -49,7 +49,7 @@ export const DASHBOARD_MODULES: DashboardModule[] = [
   {
     id: 'issue',
     title: 'Issue',
-    subtitle: 'Issue & Returns',
+    subtitle: 'Issue & Return',
     screen: 'Issue',
     icon: IssueIcon,
     accentColor: '#ED6C02',
@@ -57,7 +57,7 @@ export const DASHBOARD_MODULES: DashboardModule[] = [
   {
     id: 'empty-bin',
     title: 'Empty Bin',
-    subtitle: 'Open Bins',
+    subtitle: 'Open Bin',
     screen: 'Empty Bin',
     icon: EmptyBinIcon,
     accentColor: '#00838F',

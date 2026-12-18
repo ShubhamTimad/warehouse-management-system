@@ -119,40 +119,73 @@ export function LabelPreviewCarousel({
 
       {labels.length > 1 ? (
         <View style={styles.navRow}>
-          <TouchableOpacity
-            style={[styles.navBtn, activeIndex === 0 && styles.navBtnDisabled]}
-            disabled={activeIndex === 0}
-            activeOpacity={0.75}
-            onPress={() => goToIndex(activeIndex - 1)}>
-            <Text
-              style={[
-                styles.navBtnText,
-                activeIndex === 0 && styles.navBtnTextDisabled,
-              ]}>
-              ‹ Prev
-            </Text>
-          </TouchableOpacity>
+          <View style={styles.navGroup}>
+            <TouchableOpacity
+              style={[styles.navBtn, activeIndex === 0 && styles.navBtnDisabled]}
+              disabled={activeIndex === 0}
+              activeOpacity={0.75}
+              onPress={() => goToIndex(0)}>
+              <Text
+                style={[
+                  styles.navBtnText,
+                  activeIndex === 0 && styles.navBtnTextDisabled,
+                ]}>
+                {'<<'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.navBtn, activeIndex === 0 && styles.navBtnDisabled]}
+              disabled={activeIndex === 0}
+              activeOpacity={0.75}
+              onPress={() => goToIndex(activeIndex - 1)}>
+              <Text
+                style={[
+                  styles.navBtnText,
+                  activeIndex === 0 && styles.navBtnTextDisabled,
+                ]}>
+                {'<'}
+              </Text>
+            </TouchableOpacity>
+          </View>
 
           <Text style={styles.navCounter} numberOfLines={1}>
             {currentLabel?.labelRef || `${activeIndex + 1} of ${labels.length}`}
           </Text>
 
-          <TouchableOpacity
-            style={[
-              styles.navBtn,
-              activeIndex === labels.length - 1 && styles.navBtnDisabled,
-            ]}
-            disabled={activeIndex === labels.length - 1}
-            activeOpacity={0.75}
-            onPress={() => goToIndex(activeIndex + 1)}>
-            <Text
+          <View style={styles.navGroup}>
+            <TouchableOpacity
               style={[
-                styles.navBtnText,
-                activeIndex === labels.length - 1 && styles.navBtnTextDisabled,
-              ]}>
-              Next ›
-            </Text>
-          </TouchableOpacity>
+                styles.navBtn,
+                activeIndex === labels.length - 1 && styles.navBtnDisabled,
+              ]}
+              disabled={activeIndex === labels.length - 1}
+              activeOpacity={0.75}
+              onPress={() => goToIndex(activeIndex + 1)}>
+              <Text
+                style={[
+                  styles.navBtnText,
+                  activeIndex === labels.length - 1 && styles.navBtnTextDisabled,
+                ]}>
+                {'>'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.navBtn,
+                activeIndex === labels.length - 1 && styles.navBtnDisabled,
+              ]}
+              disabled={activeIndex === labels.length - 1}
+              activeOpacity={0.75}
+              onPress={() => goToIndex(labels.length - 1)}>
+              <Text
+                style={[
+                  styles.navBtnText,
+                  activeIndex === labels.length - 1 && styles.navBtnTextDisabled,
+                ]}>
+                {'>>'}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
       ) : null}
 
@@ -175,8 +208,15 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
+  navGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   navBtn: {
-    paddingHorizontal: 14,
+    minWidth: 36,
+    alignItems: 'center',
+    paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: Radius.sm,
     borderWidth: 1,
@@ -188,7 +228,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F3F4F6',
   },
   navBtnText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
     color: Colors.primary,
   },

@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Mail, Network, ShieldCheck } from "lucide-react";
-import { PageLoader } from "@/components/ui/page-loader";
 import { AdminPage } from "@/components/layout/admin-page";
 import { WmsAdminLayout } from "@/components/layout/wms-admin-layout";
+import { AdminPageLoading } from "@/features/admin/components/admin-page-loading";
 import {
   WorkspaceTabs,
   WorkspaceTabsContent,
@@ -1252,6 +1252,25 @@ export function AdminPortalPage({
   }
 
   async function handleSaveRole() {
+    if (!roleForm.name.trim()) {
+      setFlash({ type: "error", text: "Please enter a Role Name." });
+      return false;
+    }
+    if (roleForm.name.trim().length > 128) {
+      setFlash({ type: "error", text: "Role Name must be 128 characters or fewer." });
+      return false;
+    }
+    const requiredSelections = [
+      [roleForm.org_unit_ids, "Please select at least one Plant."],
+      [roleForm.warehouse_ids, "Please select at least one Warehouse."],
+      [roleForm.permission_ids, "Please select at least one Permission."],
+    ];
+    for (const [selection, message] of requiredSelections) {
+      if (!selection?.length) {
+        setFlash({ type: "error", text: message });
+        return false;
+      }
+    }
     setWorking("save-role");
     setFlash(null);
 
@@ -1433,7 +1452,7 @@ export function AdminPortalPage({
   }
 
   if (loading) {
-    return <PageLoader fullScreen={!embedded} />;
+    return <AdminPageLoading />;
   }
 
   const portalContent = (

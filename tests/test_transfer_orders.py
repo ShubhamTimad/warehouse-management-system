@@ -343,3 +343,12 @@ def test_multiple_source_locations_reject_invalid_scope_and_routes(env):
         base.update(transfer_type=kind, destination_warehouse_code="W0", source_storage_location_codes=["S0", "S1"])
         with pytest.raises(ConflictError, match="only for Warehouse and Plant"):
             orders.create(svc, OrderCreate(**base), user.id)
+
+
+def test_date_based_order_numbers_increment_without_changing_existing_orders(env):
+    from datetime import datetime, timezone
+    prefix = f"TRO-{datetime.now(timezone.utc):%Y%m%d}-"
+    first = make(env)
+    second = make(env)
+    assert first.order_no == prefix + '0001'
+    assert second.order_no == prefix + '0002'

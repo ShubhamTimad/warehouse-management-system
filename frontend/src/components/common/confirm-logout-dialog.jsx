@@ -12,24 +12,29 @@ import { Button } from "@/components/ui/button";
 export function ConfirmLogoutDialog({ open, onOpenChange, onConfirm }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false} className="gap-0 p-0 sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Confirm Logout</DialogTitle>
-          <DialogDescription>
-            Are you sure you want to log out?
-          </DialogDescription>
+      <DialogContent showCloseButton={false} className="gap-0 p-0 max-w-[calc(100%-2rem)] sm:max-w-xs">
+        <DialogHeader className="!px-5 !py-4 text-center">
+          <DialogTitle className="text-base">Confirm Logout</DialogTitle>
         </DialogHeader>
 
-        <DialogFooter>
+        <DialogDescription className="px-5 py-5 text-center text-sm text-foreground">
+          Do you want to sign out?
+        </DialogDescription>
+
+        <DialogFooter className="!flex-row !justify-center !gap-3 !px-5 !py-4">
           <Button
             type="button"
             variant="outline"
+            size="sm"
+            className="min-w-24"
             onClick={() => onOpenChange(false)}
           >
             Cancel
           </Button>
           <Button
             type="button"
+            size="sm"
+            className="min-w-24"
             onClick={() => {
               onOpenChange(false);
               onConfirm?.();

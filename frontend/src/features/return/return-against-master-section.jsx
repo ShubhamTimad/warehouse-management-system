@@ -1,3 +1,4 @@
+import { groupIssuedAuditEvents } from "@/components/common/group-issued-audit-events";
 import { useEffect, useMemo, useState } from"react";
 import { ChevronRight, ClipboardList, History, Search } from"lucide-react";
 import { useAuth } from"@/context/auth-context";
@@ -755,7 +756,7 @@ export function ReturnAgainstMasterSection({
 
           <div className="pt-2">
             <AuditLogTimeline
-              items={sortAuditEventsNewestFirst(auditEvents)}
+              items={sortAuditEventsNewestFirst(groupIssuedAuditEvents(auditEvents))}
               emptyText="No Return Or Issue Audit Record Found."
             />
           </div>

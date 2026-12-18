@@ -90,12 +90,13 @@ function navButtonClass(isActive, collapsed) {
   );
 }
 
-function renderNavItems(items, activePage, onNavigate, collapsed) {
+function renderNavItems(items, activePage, onNavigate, onPrefetch, collapsed) {
   return (
     <ul className="flex flex-col gap-1">
       {items.map((item) => {
         const Icon = workspaceLucideIcon(item.pageKey);
         const isActive = activePage === item.pageKey;
+        const prefetch = () => onPrefetch?.(item.pageKey);
         return (
           <li key={item.key}>
             <Button
@@ -104,6 +105,9 @@ function renderNavItems(items, activePage, onNavigate, collapsed) {
               size="sm"
               title={collapsed ? item.label : undefined}
               className={navButtonClass(isActive, collapsed)}
+              onMouseEnter={prefetch}
+              onFocus={prefetch}
+              onPointerDown={prefetch}
               onClick={() => onNavigate(item.pageKey)}
             >
               <Icon
@@ -130,9 +134,11 @@ export function WorkspaceSidebarNav({
   groups = [],
   adminNavItems = [],
   onNavigate,
+  onPrefetch,
   collapsed = false,
 }) {
   const [transfersOpen, setTransfersOpen] = useState(true);
+  const prefetchOverview = () => onPrefetch?.("overview");
 
   return (
     <nav className={cn("flex flex-col", collapsed ? "gap-2 px-1.5 py-3" : "gap-3 px-2 py-3")}>
@@ -151,6 +157,9 @@ export function WorkspaceSidebarNav({
                 size="sm"
                 title={collapsed ? "Dashboard" : undefined}
                 className={navButtonClass(activePage === "overview", collapsed)}
+                onMouseEnter={prefetchOverview}
+                onFocus={prefetchOverview}
+                onPointerDown={prefetchOverview}
                 onClick={() => onNavigate("overview")}
               >
                 <LayoutDashboard
@@ -175,7 +184,7 @@ export function WorkspaceSidebarNav({
               Operation
             </p>
           ) : null}
-          {renderNavItems(operationItems, activePage, onNavigate, collapsed)}
+          {renderNavItems(operationItems, activePage, onNavigate, onPrefetch, collapsed)}
         </div>
       ) : null}
 
@@ -187,6 +196,10 @@ export function WorkspaceSidebarNav({
                 type="button"
                 className="flex w-full items-center justify-between rounded-md px-3 pb-1 text-left text-xs font-semibold tracking-wide text-foreground hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-expanded={transfersOpen}
+                onMouseEnter={() => {
+                  // Warm transfer chunk when user opens/hovers the group.
+                  onPrefetch?.("bin-transfer");
+                }}
                 onClick={() => setTransfersOpen((open) => !open)}
               >
                 {group.label}
@@ -202,7 +215,7 @@ export function WorkspaceSidebarNav({
             )
           ) : null}
           {collapsed || group.key !== "transfers" || transfersOpen
-            ? renderNavItems(group.items, activePage, onNavigate, collapsed)
+            ? renderNavItems(group.items, activePage, onNavigate, onPrefetch, collapsed)
             : null}
         </div>
       ))}
@@ -222,6 +235,7 @@ export function WorkspaceSidebarNav({
             })),
             activePage,
             onNavigate,
+            onPrefetch,
             collapsed,
           )}
         </div>

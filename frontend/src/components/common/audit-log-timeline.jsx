@@ -3,6 +3,29 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toTitleCase } from "@/lib/title-case";
 import { Button } from "@/components/ui/button";
+import { compactAuditText } from "./audit-event-text";
+
+function AuditEventDetails({ details, fields, children }) {
+  const [expanded, setExpanded] = useState(false);
+  const longContent = fields.length > 2 ||
+    (typeof details === "string" && details.length > 120) ||
+    fields.some(field => typeof field.value === "string" && field.value.length > 120);
+  if (!longContent) return children;
+  return (
+    <div className="text-xs">
+      {expanded ? (
+        <div className="max-h-40 overflow-y-auto break-words whitespace-pre-wrap space-y-1">{children}</div>
+      ) : (
+        <span className="text-muted-foreground">
+          {typeof details === "string" && details ? `${details.slice(0, 120).trimEnd()}… ` : `${fields.length} details `}
+        </span>
+      )}
+      <button type="button" className="text-primary hover:underline" onClick={() => setExpanded(value => !value)} aria-expanded={expanded}>
+        {expanded ? "Hide" : "More"}
+      </button>
+    </div>
+  );
+}
 
 /**
  * Reusable Audit Log Timeline component.
@@ -142,7 +165,7 @@ export function AuditLogTimeline({
   return (
     <div className={cn("space-y-3", className)}>
       <div className="overflow-x-auto max-h-[360px] overflow-y-auto">
-        <table className="w-full border-collapse text-left text-sm">
+        <table className="w-full table-fixed border-collapse text-left text-sm">
           <thead className="sticky top-0 z-10 bg-card">
             <tr className="border-b border-border/70">
               <th className="w-28 sm:w-36 py-2.5 pr-4 text-xs font-semibold text-foreground/80">
@@ -158,11 +181,11 @@ export function AuditLogTimeline({
           </thead>
           <tbody className="divide-y divide-border/50">
             {displayedItems.map((item, idx) => {
-              const title = item.title || item.action || "Activity Log";
+              const title = compactAuditText(item.title || item.action || "Activity Log");
               const { dateLine, timeLine } = splitAuditDateAndTime(item);
               const actor = item.actor_name || item.by || item.user_name || item.user || "System";
-              const details = item.description || item.details || item.remarks;
-              const fields = item.fields || [];
+              const details = compactAuditText(item.description || item.details || item.remarks);
+              const fields = (item.fields || []).map(field => ({ ...field, value: compactAuditText(field.value) }));
 
               return (
                 <tr key={item.id || idx} className="align-top transition-colors hover:bg-muted/20">
@@ -181,11 +204,12 @@ export function AuditLogTimeline({
                     {actor}
                   </td>
 
-                  <td className="py-3 space-y-1">
+                  <td className="py-3 space-y-1 break-words [overflow-wrap:anywhere]">
                     <div className="text-xs sm:text-sm font-semibold text-foreground">
                       {typeof title === "string" ? toTitleCase(title) : title}
                     </div>
 
+                    <AuditEventDetails key={item.id || idx} details={details} fields={fields}>
                     {fields && fields.length > 0 ? (
                       <div className="space-y-0.5 text-xs text-muted-foreground">
                         {fields.map((f, fIdx) => (
@@ -215,6 +239,7 @@ export function AuditLogTimeline({
                         {details}
                       </div>
                     ) : null}
+                    </AuditEventDetails>
                   </td>
                 </tr>
               );

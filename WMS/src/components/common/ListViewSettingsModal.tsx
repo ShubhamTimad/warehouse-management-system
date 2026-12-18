@@ -71,7 +71,7 @@ const MONTH_NAMES = [
 const FILTER_PAGE_SIZE = 20;
 
 export function dateSortValue(value: string) {
-  const [day, month, year] = value.split('.').map(Number);
+  const [day, month, year] = value.split(/[./]/).map(Number);
   if (!year || !month || !day) {
     return null;
   }
@@ -79,7 +79,7 @@ export function dateSortValue(value: string) {
 }
 
 export function toIsoDate(value: string): string | undefined {
-  const [day, month, year] = value.split('.').map(Number);
+  const [day, month, year] = value.split(/[./]/).map(Number);
   if (!year || !month || !day) {
     return undefined;
   }
@@ -137,7 +137,7 @@ export function ListViewSettingsModal<TSortBy extends string>({
     if (pickedSortDay > todaySortDay) {
       return;
     }
-    const text = `${String(date.getDate()).padStart(2, '0')}.${String(date.getMonth() + 1).padStart(2, '0')}.${date.getFullYear()}`;
+    const text = `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
     const pickedDay = dateSortValue(text);
     onChange(current => {
       const fromDay = dateSortValue(current.dateFrom);

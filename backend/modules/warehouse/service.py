@@ -1562,7 +1562,7 @@ class WarehouseOpsService:
                             pack_type=None,
                             label_index=unit_idx,
                             label_total=unit_count,
-                            barcode_value=_next_preview_label_no(),
+                            barcode_value=f"SERIAL NO.: {serial_no}",
                             qrcode_value=build_label_qr_text(
                                 material_code=material.material_code,
                                 material_name=material.material_name,
@@ -1583,6 +1583,11 @@ class WarehouseOpsService:
                 if unit_per_pack is not None and unit_per_pack > 0
                 else [printable_qty]
             )
+            material_barcode = (
+                f"MATERIAL CODE: {material.material_code}"
+                if material.material_code
+                else _next_preview_label_no()
+            )
             for pack_index, pack_qty in enumerate(pack_quantities, start=1):
                 preview.append(
                     PendingLabelPreviewPublic(
@@ -1598,7 +1603,7 @@ class WarehouseOpsService:
                         pack_type=pack_type,
                         label_index=pack_index,
                         label_total=len(pack_quantities),
-                        barcode_value=_next_preview_label_no(),
+                        barcode_value=material_barcode,
                         qrcode_value=build_label_qr_text(
                             material_code=material.material_code,
                             material_name=material.material_name,
@@ -2861,7 +2866,10 @@ class WarehouseOpsService:
         last_printed_col = func.max(func.coalesce(WarehouseLabel.last_printed_at, WarehouseLabel.created_at))
         is_desc = (sort_order or "").strip().lower() == "desc"
         sort_key = (sort_by or "").strip().lower()
-        if sort_key in {"gr_no", "document_no"}:
+        if sort_key == "created_at":
+            created_col = func.max(WarehouseDocument.created_at)
+            stmt = stmt.order_by(created_col.desc() if is_desc else created_col.asc(), WarehouseDocument.id.desc())
+        elif sort_key in {"gr_no", "document_no"}:
             order_col = WarehouseDocument.document_no.desc() if is_desc else WarehouseDocument.document_no.asc()
             stmt = stmt.order_by(order_col, last_printed_col.desc())
         elif sort_key == "material":
@@ -2871,7 +2879,10 @@ class WarehouseOpsService:
             order_col = Supplier.supplier_code.desc() if is_desc else Supplier.supplier_code.asc()
             stmt = stmt.order_by(order_col, last_printed_col.desc())
         else:
-            stmt = stmt.order_by(last_printed_col.desc())
+            # Default / created_at / date: newest by last printed (or created) first
+            date_desc = (sort_order or "desc").strip().lower() != "asc"
+            order_col = last_printed_col.desc() if date_desc else last_printed_col.asc()
+            stmt = stmt.order_by(order_col)
 
         rows = self._db.execute(stmt.offset(offset).limit(limit)).all()
         return [
@@ -3805,7 +3816,10 @@ class WarehouseOpsService:
 
         is_desc = (sort_order or "").strip().lower() == "desc"
         sort_key = (sort_by or "").strip().lower()
-        if sort_key in {"gr_no", "document_no"}:
+        if sort_key == "created_at":
+            created_col = WarehouseDocument.created_at
+            stmt = stmt.order_by(created_col.desc() if is_desc else created_col.asc(), WarehouseDocument.id.desc())
+        elif sort_key in {"gr_no", "document_no"}:
             order_col = WarehouseDocument.document_no.desc() if is_desc else WarehouseDocument.document_no.asc()
             stmt = stmt.order_by(order_col, WarehouseDocument.created_at.desc())
         elif sort_key == "material":
@@ -3815,7 +3829,10 @@ class WarehouseOpsService:
             order_col = Supplier.supplier_code.desc() if is_desc else Supplier.supplier_code.asc()
             stmt = stmt.order_by(order_col, WarehouseDocument.created_at.desc())
         else:
-            stmt = stmt.order_by(WarehouseDocument.created_at.desc())
+            # Default / created_at / date: newest GR first (desc unless sort_order=asc)
+            date_desc = (sort_order or "desc").strip().lower() != "asc"
+            order_col = WarehouseDocument.created_at.desc() if date_desc else WarehouseDocument.created_at.asc()
+            stmt = stmt.order_by(order_col)
 
         rows = self._db.execute(stmt.offset(offset).limit(limit)).all()
         doc_ids = {row.document_id for row in rows}

@@ -1,4 +1,4 @@
-import { DetailBackButton } from "@/components/layout/admin-ui";
+import { AdminPanel, DetailBackButton } from "@/components/layout/admin-ui";
 import { AppSelect } from "@/components/ui/select";
 import { useEffect, useMemo, useState } from"react";
 import { ArrowLeft, Building2, Calendar, Clock, Eye, History, Mail, Pencil, Phone, Plus, Search, Send, Shield, User, UserCheck, UserPlus, Warehouse } from"lucide-react";
@@ -190,7 +190,7 @@ export function UsersSection({
           <DetailBackButton onClick={handleBackToList} className="order-last ml-auto" />
           <div className="flex items-center gap-3">
             <div>
-              <h1 className="text-xl font-bold tracking-tight text-foreground">
+              <h1 className="app-page-heading tracking-tight text-foreground">
                 User Profile
               </h1>
               {/* <p className="text-xs text-muted-foreground">
@@ -407,27 +407,11 @@ export function UsersSection({
   if (viewMode ==="create" || (viewMode ==="edit" && userForm.id !== null)) {
     return (
       <div className="space-y-6">
-        {/* Header with Back button */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <DetailBackButton onClick={handleBackToList} className="order-last ml-auto" />
-          <div className="flex items-center gap-3">
-            <div>
-              <h1 className="text-xl font-bold tracking-tight text-foreground">
-                {viewMode ==="edit"
-                  ? `Edit User (${userForm.username || userForm.full_name})`
-                  :"Create New User"}
-              </h1>
-              {/* <p className="text-xs text-muted-foreground">
-                {viewMode ==="edit"
-                  ? `Updating details and access permissions for ${userForm.full_name}.`
-                  :"Add a new web user with role and plant access."}
-              </p> */}
-            </div>
-          </div>
-        </div>
-
-        {/* Full-width Form Card */}
-        <div className="rounded-[var(--app-radius-surface)] border border-border/70 bg-card p-6 shadow-[var(--app-shadow-surface)]">
+        <AdminPanel
+          title={viewMode === "edit" ? `Edit User (${userForm.username || userForm.full_name})` : "Create New User"}
+          onBack={handleBackToList}
+          contentClassName="p-6"
+        >
           <MasterFormGrid className="grid gap-6 md:grid-cols-2">
             <MasterField label="Full Name" required>
               <Input
@@ -568,7 +552,7 @@ export function UsersSection({
               </Button>
             ) : null}
           </MasterFormActions>
-        </div>
+        </AdminPanel>
       </div>
     );
   }
@@ -611,7 +595,7 @@ export function UsersSection({
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by Name, Email, Username, Role, Plant Scope..."
+              placeholder="Search by Name, Email, Role..."
               className="h-9 border-border/60 bg-background pl-9 text-sm shadow-none"
             />
           </div>
@@ -623,9 +607,7 @@ export function UsersSection({
               <AdminTableHeadCell className="w-14">Sr. No.</AdminTableHeadCell>
               <AdminTableHeadCell>Name</AdminTableHeadCell>
               <AdminTableHeadCell>Email</AdminTableHeadCell>
-              <AdminTableHeadCell>Username</AdminTableHeadCell>
               <AdminTableHeadCell>Role</AdminTableHeadCell>
-              <AdminTableHeadCell>Plant Scope</AdminTableHeadCell>
               <AdminTableHeadCell>Status</AdminTableHeadCell>
               <AdminTableHeadCell className="w-28 text-right">
                 Actions
@@ -648,9 +630,6 @@ export function UsersSection({
                   <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {user.email || "—"}
                   </AdminTableCell>
-                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                    {user.username}
-                  </AdminTableCell>
                   <AdminTableCell>
                     {user.role?.name ? (
                       <AdminPillBadge tone="info">
@@ -659,9 +638,6 @@ export function UsersSection({
                     ) : (
                       <span className="text-muted-foreground">—</span>
                     )}
-                  </AdminTableCell>
-                  <AdminTableCell className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                    {getRolePlantScope(user.role?.id || user.role_id, user, roles, plants)}
                   </AdminTableCell>
                   <AdminTableCell>
                     <AdminStatusBadge active={user.is_active} />
@@ -699,7 +675,7 @@ export function UsersSection({
                 </AdminTableBodyRow>
               ))
             ) : (
-              <AdminTableEmptyRow colSpan={8}>
+              <AdminTableEmptyRow colSpan={6}>
                 {users.length ?"No matching users found." :"No users created yet."}
               </AdminTableEmptyRow>
             )}

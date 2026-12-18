@@ -1109,7 +1109,6 @@ export function WarehouseReservationSection({
             <AdminTableHeadCell>Date & Time</AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
-            <AdminTableHeadCell>Process</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
             <AdminTableHeadCell className="!text-left">
               Open Line
@@ -1119,7 +1118,7 @@ export function WarehouseReservationSection({
         </TableHeader>
         <TableBody>
           {loading ? (
-            <AdminTableEmptyRow colSpan={9}>
+            <AdminTableEmptyRow colSpan={8}>
               <PageLoader className="min-h-32" />
             </AdminTableEmptyRow>
           ) : filteredReservations.length ? (
@@ -1153,15 +1152,7 @@ export function WarehouseReservationSection({
                 <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                   {reservation.warehouse_code ??"—"}
                 </AdminTableCell>
-                <AdminTableCell className={compactCellClass}>
-                  <AdminPillBadge
-                    tone={
-                      reservation.process_type ==="RETURN" ?"warning" :"info"
-                    }
-                  >
-                    {formatWarehouseProcessType(reservation.process_type)}
-                  </AdminPillBadge>
-                </AdminTableCell>
+
                 <AdminTableCell className={compactCellClass}>
                   <AdminPillBadge tone="info">
                     {normalizeStatus(reservation.status)}
@@ -1193,7 +1184,7 @@ export function WarehouseReservationSection({
               </AdminTableBodyRow>
             ))
           ) : (
-            <AdminTableEmptyRow colSpan={9}>
+            <AdminTableEmptyRow colSpan={8}>
               {safeReservations.length
                 ?"No matching reservations."
                 :"No warehouse reservations yet."}

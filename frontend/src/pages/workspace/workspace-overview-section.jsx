@@ -7,7 +7,6 @@ import {
   ClipboardList,
   Package,
   Printer,
-  RefreshCw,
   Truck,
   Warehouse,
   Activity,
@@ -131,7 +130,6 @@ export function WorkspaceOverviewSection({
   activeWarehouseCode = "",
   onNavigateToPage,
   onOpenGoodsReceipt,
-  onRefresh,
 }) {
   const [emptyBinSearch, setEmptyBinSearch] = useState("");
   const [occupiedBinSearch, setOccupiedBinSearch] = useState("");
@@ -227,10 +225,6 @@ export function WorkspaceOverviewSection({
             showClearButton={false}
             align="end"
           />
-          <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5 bg-card" onClick={onRefresh}>
-            <RefreshCw className="size-3.5" aria-hidden />
-            Refresh
-          </Button>
         </div>
       </div>
 

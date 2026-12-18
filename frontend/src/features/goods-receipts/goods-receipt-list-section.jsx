@@ -548,13 +548,14 @@ export function GoodsReceiptListSection({
                   type="text"
                   value={colFilters.grNo}
                   onChange={(e) => setColFilters((prev) => ({ ...prev, grNo: e.target.value }))}
-                  placeholder="Filter GR No."
+                  placeholder="GR No."
                   className="h-8 min-w-[7rem] text-xs font-normal shadow-none"
                 />
               </th>
               <th className="px-3 py-2 font-normal normal-case tracking-normal xl:px-5">
                 <Input
                   type="date"
+                  pastDatesOnly
                   value={colFilters.postingDate}
                   onChange={(e) => setColFilters((prev) => ({ ...prev, postingDate: e.target.value }))}
                   aria-label="Filter Posting Date"
@@ -566,7 +567,7 @@ export function GoodsReceiptListSection({
                   type="text"
                   value={colFilters.plant}
                   onChange={(e) => setColFilters((prev) => ({ ...prev, plant: e.target.value }))}
-                  placeholder="Filter Plant"
+                  placeholder="Plant"
                   className="h-8 min-w-[6rem] text-xs font-normal shadow-none"
                 />
               </th>
@@ -575,7 +576,7 @@ export function GoodsReceiptListSection({
                   type="text"
                   value={colFilters.warehouse}
                   onChange={(e) => setColFilters((prev) => ({ ...prev, warehouse: e.target.value }))}
-                  placeholder="Filter Warehouse"
+                  placeholder="Warehouse"
                   className="h-8 min-w-[6rem] text-xs font-normal shadow-none"
                 />
               </th>
@@ -584,7 +585,7 @@ export function GoodsReceiptListSection({
                   type="text"
                   value={colFilters.supplier}
                   onChange={(e) => setColFilters((prev) => ({ ...prev, supplier: e.target.value }))}
-                  placeholder="Filter Supplier"
+                  placeholder="Supplier"
                   className="h-8 min-w-[7rem] text-xs font-normal shadow-none"
                 />
               </th>

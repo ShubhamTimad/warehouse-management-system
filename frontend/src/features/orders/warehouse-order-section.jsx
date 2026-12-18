@@ -951,7 +951,6 @@ export function WarehouseOrderSection({
             <AdminTableHeadCell>Date</AdminTableHeadCell>
             <AdminTableHeadCell>Plant</AdminTableHeadCell>
             <AdminTableHeadCell>Warehouse</AdminTableHeadCell>
-            <AdminTableHeadCell>Process</AdminTableHeadCell>
             <AdminTableHeadCell>Status</AdminTableHeadCell>
             <AdminTableHeadCell className="!text-left">
               Reserved
@@ -964,7 +963,7 @@ export function WarehouseOrderSection({
         </TableHeader>
         <TableBody>
           {loading ? (
-            <AdminTableEmptyRow colSpan={10}>
+            <AdminTableEmptyRow colSpan={9}>
               <PageLoader className="min-h-32" />
             </AdminTableEmptyRow>
           ) : filteredOrders.length ? (
@@ -1000,13 +999,7 @@ export function WarehouseOrderSection({
                   <AdminTableCell className={cn(compactCellClass,"text-sm font-medium text-slate-900 dark:text-slate-100")}>
                     {order.warehouse_code ??"—"}
                   </AdminTableCell>
-                  <AdminTableCell className={compactCellClass}>
-                    <AdminPillBadge
-                      tone={order.process_type ==="RETURN" ?"warning" :"info"}
-                    >
-                      {formatWarehouseProcessType(order.process_type)}
-                    </AdminPillBadge>
-                  </AdminTableCell>
+
                   <AdminTableCell className={compactCellClass}>
                     <AdminPillBadge tone="info">
                       {normalizeStatus(order.status)}
@@ -1050,7 +1043,7 @@ export function WarehouseOrderSection({
               );
             })
           ) : (
-            <AdminTableEmptyRow colSpan={10}>
+            <AdminTableEmptyRow colSpan={9}>
               {safeOrders.length
                 ?"No matching orders."
                 :"No warehouse orders yet."}

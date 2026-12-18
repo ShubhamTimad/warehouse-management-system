@@ -471,7 +471,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     const silent = Boolean(opts?.silent);
     const reject = (msg: string) => {
       if (!silent) {
-        setFeedback({ type: 'error', text: msg });
+        showSuccessToast(msg);
       }
       setRfidBinInput('');
       return silent ? ({ ok: false, message: msg } as const) : false;
@@ -535,15 +535,16 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     const silent = Boolean(opts?.silent);
     const reject = (msg: string, title = 'Invalid code') => {
       if (!silent) {
-        setFeedback({
-          type: 'error',
-          text:
-            title === 'Invalid serial'
-              ? `Invalid serial${msg ? `: ${msg}` : ''}`
-              : msg,
-        });
+        const toastText =
+          title === 'Invalid serial'
+            ? `Invalid serial${msg ? `: ${msg}` : ''}`
+            : title === 'Invalid material'
+              ? `Invalid material${msg ? `: ${msg}` : ''}`
+              : msg;
+        showSuccessToast(toastText);
       }
       setMaterialScanValue('');
+      setMaterialScanned(false);
       return silent
         ? ({ ok: false, title, message: msg } as const)
         : false;
@@ -616,6 +617,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
       const normalized = parseScannedQrText(scanValue, 'MATERIAL');
       return reject(
         `Scanned ${normalized || 'code'} does not match ${selectedLine.material_code}.`,
+        'Invalid material',
       );
     }
 
@@ -710,23 +712,8 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
         setSelectedLine(remainingLines[0] ?? null);
       }
 
-      const firstEntry = entries[0];
       const multiCount = entries.length;
-      const matName =
-        (firstEntry?.line as any)?.material_description ||
-        (firstEntry?.line as any)?.material_name ||
-        '';
-      const summaryMaterial =
-        multiCount > 1
-          ? `${multiCount} Line Items`
-          : firstEntry?.line.material_code;
-      const summaryBin =
-        multiCount > 1
-          ? Array.from(
-              new Set(entries.map(e => e.draft.returnBinCode.trim())),
-            ).join(', ')
-          : firstEntry?.draft.returnBinCode.trim();
-      const totalQty = entries.reduce((acc, e) => acc + e.qty, 0);
+      const lineItemCount = String(multiCount);
 
       if (stillReturnable) {
         setReturnSuccess({
@@ -735,11 +722,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
             'The return was posted successfully.\nThere are still items remaining to return.',
           completed: false,
           documentNo: displayNumber,
-          materialCode: summaryMaterial,
-          materialName: matName,
-          toBin: summaryBin,
-          qty: multiCount > 1 ? totalQty : firstEntry?.qty,
-          uom: multiCount > 1 ? '' : firstEntry?.line.uom || 'EA',
+          materialCode: lineItemCount,
           status: 'IN PROGRESS',
         });
       } else {
@@ -748,11 +731,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
           message: `Inventory has been returned successfully against ${sourceType === 'order' ? 'order' : 'reservation'}.`,
           completed: true,
           documentNo: displayNumber,
-          materialCode: summaryMaterial,
-          materialName: matName,
-          toBin: summaryBin,
-          qty: multiCount > 1 ? totalQty : firstEntry?.qty,
-          uom: multiCount > 1 ? '' : firstEntry?.line.uom || 'EA',
+          materialCode: lineItemCount,
           status: 'COMPLETED',
         });
       }
@@ -826,15 +805,9 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     });
   }
   if (returnSuccess?.materialCode) {
-    successRows.push({ label: 'Material Code: ', value: returnSuccess.materialCode });
-  }
-  if (returnSuccess?.toBin) {
-    successRows.push({ label: 'Destination Bin: ', value: returnSuccess.toBin });
-  }
-  if (returnSuccess?.qty !== undefined) {
     successRows.push({
-      label: 'Quantity: ',
-      value: `${returnSuccess.qty} ${returnSuccess.uom || ''}`.trim(),
+      label: 'Line Item: ',
+      value: returnSuccess.materialCode,
     });
   }
   if (returnSuccess?.status) {

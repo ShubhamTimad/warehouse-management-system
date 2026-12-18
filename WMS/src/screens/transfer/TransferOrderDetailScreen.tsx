@@ -746,9 +746,11 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     const nextKey = activeRouteGroup?.key;
     const prevKey = prevRouteGroupKeyRef.current;
     prevRouteGroupKeyRef.current = nextKey;
-    // Only wipe local scan UI when switching between two open groups.
-    // Completing a group (key → undefined) or returning with PENDING must not reset.
-    if (prevKey && nextKey && prevKey !== nextKey) {
+    // Wipe local scan UI when moving to a different open source-bin group.
+    // Include null → BIN_B (after completing the previous group) so the next
+    // source bin is not stuck with the previous validatedSourceBin/quants.
+    // Completing a group alone (key → undefined) still does not reset here.
+    if (nextKey && prevKey !== nextKey) {
       resetScanState();
     }
   }, [activeRouteGroup?.key, resetScanState]);
@@ -2225,6 +2227,125 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
   // Saved PENDING scans + newly scanned local picks waiting for Submit.
   const readySubmitCount = pendingScans.length + localReadyPicks.length;
 
+  /**
+   * WH / Plant Confirmation Pending: group materials that share the same
+   * source bin + destination under one "BIN → DEST" header (APK only).
+   */
+  const interFacilityReadyPendingGroups = useMemo(() => {
+    if (!isInterFacility) return [];
+
+    type ReadyRow =
+      | {
+          kind: 'pending';
+          key: string;
+          material_code: string;
+          quantity: number;
+          uom?: string | null;
+          serials: string[];
+          scanId: string;
+          sourceBin: string;
+          destTarget: string;
+        }
+      | {
+          kind: 'local';
+          key: string;
+          material_code: string;
+          quantity: number;
+          uom?: string | null;
+          serials: string[];
+          lineId: string;
+          sourceBin: string;
+          destTarget: string;
+        };
+
+    const plannedSource =
+      String(order?.source_warehouse_code || '').trim().toUpperCase() || '—';
+    const plannedDest =
+      String(
+        selectedDestWarehouse ||
+          destTargetOptions[0] ||
+          (isPlant
+            ? order?.destination_plant_code ||
+              order?.destination_warehouse_code
+            : order?.destination_warehouse_code) ||
+          '',
+      )
+        .trim()
+        .toUpperCase() || '—';
+
+    const rows: ReadyRow[] = [
+      ...pendingScans.map(scan => {
+        const serials = (scan.serial_numbers || [])
+          .map(sn => String(sn || '').trim())
+          .filter(Boolean);
+        return {
+          kind: 'pending' as const,
+          key: `pending-${scan.id}`,
+          material_code: String(scan.material_code || '').trim() || '—',
+          quantity: Number(scan.quantity) || 0,
+          uom: scan.uom,
+          serials,
+          scanId: scan.id,
+          sourceBin:
+            String(scan.source_bin_code || '').trim().toUpperCase() || '—',
+          destTarget: plannedDest,
+        };
+      }),
+      ...localReadyPicks.map(pick => ({
+        kind: 'local' as const,
+        key: `local-${pick.lineId}`,
+        material_code: pick.material_code,
+        quantity: pick.quantity,
+        uom: pick.uom,
+        serials: pick.serials,
+        lineId: pick.lineId,
+        sourceBin:
+          String(validatedSourceBin || '').trim().toUpperCase() || '—',
+        destTarget: plannedDest,
+      })),
+    ];
+
+    const map = new Map<
+      string,
+      {
+        key: string;
+        sourceBin: string;
+        sourceTarget: string;
+        destTarget: string;
+        rows: ReadyRow[];
+      }
+    >();
+
+    for (const row of rows) {
+      const groupKey = `${row.sourceBin}|${row.destTarget}`;
+      const existing = map.get(groupKey);
+      if (existing) {
+        existing.rows.push(row);
+      } else {
+        map.set(groupKey, {
+          key: groupKey,
+          sourceBin: row.sourceBin,
+          sourceTarget: plannedSource,
+          destTarget: row.destTarget,
+          rows: [row],
+        });
+      }
+    }
+
+    return Array.from(map.values());
+  }, [
+    isInterFacility,
+    isPlant,
+    pendingScans,
+    localReadyPicks,
+    validatedSourceBin,
+    selectedDestWarehouse,
+    destTargetOptions,
+    order?.source_warehouse_code,
+    order?.destination_warehouse_code,
+    order?.destination_plant_code,
+  ]);
+
   // WH/Plant: persist completed materials as PENDING so go-back keeps progress (Bin already does this).
   useEffect(() => {
     if (!isInterFacility) return;
@@ -2264,6 +2385,8 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
   ]);
 
   // After reload / go-back: restore source + dest from PENDING so Submit stays usable.
+  // Scope restore to the *active* open source-bin route so completing/switching
+  // bins cannot re-lock Source Bin to pendingScans[0] from another bin.
   useEffect(() => {
     if (!isInterFacility || !order) return;
     if (pendingScans.length === 0) return;
@@ -2273,17 +2396,24 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     }
 
     if (validatedSourceBin) return;
-    const src = String(pendingScans[0]?.source_bin_code || '')
-      .trim()
-      .toUpperCase();
-    if (!src) return;
 
-    setSourceBinInput(src);
-    setValidatedSourceBin(src);
+    const expectedSource =
+      activeRouteGroup?.source && activeRouteGroup.source !== '—'
+        ? String(activeRouteGroup.source).trim().toUpperCase()
+        : '';
+    if (!expectedSource) return;
+
+    const hasPendingForActiveRoute = pendingScans.some(scan =>
+      codesEqual(scan.source_bin_code, expectedSource),
+    );
+    if (!hasPendingForActiveRoute) return;
+
+    setSourceBinInput(expectedSource);
+    setValidatedSourceBin(expectedSource);
     let cancelled = false;
     void (async () => {
       try {
-        const quants = await BinTransferService.loadSourceQuants(src);
+        const quants = await BinTransferService.loadSourceQuants(expectedSource);
         if (!cancelled) {
           setSourceQuants(quants);
         }
@@ -2301,6 +2431,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
     validatedSourceBin,
     selectedDestWarehouse,
     destTargetOptions,
+    activeRouteGroup?.source,
   ]);
 
   const canPostConfirm = isInterFacility
@@ -2457,6 +2588,19 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
               );
             }
           })();
+        },
+      },
+    ]);
+  };
+
+  const handleRemoveLocalReadyPick = (lineId: string) => {
+    Alert.alert('Remove material', 'Remove this scanned material?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () => {
+          setGroupPicks(prev => prev.filter(pick => pick.lineId !== lineId));
         },
       },
     ]);
@@ -2811,7 +2955,9 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             <View style={styles.progressBlock}>
               <View style={styles.progressHeader}>
                 <Text style={styles.progressTitle}>
-                  Materials {scannedCount}/{totalLineCount}
+                  {isBin && serialProgress && canScanMoreSerials
+                    ? `Scanned ${serialProgress.scanned}/${serialProgress.max}`
+                    : `Materials ${scannedCount}/${totalLineCount}`}
                 </Text>
                 <TouchableOpacity
                   onPress={() => {
@@ -2824,7 +2970,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                   <Text style={styles.progressLink}>View details</Text>
                 </TouchableOpacity>
               </View>
-              {serialProgress && canScanMoreSerials ? (
+              {!isBin && serialProgress && canScanMoreSerials ? (
                 <Text style={styles.progressHint} numberOfLines={1}>
                   {serialProgress.material_code}: serial{' '}
                   {serialProgress.scanned}/{serialProgress.max}
@@ -3150,7 +3296,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             <View style={styles.readyBlock}>
               <View style={styles.readyHeader}>
                 <Text style={styles.readyTitle}>
-                  Saved pending ({readySubmitCount}) · {postActionLabel}
+                  Confirmation Pending ({readySubmitCount}) · {postActionLabel}
                 </Text>
                 <TouchableOpacity
                   onPress={() => setReadyConfirmOpen(true)}
@@ -3224,6 +3370,11 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
                           group.lines.find(
                             line => lineOpenScanQuantity(line) > 0,
                           ) || group.lines[0];
+                        // Clear prior bin scan state before switching routes so
+                        // multi-source-bin WH/Plant orders can process bin 2+.
+                        if (group.key !== activeRouteGroup?.key) {
+                          resetScanState();
+                        }
                         setActiveLineId(openLine?.id || '');
                         setLinePickerOpen(false);
                       }}>
@@ -3540,7 +3691,7 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
             onPress={e => e.stopPropagation()}>
             <View style={styles.pickerHeader}>
               <Text style={styles.pickerTitle}>
-                Saved pending ({readySubmitCount})
+                Confirmation Pending ({readySubmitCount})
               </Text>
               <TouchableOpacity onPress={() => setReadyConfirmOpen(false)}>
                 <Text style={styles.pickerCloseText}>Close</Text>
@@ -3553,6 +3704,48 @@ export default function TransferOrderDetailScreen({ navigation, route }: any) {
               showsVerticalScrollIndicator>
               {readySubmitCount === 0 ? (
                 <Text style={styles.pickerEmptyText}>No saved scans</Text>
+              ) : isInterFacility ? (
+                interFacilityReadyPendingGroups.map(group => (
+                  <View key={group.key} style={styles.readyGroupBlock}>
+                    <Text style={styles.readyGroupHeaderText}>
+                      {group.sourceTarget} → {group.destTarget}
+                    </Text>
+                    <View style={styles.readyTableHeader}>
+                      <Text style={[styles.readyTableCol, styles.readyColMaterial]}>
+                        Material Code
+                      </Text>
+                      <Text style={[styles.readyTableCol, styles.readyColQty]}>
+                        Quantity
+                      </Text>
+                      <Text style={[styles.readyTableCol, styles.readyColAction]}>
+                        Action
+                      </Text>
+                    </View>
+                    {group.rows.map(row => (
+                      <View key={row.key} style={styles.readyTableRow}>
+                        <Text
+                          style={[styles.readyTableCell, styles.readyColMaterial]}
+                          numberOfLines={1}>
+                          {row.material_code}
+                        </Text>
+                        <Text
+                          style={[styles.readyTableCell, styles.readyColQty]}
+                          numberOfLines={1}>
+                          {formatOpenQty(row.quantity, row.uom)}
+                        </Text>
+                        <TouchableOpacity
+                          style={styles.readyColAction}
+                          onPress={() =>
+                            row.kind === 'pending'
+                              ? handleDeleteScan(row.scanId)
+                              : handleRemoveLocalReadyPick(row.lineId)
+                          }>
+                          <Text style={styles.deleteText}>Remove</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                  </View>
+                ))
               ) : (
                 <>
                   {pendingScans.map(scan => {
@@ -4208,6 +4401,50 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: Colors.primary,
+  },
+  readyGroupBlock: {
+    marginBottom: 16,
+  },
+  readyGroupHeaderText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.text,
+    marginBottom: 10,
+  },
+  readyTableHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 4,
+    marginBottom: 2,
+  },
+  readyTableCol: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  readyTableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  readyTableCell: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  readyColMaterial: {
+    flex: 1.2,
+    minWidth: 0,
+    paddingRight: 8,
+  },
+  readyColQty: {
+    flex: 1,
+    minWidth: 0,
+    textAlign: 'left',
+  },
+  readyColAction: {
+    width: 64,
+    alignItems: 'flex-end',
   },
   readyModalRow: {
     flexDirection: 'row',

@@ -38,6 +38,7 @@ export function InboundListToolbar({
             <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">From</span>
             <Input
               type="date"
+                  pastDatesOnly
               value={fromDate || ""}
               max={toDate || undefined}
               onChange={(e) => onFromDateChange?.(e.target.value)}
@@ -48,6 +49,7 @@ export function InboundListToolbar({
             <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">To</span>
             <Input
               type="date"
+                  pastDatesOnly
               value={toDate || ""}
               min={fromDate || undefined}
               onChange={(e) => onToDateChange?.(e.target.value)}

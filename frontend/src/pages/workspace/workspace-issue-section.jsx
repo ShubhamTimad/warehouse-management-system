@@ -2,7 +2,7 @@ import { AppSelect } from "@/components/ui/select";
 import { useState, useEffect, useMemo } from"react";
 import { toast } from"sonner";
 
-const issueToast = { duration: 3000, position:"top-center" };
+const issueToast = { duration: 3000, position:"top-right" };
 import { useAuth } from"@/context/auth-context";
 import { api } from"@/lib/api";
 import { IssueAgainstMasterSection } from"@/features/issue/issue-against-master-section";

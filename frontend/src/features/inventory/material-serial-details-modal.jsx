@@ -30,6 +30,8 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
   const [search, setSearch] = useState("");
   const [copiedSrNo, setCopiedSrNo] = useState(null);
   const [dbSerials, setDbSerials] = useState([]);
+  const [serialsLoading, setSerialsLoading] = useState(false);
+  const [serialsError, setSerialsError] = useState("");
   const [activeLabels, setActiveLabels] = useState(labels || []);
   const [activeTasks, setActiveTasks] = useState(tasks || []);
   const [goodsReceiptRows, setGoodsReceiptRows] = useState([]);
@@ -44,6 +46,10 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
       .trim()
       .toUpperCase();
     let cancelled = false;
+    setSerialsLoading(true);
+    setSerialsError("");
+    setDbSerials([]);
+    setSearch("");
 
     const query = new URLSearchParams({ limit: "500" });
     if (matCode) query.set("material_code", matCode);
@@ -57,8 +63,12 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
         setDbSerials(rows);
       })
       .catch(() => {
-        if (!cancelled) setDbSerials([]);
-      });
+        if (!cancelled) {
+          setDbSerials([]);
+          setSerialsError("Unable to load serial records. Close and reopen this window to retry.");
+        }
+      })
+      .finally(() => { if (!cancelled) setSerialsLoading(false); });
 
     labelService
       .getLabels({
@@ -456,7 +466,7 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
                 <div>
                   <h4 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
                     <Barcode className="size-4 text-blue-600" />
-                    Available Serial Number ({serialItems.length})
+                    Available Serial Number {serialsLoading ? "(Loading…)" : `(${serialItems.length})`}
                   </h4>
                   <p className="text-[11px] text-muted-foreground font-medium">
                     Individual tracked serial units scanned during transfers/putaway for bin <span className="font-mono font-bold text-foreground">{binCode}</span>.
@@ -477,11 +487,15 @@ export function MaterialSerialDetailsModal({ open, onClose, materialLine, binSum
                 )}
               </div>
 
-              {filteredSerials.length === 0 ? (
+              {serialsLoading ? (
+                <div role="status" className="py-8 text-center text-xs text-muted-foreground">Loading serial numbers…</div>
+              ) : serialsError ? (
+                <div role="alert" className="py-8 text-center text-xs text-destructive">{serialsError}</div>
+              ) : filteredSerials.length === 0 ? (
                 <div className="py-8 text-center text-xs text-muted-foreground border border-dashed border-border/70 rounded-lg px-4">
                   {search.trim()
                     ? `No matching serial numbers found for "${search}".`
-                    : "No printed / putaway serials found for this material in this bin. Open Label Reprint and search by material code to see real label serials."}
+                    : "No serial records were returned for this material in this bin. Available stock quantity alone does not identify the serial numbers."}
                 </div>
               ) : (
                 <div className="divide-y divide-border/60 rounded-lg border border-border/70 overflow-hidden bg-background">

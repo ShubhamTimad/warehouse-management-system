@@ -382,7 +382,7 @@ export function PhysicalInventoryDetail({
           <div className="flex items-start gap-4">
             <div>
               <div className="flex flex-wrap items-center gap-3">
-                <h1 className="text-2xl font-bold font-mono text-slate-900">{document.pi_no}</h1>
+                <h1 className="app-page-heading text-slate-900">{document.pi_no}</h1>
                 <span className={`inline-flex items-center rounded-full border px-3 py-0.5 text-xs font-bold tracking-wide uppercase ${getStatusBadgeClass(document.status)}`}>
                   {document.status.replace(/_/g, " ")}
                 </span>
@@ -771,7 +771,7 @@ export function PhysicalInventoryDetail({
                 <Input
                   value={countModalSearch}
                   onChange={(e) => setCountModalSearch(e.target.value)}
-                  placeholder="Scan or Type Bin Code or Material Code to Filter..."
+                  placeholder="Scan or Type Bin Code or Material Code..."
                   className="pl-9 h-10 text-xs font-mono uppercase bg-slate-50 border-slate-300"
                 />
               </div>
