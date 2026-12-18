@@ -1,3 +1,4 @@
+import { groupIssuedAuditEvents } from "@/components/common/group-issued-audit-events";
 import { useEffect, useMemo, useState } from"react";
 import { CheckCircle2, ChevronRight, ClipboardList, Clock, History, Search, ShieldCheck } from"lucide-react";
 import {
@@ -579,7 +580,7 @@ export function IssueAgainstMasterSection({
               </div>
 
               <div className="pt-2">
-                <AuditLogTimeline items={sortAuditEventsNewestFirst(events)} emptyText="No Activity Trail Recorded Yet." />
+                <AuditLogTimeline items={sortAuditEventsNewestFirst(groupIssuedAuditEvents(events))} emptyText="No Activity Trail Recorded Yet." />
               </div>
             </div>
           );

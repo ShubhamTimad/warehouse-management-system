@@ -1148,7 +1148,7 @@ export function MasterSetupSection({
                       }
                     }}
                     options={warehouseFilterOptions}
-                    placeholder="Filter by Warehouse"
+                    placeholder="Warehouse"
                     searchPlaceholder="Search warehouse…"
                     disabled={binFilterLoading}
                   />
