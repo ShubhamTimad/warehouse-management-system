@@ -33,6 +33,7 @@ import {
   adminTabForWorkspacePage,
   isWorkspaceAdminEmbedPage,
 } from "@/lib/admin-nav";
+import { AdminPageLoading } from "@/features/admin/components/admin-page-loading";
 import { createEmptyWarehouseOrderForm } from "@/features/orders/order-types";
 import { createEmptyWarehouseReservationForm } from "@/features/reservations/reservation-types";
 import {
@@ -99,7 +100,10 @@ const WarehouseMapView = lazy(workspaceSectionImports.loadMap);
 const AdminPortalPage = lazy(workspaceSectionImports.loadAdmin);
 const MaterialMasterSection = lazy(workspaceSectionImports.loadMaterials);
 
-function WorkspaceSectionFallback() {
+function WorkspaceSectionFallback({ page } = {}) {
+  if (page && isWorkspaceAdminEmbedPage(page)) {
+    return <AdminPageLoading />;
+  }
   return <PageLoader className="min-h-[16rem]" />;
 }
 
@@ -2199,7 +2203,7 @@ export function WarehouseWorkspacePage() {
           <ListPageHeader title={activePageMeta.title} />
         ) : null}
 
-        <Suspense fallback={<WorkspaceSectionFallback />}>
+        <Suspense fallback={<WorkspaceSectionFallback page={activePage} />}>
           {activePage === "overview" ? (
             <WorkspaceOverviewSection
               loading={!overviewReady || (!overviewError && overviewSummary?.includes_charts === false)}
