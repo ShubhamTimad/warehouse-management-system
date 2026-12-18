@@ -1073,9 +1073,6 @@ export default function PutawayDetailScreen({ route, navigation }: any) {
             ? [
                 { label: 'GR NO', value: String(putawaySuccess.documentNo ?? '') },
                 { label: 'Material Code', value: String(putawaySuccess.materialCode ?? '') },
-                ...(putawaySuccess.materialName
-                  ? [{ label: 'Material Description', value: String(putawaySuccess.materialName), numberOfLines: 1 }]
-                  : []),
                 { label: 'Quantity', value: String(putawaySuccess.qty ?? '') },
                 { label: 'Destination Bin', value: String(putawaySuccess.binCode ?? '') },
               ]
