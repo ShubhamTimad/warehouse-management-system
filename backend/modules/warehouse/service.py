@@ -2859,19 +2859,16 @@ class WarehouseOpsService:
             storage_locations=storage_locations,
         )
 
-    def list_label_summary(
+    def _label_summary_stmt(
         self,
         *,
         search: str | None = None,
         material_code: str | None = None,
         supplier_code: str | None = None,
+        warehouse_code: str | None = None,
         date_from: date | None = None,
         date_to: date | None = None,
-        sort_by: str | None = None,
-        sort_order: str | None = None,
-        offset: int = 0,
-        limit: int = 30,
-    ) -> list[WarehouseLabelSummaryPublic]:
+    ):
         stmt = (
             select(
                 WarehouseDocument.id.label("document_id"),
@@ -2886,12 +2883,15 @@ class WarehouseOpsService:
             .join(WarehouseDocument, WarehouseDocument.id == WarehouseLabel.document_id)
             .outerjoin(Material, Material.id == WarehouseLabel.material_id)
             .outerjoin(Supplier, Supplier.id == WarehouseDocument.supplier_id)
+            .outerjoin(Warehouse, Warehouse.id == WarehouseDocument.warehouse_id)
             .where(WarehouseLabel.document_id.is_not(None))
         )
         if material_code is not None and material_code.strip():
             stmt = stmt.where(Material.material_code == material_code.strip().upper())
         if supplier_code is not None and supplier_code.strip():
             stmt = stmt.where(Supplier.supplier_code == supplier_code.strip().upper())
+        if warehouse_code is not None and warehouse_code.strip():
+            stmt = stmt.where(func.upper(Warehouse.warehouse_code) == warehouse_code.strip().upper())
         label_date_expr = func.date(
             func.coalesce(WarehouseLabel.last_printed_at, WarehouseLabel.created_at)
         )
@@ -2909,11 +2909,54 @@ class WarehouseOpsService:
                 )
             )
 
-        stmt = stmt.group_by(
+        return stmt.group_by(
             WarehouseDocument.id,
             WarehouseDocument.document_no,
             Supplier.supplier_code,
             Supplier.supplier_name,
+        )
+
+    def count_label_summary(
+        self,
+        *,
+        search: str | None = None,
+        material_code: str | None = None,
+        supplier_code: str | None = None,
+        warehouse_code: str | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+    ) -> int:
+        stmt = self._label_summary_stmt(
+            search=search,
+            material_code=material_code,
+            supplier_code=supplier_code,
+            warehouse_code=warehouse_code,
+            date_from=date_from,
+            date_to=date_to,
+        )
+        return int(self._db.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
+
+    def list_label_summary(
+        self,
+        *,
+        search: str | None = None,
+        material_code: str | None = None,
+        supplier_code: str | None = None,
+        warehouse_code: str | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        sort_by: str | None = None,
+        sort_order: str | None = None,
+        offset: int = 0,
+        limit: int = 20,
+    ) -> list[WarehouseLabelSummaryPublic]:
+        stmt = self._label_summary_stmt(
+            search=search,
+            material_code=material_code,
+            supplier_code=supplier_code,
+            warehouse_code=warehouse_code,
+            date_from=date_from,
+            date_to=date_to,
         )
 
         last_printed_col = func.max(func.coalesce(WarehouseLabel.last_printed_at, WarehouseLabel.created_at))
@@ -3856,19 +3899,16 @@ class WarehouseOpsService:
     def get_storage_unit_public(self, su_no: str) -> StorageUnitPublic:
         return self._serialize_storage_unit(self._get_storage_unit_by_no(su_no.strip().upper()))
 
-    def list_pending_print_summary(
+    def _pending_print_summary_stmt(
         self,
         *,
         search: str | None = None,
         material_code: str | None = None,
         supplier_code: str | None = None,
+        warehouse_code: str | None = None,
         date_from: date | None = None,
         date_to: date | None = None,
-        sort_by: str | None = None,
-        sort_order: str | None = None,
-        offset: int = 0,
-        limit: int = 30,
-    ) -> list[PendingLabelSummaryPublic]:
+    ):
         printed_item_ids = (
             select(WarehouseLabel.document_item_id)
             .where(
@@ -3906,6 +3946,7 @@ class WarehouseOpsService:
             .join(WarehouseDocument, WarehouseDocument.id == WarehouseDocumentItem.document_id)
             .join(Material, Material.id == WarehouseDocumentItem.material_id)
             .outerjoin(Supplier, Supplier.id == WarehouseDocument.supplier_id)
+            .outerjoin(Warehouse, Warehouse.id == WarehouseDocument.warehouse_id)
             .where(
                 WarehouseDocument.document_type.in_(("GOODS_RECEIPT", "PUTAWAY")),
                 WarehouseDocumentItem.id.not_in(printed_item_ids),
@@ -3916,6 +3957,8 @@ class WarehouseOpsService:
             stmt = stmt.where(Material.material_code == material_code.strip().upper())
         if supplier_code is not None and supplier_code.strip():
             stmt = stmt.where(Supplier.supplier_code == supplier_code.strip().upper())
+        if warehouse_code is not None and warehouse_code.strip():
+            stmt = stmt.where(func.upper(Warehouse.warehouse_code) == warehouse_code.strip().upper())
         doc_date_expr = func.coalesce(
             WarehouseDocument.posting_date,
             WarehouseDocument.document_date,
@@ -3935,7 +3978,7 @@ class WarehouseOpsService:
                 )
             )
 
-        stmt = stmt.group_by(
+        return stmt.group_by(
             WarehouseDocument.id,
             WarehouseDocument.document_no,
             WarehouseDocument.posting_date,
@@ -3943,6 +3986,49 @@ class WarehouseOpsService:
             WarehouseDocument.created_at,
             Supplier.supplier_code,
             Supplier.supplier_name,
+        )
+
+    def count_pending_print_summary(
+        self,
+        *,
+        search: str | None = None,
+        material_code: str | None = None,
+        supplier_code: str | None = None,
+        warehouse_code: str | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+    ) -> int:
+        stmt = self._pending_print_summary_stmt(
+            search=search,
+            material_code=material_code,
+            supplier_code=supplier_code,
+            warehouse_code=warehouse_code,
+            date_from=date_from,
+            date_to=date_to,
+        )
+        return int(self._db.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
+
+    def list_pending_print_summary(
+        self,
+        *,
+        search: str | None = None,
+        material_code: str | None = None,
+        supplier_code: str | None = None,
+        warehouse_code: str | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        sort_by: str | None = None,
+        sort_order: str | None = None,
+        offset: int = 0,
+        limit: int = 20,
+    ) -> list[PendingLabelSummaryPublic]:
+        stmt = self._pending_print_summary_stmt(
+            search=search,
+            material_code=material_code,
+            supplier_code=supplier_code,
+            warehouse_code=warehouse_code,
+            date_from=date_from,
+            date_to=date_to,
         )
 
         is_desc = (sort_order or "").strip().lower() == "desc"

@@ -1,12 +1,21 @@
 import { api } from "@/lib/api";
 
 export const labelService = {
-  getReceiptSummary: async (mode, params = {}) => {
+  /** Server-paginated GR summary for print/reprint lists (uses X-Total-Count). */
+  getReceiptSummaryPage: async (mode, params = {}) => {
     const query = new URLSearchParams();
-    Object.entries(params).forEach(([key, value]) => { if (value !== undefined && value !== null && String(value).trim()) query.set(key, String(value)); });
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && String(value).trim()) {
+        query.set(key, String(value));
+      }
+    });
     const path = mode === "print" ? "pending-print/summary" : "summary";
-    const result = await api.get(`/warehouse/labels/${path}?${query}`, { auth: true });
-    return Array.isArray(result) ? result : result?.items ?? [];
+    return api.getPage(`/warehouse/labels/${path}?${query}`, { auth: true });
+  },
+  /** Legacy array-only helper. Prefer getReceiptSummaryPage. */
+  getReceiptSummary: async (mode, params = {}) => {
+    const result = await labelService.getReceiptSummaryPage(mode, params);
+    return Array.isArray(result?.items) ? result.items : [];
   },
   getPendingPrintByDocument: async (id) => {
     const result = await api.get(`/warehouse/labels/pending-print/${id}`, { auth: true });

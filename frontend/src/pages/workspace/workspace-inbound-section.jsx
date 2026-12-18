@@ -1614,6 +1614,7 @@ export function WorkspaceInboundSection({
           codeType={codeType}
           canReprintLabels={canReprintLabels}
           working={working}
+          activeWarehouseCode={activeWarehouseCode}
           onSelectLabel={setSelectedLabel}
           onReprintCopiesChange={setReprintCopies}
           onReprintReasonChange={setReprintReason}

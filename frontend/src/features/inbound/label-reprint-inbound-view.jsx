@@ -81,6 +81,7 @@ export function LabelReprintInboundView({
   codeType ="qr",
   canReprintLabels,
   working,
+  activeWarehouseCode = "",
   onSelectLabel,
   onReprintCopiesChange,
   onReprintReasonChange,
@@ -329,14 +330,27 @@ export function LabelReprintInboundView({
     );
   }
 
-  return <LabelReceiptList mode="reprint" opening={openingReceipt} onOpen={async (row) => {
-    setOpeningReceipt(true);
-    try {
-      const receiptLabels = await labelService.getLabelsByDocument(row.document_id);
-      if (!receiptLabels.length) { toast.error("No labels are available for this receipt."); return; }
-      onLoadReceiptLabels?.(receiptLabels);
-      openLabel(receiptLabels[0]);
-    } catch { toast.error("Unable to load receipt labels."); }
-    finally { setOpeningReceipt(false); }
-  }} />;
+  return (
+    <LabelReceiptList
+      mode="reprint"
+      warehouseCode={activeWarehouseCode}
+      opening={openingReceipt}
+      onOpen={async (row) => {
+        setOpeningReceipt(true);
+        try {
+          const receiptLabels = await labelService.getLabelsByDocument(row.document_id);
+          if (!receiptLabels.length) {
+            toast.error("No labels are available for this receipt.");
+            return;
+          }
+          onLoadReceiptLabels?.(receiptLabels);
+          openLabel(receiptLabels[0]);
+        } catch {
+          toast.error("Unable to load receipt labels.");
+        } finally {
+          setOpeningReceipt(false);
+        }
+      }}
+    />
+  );
 }

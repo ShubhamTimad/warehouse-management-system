@@ -118,29 +118,35 @@ def list_pending_print_summary(
     search: str | None = Query(default=None),
     material_code: str | None = Query(default=None),
     supplier_code: str | None = Query(default=None),
+    warehouse_code: str | None = Query(default=None),
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
     sort_by: str | None = Query(default=None),
     sort_order: str | None = Query(default=None),
     skip: int = Query(default=0, ge=0),
     offset: int | None = Query(default=None, ge=0),
-    limit: int = Query(default=30, ge=1, le=200),
+    limit: int = Query(default=20, ge=1, le=200),
     page: int | None = Query(default=None, ge=1),
     page_size: int | None = Query(default=None, ge=1, le=200),
 ) -> list[PendingLabelSummaryPublic]:
     paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=200)
-    rows = svc.list_pending_print_summary(
+    filter_kwargs = dict(
         search=search,
         material_code=material_code,
         supplier_code=supplier_code,
+        warehouse_code=warehouse_code,
         date_from=date_from,
         date_to=date_to,
+    )
+    rows = svc.list_pending_print_summary(
+        **filter_kwargs,
         sort_by=sort_by,
         sort_order=sort_order,
         offset=paging.offset,
         limit=paging.limit,
     )
-    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+    total = svc.count_pending_print_summary(**filter_kwargs)
+    set_pagination_headers(response, total=total, offset=paging.offset, limit=paging.limit)
     return rows
 
 
@@ -246,29 +252,35 @@ def list_label_summary(
     search: str | None = Query(default=None),
     material_code: str | None = Query(default=None),
     supplier_code: str | None = Query(default=None),
+    warehouse_code: str | None = Query(default=None),
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
     sort_by: str | None = Query(default=None),
     sort_order: str | None = Query(default=None),
     skip: int = Query(default=0, ge=0),
     offset: int | None = Query(default=None, ge=0),
-    limit: int = Query(default=30, ge=1, le=200),
+    limit: int = Query(default=20, ge=1, le=200),
     page: int | None = Query(default=None, ge=1),
     page_size: int | None = Query(default=None, ge=1, le=200),
 ) -> list[WarehouseLabelSummaryPublic]:
     paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=200)
-    rows = svc.list_label_summary(
+    filter_kwargs = dict(
         search=search,
         material_code=material_code,
         supplier_code=supplier_code,
+        warehouse_code=warehouse_code,
         date_from=date_from,
         date_to=date_to,
+    )
+    rows = svc.list_label_summary(
+        **filter_kwargs,
         sort_by=sort_by,
         sort_order=sort_order,
         offset=paging.offset,
         limit=paging.limit,
     )
-    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+    total = svc.count_label_summary(**filter_kwargs)
+    set_pagination_headers(response, total=total, offset=paging.offset, limit=paging.limit)
     return rows
 
 
