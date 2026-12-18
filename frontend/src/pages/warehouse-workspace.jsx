@@ -21,7 +21,13 @@ import { WorkspaceSidebarNav } from "@/components/layout/workspace-sidebar-nav";
 import { useAuth } from "@/context/auth-context";
 import { ApiError, api } from "@/lib/api";
 import { listWorkspaceDrafts } from "@/lib/workspace-drafts";
-import { draftService, inventoryService, transferService } from "@/services";
+import {
+  draftService,
+  goodsReceiptService,
+  GOODS_RECEIPT_LIST_PAGE_SIZE,
+  inventoryService,
+  transferService,
+} from "@/services";
 import {
   getUserRoleType,
   hasAnyPermission,
@@ -470,6 +476,9 @@ export function WarehouseWorkspacePage() {
   // Goods Receipt State
   const [goodsReceipts, setGoodsReceipts] = useState([]);
   const [goodsReceiptsLoading, setGoodsReceiptsLoading] = useState(false);
+  const [goodsReceiptsPage, setGoodsReceiptsPage] = useState(1);
+  const [goodsReceiptsTotal, setGoodsReceiptsTotal] = useState(0);
+  const goodsReceiptsPageSize = GOODS_RECEIPT_LIST_PAGE_SIZE;
   const [selectedGoodsReceipt, setSelectedGoodsReceipt] = useState(null);
   const [goodsReceiptItems, setGoodsReceiptItems] = useState([]);
   const [selectedGoodsReceiptItem, setSelectedGoodsReceiptItem] = useState(null);
@@ -771,15 +780,36 @@ export function WarehouseWorkspacePage() {
   );
   overviewContext.current = { page: activePage, warehouseCode: String(activeWarehouseCode || "").trim().toUpperCase() };
 
+  async function loadGoodsReceiptsPage(page = 1, warehouseCode = activeWarehouseCode) {
+    const nextPage = Math.max(1, Number(page) || 1);
+    setGoodsReceiptsLoading(true);
+    setGoodsReceiptsPage(nextPage);
+    try {
+      const whCode = String(warehouseCode || "").trim().toUpperCase();
+      const warehouseMatch = (assignedWarehouses || []).find(
+        (warehouse) =>
+          String(warehouse.warehouse_code || warehouse.code || "")
+            .trim()
+            .toUpperCase() === whCode,
+      );
+      const result = await goodsReceiptService.getGoodsReceiptsPage({
+        page: nextPage,
+        pageSize: goodsReceiptsPageSize,
+        warehouseId: warehouseMatch?.id || undefined,
+      });
+      setGoodsReceipts(asList(result.items));
+      setGoodsReceiptsTotal(
+        Number.isFinite(result.total) ? result.total : asList(result.items).length,
+      );
+    } finally {
+      setGoodsReceiptsLoading(false);
+    }
+  }
+
   async function loadInitialData() {
     if (activePage === "overview") return prefetchOverview(activeWarehouseCode);
     if (activePage === "goods-receipts") {
-      setGoodsReceiptsLoading(true);
-      try {
-        setGoodsReceipts(asList(await api.get("/warehouse/goods-receipts?limit=50", { auth: true })));
-      } finally {
-        setGoodsReceiptsLoading(false);
-      }
+      await loadGoodsReceiptsPage(1, activeWarehouseCode);
     } else if (["warehouse-orders", "warehouse-order"].includes(activePage)) {
       setWarehouseOrdersLoading(true);
       try {
@@ -801,7 +831,7 @@ export function WarehouseWorkspacePage() {
 
   useEffect(() => {
     if (activePage !== "overview") void loadInitialData().catch(e => console.error("Page data load failed", e));
-  }, [activePage, activeWarehouseCode]);
+  }, [activePage, activeWarehouseCode, warehouseCatalogReady]);
 
   const dashboardWarehouseScope = useMemo(
     () =>
@@ -2272,6 +2302,10 @@ export function WarehouseWorkspacePage() {
               canEdit={isAdminUser}
               initialFromDate={searchParams.get("from") || ""}
               initialToDate={searchParams.get("to") || ""}
+              listPage={goodsReceiptsPage}
+              listTotal={goodsReceiptsTotal}
+              listPageSize={goodsReceiptsPageSize}
+              onListPageChange={(page) => void loadGoodsReceiptsPage(page, activeWarehouseCode)}
               onOpenDocument={(document) => void openGoodsReceiptDetail(document)}
               onCloseDocument={handleCloseGoodsReceipt}
               onStartEdit={(document) => openGoodsReceiptEditModal(document)}

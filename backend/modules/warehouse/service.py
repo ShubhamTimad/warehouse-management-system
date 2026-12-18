@@ -3106,6 +3106,54 @@ class WarehouseOpsService:
             permitted_warehouse_ids=permitted_warehouse_ids,
         )
 
+    def list_goods_receipts(
+        self,
+        *,
+        status_filter: str | None = None,
+        plant_id: int | None = None,
+        warehouse_id: uuid.UUID | None = None,
+        document_no: str | None = None,
+        external_reference_no: str | None = None,
+        material_code: str | None = None,
+        offset: int = 0,
+        limit: int = 20,
+        permitted_warehouse_ids: set[uuid.UUID] | None = None,
+    ) -> list[WarehouseDocumentPublic]:
+        return goods_receipts.list_goods_receipts(
+            self,
+            status_filter=status_filter,
+            plant_id=plant_id,
+            warehouse_id=warehouse_id,
+            document_no=document_no,
+            external_reference_no=external_reference_no,
+            material_code=material_code,
+            offset=offset,
+            limit=limit,
+            permitted_warehouse_ids=permitted_warehouse_ids,
+        )
+
+    def count_goods_receipts(
+        self,
+        *,
+        status_filter: str | None = None,
+        plant_id: int | None = None,
+        warehouse_id: uuid.UUID | None = None,
+        document_no: str | None = None,
+        external_reference_no: str | None = None,
+        material_code: str | None = None,
+        permitted_warehouse_ids: set[uuid.UUID] | None = None,
+    ) -> int:
+        return goods_receipts.count_goods_receipts(
+            self,
+            status_filter=status_filter,
+            plant_id=plant_id,
+            warehouse_id=warehouse_id,
+            document_no=document_no,
+            external_reference_no=external_reference_no,
+            material_code=material_code,
+            permitted_warehouse_ids=permitted_warehouse_ids,
+        )
+
     def create_goods_receipt(
         self,
         payload: GoodsReceiptCreateRequest,

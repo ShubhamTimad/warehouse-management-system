@@ -70,25 +70,42 @@ def list_goods_receipts(
         limit=paging.limit,
     )
     cached = redis_cache.get_json(cache_k)
-    if cached is not None:
+    if isinstance(cached, dict) and isinstance(cached.get("items"), list):
+        set_pagination_headers(
+            response,
+            total=int(cached.get("total") or len(cached["items"])),
+            offset=paging.offset,
+            limit=paging.limit,
+        )
+        return cached["items"]
+    if isinstance(cached, list):
+        # Legacy list-only cache entries (pre total-count).
         set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
         return cached
 
     permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
-    rows = svc.list_documents(
-        document_types=GOODS_RECEIPT_DOCUMENT_TYPES,
+    list_kwargs = dict(
         status_filter=status_filter,
         plant_id=plant_id,
         warehouse_id=warehouse_id,
         document_no=document_no,
         external_reference_no=external_reference_no,
         material_code=material_code,
-        offset=paging.offset,
-        limit=paging.limit,
         permitted_warehouse_ids=permitted,
     )
-    redis_cache.set_json(cache_k, redis_cache.dump_models(rows), ttl_seconds=60)
-    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+    # Lightweight list: header joins + SQL item aggregates (no full item graph).
+    rows = svc.list_goods_receipts(
+        **list_kwargs,
+        offset=paging.offset,
+        limit=paging.limit,
+    )
+    total = svc.count_goods_receipts(**list_kwargs)
+    redis_cache.set_json(
+        cache_k,
+        {"items": redis_cache.dump_models(rows), "total": total},
+        ttl_seconds=60,
+    )
+    set_pagination_headers(response, total=total, offset=paging.offset, limit=paging.limit)
     return rows
 
 
@@ -236,12 +253,16 @@ def import_goods_receipts(
                 os.remove(tmp.name)
 
     try:
+        from core import redis_cache
+
         permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
-        return svc.import_goods_receipts(
+        result = svc.import_goods_receipts(
             rows,
             actor_user_id=get_actor_user_id(current),
             permitted_warehouse_ids=permitted,
         )
+        redis_cache.delete_prefix(f"{redis_cache.CACHE_PREFIX}:goods-receipts:")
+        return result
     except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
         raise translate_warehouse_error(exc) from exc
 
