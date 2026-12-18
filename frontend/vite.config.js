@@ -91,12 +91,21 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       chunkSizeWarningLimit: 1500,
+      modulePreload: {
+        resolveDependencies(filename, deps) {
+          // Do not prefetch heavy optional libs on every page load.
+          return deps.filter(
+            (dep) => !/(^|\/)pdf-|scanner-|xlsx/i.test(dep),
+          );
+        },
+      },
       rollupOptions: {
         maxParallelFileOps: 2,
         output: {
           manualChunks(id) {
             if (id.includes("node_modules")) {
               if (id.includes("pdfjs-dist")) return "pdf";
+              if (id.includes("xlsx")) return "xlsx";
               if (
                 id.includes("html5-qrcode") ||
                 id.includes("jsbarcode") ||

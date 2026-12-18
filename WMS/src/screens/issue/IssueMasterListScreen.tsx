@@ -28,17 +28,18 @@ import { lineOpenQuantity } from '../../utils/issue-return-shared';
 import { Colors } from '../../constants';
 
 type SourceMaster = WarehouseOrder | WarehouseReservation;
-type IssueSortBy = 'reservation_number';
+type IssueSortBy = 'created_at' | 'reservation_number';
 
 const DEFAULT_SETTINGS: ListViewSettings<IssueSortBy> = {
-  sortOrder: 'asc',
-  sortBy: 'reservation_number',
+  sortOrder: 'desc',
+  sortBy: 'created_at',
   material: null,
   dateFrom: '',
   dateTo: '',
 };
 
 const SORT_OPTIONS: SortOption<IssueSortBy>[] = [
+  { value: 'created_at', label: 'Date' },
   { value: 'reservation_number', label: 'Reservation No' },
 ];
 

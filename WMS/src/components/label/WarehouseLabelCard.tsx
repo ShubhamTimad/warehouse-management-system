@@ -97,6 +97,15 @@ export function WarehouseLabelCard({
     batch_code: batchCode,
     is_serial_managed: isSerial,
   });
+  // Standard materials use material code as the unique id — already shown in
+  // the top MATERIAL CODE field on small/medium/large, so use description there.
+  const isStandardMaterial = uniqueCode.label === 'MATERIAL CODE';
+  const secondaryLabel = isStandardMaterial
+    ? 'MATERIAL DESCRIPTION'
+    : uniqueCode.label;
+  const secondaryValue = isStandardMaterial
+    ? String(materialName || '').trim() || '—'
+    : uniqueCode.value;
   const effectiveBarcodeValue =
     resolveLabelBarcodeValue({
       material_code: materialCode,
@@ -112,6 +121,8 @@ export function WarehouseLabelCard({
   const quantityFormatted = formatLabelQuantity(displayQuantity, uom);
 
   if (layout.qrOnly) {
+    // Micro has no separate MATERIAL CODE field — unique code (material for
+    // standard) is the only identifier under the QR/barcode.
     return (
       <View style={[styles.cardContainer, styles.microCard]}>
         {isBarcode ? (
@@ -136,6 +147,8 @@ export function WarehouseLabelCard({
     );
   }
 
+  const hideBottomBorder = !layout.showQuantity || isBarcode;
+
   return (
     <View style={styles.cardContainer}>
       {isBarcode ? (
@@ -151,7 +164,7 @@ export function WarehouseLabelCard({
       <View
         style={[
           styles.topSection,
-          (!layout.showQuantity || isBarcode) && styles.topSectionNoBottom,
+          hideBottomBorder && styles.topSectionNoBottom,
         ]}>
         {!isBarcode ? (
           <View style={[styles.qrWrapper, { width: layout.qrWrapperWidth }]}>
@@ -177,10 +190,10 @@ export function WarehouseLabelCard({
           ) : (
             <>
               <Text style={[styles.fieldLabel, { marginTop: 12 }]}>
-                {uniqueCode.label}
+                {secondaryLabel}
               </Text>
-              <Text style={styles.materialDescText} numberOfLines={1}>
-                {uniqueCode.value}
+              <Text style={styles.materialDescText} numberOfLines={2}>
+                {secondaryValue}
               </Text>
             </>
           )}
@@ -190,9 +203,9 @@ export function WarehouseLabelCard({
       {layout.showQuantity ? (
         <View style={styles.bottomSection}>
           <View style={styles.bottomFullCol}>
-            <Text style={styles.fieldLabel}>{uniqueCode.label}</Text>
-            <Text style={styles.bottomValueText} numberOfLines={1}>
-              {uniqueCode.value}
+            <Text style={styles.fieldLabel}>{secondaryLabel}</Text>
+            <Text style={styles.bottomValueText} numberOfLines={2}>
+              {secondaryValue}
             </Text>
           </View>
         </View>

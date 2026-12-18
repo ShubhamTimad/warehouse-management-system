@@ -1,7 +1,4 @@
 import { useEffect, useState, useMemo } from "react";
-import * as pdfjsLib from "pdfjs-dist";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import * as XLSX from "xlsx";
 import {
   Download,
   FileText,
@@ -24,12 +21,21 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 
-if (typeof window !== "undefined") {
-  try {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(workerUrl, window.location.origin).toString();
-  } catch (e) {
-    console.warn("Could not set PDF worker URL", e);
+async function loadPdfJs() {
+  const pdfjsLib = await import("pdfjs-dist");
+  const workerUrl = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
+  if (typeof window !== "undefined") {
+    try {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(workerUrl, window.location.origin).toString();
+    } catch (e) {
+      console.warn("Could not set PDF worker URL", e);
+    }
   }
+  return pdfjsLib;
+}
+
+async function loadXlsx() {
+  return import("xlsx");
 }
 
 function detectFileType(name = "", url = "", type = "") {
@@ -187,6 +193,7 @@ export function MaterialDocViewerModal({
           pdfSource = { url: docUrl };
         }
 
+        const pdfjsLib = await loadPdfJs();
         const pdf = await pdfjsLib.getDocument(pdfSource).promise;
         const rendered = [];
 
@@ -314,6 +321,7 @@ export function MaterialDocViewerModal({
           arrayBuffer = await res.arrayBuffer();
         }
 
+        const XLSX = await loadXlsx();
         const workbook = XLSX.read(arrayBuffer, { type: "array" });
         const sheets = workbook.SheetNames.map((sheetName) => {
           const worksheet = workbook.Sheets[sheetName];

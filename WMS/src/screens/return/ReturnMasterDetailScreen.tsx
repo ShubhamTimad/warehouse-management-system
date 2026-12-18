@@ -535,15 +535,16 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
     const silent = Boolean(opts?.silent);
     const reject = (msg: string, title = 'Invalid code') => {
       if (!silent) {
-        setFeedback({
-          type: 'error',
-          text:
-            title === 'Invalid serial'
-              ? `Invalid serial${msg ? `: ${msg}` : ''}`
-              : msg,
-        });
+        const toastText =
+          title === 'Invalid serial'
+            ? `Invalid serial${msg ? `: ${msg}` : ''}`
+            : title === 'Invalid material'
+              ? `Invalid material${msg ? `: ${msg}` : ''}`
+              : msg;
+        showSuccessToast(toastText);
       }
       setMaterialScanValue('');
+      setMaterialScanned(false);
       return silent
         ? ({ ok: false, title, message: msg } as const)
         : false;
@@ -616,6 +617,7 @@ export default function ReturnMasterDetailScreen({ navigation, route }: any) {
       const normalized = parseScannedQrText(scanValue, 'MATERIAL');
       return reject(
         `Scanned ${normalized || 'code'} does not match ${selectedLine.material_code}.`,
+        'Invalid material',
       );
     }
 

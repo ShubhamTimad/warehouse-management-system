@@ -1,6 +1,4 @@
 import { useEffect, useState } from "react";
-import * as pdfjsLib from "pdfjs-dist";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { Download } from "lucide-react";
 import {
   Dialog,
@@ -13,8 +11,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { PageLoader } from "@/components/ui/page-loader";
 
-if (typeof window !== "undefined") {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(workerUrl, window.location.origin).toString();
+async function loadPdfJs() {
+  const pdfjsLib = await import("pdfjs-dist");
+  const workerUrl = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
+  if (typeof window !== "undefined") {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(workerUrl, window.location.origin).toString();
+  }
+  return pdfjsLib;
 }
 
 export function PdfPreviewDialog({ open, title = "Report", blob, filename, onClose, onDownload }) {
@@ -34,6 +37,7 @@ export function PdfPreviewDialog({ open, title = "Report", blob, filename, onClo
     setError("");
 
     async function renderPages() {
+      const pdfjsLib = await loadPdfJs();
       const data = await blob.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data }).promise;
       const rendered = [];
