@@ -294,6 +294,10 @@ export function MaterialMasterSection({
   listLoading = false,
   stockSummary = null,
   onFilterChange = null,
+  listPage,
+  listTotal,
+  listPageSize = 20,
+  onListPageChange,
   setMaterialForm,
   onOpenMaterial,
   onCloseMaterial,
@@ -317,6 +321,9 @@ export function MaterialMasterSection({
   const [statusFilter, setStatusFilter] = useState(() => parseTabId(activeInitialTab));
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const serverPaged = typeof onListPageChange === "function";
+  const activePage = serverPaged ? Math.max(1, Number(listPage) || 1) : page;
+  const activePageSize = serverPaged ? (listPageSize || 20) : pageSize;
 
   useEffect(() => {
     if (activeInitialTab) {
@@ -343,8 +350,8 @@ export function MaterialMasterSection({
   }, [onFilterChange, statusFilter, search]);
 
   useEffect(() => {
-    setPage(1);
-  }, [search, statusFilter]);
+    if (!serverPaged) setPage(1);
+  }, [search, statusFilter, serverPaged]);
   const [isCreating, setIsCreating] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [previewImage, setPreviewImage] = useState(null);
@@ -487,10 +494,15 @@ export function MaterialMasterSection({
       );
   }, [materials, search, statusFilter, inventoryByMaterialCode, onFilterChange]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredMaterials.length / pageSize));
+  const serverTotal = Number.isFinite(listTotal) ? listTotal : filteredMaterials.length;
+  const totalPages = Math.max(
+    1,
+    Math.ceil((serverPaged ? serverTotal : filteredMaterials.length) / activePageSize),
+  );
   const paginatedMaterials = useMemo(() => {
-    return filteredMaterials.slice((page - 1) * pageSize, page * pageSize);
-  }, [filteredMaterials, page, pageSize]);
+    if (serverPaged) return filteredMaterials;
+    return filteredMaterials.slice((activePage - 1) * activePageSize, activePage * activePageSize);
+  }, [filteredMaterials, activePage, activePageSize, serverPaged]);
 
   const existingCodes = useMemo(() => {
     return new Set(
@@ -706,7 +718,7 @@ export function MaterialMasterSection({
                   <AdminTableCell
                     className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}
                   >
-                    {(page - 1) * pageSize + idx + 1}
+                    {(activePage - 1) * activePageSize + idx + 1}
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
@@ -714,34 +726,9 @@ export function MaterialMasterSection({
                       materialColClass, "text-sm font-medium text-slate-800 dark:text-slate-100",
                     )}
                   >
-                    <div className="flex items-center gap-2.5">
-                      {material.image_url ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setPreviewImage({
-                              src: material.image_url,
-                              title: material.material_code,
-                              subtitle: material.material_name,
-                            });
-                          }}
-                          title="Click to Enlarge Image"
-                          className="size-7 shrink-0 overflow-hidden rounded-md border border-border/80 transition-all hover:scale-110 hover:ring-2 hover:ring-primary/50 cursor-pointer"
-                        >
-                          <img
-                            src={material.image_url}
-                            alt=""
-                            className="size-full object-cover"
-                          />
-                        </button>
-                      ) : (
-                        <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted/40 text-muted-foreground border border-border/50 text-[10px] font-semibold">
-                          {material.material_code.slice(0, 2)}
-                        </div>
-                      )}
-                      <span className="whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100">{material.material_code}</span>
-                    </div>
+                    <span className="whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100">
+                      {material.material_code}
+                    </span>
                   </AdminTableCell>
                   <AdminTableCell
                     className={cn(
@@ -824,12 +811,16 @@ export function MaterialMasterSection({
         </TableBody>
       </Table>
       <AdminTablePagination
-        page={page}
+        page={activePage}
         totalPages={totalPages}
-        total={filteredMaterials.length}
-        pageSize={pageSize}
-        onPageChange={setPage}
-        onPageSizeChange={setPageSize}
+        total={serverPaged ? serverTotal : filteredMaterials.length}
+        pageSize={activePageSize}
+        itemLabel="Material"
+        loading={listLoading}
+        onPageChange={(nextPage) => {
+          if (serverPaged) onListPageChange?.(nextPage);
+          else setPage(nextPage);
+        }}
       />
     </AdminDataTable>
   );

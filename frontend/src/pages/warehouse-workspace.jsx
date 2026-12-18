@@ -56,7 +56,8 @@ import {
   loadMaterialInventoryQuants,
   loadMaterialMovementHistory,
   loadMaterialStockSummary,
-  loadMaterials,
+  loadMaterialsPage,
+  MATERIAL_LIST_PAGE_SIZE,
   updateMaterial,
 } from "@/features/materials/material-api";
 
@@ -533,6 +534,9 @@ export function WarehouseWorkspacePage() {
   const [materialMasterItems, setMaterialMasterItems] = useState([]);
   const [materialMasterSummary, setMaterialMasterSummary] = useState(null);
   const [materialMasterLoading, setMaterialMasterLoading] = useState(false);
+  const [materialMasterPage, setMaterialMasterPage] = useState(1);
+  const [materialMasterTotal, setMaterialMasterTotal] = useState(0);
+  const materialMasterPageSize = MATERIAL_LIST_PAGE_SIZE;
   const [materialMasterFilter, setMaterialMasterFilter] = useState(() => ({
     stockStatus: parseMaterialTabParam(searchParams.get("tab")),
     search: "",
@@ -1292,6 +1296,8 @@ export function WarehouseWorkspacePage() {
     setMaterialMasterFilter((prev) => {
       if (prev.stockStatus === nextStatus && prev.search === "") return prev;
       setMaterialMasterItems([]);
+      setMaterialMasterTotal(0);
+      setMaterialMasterPage(1);
       setMaterialMasterLoading(true);
       return { stockStatus: nextStatus, search: "" };
     });
@@ -1300,9 +1306,9 @@ export function WarehouseWorkspacePage() {
   const handleMaterialFilterChange = useCallback(({ stockStatus, search }) => {
     setMaterialMasterFilter((prev) => {
       if (prev.stockStatus === stockStatus && prev.search === search) return prev;
-      if (prev.stockStatus !== stockStatus) {
-        setMaterialMasterItems([]);
-      }
+      setMaterialMasterItems([]);
+      setMaterialMasterTotal(0);
+      setMaterialMasterPage(1);
       setMaterialMasterLoading(true);
       return { stockStatus, search };
     });
@@ -1310,32 +1316,40 @@ export function WarehouseWorkspacePage() {
 
   const materialRequestIdRef = useRef(0);
   const lastMaterialSummaryScopeRef = useRef(null);
-  const loadMaterialData = useCallback(async (overrideFilter = null, { forceSummary = false } = {}) => {
+  const loadMaterialData = useCallback(async (
+    overrideFilter = null,
+    { forceSummary = false, page: pageOverride = 1 } = {},
+  ) => {
     const activeFilter = overrideFilter ?? materialMasterFilter;
+    const nextPage = Math.max(1, Number(pageOverride) || 1);
     const requestId = ++materialRequestIdRef.current;
     const summaryScope = String(activeWarehouseCode || "").trim().toUpperCase() || "__ALL__";
     const shouldFetchSummary = forceSummary || lastMaterialSummaryScopeRef.current !== summaryScope;
 
     setMaterialMasterLoading(true);
+    setMaterialMasterPage(nextPage);
     try {
-      const [filteredRows, summary] = await Promise.all([
-        loadMaterials(activeFilter.search, {
-          warehouseCode: activeWarehouseCode,
+      const [pageResult, summary] = await Promise.all([
+        loadMaterialsPage({
+          page: nextPage,
+          pageSize: materialMasterPageSize,
+          search: activeFilter.search,
           stockStatus: activeFilter.stockStatus,
-          includeAttachments: false,
+          warehouseCode: activeWarehouseCode,
         }),
         shouldFetchSummary
           ? loadMaterialStockSummary({ warehouseCode: activeWarehouseCode })
           : Promise.resolve(null),
       ]);
       if (requestId !== materialRequestIdRef.current) return;
-      setMaterialMasterItems(Array.isArray(filteredRows) ? filteredRows : []);
+      const rows = Array.isArray(pageResult?.items) ? pageResult.items : [];
+      setMaterialMasterItems(rows);
+      setMaterialMasterTotal(
+        Number.isFinite(pageResult?.total) ? pageResult.total : rows.length,
+      );
       if (shouldFetchSummary && summary) {
         lastMaterialSummaryScopeRef.current = summaryScope;
         setMaterialMasterSummary(summary);
-      }
-      if (!activeFilter.search && (!activeFilter.stockStatus || activeFilter.stockStatus === "ALL")) {
-        setMaterials(Array.isArray(filteredRows) ? filteredRows : []);
       }
     } catch (err) {
       if (requestId !== materialRequestIdRef.current) return;
@@ -1345,14 +1359,13 @@ export function WarehouseWorkspacePage() {
         setMaterialMasterLoading(false);
       }
     }
-  }, [activeWarehouseCode, materialMasterFilter]);
+  }, [activeWarehouseCode, materialMasterFilter, materialMasterPageSize]);
 
-  // Load Material Master List from backend when active page, warehouse, or filter changes
+  // Load page 1 whenever Material Master scope/filters change; page clicks use onListPageChange.
   useEffect(() => {
-    if (activePage === "material-master") {
-      void loadMaterialData();
-    }
-  }, [activePage, loadMaterialData]);
+    if (activePage !== "material-master") return;
+    void loadMaterialData(null, { page: 1 });
+  }, [activePage, activeWarehouseCode, materialMasterFilter, loadMaterialData]);
 
   // Materials Handlers
   async function handleOpenMaterial(material) {
@@ -2239,6 +2252,8 @@ export function WarehouseWorkspacePage() {
       if (pageKey === "material-master") {
         const nextStatus = parseMaterialTabParam(options.tab);
         setMaterialMasterItems([]);
+        setMaterialMasterTotal(0);
+        setMaterialMasterPage(1);
         setMaterialMasterLoading(true);
         setMaterialMasterFilter({ stockStatus: nextStatus, search: "" });
       }
@@ -2564,6 +2579,10 @@ export function WarehouseWorkspacePage() {
               materials={materialMasterItems}
               stockSummary={materialMasterSummary}
               onFilterChange={handleMaterialFilterChange}
+              listPage={materialMasterPage}
+              listTotal={materialMasterTotal}
+              listPageSize={materialMasterPageSize}
+              onListPageChange={(page) => void loadMaterialData(null, { page })}
               inventoryByMaterialCode={inventoryByMaterialCodeForActiveWh}
               materialForm={materialForm}
               emptyMaterialForm={EMPTY_MATERIAL_FORM}
@@ -2581,7 +2600,9 @@ export function WarehouseWorkspacePage() {
               onCreateMaterial={handleCreateMaterial}
               onUpdateMaterial={handleUpdateMaterial}
               onExportMaterials={handleExportMaterials}
-              onReloadMaterials={() => void loadMaterialData(null, { forceSummary: true })}
+              onReloadMaterials={() =>
+                void loadMaterialData(null, { forceSummary: true, page: materialMasterPage })
+              }
               onViewChange={setMaterialMasterView}
             />
           ) : null}

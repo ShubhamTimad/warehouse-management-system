@@ -44,6 +44,18 @@ class MaterialPublic(BaseModel):
     stock_status: str = "Out of Stock"
 
 
+class MaterialListItemPublic(BaseModel):
+    """Lightweight Material Master list row (no image/attachments/detail fields)."""
+
+    id: uuid.UUID
+    material_code: str
+    material_name: str
+    base_uom: str
+    reorder_level: Decimal | None = None
+    available_qty: Decimal = Decimal("0")
+    stock_status: str = "Out of Stock"
+
+
 class MaterialStockSummaryPublic(BaseModel):
     all: int
     sufficient: int

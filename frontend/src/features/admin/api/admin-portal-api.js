@@ -4,6 +4,7 @@ import { isScanModeRfid, scanModeFromRfid } from "../utils";
 export {
   createMaterial,
   loadAllInventoryQuants,
+  loadMaterialDetail,
   loadMaterialGoodsReceiptHistory,
   loadMaterialInventoryQuants,
   loadMaterialMovementHistory,

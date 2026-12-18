@@ -33,6 +33,7 @@ import {
   loadAdminPortalData,
   loadBinsForWarehouse,
   loadAllInventoryQuants,
+  loadMaterialDetail,
   loadMaterialGoodsReceiptHistory,
   loadMaterialMovementHistory,
   loadMaterialInventoryQuants,
@@ -1049,11 +1050,13 @@ export function AdminPortalPage({
     setSelectedMaterialMovementHistory(null);
 
     try {
-      const [quants, goodsReceipts, movementHistory] = await Promise.all([
+      const [fullMaterial, quants, goodsReceipts, movementHistory] = await Promise.all([
+        loadMaterialDetail(material.material_code),
         loadMaterialInventoryQuants(material.material_code),
         loadMaterialGoodsReceiptHistory(material.material_code),
         loadMaterialMovementHistory(material.material_code),
       ]);
+      setSelectedMaterial(fullMaterial);
       setSelectedMaterialQuants(quants);
       setSelectedMaterialGoodsReceipts(goodsReceipts);
       setSelectedMaterialMovementHistory(movementHistory);

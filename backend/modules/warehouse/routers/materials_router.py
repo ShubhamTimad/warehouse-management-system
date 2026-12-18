@@ -22,6 +22,7 @@ from modules.warehouse.routers.common import (
 from modules.warehouse.schema import (
     MaterialCreateRequest,
     MaterialGoodsReceiptHistoryPublic,
+    MaterialListItemPublic,
     MaterialMovementHistoryPublic,
     MaterialPublic,
     MaterialStockSummaryPublic,
@@ -56,7 +57,7 @@ def _resolve_material_warehouse_scope(
     return ids, ",".join(str(wid) for wid in ids) or "NONE"
 
 
-@router.get("/materials", response_model=list[MaterialPublic])
+@router.get("/materials", response_model=list[MaterialListItemPublic])
 def list_materials(
     response: Response,
     svc: Annotated[WarehouseOpsService, Depends(get_warehouse_ops_service)],
@@ -65,41 +66,60 @@ def list_materials(
     search: str | None = Query(default=None),
     stock_status: str | None = Query(default=None),
     warehouse_code: str | None = Query(default=None),
-    include_attachments: bool = Query(default=True),
+    include_attachments: bool = Query(
+        default=False,
+        description="Ignored for list; attachments are detail-only. Kept for compatibility.",
+    ),
     skip: int = Query(default=0, ge=0),
     offset: int | None = Query(default=None, ge=0),
     limit: int = Query(default=20, ge=1, le=500),
     page: int | None = Query(default=None, ge=1),
     page_size: int | None = Query(default=None, ge=1, le=500),
-) -> list[MaterialPublic]:
+) -> list[MaterialListItemPublic]:
     from core import redis_cache
 
     paging = resolve_pagination(skip=skip, offset=offset, limit=limit, page=page, page_size=page_size, max_limit=500)
     warehouse_ids, scope_key = _resolve_material_warehouse_scope(svc, current, warehouse_code)
     key = redis_cache.cache_key(
         "materials",
+        shape="list_item_v1",
         scope=scope_key,
         stock_status=stock_status or "ALL",
         search=search,
-        include_attachments=include_attachments,
         offset=paging.offset,
         limit=paging.limit,
     )
     cached = redis_cache.get_json(key)
-    if cached is not None:
+    if isinstance(cached, dict) and isinstance(cached.get("items"), list):
+        set_pagination_headers(
+            response,
+            total=int(cached.get("total") or len(cached["items"])),
+            offset=paging.offset,
+            limit=paging.limit,
+        )
+        return cached["items"]
+    if isinstance(cached, list):
+        # Legacy list-only cache (pre total-count / slim shape).
         set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
         return cached
 
-    rows = svc.list_materials(
+    list_kwargs = dict(
         search=search,
         stock_status=stock_status,
         warehouse_ids=warehouse_ids,
-        include_attachments=include_attachments,
+    )
+    rows = svc.list_materials_page(
+        **list_kwargs,
         offset=paging.offset,
         limit=paging.limit,
     )
-    redis_cache.set_json(key, redis_cache.dump_models(rows), ttl_seconds=120)
-    set_pagination_headers(response, offset=paging.offset, limit=paging.limit)
+    total = svc.count_materials(**list_kwargs)
+    redis_cache.set_json(
+        key,
+        {"items": redis_cache.dump_models(rows), "total": total},
+        ttl_seconds=120,
+    )
+    set_pagination_headers(response, total=total, offset=paging.offset, limit=paging.limit)
     return rows
 
 

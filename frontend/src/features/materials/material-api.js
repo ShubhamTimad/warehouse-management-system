@@ -69,6 +69,33 @@ export function materialToFormState(material) {
   };
 }
 
+export const MATERIAL_LIST_PAGE_SIZE = 20;
+
+/** Server-paginated Material Master list (slim rows + X-Total-Count). */
+export async function loadMaterialsPage({
+  page = 1,
+  pageSize = MATERIAL_LIST_PAGE_SIZE,
+  search,
+  stockStatus,
+  warehouseCode,
+} = {}) {
+  const params = new URLSearchParams({
+    page: String(Math.max(1, page)),
+    page_size: String(Math.min(500, Math.max(1, pageSize))),
+  });
+  if (search?.trim()) {
+    params.set("search", search.trim());
+  }
+  if (stockStatus && String(stockStatus).trim()) {
+    params.set("stock_status", String(stockStatus).trim().toUpperCase());
+  }
+  if (warehouseCode && String(warehouseCode).trim()) {
+    params.set("warehouse_code", String(warehouseCode).trim().toUpperCase());
+  }
+  return api.getPage(`/warehouse/materials?${params.toString()}`, { auth: true });
+}
+
+/** Legacy limit-only fetch. Prefer loadMaterialsPage for Material Master. */
 export async function loadMaterials(search, options = {}) {
   const opts = typeof search === "object" && search !== null ? search : options;
   const searchTerm = typeof search === "string" ? search : opts.search;

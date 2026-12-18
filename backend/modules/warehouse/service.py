@@ -61,6 +61,7 @@ from modules.warehouse.schema import (
     InventoryQuantPublic,
     MaterialCreateRequest,
     MaterialGoodsReceiptHistoryPublic,
+    MaterialListItemPublic,
     MaterialMovementHistoryPublic,
     MaterialPublic,
     MaterialSerialPublic,
@@ -586,6 +587,57 @@ class WarehouseOpsService:
                 available_qty=available_qty,
                 stock_status=computed_status,
                 include_attachments=include_attachments,
+            )
+            for material, available_qty, computed_status in rows
+        ]
+
+    def count_materials(
+        self,
+        *,
+        search: str | None = None,
+        stock_status: str | None = None,
+        warehouse_ids: list[uuid.UUID] | set[uuid.UUID] | None = None,
+    ) -> int:
+        stmt, _, _ = self._build_material_stock_query(
+            search=search,
+            stock_status=stock_status,
+            warehouse_ids=warehouse_ids,
+        )
+        subq = stmt.subquery()
+        return int(self._db.scalar(select(func.count()).select_from(subq)) or 0)
+
+    def list_materials_page(
+        self,
+        *,
+        search: str | None = None,
+        stock_status: str | None = None,
+        warehouse_ids: list[uuid.UUID] | set[uuid.UUID] | None = None,
+        offset: int = 0,
+        limit: int = 20,
+    ) -> list[MaterialListItemPublic]:
+        """Material Master list: slim rows, no image/attachment columns loaded."""
+        stmt, _, _ = self._build_material_stock_query(
+            search=search,
+            stock_status=stock_status,
+            warehouse_ids=warehouse_ids,
+        )
+        stmt = stmt.options(
+            defer(Material.attachment_url),
+            defer(Material.image_url),
+            defer(Material.material_description),
+        )
+        rows = self._db.execute(
+            stmt.order_by(Material.material_code.asc()).offset(offset).limit(limit)
+        ).all()
+        return [
+            MaterialListItemPublic(
+                id=material.id,
+                material_code=material.material_code,
+                material_name=material.material_name,
+                base_uom=material.base_uom,
+                reorder_level=getattr(material, "reorder_level", None),
+                available_qty=Decimal(str(available_qty or 0)),
+                stock_status=computed_status or "Out of Stock",
             )
             for material, available_qty, computed_status in rows
         ]
