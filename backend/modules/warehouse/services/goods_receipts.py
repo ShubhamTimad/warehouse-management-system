@@ -185,6 +185,80 @@ def _load_goods_receipt_list_item_stats(
     return stats
 
 
+def _goods_receipts_base_filters(
+    *,
+    status_filter: str | None = None,
+    plant_id: int | None = None,
+    warehouse_id: uuid.UUID | None = None,
+    document_no: str | None = None,
+    external_reference_no: str | None = None,
+    material_code: str | None = None,
+    permitted_warehouse_ids: set[uuid.UUID] | None = None,
+):
+    """Shared WHERE clauses for GR list + count. Returns (blocked, needs_distinct, filters)."""
+    if permitted_warehouse_ids is not None:
+        if not permitted_warehouse_ids:
+            return True, False, []
+        if warehouse_id is not None and warehouse_id not in permitted_warehouse_ids:
+            return True, False, []
+
+    filters = [WarehouseDocument.document_type == "GOODS_RECEIPT"]
+    needs_distinct = False
+    if status_filter is not None:
+        filters.append(WarehouseDocument.status == status_filter.strip().upper())
+    if plant_id is not None:
+        filters.append(WarehouseDocument.plant_id == plant_id)
+    if warehouse_id is not None:
+        filters.append(WarehouseDocument.warehouse_id == warehouse_id)
+    elif permitted_warehouse_ids is not None:
+        filters.append(WarehouseDocument.warehouse_id.in_(permitted_warehouse_ids))
+    if document_no is not None:
+        filters.append(WarehouseDocument.document_no.ilike(f"%{document_no.strip()}%"))
+    if external_reference_no is not None:
+        filters.append(
+            WarehouseDocument.external_reference_no.ilike(f"%{external_reference_no.strip()}%")
+        )
+    if material_code is not None:
+        needs_distinct = True
+    return False, needs_distinct, filters
+
+
+def count_goods_receipts(
+    service: WarehouseOpsService,
+    *,
+    status_filter: str | None = None,
+    plant_id: int | None = None,
+    warehouse_id: uuid.UUID | None = None,
+    document_no: str | None = None,
+    external_reference_no: str | None = None,
+    material_code: str | None = None,
+    permitted_warehouse_ids: set[uuid.UUID] | None = None,
+) -> int:
+    blocked, needs_distinct, filters = _goods_receipts_base_filters(
+        status_filter=status_filter,
+        plant_id=plant_id,
+        warehouse_id=warehouse_id,
+        document_no=document_no,
+        external_reference_no=external_reference_no,
+        material_code=material_code,
+        permitted_warehouse_ids=permitted_warehouse_ids,
+    )
+    if blocked:
+        return 0
+
+    if needs_distinct and material_code is not None:
+        stmt = (
+            select(func.count(func.distinct(WarehouseDocument.id)))
+            .select_from(WarehouseDocument)
+            .join(WarehouseDocument.items)
+            .join(WarehouseDocumentItem.material)
+            .where(*filters, Material.material_code == material_code.strip().upper())
+        )
+    else:
+        stmt = select(func.count()).select_from(WarehouseDocument).where(*filters)
+    return int(service._db.scalar(stmt) or 0)
+
+
 def list_goods_receipts(
     service: WarehouseOpsService,
     *,
@@ -199,11 +273,17 @@ def list_goods_receipts(
     permitted_warehouse_ids: set[uuid.UUID] | None = None,
 ) -> list[WarehouseDocumentPublic]:
     """List GR headers without eager-loading every document item graph."""
-    if permitted_warehouse_ids is not None:
-        if not permitted_warehouse_ids:
-            return []
-        if warehouse_id is not None and warehouse_id not in permitted_warehouse_ids:
-            return []
+    blocked, needs_distinct, filters = _goods_receipts_base_filters(
+        status_filter=status_filter,
+        plant_id=plant_id,
+        warehouse_id=warehouse_id,
+        document_no=document_no,
+        external_reference_no=external_reference_no,
+        material_code=material_code,
+        permitted_warehouse_ids=permitted_warehouse_ids,
+    )
+    if blocked:
+        return []
 
     stmt = (
         select(WarehouseDocument)
@@ -212,26 +292,12 @@ def list_goods_receipts(
             joinedload(WarehouseDocument.warehouse),
             joinedload(WarehouseDocument.supplier),
         )
-        .where(WarehouseDocument.document_type == "GOODS_RECEIPT")
+        .where(*filters)
         .order_by(WarehouseDocument.created_at.desc())
         .offset(offset)
         .limit(limit)
     )
-    if status_filter is not None:
-        stmt = stmt.where(WarehouseDocument.status == status_filter.strip().upper())
-    if plant_id is not None:
-        stmt = stmt.where(WarehouseDocument.plant_id == plant_id)
-    if warehouse_id is not None:
-        stmt = stmt.where(WarehouseDocument.warehouse_id == warehouse_id)
-    elif permitted_warehouse_ids is not None:
-        stmt = stmt.where(WarehouseDocument.warehouse_id.in_(permitted_warehouse_ids))
-    if document_no is not None:
-        stmt = stmt.where(WarehouseDocument.document_no.ilike(f"%{document_no.strip()}%"))
-    if external_reference_no is not None:
-        stmt = stmt.where(
-            WarehouseDocument.external_reference_no.ilike(f"%{external_reference_no.strip()}%")
-        )
-    if material_code is not None:
+    if needs_distinct and material_code is not None:
         stmt = (
             stmt.join(WarehouseDocument.items)
             .join(WarehouseDocumentItem.material)

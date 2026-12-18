@@ -15,6 +15,7 @@ import {
   AdminDataTable,
   AdminTableBodyRow,
   AdminTablePagination,
+  LIST_PAGE_SIZE,
 } from "@/components/layout/list-page-ui";
 import { ListFilterToggleButton } from "@/components/common/common-list-view";
 import {
@@ -289,16 +290,22 @@ export function GoodsReceiptListSection({
   onViewChange,
   initialFromDate = "",
   initialToDate = "",
+  listPage,
+  listTotal,
+  listPageSize = LIST_PAGE_SIZE,
+  onListPageChange,
 }) {
   const [search, setSearch] = useState("");
   const [fromDate, setFromDate] = useState(initialFromDate || "");
   const [toDate, setToDate] = useState(initialToDate || "");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = listPageSize || LIST_PAGE_SIZE;
+  const serverPaged = typeof onListPageChange === "function";
+  const activePage = serverPaged ? Math.max(1, Number(listPage) || 1) : page;
 
   useEffect(() => {
-    setPage(1);
-  }, [search, fromDate, toDate]);
+    if (!serverPaged) setPage(1);
+  }, [search, fromDate, toDate, serverPaged]);
 
   useEffect(() => {
     if (initialFromDate !== undefined) setFromDate(initialFromDate || "");
@@ -401,10 +408,16 @@ export function GoodsReceiptListSection({
     [dateFilteredGoodsReceipts, search],
   );
 
-  const totalPages = Math.max(1, Math.ceil(filteredGoodsReceipts.length / pageSize));
+  const serverTotal = Number.isFinite(listTotal) ? listTotal : filteredGoodsReceipts.length;
+  const totalPages = Math.max(
+    1,
+    Math.ceil((serverPaged ? serverTotal : filteredGoodsReceipts.length) / pageSize),
+  );
   const paginatedGoodsReceipts = useMemo(() => {
-    return filteredGoodsReceipts.slice((page - 1) * pageSize, page * pageSize);
-  }, [filteredGoodsReceipts, page, pageSize]);
+    // Server already returned one page; only re-slice when using legacy client paging.
+    if (serverPaged) return filteredGoodsReceipts;
+    return filteredGoodsReceipts.slice((activePage - 1) * pageSize, activePage * pageSize);
+  }, [filteredGoodsReceipts, activePage, pageSize, serverPaged]);
 
   function exportGoodsReceipts() {
     const headers = [
@@ -606,7 +619,7 @@ export function GoodsReceiptListSection({
                 interactive={false}
               >
                 <AdminTableCell className={cn(compactCellClass, "w-14 font-mono text-xs text-muted-foreground")}>
-                  {(page - 1) * pageSize + idx + 1}
+                  {(activePage - 1) * pageSize + idx + 1}
                 </AdminTableCell>
                 <AdminTableCell className={cn(compactCellClass, "text-sm font-medium text-foreground")}>
                   {document.document_no}
@@ -652,13 +665,16 @@ export function GoodsReceiptListSection({
         </TableBody>
       </Table>
       <AdminTablePagination
-        page={page}
+        page={activePage}
         totalPages={totalPages}
-        total={filteredGoodsReceipts.length}
+        total={serverPaged ? serverTotal : filteredGoodsReceipts.length}
         pageSize={pageSize}
         itemLabel="Goods Receipt"
-        onPageChange={setPage}
-        onPageSizeChange={setPageSize}
+        loading={loading}
+        onPageChange={(nextPage) => {
+          if (serverPaged) onListPageChange?.(nextPage);
+          else setPage(nextPage);
+        }}
       />
     </AdminDataTable>
   );

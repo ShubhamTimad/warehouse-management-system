@@ -293,6 +293,51 @@ export const api = {
     const session = rest.auth === false ? "public" : getTokens()?.access_token ?? "anonymous";
     return pendingReads.read(`${session}:${path}`, load);
   },
+  /** GET that also returns pagination headers (X-Total-Count / X-Page / X-Page-Size). */
+  async getPage(path, options = {}) {
+    try {
+      const response = await requestResponse(path, { ...options, method: "GET" });
+      const payload = await parseResponse(response);
+      if (!response.ok) {
+        throw new ApiError(
+          extractMessage(payload, `Request failed with status ${response.status}`),
+          response.status,
+          payload,
+        );
+      }
+      const totalHeader = response.headers.get("X-Total-Count");
+      const pageHeader = response.headers.get("X-Page");
+      const pageSizeHeader = response.headers.get("X-Page-Size");
+      const items = Array.isArray(payload)
+        ? payload
+        : Array.isArray(payload?.items)
+          ? payload.items
+          : [];
+      return {
+        items,
+        total: totalHeader != null && totalHeader !== "" ? Number(totalHeader) : items.length,
+        page: pageHeader != null && pageHeader !== "" ? Number(pageHeader) : 1,
+        pageSize: pageSizeHeader != null && pageSizeHeader !== "" ? Number(pageSizeHeader) : items.length,
+      };
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      if (
+        err?.name === "TypeError" &&
+        (err?.message === "Failed to fetch" ||
+          err?.message?.includes("fetch") ||
+          err?.message?.includes("NetworkError") ||
+          err?.message?.includes("Load failed"))
+      ) {
+        throw new ApiError(
+          "No internet connection. Please check your network and try again.",
+          0,
+          null,
+        );
+      }
+      throw err;
+    }
+  },
+
   async download(path, options) {
     try {
       const response = await requestResponse(path, { ...options, method: "GET" });
