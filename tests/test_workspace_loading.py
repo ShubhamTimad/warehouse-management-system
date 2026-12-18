@@ -45,6 +45,7 @@ def test_dashboard_grouped_counts_preserve_documents_and_scope(env):
     receipt(env, 'GR-OTHER', warehouse_id=foreign_wh.id)
     result = overview(db, [quant.warehouse_id], lambda _: True)
     assert result['goods_receipts_count'] == 1
+    assert result['pending_print_count'] == 1  # receipt, not two material lines
     assert result['pending_putaway_count'] == 1  # document, not task lines
     assert sum(r['count'] for r in result['receipt_daily']) == 1
     assert sum(r['count'] for r in result['movement_daily'] if r['key'] == 'putaway') == 1

@@ -289,7 +289,7 @@ export function LabelPrintInboundView({
       ["GR No.", "Posting Date", "Supplier", "Pending items", "Pending qty"],
       filteredReceipts.map((summary) => [
         summary.documentNo,
-        formatDateTime(summary.createdAt || summary.postingDate),
+        formatDate(summary.postingDate || summary.createdAt),
         summary.supplierLabel,
         summary.pendingItemCount,
         summary.pendingQuantityDisplay,

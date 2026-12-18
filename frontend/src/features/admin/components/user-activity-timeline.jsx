@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { compactAuditText } from "@/components/common/audit-event-text";
 
 function renderNodeIcon(iconType, variant) {
   const iconProps = { className: "size-4 text-white" };
@@ -199,7 +200,7 @@ export function UserActivityTimeline({ userId, user }) {
                     <td className="py-3 space-y-1">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="text-xs sm:text-sm font-semibold text-foreground">
-                          {act.title}
+                          {compactAuditText(act.title)}
                         </div>
                         {act.details ? (
                           <Button
@@ -221,7 +222,7 @@ export function UserActivityTimeline({ userId, user }) {
 
                       {act.description ? (
                         <div className="text-xs text-muted-foreground leading-relaxed">
-                          {act.description}
+                          {compactAuditText(act.description)}
                         </div>
                       ) : null}
 

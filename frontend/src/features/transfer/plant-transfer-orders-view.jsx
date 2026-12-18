@@ -668,7 +668,7 @@ export function PlantTransferOrdersView({
                 <AdminTableHeadCell>Destination Plant</AdminTableHeadCell>
                 {/* <AdminTableHeadCell>Material</AdminTableHeadCell> */}
                 <AdminTableHeadCell>Status</AdminTableHeadCell>
-                <AdminTableHeadCell>Date / Time</AdminTableHeadCell>
+                <AdminTableHeadCell>Date</AdminTableHeadCell>
                 <AdminTableHeadCell className="text-right">
                   Action
                 </AdminTableHeadCell>

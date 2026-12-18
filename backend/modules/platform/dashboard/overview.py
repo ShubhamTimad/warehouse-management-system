@@ -106,7 +106,7 @@ def overview(db, ids, allowed, *, include_charts=True):
             .outerjoin(QualityInspection, QualityInspection.document_item_id == WarehouseDocumentItem.id)
             .where(WarehouseDocument.document_type == 'GOODS_RECEIPT', Warehouse.is_quality_inspection_enabled.is_(True),
                    or_(QualityInspection.id.is_(None), QualityInspection.status.in_(('PENDING', 'REJECTED')), QualityInspection.accepted_qty <= 0)))
-        pending = select(func.count()).select_from(WarehouseDocumentItem).join(WarehouseDocument).where(
+        pending = select(func.count(func.distinct(WarehouseDocument.id))).select_from(WarehouseDocumentItem).join(WarehouseDocument).where(
             WarehouseDocument.document_type.in_(PUTAWAY_DOCUMENT_TYPES), WarehouseDocumentItem.id.not_in(printed),
             WarehouseDocumentItem.id.not_in(unready))
         result['pending_print_count'] = count(scoped(pending, WarehouseDocument.warehouse_id, ids))

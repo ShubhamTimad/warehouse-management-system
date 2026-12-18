@@ -144,7 +144,7 @@ export function LabelPreviewModal({
 
               <div className="p-3">
                 <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
-                  {target.serialNumber ? "SERIAL NO." : "BATCH"}
+                  {target.serialNumber ? "SERIAL NO." : "BATCH CODE"}
                 </div>
                 <div className="text-sm font-semibold font-mono text-black truncate">
                   {target.serialNumber || target.batchCode || "-"}
@@ -206,7 +206,7 @@ export function LabelPreviewModal({
             <div className="grid grid-cols-2">
               <div className="border-r-2 border-black p-3.5">
                 <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
-                  {target.serialNumber ? "SERIAL NO." : "BATCH"}
+                  {target.serialNumber ? "SERIAL NO." : "BATCH CODE"}
                 </div>
                 <div className="text-sm font-bold text-black font-mono truncate">
                   {target.serialNumber || target.batchCode || "-"}
@@ -302,7 +302,7 @@ export function LabelPreviewModal({
           <div className="grid grid-cols-3">
             <div className="border-r-2 border-black p-4">
               <div className="text-[11px] uppercase font-bold text-black tracking-wider mb-1">
-                {target.serialNumber ? "SERIAL NO." : "BATCH"}
+                {target.serialNumber ? "SERIAL NO." : "BATCH CODE"}
               </div>
               <div className="text-lg font-normal text-black font-mono">
                 {target.serialNumber || target.batchCode || "-"}
@@ -390,7 +390,7 @@ export function LabelPreviewModal({
 
               <div className="p-3">
                 <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
-                  {target.serialNumber ? "SERIAL NO." : "BATCH"}
+                  {target.serialNumber ? "SERIAL NO." : "BATCH CODE"}
                 </div>
                 <div className="text-sm font-semibold font-mono text-black truncate">
                   {target.serialNumber || target.batchCode || "-"}
@@ -441,7 +441,7 @@ export function LabelPreviewModal({
             <div className="grid grid-cols-2">
               <div className="border-r-2 border-black p-3.5">
                 <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
-                  {target.serialNumber ? "SERIAL NO." : "BATCH"}
+                  {target.serialNumber ? "SERIAL NO." : "BATCH CODE"}
                 </div>
                 <div className="text-sm font-bold text-black font-mono truncate">
                   {target.serialNumber || target.batchCode || "-"}
@@ -521,7 +521,7 @@ export function LabelPreviewModal({
           <div className="grid grid-cols-3">
             <div className="border-r-2 border-black p-4">
               <div className="text-[11px] uppercase font-bold text-black tracking-wider mb-1">
-                {target.serialNumber ? "SERIAL NO." : "BATCH"}
+                {target.serialNumber ? "SERIAL NO." : "BATCH CODE"}
               </div>
               <div className="text-lg font-normal text-black font-mono">
                 {target.serialNumber || target.batchCode || "-"}
@@ -605,7 +605,7 @@ export function LabelPreviewModal({
 
               <div className="border-t-2 border-black pt-2 mt-2">
                 <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
-                  {target.serialNumber ? "SERIAL NO." : "BATCH"}
+                  {target.serialNumber ? "SERIAL NO." : "BATCH CODE"}
                 </div>
                 <div className="text-sm font-semibold font-mono text-black truncate">
                   {target.serialNumber || target.batchCode || "-"}
@@ -648,7 +648,7 @@ export function LabelPreviewModal({
           <div className="grid grid-cols-2">
             <div className="border-r-2 border-black p-3.5">
               <div className="text-[10px] uppercase font-bold text-black tracking-wider mb-0.5">
-                {target.serialNumber ? "SERIAL NO." : "BATCH"}
+                {target.serialNumber ? "SERIAL NO." : "BATCH CODE"}
               </div>
               <div className="text-sm font-bold text-black font-mono truncate">
                 {target.serialNumber || target.batchCode || "-"}
@@ -727,7 +727,7 @@ export function LabelPreviewModal({
         <div className="grid grid-cols-[160px_1fr_1fr]">
           <div className="border-r-2 border-black p-4">
             <div className="text-[11px] uppercase font-bold text-black tracking-wider mb-1">
-              {target.serialNumber ? "SERIAL NO." : "BATCH"}
+              {target.serialNumber ? "SERIAL NO." : "BATCH CODE"}
             </div>
 
             <div className="text-lg font-normal text-black font-mono">

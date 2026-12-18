@@ -35,7 +35,7 @@ function formatGoodsReceiptDisplayNumber(documentNo) {
   if (typeof documentNo !=="string") {
     return documentNo ??"—";
   }
-  return documentNo.replace(/^GR-/i,"") ||"—";
+  return documentNo.trim() || "—";
 }
 
 export function GoodsReceiptDetailView({
@@ -80,7 +80,7 @@ export function GoodsReceiptDetailView({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 pb-6">
       <DetailPageHeader
-        title={`GR ${displayDocumentNo}`}
+        title={displayDocumentNo}
         actions={
           canEdit && onEdit ? (
             <AdminPrimaryButton type="button" className="h-9 gap-1.5" onClick={onEdit}>

@@ -1177,7 +1177,7 @@ export function TransferOrdersView({
                 ) : null}
                 {/* <AdminTableHeadCell>Material</AdminTableHeadCell> */}
                 <AdminTableHeadCell>Status</AdminTableHeadCell>
-                <AdminTableHeadCell>Date / Time</AdminTableHeadCell>
+                <AdminTableHeadCell>Date</AdminTableHeadCell>
                 <AdminTableHeadCell className="text-right">
                   Action
                 </AdminTableHeadCell>

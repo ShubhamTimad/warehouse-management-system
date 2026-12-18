@@ -1,4 +1,4 @@
-import { DetailBackButton } from "@/components/layout/admin-ui";
+import { AdminPanel } from "@/components/layout/admin-ui";
 import { AppSelect } from "@/components/ui/select";
 import {
   ChevronDown,
@@ -388,16 +388,7 @@ export function MaterialMasterCreateView({
 
   return (
     <div className="flex w-full min-h-0 flex-1 flex-col gap-4 pb-8">
-      {/* Page title and Back navigation */}
-      <div className="flex items-center justify-between gap-4 pt-1">
-        <h1 className="app-page-heading tracking-tight text-slate-900">
-          {title}
-        </h1>
-        <DetailBackButton onClick={onBack} />
-      </div>
-
-      {/* Main Form Container Card */}
-      <div className="w-full flex-1 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs sm:p-7 lg:p-8">
+      <AdminPanel title={title} onBack={onBack} contentClassName="p-6 sm:p-7 lg:p-8">
         {/* Section 1: Material Image */}
         <div className="mb-6">
           <label className="mb-2 block text-xs font-bold text-slate-800">
@@ -892,7 +883,7 @@ export function MaterialMasterCreateView({
             {saveLabel}
           </Button>
         </div>
-      </div>
+      </AdminPanel>
 
       {/* Image Full-Size Lightbox Modal */}
       <ImageLightboxModal
