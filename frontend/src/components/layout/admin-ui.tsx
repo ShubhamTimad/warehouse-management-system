@@ -85,9 +85,9 @@ export function AdminPanel({
   return (
     <div className={cn(adminPanelClass, className)}>
       {title || headerActions || onBack ? (
-        <div className="app-panel-header">
+        <div className="app-panel-header !items-center">
           <div className="min-w-0">
-            {title ? <h3 className="app-panel-title">{toTitleCase(title)}</h3> : null}
+            {title ? <h3 className={/^(create|edit)\b/i.test(title.trim()) ? "app-page-heading" : "app-panel-title"}>{toTitleCase(title)}</h3> : null}
           </div>
           {headerActions || onBack ? (
             <div className="ml-auto flex shrink-0 items-center gap-2 self-center">{headerActions}{onBack ? <DetailBackButton onClick={onBack} /> : null}</div>

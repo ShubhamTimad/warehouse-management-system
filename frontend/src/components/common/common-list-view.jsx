@@ -315,7 +315,7 @@ export function CommonListView({
                             onChange={(e) =>
                               setColumnFilters((prev) => ({ ...prev, [col.key]: e.target.value }))
                             }
-                            placeholder={`Filter ${label}`}
+                            placeholder={label}
                             aria-label={`Filter ${label}`}
                             className="h-8 min-w-[7rem] text-xs font-normal shadow-none"
                           />

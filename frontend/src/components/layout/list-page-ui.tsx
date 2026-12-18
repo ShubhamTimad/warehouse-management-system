@@ -271,6 +271,9 @@ export function AdminDataTable({
             .replace(/\s+/g, " ")
             .trim()
             .toLowerCase()
+          if (/date/i.test(columns[colIdx]?.label || "") && /^\d{4}-\d{2}-\d{2}$/.test(needle)) {
+            return cellText.includes(needle.split("-").reverse().join("/"));
+          }
           const tokens = needle.split(/\s+/).filter(Boolean)
           return tokens.every((token) => cellText.includes(token))
         })
@@ -553,12 +556,13 @@ export function AdminDataTable({
                     </AppSelect>
                   ) : col.filterable ? (
                     <Input
-                      type="text"
+                      type={/date/i.test(col.label) ? "date" : "text"}
+                      pastDatesOnly={/date/i.test(col.label)}
                       value={columnFilters[idx] || ""}
                       onChange={(e) =>
                         setColumnFilters((prev) => ({ ...prev, [idx]: e.target.value }))
                       }
-                      placeholder={`Filter ${toTitleCase(col.label)}`}
+                      placeholder={toTitleCase(col.label)}
                       aria-label={`Filter ${toTitleCase(col.label)}`}
                       className="h-8 min-w-[7rem] text-xs font-normal shadow-none"
                     />

@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import {
@@ -121,10 +122,11 @@ export function AuthProvider({ children }) {
     });
   }
 
-  function logout() {
+  function logout({ showToast = true } = {}) {
     clearSession();
     setUser(null);
     setStatus("anonymous");
+    if (showToast) toast.success("Logged out successfully", { id: "logout-success" });
   }
 
   const value = useMemo(() => {

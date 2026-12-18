@@ -111,7 +111,7 @@ export function IdleSessionTracker() {
         setWarningModal(false);
         lastActiveRef.current = Date.now();
         toast.error(`You Have Been Logged Out Due to ${idleTimeoutMinutes} Minute of Inactivity.`);
-        logout();
+        logout({ showToast: false });
       } else if (elapsedSeconds >= warningThresholdSeconds) {
         const remaining = Math.max(0, Math.ceil(totalTimeoutSeconds - elapsedSeconds));
         setCountdownSeconds(remaining);
@@ -132,7 +132,7 @@ export function IdleSessionTracker() {
       await refreshProfile();
       toast.success("Session Renewed Successfully.");
     } catch {
-      logout();
+      logout({ showToast: false });
     }
   };
 

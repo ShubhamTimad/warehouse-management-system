@@ -1,4 +1,3 @@
-import { DetailBackButton } from "@/components/layout/admin-ui";
 import { ArrowLeft, CheckCircle2, CheckSquare, Pencil, Plus, RotateCcw, Save, ShieldCheck, Square, XCircle } from"lucide-react";
 import { useMemo, useState } from"react";
 import {
@@ -192,35 +191,22 @@ export function RolesSection({
   if (viewMode ==="form") {
     return (
       <div className="space-y-6">
-        {/* Navigation & Action Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <DetailBackButton onClick={handleBackToList} className="order-last ml-auto" />
-          <div className="flex items-center gap-3">
-            <div>
-              <h2 className="text-lg font-semibold tracking-tight text-foreground">
-                {isEditing ?"Edit role" :"Create role"}
-              </h2>
-              {/* <p className="text-xs text-muted-foreground">
-                {isEditing
-                  ?"Update the role's name, description, plant scope, and permission bundle."
-                  :"Define a new role, description, plant scope, and assign permissions."}
-              </p> */}
-            </div>
-          </div>
-
-          {selectedPermissionCount ? (
+        <AdminPanel
+          title={isEditing ? "Edit Role" : "Create Role"}
+          onBack={handleBackToList}
+          headerActions={selectedPermissionCount ? (
             <AdminPillBadge tone="primary">
               {selectedPermissionCount} / {allPermissionIds.length} permissions selected
             </AdminPillBadge>
           ) : null}
-        </div>
-
-        {/* Role Details Form Panel */}
-        <AdminPanel contentClassName="space-y-6 p-6">
+          contentClassName="space-y-6 p-6"
+        >
           <div className="grid gap-4 md:grid-cols-2">
-            <MasterField label="Role Name">
+            <MasterField label="Role Name" required>
               <Input
                 value={roleForm.name ||""}
+                required
+                maxLength={128}
                 placeholder="e.g. Warehouse Supervisor, Inventory Clerk"
                 onChange={(event) =>
                   setRoleForm((current) => ({
@@ -250,12 +236,12 @@ export function RolesSection({
           <div className="space-y-2.5 pt-2">
             <div className="flex items-center justify-between border-b border-border/60 pb-2">
               <span className="text-sm font-semibold text-foreground">
-                Plant Scope
+                Plant Scope <span className="text-destructive">*</span>
               </span>
               <span className="text-xs text-muted-foreground">
                 {roleForm.org_unit_ids.length
                   ? `${roleForm.org_unit_ids.length} plant(s) selected`
-                  :"All plants (unrestricted)"}
+                  :"Select at least one Plant"}
               </span>
             </div>
             <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
@@ -273,12 +259,12 @@ export function RolesSection({
           <div className="space-y-2.5 pt-2">
             <div className="flex items-center justify-between border-b border-border/60 pb-2">
               <span className="text-sm font-semibold text-foreground">
-                WH Scope
+                WH Scope <span className="text-destructive">*</span>
               </span>
               <span className="text-xs text-muted-foreground">
                 {(roleForm.warehouse_ids || []).length
                   ? `${roleForm.warehouse_ids.length} warehouse(s) selected`
-                  :"All warehouses (unrestricted)"}
+                  :"Select at least one Warehouse"}
               </span>
             </div>
             {scopedWarehouses.length ? (
@@ -310,7 +296,7 @@ export function RolesSection({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2">
               <div className="flex items-center gap-2">
                 <span className="text-sm font-semibold text-foreground">
-                  Permissions Matrix
+                  Permissions Matrix <span className="text-destructive">*</span>
                 </span>
                 <span className="text-xs text-muted-foreground">
                   ({selectedPermissionCount} of {allPermissionIds.length} assigned)
@@ -472,10 +458,10 @@ export function RolesSection({
               <AdminTableHeadCell>Name</AdminTableHeadCell>
               <AdminTableHeadCell>Description</AdminTableHeadCell>
               <AdminTableHeadCell className="!text-left">
-                Plant Scope
+                Plant Scope <span className="text-destructive">*</span>
               </AdminTableHeadCell>
               <AdminTableHeadCell className="!text-left">
-                WH Scope
+                WH Scope <span className="text-destructive">*</span>
               </AdminTableHeadCell>
               <AdminTableHeadCell className="w-24 text-right">Action</AdminTableHeadCell>
             </AdminTableHeaderRow>

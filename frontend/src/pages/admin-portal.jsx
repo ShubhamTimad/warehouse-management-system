@@ -1252,6 +1252,25 @@ export function AdminPortalPage({
   }
 
   async function handleSaveRole() {
+    if (!roleForm.name.trim()) {
+      setFlash({ type: "error", text: "Please enter a Role Name." });
+      return false;
+    }
+    if (roleForm.name.trim().length > 128) {
+      setFlash({ type: "error", text: "Role Name must be 128 characters or fewer." });
+      return false;
+    }
+    const requiredSelections = [
+      [roleForm.org_unit_ids, "Please select at least one Plant."],
+      [roleForm.warehouse_ids, "Please select at least one Warehouse."],
+      [roleForm.permission_ids, "Please select at least one Permission."],
+    ];
+    for (const [selection, message] of requiredSelections) {
+      if (!selection?.length) {
+        setFlash({ type: "error", text: message });
+        return false;
+      }
+    }
     setWorking("save-role");
     setFlash(null);
 

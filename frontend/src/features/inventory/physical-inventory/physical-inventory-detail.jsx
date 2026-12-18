@@ -771,7 +771,7 @@ export function PhysicalInventoryDetail({
                 <Input
                   value={countModalSearch}
                   onChange={(e) => setCountModalSearch(e.target.value)}
-                  placeholder="Scan or Type Bin Code or Material Code to Filter..."
+                  placeholder="Scan or Type Bin Code or Material Code..."
                   className="pl-9 h-10 text-xs font-mono uppercase bg-slate-50 border-slate-300"
                 />
               </div>

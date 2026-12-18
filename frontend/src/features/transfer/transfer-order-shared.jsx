@@ -19,7 +19,7 @@ import {
 import { AdminTableBodyRow } from "@/components/layout/list-page-ui";
 import { TransferInfoGrid } from "@/features/transfer/transfer-document-detail";
 import { MasterField } from "@/features/admin/components/master-setup-ui";
-import { formatDateTime } from "@/pages/workspace/workspace-shared";
+import { formatDate } from "@/pages/workspace/workspace-shared";
 
 export const TRANSFER_ORDER_TYPES = {
   BIN: "Bin to Bin",
@@ -77,7 +77,7 @@ export function createNextTransferOrderLine(items = [], stockRows = []) {
 }
 
 export function formatTransferOrderDateTime(value) {
-  return formatDateTime(value);
+  return formatDate(value);
 }
 
 export function formatPlantLabel(plant) {
@@ -636,7 +636,7 @@ export function TransferOrderDetailView({
       },
       {
         key: "created",
-        label: "Date / Time",
+        label: "Date",
         content: formatTransferOrderDateTime(detail.created_at),
       },
       {
@@ -659,7 +659,7 @@ export function TransferOrderDetailView({
       },
       {
         key: "created",
-        label: "Date / Time",
+        label: "Date",
         content: formatTransferOrderDateTime(detail.created_at),
       },
       { key: "items", label: "Line Item", content: lineCount },

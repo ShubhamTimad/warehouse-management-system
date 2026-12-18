@@ -1063,6 +1063,33 @@ export function WarehouseWorkspacePage() {
     }
   }, [activePage, activeWarehouseCode, isAdminOnly, warehouseScopeReady]);
 
+  // Keep the visible dashboard current without blocking it with a page loader.
+  useEffect(() => {
+    if (activePage !== "overview" || isAdminOnly || !warehouseScopeReady) return;
+    let disposed = false;
+    let refreshing = false;
+    const refresh = async () => {
+      if (disposed || refreshing || document.visibilityState !== "visible") return;
+      refreshing = true;
+      try {
+        await prefetchOverview(activeWarehouseCode);
+      } finally {
+        refreshing = false;
+      }
+    };
+    const interval = window.setInterval(() => void refresh(), 30000);
+    const onVisible = () => void refresh();
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      disposed = true;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+      overviewLoadSeq.current += 1;
+    };
+  }, [activePage, activeWarehouseCode, isAdminOnly, warehouseScopeReady]);
+
   const isQiEnabledForActiveWarehouse = useMemo(() => {
     const active = String(
       activeWarehouseCode || auth.user?.warehouse_code || "",
@@ -2170,7 +2197,6 @@ export function WarehouseWorkspacePage() {
         {activePage === "overview" ? (
           <WorkspaceOverviewSection
             loading={!overviewReady || (!overviewError && overviewSummary?.includes_charts === false)}
-            onRefresh={() => void prefetchOverview(activeWarehouseCode)}
             dashboardSummary={overviewSummary}
             error={overviewError}
             canViewInventory={canViewInventory}

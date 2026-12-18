@@ -75,13 +75,13 @@ export function DashboardStripCard({
   const content = (
     <article
       className={cn(
-        "group relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-xl border border-border/80 bg-card px-4 py-4 shadow-[var(--app-shadow-surface)] transition-all duration-200",
+        "group relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-xl border border-border/80 bg-white px-4 py-4 shadow-[var(--app-shadow-surface)] transition-all duration-200",
         to && "hover:-translate-y-0.5 hover:border-border hover:shadow-[var(--app-shadow-elevated)]",
       )}
     >
       <span
         className="pointer-events-none absolute inset-x-0 top-0 h-[3px] opacity-85"
-        style={{ backgroundColor: accent }}
+        style={{ backgroundColor: "white" }}
         aria-hidden
       />
 
@@ -106,8 +106,8 @@ export function DashboardStripCard({
           <div
             className="flex size-9 shrink-0 items-center justify-center rounded-lg transition-transform duration-200 group-hover:scale-105"
             style={{
-              backgroundColor: `color-mix(in srgb, ${accent} 12%, transparent)`,
-              color: accent,
+              backgroundColor: "white",
+              color: "#6b7280",
             }}
             aria-hidden
           >

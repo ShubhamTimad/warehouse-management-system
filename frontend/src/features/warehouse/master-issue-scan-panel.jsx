@@ -199,7 +199,7 @@ export function MasterIssueScanPanel({
   const [candidates, setCandidates] = useState([]);
   function setFeedback(next) {
     if (!next?.text) return;
-    const options = { duration: 3000, position: "top-center" };
+    const options = { duration: 3000, position: "top-right" };
     if (next.type === "error") toast.error(next.text, options);
     else toast.success(next.text, options);
   }

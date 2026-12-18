@@ -628,11 +628,11 @@ export function QualityInspectionSection({
                             {Number(item.rejected_qty) > 0 && item.rejection_reason ? (
                               item.rejection_reason.length > 60 ? (
                                 <details className="group/reason" onClick={(event) => event.stopPropagation()}>
-                                  <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                                  <summary className="cursor-pointer list-none group-open/reason:hidden [&::-webkit-details-marker]:hidden">
                                     <span className="group-open/reason:hidden">{item.rejection_reason.slice(0, 60).trimEnd()} </span>
                                     <span className="text-primary hover:underline"><span className="group-open/reason:hidden">…more</span><span className="hidden group-open/reason:inline">Hide</span></span>
                                   </summary>
-                                  <p className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap break-words">{item.rejection_reason}</p>
+                                  <p className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words">{item.rejection_reason}{" "}<button type="button" className="text-primary hover:underline" onClick={(event) => { event.stopPropagation(); event.currentTarget.closest("details")?.removeAttribute("open"); }}>Hide</button></p>
                                 </details>
                               ) : item.rejection_reason
                             ) : "—"}
@@ -1076,9 +1076,24 @@ export function QualityInspectionSection({
 
             {/* Quality Checklist */}
             <div className="space-y-2">
-              <label className="text-xs font-semibold text-foreground block">
-                Quality Inspection Checkpoint <span className="text-destructive font-bold">*</span>:
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-foreground">
+                  Quality Inspection Checkpoint <span className="text-destructive font-bold">*</span>:
+                </span>
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+                  <input
+                    type="checkbox"
+                    checked={checklist.length > 0 && checklist.every((item) => item.passed)}
+                    ref={(element) => { if (element) element.indeterminate = checklist.some((item) => item.passed) && !checklist.every((item) => item.passed); }}
+                    onChange={(event) => {
+                      const passed = event.target.checked;
+                      setChecklist((current) => current.map((item) => ({ ...item, passed })));
+                    }}
+                    className="size-4 rounded border-border text-primary focus:ring-primary"
+                  />
+                  Select All
+                </label>
+              </div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {checklist.map((c) => (
                   <label
