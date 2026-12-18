@@ -83,8 +83,8 @@ services:
       BACKEND_PORT: ${BACKEND_PORT:-9006}
     ports:
       - ${APP_HOST_BIND:-0.0.0.0}:${APP_PORT:-3111}:80
-    volumes:
-      - ./frontend/dist:/usr/share/nginx/html:ro
+    # Serve the image build output only — do not bind-mount ./frontend/dist
+    # (that mount caused stale UI after source changes).
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
       interval: 15s

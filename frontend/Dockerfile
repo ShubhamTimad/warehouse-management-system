@@ -12,13 +12,11 @@ ENV VITE_API_URL=${VITE_API_URL}
 ARG VITE_APP_VERSION
 ENV VITE_APP_VERSION=${VITE_APP_VERSION}
 
-RUN if [ -f "dist/index.html" ]; then \
-      echo "[build] Pre-built dist found! Skipping npm install & build to prevent VPS memory exhaustion."; \
-    else \
-      echo "[build] Building frontend with low-memory profile..." && \
-      npm ci --no-audit --prefer-offline --ignore-scripts && \
-      npx vite build; \
-    fi
+# Always build from source so `docker compose build && up` ships current UI.
+# Low-memory profile for small VPS hosts (NODE_OPTIONS above).
+RUN echo "[build] Building frontend with low-memory profile..." \
+ && npm ci --no-audit --prefer-offline --ignore-scripts \
+ && npx vite build
 
 FROM nginx:1.27-alpine
 
