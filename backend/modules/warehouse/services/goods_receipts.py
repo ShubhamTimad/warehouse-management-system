@@ -7,7 +7,7 @@ from io import BytesIO
 from typing import TYPE_CHECKING
 from fastapi import HTTPException
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import joinedload, selectinload
 
 from modules.errors import ConflictError, NotFoundError
@@ -78,6 +78,187 @@ def build_goods_receipt_import_template(service: WarehouseOpsService) -> bytes:
     buffer = BytesIO()
     workbook.save(buffer)
     return buffer.getvalue()
+
+
+def _serialize_goods_receipt_list_row(
+    service: WarehouseOpsService,
+    document: WarehouseDocument,
+    *,
+    item_count: int = 0,
+    open_item_count: int = 0,
+    total_quantity: Decimal = Decimal("0"),
+    quantity_uom: str | None = None,
+    material_codes: list[str] | None = None,
+) -> WarehouseDocumentPublic:
+    """Header-only serializer for GR list. Does not require document.items loaded."""
+    meta = document.meta_json or {}
+    return WarehouseDocumentPublic(
+        id=document.id,
+        document_no=document.document_no,
+        document_type=document.document_type,
+        status=document.status,
+        plant_id=document.plant_id,
+        plant_code=document.plant.code if document.plant else None,
+        plant_name=document.plant.name if document.plant else None,
+        warehouse_id=document.warehouse_id,
+        warehouse_code=document.warehouse.warehouse_code if document.warehouse else None,
+        warehouse_name=document.warehouse.warehouse_name if document.warehouse else None,
+        source_system=document.source_system,
+        external_reference_no=document.external_reference_no,
+        po_no=meta.get("po_no"),
+        reference_no=meta.get("reference_no"),
+        po_reference_no=meta.get("po_no"),
+        posting_date=document.posting_date,
+        document_date=document.document_date,
+        supplier_id=document.supplier_id,
+        supplier_code=document.supplier.supplier_code if document.supplier else None,
+        supplier_name=document.supplier.supplier_name if document.supplier else None,
+        requested_by_user_id=document.requested_by_user_id,
+        approved_by_user_id=document.approved_by_user_id,
+        remarks=document.remarks,
+        meta_json=document.meta_json,
+        item_count=int(item_count or 0),
+        open_item_count=int(open_item_count or 0),
+        total_quantity=total_quantity if isinstance(total_quantity, Decimal) else Decimal(str(total_quantity or 0)),
+        quantity_uom=quantity_uom,
+        material_codes=sorted(material_codes or []),
+        # List UI does not show movement codes; detail/items remains the source of truth.
+        movement_codes=[],
+        created_at=document.created_at,
+        updated_at=document.updated_at,
+    )
+
+
+def _load_goods_receipt_list_item_stats(
+    service: WarehouseOpsService,
+    document_ids: list[uuid.UUID],
+) -> dict[uuid.UUID, dict]:
+    """Aggregate line stats for list rows without hydrating full item graphs."""
+    if not document_ids:
+        return {}
+
+    open_case = case((WarehouseDocumentItem.status != "COMPLETED", 1), else_=0)
+    stats_rows = service._db.execute(
+        select(
+            WarehouseDocumentItem.document_id,
+            func.count(WarehouseDocumentItem.id).label("item_count"),
+            func.coalesce(func.sum(open_case), 0).label("open_item_count"),
+            func.coalesce(func.sum(WarehouseDocumentItem.quantity), 0).label("total_quantity"),
+            func.min(WarehouseDocumentItem.uom).label("min_uom"),
+            func.max(WarehouseDocumentItem.uom).label("max_uom"),
+        )
+        .where(WarehouseDocumentItem.document_id.in_(document_ids))
+        .group_by(WarehouseDocumentItem.document_id)
+    ).all()
+
+    stats: dict[uuid.UUID, dict] = {
+        row.document_id: {
+            "item_count": int(row.item_count or 0),
+            "open_item_count": int(row.open_item_count or 0),
+            "total_quantity": Decimal(str(row.total_quantity or 0)),
+            "quantity_uom": row.min_uom if row.min_uom == row.max_uom else None,
+            "material_codes": [],
+        }
+        for row in stats_rows
+    }
+
+    code_rows = service._db.execute(
+        select(WarehouseDocumentItem.document_id, Material.material_code)
+        .join(Material, Material.id == WarehouseDocumentItem.material_id)
+        .where(WarehouseDocumentItem.document_id.in_(document_ids))
+        .order_by(WarehouseDocumentItem.document_id.asc(), Material.material_code.asc())
+    ).all()
+    for document_id, material_code in code_rows:
+        bucket = stats.setdefault(
+            document_id,
+            {
+                "item_count": 0,
+                "open_item_count": 0,
+                "total_quantity": Decimal("0"),
+                "quantity_uom": None,
+                "material_codes": [],
+            },
+        )
+        if material_code and material_code not in bucket["material_codes"]:
+            bucket["material_codes"].append(material_code)
+
+    return stats
+
+
+def list_goods_receipts(
+    service: WarehouseOpsService,
+    *,
+    status_filter: str | None = None,
+    plant_id: int | None = None,
+    warehouse_id: uuid.UUID | None = None,
+    document_no: str | None = None,
+    external_reference_no: str | None = None,
+    material_code: str | None = None,
+    offset: int = 0,
+    limit: int = 20,
+    permitted_warehouse_ids: set[uuid.UUID] | None = None,
+) -> list[WarehouseDocumentPublic]:
+    """List GR headers without eager-loading every document item graph."""
+    if permitted_warehouse_ids is not None:
+        if not permitted_warehouse_ids:
+            return []
+        if warehouse_id is not None and warehouse_id not in permitted_warehouse_ids:
+            return []
+
+    stmt = (
+        select(WarehouseDocument)
+        .options(
+            joinedload(WarehouseDocument.plant),
+            joinedload(WarehouseDocument.warehouse),
+            joinedload(WarehouseDocument.supplier),
+        )
+        .where(WarehouseDocument.document_type == "GOODS_RECEIPT")
+        .order_by(WarehouseDocument.created_at.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    if status_filter is not None:
+        stmt = stmt.where(WarehouseDocument.status == status_filter.strip().upper())
+    if plant_id is not None:
+        stmt = stmt.where(WarehouseDocument.plant_id == plant_id)
+    if warehouse_id is not None:
+        stmt = stmt.where(WarehouseDocument.warehouse_id == warehouse_id)
+    elif permitted_warehouse_ids is not None:
+        stmt = stmt.where(WarehouseDocument.warehouse_id.in_(permitted_warehouse_ids))
+    if document_no is not None:
+        stmt = stmt.where(WarehouseDocument.document_no.ilike(f"%{document_no.strip()}%"))
+    if external_reference_no is not None:
+        stmt = stmt.where(
+            WarehouseDocument.external_reference_no.ilike(f"%{external_reference_no.strip()}%")
+        )
+    if material_code is not None:
+        stmt = (
+            stmt.join(WarehouseDocument.items)
+            .join(WarehouseDocumentItem.material)
+            .where(Material.material_code == material_code.strip().upper())
+            .distinct()
+        )
+
+    documents = service._db.scalars(stmt).unique().all()
+    stats_by_id = _load_goods_receipt_list_item_stats(
+        service,
+        [document.id for document in documents],
+    )
+    rows: list[WarehouseDocumentPublic] = []
+    for document in documents:
+        stats = stats_by_id.get(document.id, {})
+        rows.append(
+            _serialize_goods_receipt_list_row(
+                service,
+                document,
+                item_count=stats.get("item_count", 0),
+                open_item_count=stats.get("open_item_count", 0),
+                total_quantity=stats.get("total_quantity", Decimal("0")),
+                quantity_uom=stats.get("quantity_uom"),
+                material_codes=stats.get("material_codes") or [],
+            )
+        )
+    return rows
 
 
 def build_goods_receipt_form_options(

@@ -75,8 +75,8 @@ def list_goods_receipts(
         return cached
 
     permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
-    rows = svc.list_documents(
-        document_types=GOODS_RECEIPT_DOCUMENT_TYPES,
+    # Lightweight list: header joins + SQL item aggregates (no full item graph).
+    rows = svc.list_goods_receipts(
         status_filter=status_filter,
         plant_id=plant_id,
         warehouse_id=warehouse_id,
@@ -236,12 +236,16 @@ def import_goods_receipts(
                 os.remove(tmp.name)
 
     try:
+        from core import redis_cache
+
         permitted = get_user_permitted_warehouse_ids(svc._db, get_actor_user_id(current))
-        return svc.import_goods_receipts(
+        result = svc.import_goods_receipts(
             rows,
             actor_user_id=get_actor_user_id(current),
             permitted_warehouse_ids=permitted,
         )
+        redis_cache.delete_prefix(f"{redis_cache.CACHE_PREFIX}:goods-receipts:")
+        return result
     except (ConflictError, NotFoundError, InvalidWarehouseOperationError, ValueError) as exc:
         raise translate_warehouse_error(exc) from exc
 
