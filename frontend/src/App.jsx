@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { PageLoader } from "./components/ui/page-loader";
+import { AdminPageLoading } from "./features/admin/components/admin-page-loading";
 import {
   RootRedirect,
   RequireAdmin,
@@ -45,8 +46,12 @@ function RouteFallback() {
   return <PageLoader />;
 }
 
-function LazyRoute({ children }) {
-  return <Suspense fallback={<RouteFallback />}>{children}</Suspense>;
+function AdminRouteFallback() {
+  return <AdminPageLoading />;
+}
+
+function LazyRoute({ children, fallback = <RouteFallback /> }) {
+  return <Suspense fallback={fallback}>{children}</Suspense>;
 }
 
 function LegacyDashboardRedirect() {
@@ -117,7 +122,7 @@ export default function App() {
         path="/admin"
         element={
           <RequireAdmin>
-            <LazyRoute>
+            <LazyRoute fallback={<AdminRouteFallback />}>
               <AdminPortalPage />
             </LazyRoute>
           </RequireAdmin>
