@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Mail, Network, ShieldCheck } from "lucide-react";
-import { PageLoader } from "@/components/ui/page-loader";
 import { AdminPage } from "@/components/layout/admin-page";
 import { WmsAdminLayout } from "@/components/layout/wms-admin-layout";
+import { AdminPageLoading } from "@/features/admin/components/admin-page-loading";
 import {
   WorkspaceTabs,
   WorkspaceTabsContent,
@@ -1452,7 +1452,7 @@ export function AdminPortalPage({
   }
 
   if (loading) {
-    return <PageLoader fullScreen={!embedded} />;
+    return <AdminPageLoading />;
   }
 
   const portalContent = (
