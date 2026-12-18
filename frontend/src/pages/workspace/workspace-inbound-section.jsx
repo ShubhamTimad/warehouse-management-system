@@ -1,6 +1,6 @@
 import { loadLabelQueueData } from "@/features/inbound/label-queue-loading";
 import { mergePutawayQueuePage } from "@/features/inbound/putaway-queue-state";
-import { useEffect, useState, useMemo, useRef } from "react";
+import { useCallback, useEffect, useState, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/auth-context";
 import { hasPermission } from "@/lib/permissions";
@@ -93,6 +93,12 @@ export function WorkspaceInboundSection({
   const [selectedGoodsReceipt, setSelectedGoodsReceipt] = useState(null);
   const [selectedGoodsReceiptItem, setSelectedGoodsReceiptItem] = useState(null);
   const [qualityInspections, setQualityInspections] = useState([]);
+  const [qualityInspectionsPage, setQualityInspectionsPage] = useState(1);
+  const [qualityInspectionsTotal, setQualityInspectionsTotal] = useState(0);
+  const [qualityInspectionsStatus, setQualityInspectionsStatus] = useState("ALL");
+  const [qualityInspectionsSearch, setQualityInspectionsSearch] = useState("");
+  const qualityInspectionsPageSize = 20;
+  const qualityEnsureMissingRef = useRef(true);
   const [pendingPrintItems, setPendingPrintItems] = useState([]);
   const [labels, setLabels] = useState([]);
   const [selectedLabel, setSelectedLabel] = useState(null);
@@ -505,22 +511,65 @@ export function WorkspaceInboundSection({
     }
   }
 
-  async function loadQualityInspectionData() {
+  async function loadQualityInspectionData({
+    page = 1,
+    status = qualityInspectionsStatus,
+    search = qualityInspectionsSearch,
+    ensureMissing = false,
+  } = {}) {
     try {
       const warehouseCode =
         String(activeWarehouseCode || "").trim().toUpperCase() || undefined;
-      const query = new URLSearchParams({ limit: "500" });
-      if (warehouseCode) {
-        query.set("warehouse_code", warehouseCode);
-      }
-      const res = await api.get(`/warehouse/quality-inspections?${query.toString()}`, {
+      const nextPage = Math.max(1, Number(page) || 1);
+      const query = new URLSearchParams({
+        page: String(nextPage),
+        page_size: String(qualityInspectionsPageSize),
+      });
+      if (warehouseCode) query.set("warehouse_code", warehouseCode);
+      if (status && status !== "ALL") query.set("status", status);
+      if (search?.trim()) query.set("search", search.trim());
+      if (ensureMissing) query.set("ensure_missing", "true");
+
+      const result = await api.getPage(`/warehouse/quality-inspections?${query.toString()}`, {
         auth: true,
       });
-      setQualityInspections(Array.isArray(res) ? res : []);
+      const rows = Array.isArray(result?.items) ? result.items : [];
+      setQualityInspections(rows);
+      setQualityInspectionsTotal(
+        Number.isFinite(result?.total) ? result.total : rows.length,
+      );
+      setQualityInspectionsPage(nextPage);
+      if (ensureMissing) qualityEnsureMissingRef.current = false;
     } catch (err) {
       console.error("Failed to load quality inspections", err);
     }
   }
+
+  const loadQualityInspectionsForDocument = useCallback(async (documentId) => {
+    if (!documentId) return [];
+    const query = new URLSearchParams({
+      document_id: String(documentId),
+      limit: "500",
+    });
+    const warehouseCode =
+      String(activeWarehouseCode || "").trim().toUpperCase() || undefined;
+    if (warehouseCode) query.set("warehouse_code", warehouseCode);
+    const result = await api.getPage(`/warehouse/quality-inspections?${query.toString()}`, {
+      auth: true,
+    });
+    return Array.isArray(result?.items) ? result.items : [];
+  }, [activeWarehouseCode]);
+
+  const handleQiListFilterChange = useCallback(({ status, search }) => {
+    setQualityInspectionsStatus(status ?? "ALL");
+    setQualityInspectionsSearch(search ?? "");
+    void loadQualityInspectionData({
+      page: 1,
+      status: status ?? "ALL",
+      search: search ?? "",
+      ensureMissing: false,
+    });
+  }, [activeWarehouseCode, qualityInspectionsPageSize]);
 
   async function hydrateActivePage(page = activePage) {
     setLoading(true);
@@ -532,7 +581,11 @@ export function WorkspaceInboundSection({
       } else if (page === "putaway") {
         await loadPutawayData();
       } else if (page === "quality-inspection") {
-        await loadQualityInspectionData();
+        qualityEnsureMissingRef.current = true;
+        await loadQualityInspectionData({
+          page: 1,
+          ensureMissing: true,
+        });
       } else {
         await Promise.all([
           loadLabelData({ includePending: true, includeReceipts: true }),
@@ -553,11 +606,8 @@ export function WorkspaceInboundSection({
         { auth: true },
       );
       toast.success("Quality Inspection Decision Recorded Successfully.");
-      await Promise.all([
-        loadQualityInspectionData(),
-        loadLabelData({ includePending: true, includeReceipts: true }),
-        loadTaskData(),
-      ]);
+      await loadQualityInspectionData({ page: qualityInspectionsPage });
+      onOperationsChanged?.();
     } catch (caught) {
       toast.error(renderError(caught, "Failed to submit quality inspection."));
     } finally {
@@ -572,11 +622,8 @@ export function WorkspaceInboundSection({
         auth: true,
       });
       toast.success("Goods Receipt Quality Inspection Recorded Successfully.");
-      await Promise.all([
-        loadQualityInspectionData(),
-        loadLabelData({ includePending: true, includeReceipts: true }),
-        loadTaskData(),
-      ]);
+      await loadQualityInspectionData({ page: qualityInspectionsPage });
+      onOperationsChanged?.();
     } catch (caught) {
       toast.error(renderError(caught, "Failed to submit quality inspection."));
       throw caught;
@@ -1496,6 +1543,16 @@ export function WorkspaceInboundSection({
           working={working}
           canInspect={canConfirmTasks}
           navResetKey={navResetKey}
+          listPage={qualityInspectionsPage}
+          listTotal={qualityInspectionsTotal}
+          listPageSize={qualityInspectionsPageSize}
+          listStatus={qualityInspectionsStatus}
+          listSearch={qualityInspectionsSearch}
+          onListPageChange={(page) =>
+            void loadQualityInspectionData({ page, ensureMissing: false })
+          }
+          onListFilterChange={handleQiListFilterChange}
+          onLoadDocumentInspections={loadQualityInspectionsForDocument}
           onSubmitInspection={handleSubmitQualityInspection}
           onSubmitBatchInspection={handleSubmitQualityInspectionBatch}
           onViewChange={onViewChange}

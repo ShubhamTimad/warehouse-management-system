@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import selectinload
 
 from modules.errors import NotFoundError
@@ -14,6 +14,7 @@ from modules.platform.org_units.model import OrgUnit
 from modules.platform.storage_location.model import StorageLocation
 from modules.platform.warehouse.model import Warehouse
 from modules.warehouse.model import (
+    Material,
     MovementType,
     QualityInspection,
     Supplier,
@@ -23,6 +24,7 @@ from modules.warehouse.model import (
 )
 from modules.warehouse.schema import (
     QualityInspectionBatchSubmitRequest,
+    QualityInspectionListItemPublic,
     QualityInspectionRecordPublic,
     QualityInspectionSubmitRequest,
     SupplierReturnItemCreateRequest,
@@ -245,21 +247,8 @@ def _sync_missing_quality_inspections(service: WarehouseOpsService) -> None:
         service._db.rollback()
 
 
-def list_quality_inspections(
-    service: WarehouseOpsService,
-    *,
-    status_filter: str | None = None,
-    plant_id: int | None = None,
-    warehouse_id: uuid.UUID | None = None,
-    warehouse_code: str | None = None,
-    document_no: str | None = None,
-    material_code: str | None = None,
-    offset: int = 0,
-    limit: int = 200,
-) -> list[QualityInspectionRecordPublic]:
-    _sync_missing_quality_inspections(service)
-
-    printed_item_ids = (
+def _printed_document_item_ids_subq():
+    return (
         select(WarehouseLabel.document_item_id)
         .where(
             WarehouseLabel.document_item_id.is_not(None),
@@ -268,37 +257,28 @@ def list_quality_inspections(
         .distinct()
     )
 
-    stmt = (
-        select(QualityInspection)
-        .join(Warehouse, Warehouse.id == QualityInspection.warehouse_id)
-        .options(
-            selectinload(QualityInspection.document),
-            selectinload(QualityInspection.document_item),
-            selectinload(QualityInspection.plant),
-            selectinload(QualityInspection.warehouse),
-            selectinload(QualityInspection.supplier),
-            selectinload(QualityInspection.material),
-            selectinload(QualityInspection.batch),
-            selectinload(QualityInspection.rejection_bin),
-            selectinload(QualityInspection.supplier_return_document),
-            selectinload(QualityInspection.inspected_by),
-        )
-        .where(
-            Warehouse.is_quality_inspection_enabled.is_(True),
-            QualityInspection.document_item_id.not_in(printed_item_ids),
-        )
-        .order_by(QualityInspection.created_at.desc(), QualityInspection.inspection_no.desc())
-        .offset(offset)
-        .limit(limit)
-    )
 
+def _apply_qi_list_filters(
+    stmt,
+    *,
+    status_filter: str | None = None,
+    plant_id: int | None = None,
+    warehouse_id: uuid.UUID | None = None,
+    warehouse_code: str | None = None,
+    document_id: uuid.UUID | None = None,
+    document_no: str | None = None,
+    material_code: str | None = None,
+    search: str | None = None,
+):
     if status_filter:
         normalized_status = status_filter.strip().upper()
         if normalized_status == "PENDING":
             stmt = stmt.where(QualityInspection.status == "PENDING")
-        elif normalized_status == "COMPLETED":
-            stmt = stmt.where(QualityInspection.status.in_(("ACCEPTED", "REJECTED", "PARTIAL_ACCEPTED")))
-        elif normalized_status:
+        elif normalized_status in ("COMPLETED", "DONE"):
+            stmt = stmt.where(
+                QualityInspection.status.in_(("ACCEPTED", "REJECTED", "PARTIAL_ACCEPTED"))
+            )
+        elif normalized_status and normalized_status != "ALL":
             stmt = stmt.where(QualityInspection.status == normalized_status)
 
     if plant_id:
@@ -308,19 +288,331 @@ def list_quality_inspections(
     if warehouse_code and warehouse_code.strip():
         clean_wh = warehouse_code.strip().upper()
         stmt = stmt.where(func.upper(Warehouse.warehouse_code) == clean_wh)
+    if document_id is not None:
+        stmt = stmt.where(QualityInspection.document_id == document_id)
+    if document_no and document_no.strip():
+        stmt = stmt.where(
+            QualityInspection.document_id.in_(
+                select(WarehouseDocument.id).where(
+                    WarehouseDocument.document_no.ilike(f"%{document_no.strip()}%")
+                )
+            )
+        )
+    if material_code and material_code.strip():
+        stmt = stmt.where(
+            QualityInspection.material_id.in_(
+                select(Material.id).where(
+                    Material.material_code.ilike(f"%{material_code.strip()}%")
+                )
+            )
+        )
+    if search and search.strip():
+        pattern = f"%{search.strip()}%"
+        stmt = stmt.where(
+            or_(
+                QualityInspection.inspection_no.ilike(pattern),
+                QualityInspection.document_id.in_(
+                    select(WarehouseDocument.id).where(WarehouseDocument.document_no.ilike(pattern))
+                ),
+                QualityInspection.material_id.in_(
+                    select(Material.id).where(
+                        or_(
+                            Material.material_code.ilike(pattern),
+                            Material.material_name.ilike(pattern),
+                        )
+                    )
+                ),
+            )
+        )
+    return stmt
 
-    records = list(service._db.scalars(stmt).all())
 
-    # In-memory post filtering for document_no and material_code if provided
-    filtered = []
-    for rec in records:
-        if document_no and rec.document and document_no.lower() not in rec.document.document_no.lower():
-            continue
-        if material_code and rec.material and material_code.lower() not in rec.material.material_code.lower():
-            continue
-        filtered.append(serialize_quality_inspection(service, rec))
+def serialize_quality_inspection_list_item(
+    record: QualityInspection,
+) -> QualityInspectionListItemPublic:
+    doc = record.document
+    doc_item = record.document_item
+    mat = record.material
+    supp = record.supplier
+    wh = record.warehouse
+    sret_doc = record.supplier_return_document
+    inspector = record.inspected_by
 
-    return filtered
+    po_no = None
+    ref_no = None
+    if doc is not None:
+        if doc.meta_json and isinstance(doc.meta_json, dict):
+            po_no = doc.meta_json.get("po_no")
+            ref_no = doc.meta_json.get("reference_no")
+        if not ref_no:
+            ref_no = doc.external_reference_no
+
+    return QualityInspectionListItemPublic(
+        id=record.id,
+        inspection_no=record.inspection_no,
+        document_id=record.document_id,
+        document_no=doc.document_no if doc else "",
+        document_item_id=record.document_item_id,
+        line_no=doc_item.line_no if doc_item else 10,
+        warehouse_id=record.warehouse_id,
+        warehouse_code=wh.warehouse_code if wh else None,
+        supplier_code=supp.supplier_code if supp else None,
+        supplier_name=supp.supplier_name if supp else None,
+        po_no=po_no,
+        reference_no=ref_no,
+        material_code=mat.material_code if mat else "",
+        material_name=mat.material_name if mat else "",
+        received_qty=record.received_qty,
+        accepted_qty=record.accepted_qty,
+        rejected_qty=record.rejected_qty,
+        uom=record.uom,
+        status=record.status,
+        supplier_return_document_no=sret_doc.document_no if sret_doc else None,
+        inspected_by_name=(inspector.full_name or inspector.username) if inspector else None,
+        inspected_at=record.inspected_at,
+        remarks=record.remarks,
+        created_at=record.created_at,
+    )
+
+
+def _document_ids_matching_group_status(
+    service: WarehouseOpsService,
+    base_doc_stmt,
+    *,
+    group_status: str | None,
+):
+    """Restrict document_id set to GR groups matching UI tabs (ACCEPTED/REJECTED/PARTIAL)."""
+    if not group_status:
+        return base_doc_stmt
+    normalized = group_status.strip().upper()
+    if normalized in ("ALL", "PENDING", "COMPLETED", "DONE"):
+        return base_doc_stmt
+
+    # Aggregate line statuses per document from the filtered QI set.
+    subq = base_doc_stmt.subquery()
+    agg = (
+        select(
+            QualityInspection.document_id.label("document_id"),
+            func.count().label("line_count"),
+            func.sum(
+                case((QualityInspection.status == "ACCEPTED", 1), else_=0)
+            ).label("accepted_count"),
+            func.sum(
+                case((QualityInspection.status == "REJECTED", 1), else_=0)
+            ).label("rejected_count"),
+            func.sum(
+                case((QualityInspection.status == "PENDING", 1), else_=0)
+            ).label("pending_count"),
+        )
+        .where(QualityInspection.document_id.in_(select(subq.c.document_id)))
+        .group_by(QualityInspection.document_id)
+    ).subquery()
+
+    if normalized == "ACCEPTED":
+        return select(agg.c.document_id).where(
+            agg.c.pending_count == 0,
+            agg.c.accepted_count == agg.c.line_count,
+            agg.c.line_count > 0,
+        )
+    if normalized == "REJECTED":
+        return select(agg.c.document_id).where(
+            agg.c.pending_count == 0,
+            agg.c.rejected_count == agg.c.line_count,
+            agg.c.line_count > 0,
+        )
+    if normalized in ("PARTIAL", "PARTIAL_ACCEPTED"):
+        return select(agg.c.document_id).where(
+            agg.c.pending_count == 0,
+            agg.c.line_count > 0,
+            agg.c.accepted_count != agg.c.line_count,
+            agg.c.rejected_count != agg.c.line_count,
+        )
+    return base_doc_stmt
+
+
+def count_quality_inspection_documents(
+    service: WarehouseOpsService,
+    *,
+    status_filter: str | None = None,
+    plant_id: int | None = None,
+    warehouse_id: uuid.UUID | None = None,
+    warehouse_code: str | None = None,
+    document_id: uuid.UUID | None = None,
+    document_no: str | None = None,
+    material_code: str | None = None,
+    search: str | None = None,
+) -> int:
+    printed_item_ids = _printed_document_item_ids_subq()
+    stmt = (
+        select(QualityInspection.document_id)
+        .join(Warehouse, Warehouse.id == QualityInspection.warehouse_id)
+        .where(
+            Warehouse.is_quality_inspection_enabled.is_(True),
+            QualityInspection.document_item_id.not_in(printed_item_ids),
+        )
+        .distinct()
+    )
+    # Line-level status filters that are not GR-group tabs
+    line_status = None
+    group_status = None
+    if status_filter:
+        normalized = status_filter.strip().upper()
+        if normalized in ("ACCEPTED", "REJECTED", "PARTIAL", "PARTIAL_ACCEPTED"):
+            group_status = normalized
+        elif normalized != "ALL":
+            line_status = status_filter
+
+    stmt = _apply_qi_list_filters(
+        stmt,
+        status_filter=line_status,
+        plant_id=plant_id,
+        warehouse_id=warehouse_id,
+        warehouse_code=warehouse_code,
+        document_id=document_id,
+        document_no=document_no,
+        material_code=material_code,
+        search=search,
+    )
+    if group_status:
+        stmt = _document_ids_matching_group_status(service, stmt, group_status=group_status)
+    subq = stmt.subquery()
+    return int(service._db.scalar(select(func.count()).select_from(subq)) or 0)
+
+
+def list_quality_inspections(
+    service: WarehouseOpsService,
+    *,
+    status_filter: str | None = None,
+    plant_id: int | None = None,
+    warehouse_id: uuid.UUID | None = None,
+    warehouse_code: str | None = None,
+    document_id: uuid.UUID | None = None,
+    document_no: str | None = None,
+    material_code: str | None = None,
+    search: str | None = None,
+    offset: int = 0,
+    limit: int = 20,
+    ensure_missing: bool = False,
+) -> list[QualityInspectionListItemPublic]:
+    """Paginate by GR document (UI groups), return slim lines for those documents."""
+    if ensure_missing:
+        _sync_missing_quality_inspections(service)
+
+    printed_item_ids = _printed_document_item_ids_subq()
+
+    line_status = None
+    group_status = None
+    if status_filter:
+        normalized = status_filter.strip().upper()
+        if normalized in ("ACCEPTED", "REJECTED", "PARTIAL", "PARTIAL_ACCEPTED"):
+            group_status = normalized
+        elif normalized != "ALL":
+            line_status = status_filter
+
+    # When loading one document (detail/inspect), return all its lines.
+    if document_id is not None:
+        stmt = (
+            select(QualityInspection)
+            .join(Warehouse, Warehouse.id == QualityInspection.warehouse_id)
+            .options(
+                selectinload(QualityInspection.document),
+                selectinload(QualityInspection.document_item),
+                selectinload(QualityInspection.warehouse),
+                selectinload(QualityInspection.supplier),
+                selectinload(QualityInspection.material),
+                selectinload(QualityInspection.supplier_return_document),
+                selectinload(QualityInspection.inspected_by),
+            )
+            .where(
+                Warehouse.is_quality_inspection_enabled.is_(True),
+                QualityInspection.document_item_id.not_in(printed_item_ids),
+                QualityInspection.document_id == document_id,
+            )
+            .order_by(QualityInspection.created_at.desc(), QualityInspection.inspection_no.desc())
+            .limit(min(max(limit, 1), 500))
+        )
+        records = list(service._db.scalars(stmt).unique().all())
+        return [serialize_quality_inspection_list_item(rec) for rec in records]
+
+    doc_stmt = (
+        select(
+            QualityInspection.document_id.label("document_id"),
+            func.max(QualityInspection.created_at).label("latest_at"),
+        )
+        .join(Warehouse, Warehouse.id == QualityInspection.warehouse_id)
+        .where(
+            Warehouse.is_quality_inspection_enabled.is_(True),
+            QualityInspection.document_item_id.not_in(printed_item_ids),
+        )
+        .group_by(QualityInspection.document_id)
+    )
+    doc_stmt = _apply_qi_list_filters(
+        doc_stmt,
+        status_filter=line_status,
+        plant_id=plant_id,
+        warehouse_id=warehouse_id,
+        warehouse_code=warehouse_code,
+        document_no=document_no,
+        material_code=material_code,
+        search=search,
+    )
+
+    if group_status:
+        doc_ids_base = (
+            select(QualityInspection.document_id)
+            .join(Warehouse, Warehouse.id == QualityInspection.warehouse_id)
+            .where(
+                Warehouse.is_quality_inspection_enabled.is_(True),
+                QualityInspection.document_item_id.not_in(printed_item_ids),
+            )
+        )
+        doc_ids_base = _apply_qi_list_filters(
+            doc_ids_base,
+            status_filter=None,
+            plant_id=plant_id,
+            warehouse_id=warehouse_id,
+            warehouse_code=warehouse_code,
+            document_no=document_no,
+            material_code=material_code,
+            search=search,
+        ).distinct()
+        allowed = _document_ids_matching_group_status(
+            service, doc_ids_base, group_status=group_status
+        )
+        doc_stmt = doc_stmt.where(QualityInspection.document_id.in_(allowed))
+
+    doc_stmt = (
+        doc_stmt.order_by(func.max(QualityInspection.created_at).desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    page_doc_ids = [row.document_id for row in service._db.execute(doc_stmt).all()]
+    if not page_doc_ids:
+        return []
+
+    lines_stmt = (
+        select(QualityInspection)
+        .options(
+            selectinload(QualityInspection.document),
+            selectinload(QualityInspection.document_item),
+            selectinload(QualityInspection.warehouse),
+            selectinload(QualityInspection.supplier),
+            selectinload(QualityInspection.material),
+            selectinload(QualityInspection.supplier_return_document),
+            selectinload(QualityInspection.inspected_by),
+        )
+        .where(QualityInspection.document_id.in_(page_doc_ids))
+        .order_by(QualityInspection.created_at.desc(), QualityInspection.inspection_no.desc())
+    )
+    records = list(service._db.scalars(lines_stmt).unique().all())
+    order_index = {doc_id: idx for idx, doc_id in enumerate(page_doc_ids)}
+    records.sort(
+        key=lambda r: (
+            order_index.get(r.document_id, 10_000),
+            -(r.created_at.timestamp() if r.created_at else 0),
+        )
+    )
+    return [serialize_quality_inspection_list_item(rec) for rec in records]
 
 
 def get_quality_inspection(

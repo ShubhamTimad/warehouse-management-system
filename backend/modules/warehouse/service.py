@@ -90,6 +90,7 @@ from modules.warehouse.schema import (
     PhysicalInventorySaveCountsRequest,
     PhysicalInventoryVerifyRequest,
     QualityInspectionBatchSubmitRequest,
+    QualityInspectionListItemPublic,
     QualityInspectionRecordPublic,
     QualityInspectionSubmitRequest,
     WarehouseCodeScanHistoryPublic,
@@ -3450,21 +3451,51 @@ class WarehouseOpsService:
         plant_id: int | None = None,
         warehouse_id: uuid.UUID | None = None,
         warehouse_code: str | None = None,
+        document_id: uuid.UUID | None = None,
         document_no: str | None = None,
         material_code: str | None = None,
+        search: str | None = None,
         offset: int = 0,
-        limit: int = 200,
-    ) -> list[QualityInspectionRecordPublic]:
+        limit: int = 20,
+        ensure_missing: bool = False,
+    ) -> list[QualityInspectionListItemPublic]:
         return quality_inspections.list_quality_inspections(
             self,
             status_filter=status_filter,
             plant_id=plant_id,
             warehouse_id=warehouse_id,
             warehouse_code=warehouse_code,
+            document_id=document_id,
             document_no=document_no,
             material_code=material_code,
+            search=search,
             offset=offset,
             limit=limit,
+            ensure_missing=ensure_missing,
+        )
+
+    def count_quality_inspection_documents(
+        self,
+        *,
+        status_filter: str | None = None,
+        plant_id: int | None = None,
+        warehouse_id: uuid.UUID | None = None,
+        warehouse_code: str | None = None,
+        document_id: uuid.UUID | None = None,
+        document_no: str | None = None,
+        material_code: str | None = None,
+        search: str | None = None,
+    ) -> int:
+        return quality_inspections.count_quality_inspection_documents(
+            self,
+            status_filter=status_filter,
+            plant_id=plant_id,
+            warehouse_id=warehouse_id,
+            warehouse_code=warehouse_code,
+            document_id=document_id,
+            document_no=document_no,
+            material_code=material_code,
+            search=search,
         )
 
     def get_quality_inspection(

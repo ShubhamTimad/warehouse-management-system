@@ -1911,6 +1911,35 @@ class QualityInspectionRecordPublic(BaseModel):
     updated_at: datetime
 
 
+class QualityInspectionListItemPublic(BaseModel):
+    """Lightweight QI list/detail-line row (no checklist meta / inspector graph)."""
+
+    id: uuid.UUID
+    inspection_no: str
+    document_id: uuid.UUID
+    document_no: str
+    document_item_id: uuid.UUID
+    line_no: int
+    warehouse_id: uuid.UUID
+    warehouse_code: str | None = None
+    supplier_code: str | None = None
+    supplier_name: str | None = None
+    po_no: str | None = None
+    reference_no: str | None = None
+    material_code: str
+    material_name: str
+    received_qty: Decimal
+    accepted_qty: Decimal
+    rejected_qty: Decimal
+    uom: str
+    status: str
+    supplier_return_document_no: str | None = None
+    inspected_by_name: str | None = None
+    inspected_at: datetime | None = None
+    remarks: str | None = None
+    created_at: datetime
+
+
 class PhysicalScanLinePublic(BaseModel):
     id: uuid.UUID
     session_id: uuid.UUID

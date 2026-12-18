@@ -1,7 +1,7 @@
 import { inspectionExportRows } from "./inspection-export-rows";
 import { AppSelect } from "@/components/ui/select";
 import { useDetailUrlParam } from "@/hooks/use-detail-url-param";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
   ClipboardCheck,
@@ -187,27 +187,58 @@ export function QualityInspectionSection({
   working = null,
   canInspect = true,
   navResetKey,
+  listPage,
+  listTotal,
+  listPageSize = 20,
+  listStatus = "ALL",
+  listSearch = "",
+  onListPageChange,
+  onListFilterChange,
+  onLoadDocumentInspections,
   onSubmitInspection,
   onSubmitBatchInspection,
   onViewChange,
   onNavigateToPage,
 }) {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("ALL");
+  const serverPaged = typeof onListPageChange === "function";
+  const [searchQuery, setSearchQuery] = useState(listSearch || "");
+  const [statusFilter, setStatusFilter] = useState(listStatus || "ALL");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const activePage = serverPaged ? Math.max(1, Number(listPage) || 1) : page;
+  const activePageSize = serverPaged ? (listPageSize || 20) : pageSize;
 
   useEffect(() => {
-    setPage(1);
-  }, [searchQuery, statusFilter]);
+    if (!serverPaged) setPage(1);
+  }, [searchQuery, statusFilter, serverPaged]);
+
+  const lastFilterRef = useRef({ status: listStatus || "ALL", search: listSearch || "" });
+  useEffect(() => {
+    if (!serverPaged || typeof onListFilterChange !== "function") return;
+    const normalizedSearch = searchQuery.trim();
+    const delayMs = normalizedSearch !== (lastFilterRef.current.search || "") ? 250 : 0;
+    const timer = setTimeout(() => {
+      if (
+        lastFilterRef.current.status === statusFilter &&
+        lastFilterRef.current.search === normalizedSearch
+      ) {
+        return;
+      }
+      lastFilterRef.current = { status: statusFilter, search: normalizedSearch };
+      onListFilterChange({ status: statusFilter, search: normalizedSearch });
+    }, delayMs);
+    return () => clearTimeout(timer);
+  }, [serverPaged, statusFilter, searchQuery, onListFilterChange]);
 
   const [selectedGroupId, setSelectedGroupId] = useState(null);
   const [isInspectModalOpen, setIsInspectModalOpen] = useState(false);
   const [view, setView] = useState("list");
+  const [detailDocumentLines, setDetailDocumentLines] = useState(null);
 
   useEffect(() => {
     setView("list");
     setSelectedGroupId(null);
+    setDetailDocumentLines(null);
     onViewChange?.("list", null);
   }, [navResetKey]);
 
@@ -225,21 +256,35 @@ export function QualityInspectionSection({
 
   const selectedGroup = useMemo(() => {
     if (!selectedGroupId) return null;
+    if (detailDocumentLines?.length) {
+      const detailGroups = groupInspectionsByGr(detailDocumentLines);
+      return (
+        detailGroups.find(
+          (g) =>
+            String(g.id) === String(selectedGroupId) ||
+            String(g.document_id) === String(selectedGroupId),
+        ) ||
+        detailGroups[0] ||
+        null
+      );
+    }
     return grGroups.find((g) => g.id === selectedGroupId) || null;
-  }, [grGroups, selectedGroupId]);
+  }, [grGroups, selectedGroupId, detailDocumentLines]);
 
-  // Status Filtered GR Groups
+  // Status Filtered GR Groups (client-side only when not server-paged)
   const statusFilteredGroups = useMemo(() => {
+    if (serverPaged) return grGroups;
     return grGroups.filter((group) => {
       if (statusFilter === "ACCEPTED") return group.status === "ACCEPTED";
       if (statusFilter === "REJECTED") return group.status === "REJECTED";
       if (statusFilter === "PARTIAL") return group.status === "PARTIAL_ACCEPTED";
       return true;
     });
-  }, [grGroups, statusFilter]);
+  }, [grGroups, statusFilter, serverPaged]);
 
   // Search Filtered GR Groups
   const filteredGroups = useMemo(() => {
+    if (serverPaged) return statusFilteredGroups;
     if (!searchQuery.trim()) return statusFilteredGroups;
     const q = searchQuery.toLowerCase().trim();
     return statusFilteredGroups.filter((group) => {
@@ -257,12 +302,17 @@ export function QualityInspectionSection({
         )
       );
     });
-  }, [statusFilteredGroups, searchQuery]);
+  }, [statusFilteredGroups, searchQuery, serverPaged]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredGroups.length / pageSize));
+  const serverTotal = Number.isFinite(listTotal) ? listTotal : filteredGroups.length;
+  const totalPages = Math.max(
+    1,
+    Math.ceil((serverPaged ? serverTotal : filteredGroups.length) / activePageSize),
+  );
   const paginatedGroups = useMemo(() => {
-    return filteredGroups.slice((page - 1) * pageSize, page * pageSize);
-  }, [filteredGroups, page, pageSize]);
+    if (serverPaged) return filteredGroups;
+    return filteredGroups.slice((activePage - 1) * activePageSize, activePage * activePageSize);
+  }, [filteredGroups, activePage, activePageSize, serverPaged]);
 
   function exportList() {
     downloadXlsx(
@@ -305,10 +355,24 @@ export function QualityInspectionSection({
     }
   }
 
-  function openInspectionModal(group) {
-    setSelectedGroupId(group.id);
+  async function openInspectionModal(group) {
+    let workingGroup = group;
+    if (typeof onLoadDocumentInspections === "function" && group.document_id) {
+      try {
+        const lines = await onLoadDocumentInspections(group.document_id);
+        if (Array.isArray(lines) && lines.length) {
+          setDetailDocumentLines(lines);
+          const refreshed = groupInspectionsByGr(lines);
+          workingGroup = refreshed.find((g) => String(g.document_id) === String(group.document_id)) || refreshed[0] || group;
+        }
+      } catch (err) {
+        toast.error(err?.message || "Failed to load inspection lines.");
+        return;
+      }
+    }
+    setSelectedGroupId(workingGroup.id);
     const initialMap = {};
-    for (const item of group.pendingItems) {
+    for (const item of workingGroup.pendingItems) {
       const recv = Number(item.received_qty) || 0;
       initialMap[item.id] = {
         acceptedQty: String(recv),
@@ -327,15 +391,30 @@ export function QualityInspectionSection({
 
   const { detailId, setDetailId, clearDetailId } = useDetailUrlParam("detail");
 
-  function openDetailView(group) {
-    setSelectedGroupId(group.id);
-    setDetailId(group.id);
+  async function openDetailView(group) {
+    let workingGroup = group;
+    if (typeof onLoadDocumentInspections === "function" && group.document_id) {
+      try {
+        const lines = await onLoadDocumentInspections(group.document_id);
+        if (Array.isArray(lines) && lines.length) {
+          const refreshed = groupInspectionsByGr(lines);
+          workingGroup = refreshed.find((g) => String(g.document_id) === String(group.document_id)) || refreshed[0] || group;
+          setDetailDocumentLines(lines);
+        }
+      } catch (err) {
+        toast.error(err?.message || "Failed to load inspection details.");
+        return;
+      }
+    }
+    setSelectedGroupId(workingGroup.id);
+    setDetailId(workingGroup.id);
     setView("detail");
-    onViewChange?.("detail", group.document_no);
+    onViewChange?.("detail", workingGroup.document_no);
   }
 
   function backToList() {
     clearDetailId();
+    setDetailDocumentLines(null);
     setView("list");
     onViewChange?.("list", null);
   }
@@ -494,6 +573,7 @@ export function QualityInspectionSection({
       });
     }
     setIsInspectModalOpen(false);
+    setDetailDocumentLines(null);
   }
 
   const pdfDialog = (
@@ -735,8 +815,8 @@ export function QualityInspectionSection({
         <InboundListToolbar
           search={searchQuery}
           onSearchChange={setSearchQuery}
-          filteredCount={filteredGroups.length}
-          totalCount={statusFilteredGroups.length}
+          filteredCount={serverPaged ? paginatedGroups.length : filteredGroups.length}
+          totalCount={serverPaged ? serverTotal : statusFilteredGroups.length}
           placeholder="Search by GR No., Inspection No., Material Code ..."
           onExport={exportList}
         />
@@ -782,7 +862,7 @@ export function QualityInspectionSection({
                     className="quality-material-list-row"
                   >
                     <AdminTableCell className="w-14 font-mono text-xs text-muted-foreground">
-                      {(page - 1) * pageSize + idx + 1}
+                      {(activePage - 1) * activePageSize + idx + 1}
                     </AdminTableCell>
                     <AdminTableCell className="font-medium text-foreground">
                       {group.document_no}
@@ -857,12 +937,16 @@ export function QualityInspectionSection({
           </TableBody>
         </Table>
         <AdminTablePagination
-          page={page}
+          page={activePage}
           totalPages={totalPages}
-          total={filteredGroups.length}
-          pageSize={pageSize}
-          onPageChange={setPage}
-          onPageSizeChange={setPageSize}
+          total={serverPaged ? serverTotal : filteredGroups.length}
+          pageSize={activePageSize}
+          itemLabel="Goods Receipt"
+          loading={loading}
+          onPageChange={(nextPage) => {
+            if (serverPaged) onListPageChange?.(nextPage);
+            else setPage(nextPage);
+          }}
         />
       </AdminDataTable>
 
