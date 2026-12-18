@@ -166,7 +166,7 @@ def get_putaway_queue(svc: Annotated[WarehouseOpsService, Depends(get_warehouse_
                       warehouse_code: str | None = None, search: str = '', status: str = 'all',
                       from_date: date | None = None, to_date: date | None = None,
                       document_id: uuid.UUID | None = None, draft_id: uuid.UUID | None = None,
-                      page: int = Query(1, ge=1), page_size: int = Query(10, ge=1, le=100)):
+                      page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)):
     from sqlalchemy import select
     from modules.platform.warehouse.model import Warehouse
     from modules.warehouse.services.putaway_queue import queue

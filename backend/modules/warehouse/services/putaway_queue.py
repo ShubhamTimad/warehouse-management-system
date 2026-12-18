@@ -1,13 +1,17 @@
-"""Document-paginated, read-only putaway queue. Existing mutation APIs are unchanged."""
+"""Document-paginated, read-only putaway queue. Existing mutation APIs are unchanged.
+
+List responses stay slim (GR summaries only). Line tasks load via
+GET /putaway/tasks/by-document/{id} when a document is opened.
+"""
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import joinedload
 from modules.platform.org_units.model import OrgUnit
 from modules.platform.warehouse.model import Warehouse
-from modules.warehouse.model import Material, WarehouseDocument, WarehouseDocumentItem, WarehouseTask, WarehouseTaskScan
+from modules.warehouse.model import Material, WarehouseDocument, WarehouseTask
 from modules.platform.dashboard.overview import putaway_documents
 
 
-def queue(svc, ids, search='', status='all', from_date=None, to_date=None, page=1, page_size=10, document_id=None, actor_id=None, draft_id=None):
+def queue(svc, ids, search='', status='all', from_date=None, to_date=None, page=1, page_size=20, document_id=None, actor_id=None, draft_id=None):
     grouped = putaway_documents(ids, actor_id)
     day = func.date(func.coalesce(WarehouseDocument.posting_date, WarehouseDocument.document_date, WarehouseDocument.created_at))
     stmt = select(grouped.c.document_id, grouped.c.status, day.label('day'), WarehouseDocument.document_no).join(WarehouseDocument, WarehouseDocument.id == grouped.c.document_id)
@@ -42,26 +46,71 @@ def queue(svc, ids, search='', status='all', from_date=None, to_date=None, page=
     statuses = {r.document_id: r.status for r in page_rows}
     if not doc_ids:
         return dict(tasks=[], goods_receipts=[], total=total, counts=counts)
-    tasks = svc._db.scalars(select(WarehouseTask).where(WarehouseTask.task_type == 'PUTAWAY', WarehouseTask.document_id.in_(doc_ids))
-        .options(joinedload(WarehouseTask.document), joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.material),
-                 joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.batch), joinedload(WarehouseTask.document_item).joinedload(WarehouseDocumentItem.storage_unit),
-                 joinedload(WarehouseTask.material), joinedload(WarehouseTask.batch), joinedload(WarehouseTask.storage_unit),
-                 joinedload(WarehouseTask.warehouse), joinedload(WarehouseTask.from_bin), joinedload(WarehouseTask.to_bin))).all()
-    scans_by_task = {t.id: [] for t in tasks}
-    # Select only fresh valid scans for this page. Do not hydrate all history and
-    # then query it once again for every line during serialization.
-    scans = svc._db.scalars(select(WarehouseTaskScan).where(
-        WarehouseTaskScan.task_id.in_(scans_by_task), WarehouseTaskScan.is_valid.is_(True)
-    ).order_by(WarehouseTaskScan.scanned_at.asc()))
-    for scan in scans:
-        scans_by_task[scan.task_id].append(scan)
-    docs = svc._db.scalars(select(WarehouseDocument).where(WarehouseDocument.id.in_(doc_ids))
-                          .options(joinedload(WarehouseDocument.warehouse), joinedload(WarehouseDocument.plant), joinedload(WarehouseDocument.supplier))).all()
-    receipts = [dict(id=str(d.id), document_no=d.document_no, putaway_status=statuses[d.id], posting_date=d.posting_date, document_date=d.document_date,
-        created_at=d.created_at, plant_code=d.plant.code if d.plant else '', warehouse_code=d.warehouse.warehouse_code if d.warehouse else '',
-        supplier_code=d.supplier.supplier_code if d.supplier else '', supplier_name=d.supplier.supplier_name if d.supplier else '',
-        external_reference_no=d.external_reference_no, **{k:v for k,v in (d.meta_json or {}).items() if k in ('po_number','delivery_note','bill_of_lading')}) for d in docs]
-    return dict(tasks=[svc._serialize_task(t, scans=scans_by_task[t.id]) for t in tasks], goods_receipts=receipts, total=total, counts=counts)
+
+    remaining = WarehouseTask.planned_qty - WarehouseTask.confirmed_qty
+    aggregates = {
+        row.document_id: row
+        for row in svc._db.execute(
+            select(
+                WarehouseTask.document_id,
+                func.count(WarehouseTask.id).label("line_count"),
+                func.coalesce(func.sum(remaining), 0).label("pending_qty"),
+                func.min(WarehouseTask.uom).label("uom_min"),
+                func.max(WarehouseTask.uom).label("uom_max"),
+            )
+            .where(
+                WarehouseTask.task_type == "PUTAWAY",
+                WarehouseTask.document_id.in_(doc_ids),
+                remaining > 0,
+            )
+            .group_by(WarehouseTask.document_id)
+        ).all()
+    }
+
+    docs = svc._db.scalars(
+        select(WarehouseDocument)
+        .where(WarehouseDocument.id.in_(doc_ids))
+        .options(
+            joinedload(WarehouseDocument.warehouse),
+            joinedload(WarehouseDocument.plant),
+            joinedload(WarehouseDocument.supplier),
+        )
+    ).all()
+    docs_by_id = {d.id: d for d in docs}
+    # Preserve page order from the paginated query.
+    receipts = []
+    for doc_id in doc_ids:
+        d = docs_by_id.get(doc_id)
+        if d is None:
+            continue
+        agg = aggregates.get(doc_id)
+        line_count = int(agg.line_count) if agg else 0
+        pending_qty = float(agg.pending_qty) if agg else 0.0
+        pending_uom = None
+        if agg and agg.uom_min and agg.uom_min == agg.uom_max:
+            pending_uom = agg.uom_min
+        meta = d.meta_json or {}
+        receipts.append(
+            dict(
+                id=str(d.id),
+                document_no=d.document_no,
+                putaway_status=statuses[doc_id],
+                posting_date=d.posting_date,
+                document_date=d.document_date,
+                created_at=d.created_at,
+                plant_code=d.plant.code if d.plant else "",
+                warehouse_code=d.warehouse.warehouse_code if d.warehouse else "",
+                supplier_code=d.supplier.supplier_code if d.supplier else "",
+                supplier_name=d.supplier.supplier_name if d.supplier else "",
+                external_reference_no=d.external_reference_no,
+                line_count=line_count,
+                pending_qty=pending_qty,
+                pending_uom=pending_uom,
+                **{k: v for k, v in meta.items() if k in ("po_number", "delivery_note", "bill_of_lading")},
+            )
+        )
+    # Slim list: tasks load on document open via /putaway/tasks/by-document/{id}.
+    return dict(tasks=[], goods_receipts=receipts, total=total, counts=counts)
 
 
 def bin_options(svc, task):

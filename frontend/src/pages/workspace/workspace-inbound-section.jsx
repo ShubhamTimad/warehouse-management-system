@@ -473,7 +473,7 @@ export function WorkspaceInboundSection({
     }
   }
 
-  const [queueQuery, setQueueQuery] = useState({ page: 1, page_size: 10, status: "all", search: "" });
+  const [queueQuery, setQueueQuery] = useState({ page: 1, page_size: 20, status: "all", search: "" });
   const [queueInfo, setQueueInfo] = useState({ total: 0, counts: { all: 0, open: 0, in_progress: 0, closed: 0 } });
   const queueLoadSeq = useRef(0);
   async function loadPutawayData(query = queueQuery) {
@@ -662,7 +662,7 @@ export function WorkspaceInboundSection({
   }, [activePage, activeWarehouseCode, navResetKey, queueQuery, warehouseReady]);
 
   useEffect(() => {
-    if (activePage !== "putaway" || !draftId || !tasks.length) return;
+    if (activePage !== "putaway" || !draftId) return;
 
     const backendMatch = backendDrafts.find(
       (draft) =>
@@ -678,8 +678,39 @@ export function WorkspaceInboundSection({
     );
     if (matchingTask) {
       setSelectedTask(matchingTask);
+      return;
     }
-  }, [activePage, backendDrafts, draftId, tasks]);
+
+    // Slim queue pages omit line tasks — hydrate the draft GR on demand.
+    const receipt = (goodsReceipts || []).find(
+      (doc) => backendMatch.gr_number && backendMatch.gr_number === doc.document_no,
+    );
+    if (!receipt?.id) return;
+    let alive = true;
+    api
+      .get(`/warehouse/putaway/tasks/by-document/${receipt.id}`, { auth: true })
+      .then((loaded) => {
+        if (!alive) return;
+        const documentTasks = Array.isArray(loaded) ? loaded : [];
+        setTasks((current) => {
+          const others = current.filter(
+            (task) => String(task.document_id) !== String(receipt.id),
+          );
+          return [...others, ...documentTasks];
+        });
+        const next =
+          documentTasks.find(
+            (task) =>
+              backendMatch.material_code &&
+              backendMatch.material_code === task.material_code,
+          ) || documentTasks[0];
+        if (next) setSelectedTask(next);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [activePage, backendDrafts, draftId, goodsReceipts, tasks]);
 
   // Mapped Tasks — sync returns printed putaway lines (open + in progress + completed)
   const putawayTasks = useMemo(() => {
@@ -1421,22 +1452,42 @@ export function WorkspaceInboundSection({
 
       onOperationsChanged?.();
       await clearPutawayDraft(activePutawayTask);
-      const reloadedTasks = await loadPutawayData();
+      await loadPutawayData();
+
+      // Queue list is slim (no line tasks). Refresh open lines for this GR only.
+      const documentId = activePutawayTask.document_id;
+      let documentTasks = [];
+      if (documentId) {
+        try {
+          const loaded = await api.get(
+            `/warehouse/putaway/tasks/by-document/${documentId}`,
+            { auth: true },
+          );
+          documentTasks = Array.isArray(loaded) ? loaded : [];
+        } catch {
+          documentTasks = [];
+        }
+      }
 
       const confirmedTask = response?.id ? response : null;
-      const updatedTasks = Array.isArray(reloadedTasks) ? [...reloadedTasks] : [];
-      if (confirmedTask) {
-        const confirmedIndex = updatedTasks.findIndex((task) => task.id === confirmedTask.id);
-        if (confirmedIndex >= 0) {
-          updatedTasks[confirmedIndex] = { ...updatedTasks[confirmedIndex], ...confirmedTask };
-        } else {
-          updatedTasks.push(confirmedTask);
-        }
+      const updatedTasks = documentTasks.length
+        ? documentTasks
+        : confirmedTask
+          ? [confirmedTask]
+          : [];
+      if (confirmedTask && !updatedTasks.some((task) => task.id === confirmedTask.id)) {
+        const remaining = getPutawayRemainingQuantity(confirmedTask);
+        if (remaining > 0) updatedTasks.push(confirmedTask);
       }
 
       const updatedTask =
         updatedTasks.find((task) => task.id === activePutawayTask.id) ?? confirmedTask;
-      setTasks(updatedTasks);
+      setTasks((current) => {
+        const others = documentId
+          ? current.filter((task) => String(task.document_id) !== String(documentId))
+          : current;
+        return [...others, ...updatedTasks];
+      });
 
       setPutawayDestinationBinId("");
       setPutawayDestinationBinCode("");
@@ -1651,6 +1702,14 @@ export function WorkspaceInboundSection({
           serverQueue={queueInfo}
           onQueueQueryChange={query => setQueueQuery(current => JSON.stringify(current) === JSON.stringify(query) ? current : query)}
           onBinOptionsLoaded={options => setEmptyBins(options.empty_bins)}
+          onLoadDocumentTasks={(documentId, documentTasks) => {
+            setTasks((current) => {
+              const others = current.filter(
+                (task) => String(task.document_id) !== String(documentId),
+              );
+              return [...others, ...(Array.isArray(documentTasks) ? documentTasks : [])];
+            });
+          }}
           onSelectTask={setSelectedTask}
           onPutawayBinInputChange={handlePutawayBinInputChange}
           onPutawayConfirmQtyChange={handlePutawayConfirmQtyChange}

@@ -57,6 +57,7 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { api } from "@/lib/api";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { cn, displayLineNo } from "@/lib/utils";
+import { toast } from "sonner";
 import {
   formatDate,
   formatDateTime,
@@ -77,30 +78,80 @@ function isoDay(value) {
   return `${year}-${month}-${day}`;
 }
 
+function slimSummaryFromReceipt(document) {
+  const pendingQty = Number(document.pending_qty ?? 0);
+  const pendingUom = document.pending_uom ?? null;
+  const key = String(document.id);
+  return {
+    key,
+    documentId: document.id,
+    documentNo: document.document_no,
+    postingDate:
+      document.posting_date ?? document.document_date ?? document.created_at ?? null,
+    plantCode: document.plant_code ?? "",
+    warehouseCode: document.warehouse_code ?? "",
+    supplierCode: document.supplier_code ?? "",
+    supplierName: document.supplier_name ?? "",
+    poNumber:
+      document.po_number ??
+      document.purchase_order_number ??
+      document.external_reference_no ??
+      document.reference_no ??
+      "—",
+    deliveryNote:
+      document.delivery_note ??
+      document.delivery_note_no ??
+      document.bill_of_lading ??
+      document.vendor_doc_no ??
+      "—",
+    totalLines: Number(document.line_count ?? 0),
+    pendingQuantity: pendingQty,
+    pendingQuantityUom: pendingUom,
+    pendingQuantityDisplay: formatQuantityWithUom(String(pendingQty), pendingUom),
+    status: document.putaway_status || "OPEN",
+    serverStatus: document.putaway_status,
+    tasks: [],
+  };
+}
+
 function buildPutawaySummaries(putawayTasks, goodsReceipts) {
   const goodsReceiptLookup = new Map();
   goodsReceipts.forEach((document) => {
-    goodsReceiptLookup.set(document.id, document);
+    goodsReceiptLookup.set(String(document.id), document);
     goodsReceiptLookup.set(document.document_no, document);
   });
 
   const grouped = new Map();
 
+  // Slim queue pages ship GR rows without line tasks — build list rows first.
+  goodsReceipts.forEach((document) => {
+    if (!document?.id) return;
+    grouped.set(String(document.id), slimSummaryFromReceipt(document));
+  });
+
   putawayTasks.forEach((task) => {
     const key = getPutawayDocumentKey(task);
     const receipt =
-      (task.document_id ? goodsReceiptLookup.get(task.document_id) : null) ??
+      (task.document_id ? goodsReceiptLookup.get(String(task.document_id)) : null) ??
       (task.document_no ? goodsReceiptLookup.get(task.document_no) : null) ??
       null;
     const existing = grouped.get(key);
     const remainingQty = getPutawayRemainingQuantity(task);
 
-    if (!existing) {
-      grouped.set(key, {
+    if (!existing || existing.tasks.length === 0) {
+      const base = existing ?? {
         key,
         documentId: task.document_id,
         documentNo: task.document_no ?? task.task_no,
-        postingDate: receipt?.posting_date ?? receipt?.document_date ?? receipt?.created_at ?? task.posting_date ?? task.document_date ?? task.completed_at ?? task.created_at ?? null,
+        postingDate:
+          receipt?.posting_date ??
+          receipt?.document_date ??
+          receipt?.created_at ??
+          task.posting_date ??
+          task.document_date ??
+          task.completed_at ??
+          task.created_at ??
+          null,
         plantCode: receipt?.plant_code ?? task.plant_code ?? "",
         warehouseCode: receipt?.warehouse_code ?? task.warehouse_code ?? "",
         supplierCode: receipt?.supplier_code ?? "",
@@ -110,21 +161,24 @@ function buildPutawaySummaries(putawayTasks, goodsReceipts) {
           receipt?.purchase_order_number ??
           receipt?.external_reference_no ??
           receipt?.reference_no ??
-          task.po_number ?? "—",
+          task.po_number ??
+          "—",
         deliveryNote:
           receipt?.delivery_note ??
           receipt?.delivery_note_no ??
           receipt?.bill_of_lading ??
-          receipt?.vendor_doc_no ?? "—",
+          receipt?.vendor_doc_no ??
+          "—",
+        serverStatus: receipt?.putaway_status,
+      };
+      grouped.set(key, {
+        ...base,
         totalLines: 1,
         pendingQuantity: remainingQty,
         pendingQuantityUom: task.uom,
-        pendingQuantityDisplay: formatQuantityWithUom(
-          String(remainingQty),
-          task.uom,
-        ),
+        pendingQuantityDisplay: formatQuantityWithUom(String(remainingQty), task.uom),
         status: task.status,
-        serverStatus: receipt?.putaway_status,
+        serverStatus: base.serverStatus ?? receipt?.putaway_status,
         tasks: [task],
       });
       return;
@@ -138,7 +192,7 @@ function buildPutawaySummaries(putawayTasks, goodsReceipts) {
         receipt?.warehouse_code ?? task.warehouse_code ?? "";
     }
     if (!existing.plantCode) {
-      existing.plantCode = receipt?.plant_code ?? "";
+      existing.plantCode = receipt?.plant_code ?? task.plant_code ?? "";
     }
     if (
       existing.poNumber === "—" &&
@@ -174,8 +228,13 @@ function buildPutawaySummaries(putawayTasks, goodsReceipts) {
   return Array.from(grouped.values())
     .map((summary) => ({
       ...summary,
-      status: summarizePutawayDocumentStatus(summary.tasks) === "OPEN" && summary.serverStatus === "IN_PROGRESS"
-        ? "IN_PROGRESS" : summarizePutawayDocumentStatus(summary.tasks),
+      status:
+        summary.tasks.length === 0
+          ? summary.serverStatus || summary.status || "OPEN"
+          : summarizePutawayDocumentStatus(summary.tasks) === "OPEN" &&
+              summary.serverStatus === "IN_PROGRESS"
+            ? "IN_PROGRESS"
+            : summarizePutawayDocumentStatus(summary.tasks),
       tasks: [...summary.tasks].sort(
         (left, right) => (left.line_no ?? 0) - (right.line_no ?? 0),
       ),
@@ -211,6 +270,7 @@ export function PutawayInboundView({
   serverQueue = null,
   onQueueQueryChange,
   onBinOptionsLoaded,
+  onLoadDocumentTasks,
   goodsReceipts,
   putawayTasks,
   emptyBins = [],
@@ -288,11 +348,13 @@ export function PutawayInboundView({
       : "";
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(20);
   const [stage, setStage] = useState("list");
   const { detailId, setDetailId, clearDetailId } = useDetailUrlParam("detail");
   const [selectedDocumentKey, setSelectedDocumentKey] = useState(null);
+  const [openingDocument, setOpeningDocument] = useState(false);
   const [tabFilter, setTabFilter] = useState("all");
+  const openingDocumentRef = useRef(false);
   const lastAutoMatAttemptRef = useRef("");
   const lastAutoBinAttemptRef = useRef("");
   const matAutoTimerRef = useRef(null);
@@ -561,15 +623,40 @@ export function PutawayInboundView({
     }
   }, [activePutawayTask, onSelectTask, selectedDocument, stage]);
 
-  function openDocument(summary) {
+  async function openDocument(summary) {
+    if (!summary?.documentId || openingDocumentRef.current) return;
+    openingDocumentRef.current = true;
+    setOpeningDocument(true);
     setSelectedDocumentKey(summary.key);
     setDetailId(summary.key);
-    const nextTask = firstOpenPutawayTask(summary.tasks);
-    if (nextTask) {
-      onSelectTask(nextTask);
+    try {
+      let tasks = Array.isArray(summary.tasks) ? summary.tasks : [];
+      if (!tasks.length) {
+        const loaded = await api.get(
+          `/warehouse/putaway/tasks/by-document/${summary.documentId}`,
+          { auth: true },
+        );
+        tasks = Array.isArray(loaded) ? loaded : [];
+        onLoadDocumentTasks?.(summary.documentId, tasks);
+      }
+      if (!tasks.length) {
+        toast.error("No open putaway lines are available for this receipt.");
+        clearDetailId();
+        setSelectedDocumentKey(null);
+        return;
+      }
+      const nextTask = firstOpenPutawayTask(tasks);
+      if (nextTask) onSelectTask(nextTask);
+      setStage("detail");
+      onViewChange?.("detail", summary.documentNo);
+    } catch {
+      toast.error("Unable to load putaway lines for this receipt.");
+      clearDetailId();
+      setSelectedDocumentKey(null);
+    } finally {
+      openingDocumentRef.current = false;
+      setOpeningDocument(false);
     }
-    setStage("detail");
-    onViewChange?.("detail", summary.documentNo);
   }
 
   function backToList() {
@@ -588,17 +675,14 @@ export function PutawayInboundView({
       return;
     }
     if (stage === "detail" && selectedDocumentKey === detailId) return;
+    if (openingDocumentRef.current) return;
     const match = summaries.find(
       (s) => s.key === detailId || s.documentNo === detailId,
     );
     if (match) {
-      setSelectedDocumentKey(match.key);
-      const nextTask = firstOpenPutawayTask(match.tasks);
-      if (nextTask) onSelectTask(nextTask);
-      setStage("detail");
-      onViewChange?.("detail", match.documentNo);
+      void openDocument(match);
     }
-  }, [detailId, summaries]);
+  }, [detailId, summaries, selectedDocumentKey, stage]);
 
   async function handleConfirmPutaway() {
     const result = await onConfirmPutawayTask?.();
@@ -613,18 +697,40 @@ export function PutawayInboundView({
       try {
         const collected = [];
         for (let exportPage = 1; ; exportPage += 1) {
-          const query = new URLSearchParams({ warehouse_code: activePutawayTask?.warehouse_code || "", page: String(exportPage), page_size: "100", search, status: tabFilter });
+          const query = new URLSearchParams({
+            warehouse_code: activePutawayTask?.warehouse_code || "",
+            page: String(exportPage),
+            page_size: "100",
+            search,
+            status: tabFilter,
+          });
           // The parent supplies the selected warehouse even when no task is open.
           if (sourceWarehouseCode) query.set("warehouse_code", sourceWarehouseCode);
           const result = await api.get(`/warehouse/putaway/queue?${query}`, { auth: true });
-          collected.push(...buildPutawaySummaries(result.tasks, result.goods_receipts));
+          collected.push(...buildPutawaySummaries(result.tasks || [], result.goods_receipts || []));
           if (exportPage * 100 >= result.total) break;
         }
         exportRows = collected;
-      } catch (e) { setBinOptionsError(e.message); return; }
+      } catch (e) {
+        setBinOptionsError(e.message);
+        return;
+      }
     }
-    downloadXlsx("putaway-gr-list.xlsx", ["GR No.", "Posting Date", "Supplier", "Warehouse", "Plant", "Lines", "Pending qty", "Status"],
-      exportRows.map(summary => [summary.documentNo, formatDate(summary.postingDate), summary.supplierName || summary.supplierCode || "", summary.warehouseCode || "", summary.plantCode || "", summary.totalLines, summary.pendingQuantityDisplay, summary.status]), "Putaway Receipts");
+    downloadXlsx(
+      "putaway-gr-list.xlsx",
+      ["GR No.", "Posting Date", "Supplier", "Warehouse", "Plant", "Lines", "Pending qty", "Status"],
+      exportRows.map((summary) => [
+        summary.documentNo,
+        formatDate(summary.postingDate),
+        summary.supplierName || summary.supplierCode || "",
+        summary.warehouseCode || "",
+        summary.plantCode || "",
+        summary.totalLines,
+        summary.pendingQuantityDisplay,
+        summary.status,
+      ]),
+      "Putaway Receipts",
+    );
   }
 
   const auth = useAuth();
@@ -1367,12 +1473,15 @@ export function PutawayInboundView({
                       variant="outline"
                       size="xs"
                       className="h-7 text-xs"
+                      disabled={openingDocument}
                       onClick={(e) => {
                         e.stopPropagation();
-                        openDocument(summary);
+                        void openDocument(summary);
                       }}
                     >
-                      Details
+                      {openingDocument && selectedDocumentKey === summary.key
+                        ? "Opening..."
+                        : "Details"}
                     </Button>
                   </AdminTableCell>
                 </AdminTableBodyRow>
