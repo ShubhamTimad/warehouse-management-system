@@ -467,6 +467,7 @@ export function WarehouseWorkspacePage() {
   const overviewLoadSeq = useRef(0);
   const overviewScope = useRef(null);
   const overviewContext = useRef({ page: "", warehouseCode: "" });
+  const goodsReceiptsLoadSeq = useRef(0);
   const [working, setWorking] = useState(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileShell, setIsMobileShell] = useState(false);
@@ -780,37 +781,71 @@ export function WarehouseWorkspacePage() {
   );
   overviewContext.current = { page: activePage, warehouseCode: String(activeWarehouseCode || "").trim().toUpperCase() };
 
+  function resolveGoodsReceiptWarehouseId(warehouseCode, warehouses = assignedWarehouses) {
+    const whCode = String(warehouseCode || "").trim().toUpperCase();
+    if (!whCode) return undefined;
+    const fromAssigned = (warehouses || []).find(
+      (warehouse) =>
+        String(warehouse.warehouse_code || warehouse.code || "")
+          .trim()
+          .toUpperCase() === whCode,
+    );
+    if (fromAssigned?.id) return fromAssigned.id;
+    const fromProfile = (auth.user?.warehouses || []).find(
+      (warehouse) =>
+        String(warehouse.warehouse_code || "")
+          .trim()
+          .toUpperCase() === whCode,
+    );
+    return fromProfile?.id || undefined;
+  }
+
   async function loadGoodsReceiptsPage(page = 1, warehouseCode = activeWarehouseCode) {
     const nextPage = Math.max(1, Number(page) || 1);
+    const whCode = String(warehouseCode || "").trim().toUpperCase();
+    const warehouseId = resolveGoodsReceiptWarehouseId(whCode);
+
+    // Never fetch an unscoped page while an active warehouse is selected but its
+    // id is still unknown — that returns mixed WH rows and the UI filter looks like "only 2 GRs".
+    if (whCode && !warehouseId) {
+      if (!warehouseCatalogReady) {
+        setGoodsReceiptsLoading(true);
+        return false;
+      }
+      // Catalog is ready but this WH code has no id (stale localStorage). Avoid mixed fetch.
+      goodsReceiptsLoadSeq.current += 1;
+      setGoodsReceipts([]);
+      setGoodsReceiptsTotal(0);
+      setGoodsReceiptsPage(1);
+      setGoodsReceiptsLoading(false);
+      return false;
+    }
+
+    const seq = ++goodsReceiptsLoadSeq.current;
     setGoodsReceiptsLoading(true);
     setGoodsReceiptsPage(nextPage);
     try {
-      const whCode = String(warehouseCode || "").trim().toUpperCase();
-      const warehouseMatch = (assignedWarehouses || []).find(
-        (warehouse) =>
-          String(warehouse.warehouse_code || warehouse.code || "")
-            .trim()
-            .toUpperCase() === whCode,
-      );
       const result = await goodsReceiptService.getGoodsReceiptsPage({
         page: nextPage,
         pageSize: goodsReceiptsPageSize,
-        warehouseId: warehouseMatch?.id || undefined,
+        warehouseId,
       });
+      if (seq !== goodsReceiptsLoadSeq.current) return true;
       setGoodsReceipts(asList(result.items));
       setGoodsReceiptsTotal(
         Number.isFinite(result.total) ? result.total : asList(result.items).length,
       );
+      return true;
     } finally {
-      setGoodsReceiptsLoading(false);
+      if (seq === goodsReceiptsLoadSeq.current) setGoodsReceiptsLoading(false);
     }
   }
 
   async function loadInitialData() {
     if (activePage === "overview") return prefetchOverview(activeWarehouseCode);
-    if (activePage === "goods-receipts") {
-      await loadGoodsReceiptsPage(1, activeWarehouseCode);
-    } else if (["warehouse-orders", "warehouse-order"].includes(activePage)) {
+    // goods-receipts has its own effect (waits for warehouse catalog / id).
+    if (activePage === "goods-receipts") return;
+    if (["warehouse-orders", "warehouse-order"].includes(activePage)) {
       setWarehouseOrdersLoading(true);
       try {
         setWarehouseOrders(asList(await api.get("/warehouse/orders?limit=50", { auth: true })));
@@ -827,10 +862,14 @@ export function WarehouseWorkspacePage() {
     }
   }
 
-  useEffect(() => () => { overviewLoadSeq.current += 1; }, []);
+  useEffect(() => () => {
+    overviewLoadSeq.current += 1;
+    goodsReceiptsLoadSeq.current += 1;
+  }, []);
 
   useEffect(() => {
-    if (activePage !== "overview") void loadInitialData().catch(e => console.error("Page data load failed", e));
+    if (activePage === "goods-receipts" || activePage === "overview") return;
+    void loadInitialData().catch(e => console.error("Page data load failed", e));
   }, [activePage, activeWarehouseCode, warehouseCatalogReady]);
 
   const dashboardWarehouseScope = useMemo(
@@ -1099,6 +1138,18 @@ export function WarehouseWorkspacePage() {
   // before requesting an all-warehouse summary/queue that would be discarded.
   const warehouseScopeReady = Boolean(activeWarehouseCode) ||
     (warehouseCatalogReady && !assignedWarehouses.length);
+
+  // GR list: wait for catalog (so warehouse_id can be resolved) and drop stale responses.
+  useEffect(() => {
+    if (activePage !== "goods-receipts") return;
+    if (!warehouseCatalogReady) {
+      setGoodsReceiptsLoading(true);
+      return;
+    }
+    void loadGoodsReceiptsPage(1, activeWarehouseCode).catch((error) =>
+      console.error("Goods receipt list load failed", error),
+    );
+  }, [activePage, activeWarehouseCode, warehouseCatalogReady, assignedWarehouses]);
 
   useEffect(() => {
     if (!warehouseScopeReady) return;
@@ -1702,7 +1753,7 @@ export function WarehouseWorkspacePage() {
         : await api.post("/warehouse/goods-receipts", payload, { auth: true });
 
       toast.success(isEditing ? `${saved.document_no} updated.` : `${saved.document_no} created.`);
-      await loadInitialData();
+      await loadGoodsReceiptsPage(1, activeWarehouseCode);
       closeGoodsReceiptForm();
     } catch (caught) {
       toast.error(renderError(caught, "Unable to save goods receipt."));
@@ -1776,7 +1827,7 @@ export function WarehouseWorkspacePage() {
             : "No rows were imported.",
         );
       }
-      await loadInitialData();
+      await loadGoodsReceiptsPage(1, activeWarehouseCode);
       setGoodsReceiptImportFile(null);
       setGoodsReceiptImportInputKey((c) => c + 1);
     } catch (err) {
